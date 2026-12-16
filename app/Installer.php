@@ -8,7 +8,7 @@ final class Installer {
         $name = trim($name);
         $email = strtolower(trim($email));
         if ($name === '' || mb_strlen($name) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)
-            || strlen($email) > 254 || strlen($password) < 14 || strlen($password) > 72) {
+            || strlen($email) > 254 || strlen($password) < 14 || strlen($password) > 72 || str_contains($password,"\0")) {
             throw new \InvalidArgumentException('Invalid installation parameters');
         }
         if ((int)$db->query("SELECT GET_LOCK('sm_install', 10)")->fetchColumn() !== 1) {

@@ -2,11 +2,11 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 final class Security {
-    public static function start(): void {
+    public static function start(bool $secure=true): void {
         if (session_status() === PHP_SESSION_ACTIVE) return;
         ini_set('session.use_strict_mode','1');
         ini_set('session.use_only_cookies','1');
-        session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
+        session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$secure,'httponly'=>true,'samesite'=>'Lax']);
         if (!session_start()) throw new \RuntimeException('Session unavailable');
     }
     public static function csrf(): string {

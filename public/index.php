@@ -1,8 +1,73 @@
 <?php
 declare(strict_types=1);
-require dirname(__DIR__) . '/app/bootstrap.php';
-header('Content-Type: text/plain; charset=UTF-8');
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall};
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+require dirname(__DIR__).'/app/WebInstall.php';
+header('Content-Type: text/html; charset=UTF-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
-http_response_code(503);
-echo "SprechstundenManager – Installation noch nicht freigegeben.\n";
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: no-referrer');
+header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+ini_set('display_errors','0');
+$localTest=PHP_SAPI==='cli-server'&&getenv('SM_TEST_HTTP')==='1'&&in_array($_SERVER['REMOTE_ADDR']??'',['127.0.0.1','::1'],true);
+$tls=!empty($_SERVER['HTTPS'])&&strtolower((string)$_SERVER['HTTPS'])!=='off';
+if(!$tls&&!$localTest){http_response_code(403);echo PortalView::shell('HTTPS erforderlich','Bitte öffnen Sie die Installation über HTTPS.');exit;}
+if($tls)header('Strict-Transport-Security: max-age=31536000');
+if(\SprechstundenManager\requirements()){http_response_code(503);echo PortalView::shell('Systemvoraussetzungen fehlen','PHP 8.2 und die erforderlichen PHP-Erweiterungen prüfen.');exit;}
+session_name('sm_'.substr(hash('sha256',__DIR__),0,20));Security::start(!$localTest);
+$private=dirname(__DIR__).'/private';$configPath=$private.'/config.json';
+$post=$_SERVER['REQUEST_METHOD']==='POST';
+$input=static function(array $a,string $k):string{if(!is_string($a[$k]??''))throw new \InvalidArgumentException('Ungültige Eingabe.');return $a[$k]??'';};
+$redirect=static function(string $dest):never{header('Location: '.$dest,true,303);exit;};
+$login=static fn(string $msg='')=>PortalView::shell('Anmelden',PortalView::panel('Zugang zum SprechstundenManager',PortalView::form('login',PortalView::field('email','E-Mail','','email').PortalView::field('password','Passwort','','password'),'Anmelden')),null,[],'',$msg,true);
+try {
+    if(!in_array($_SERVER['REQUEST_METHOD'],['GET','HEAD','POST'],true)){http_response_code(405);header('Allow: GET, HEAD, POST');exit;}
+    if($post&&!Security::verifyCsrf($input($_POST,'csrf')))throw new PortalDenied('Sicherheitsprüfung fehlgeschlagen. Seite neu laden.');
+    if(!is_file($configPath)){
+        if(!is_file($private.'/setup.key')){http_response_code(503);echo PortalView::shell('Einrichtung ausstehend','Der Betreiber muss zuerst den privaten Installationsschlüssel bereitstellen.');exit;}
+        if(!$post){echo WebInstall::form();exit;}
+        if($input($_POST,'action')!=='install')throw new PortalDenied('Installation erforderlich.');
+        WebInstall::install($private,$_POST);$redirect('./');
+    }
+    $config=Config::load($configPath);$db=\SprechstundenManager\database($config['database']);
+    $orgs=$db->query('SELECT id FROM organizations LIMIT 2')->fetchAll();
+    if(count($orgs)!==1)throw new \RuntimeException('Expected exactly one organization');
+    $org=(int)$orgs[0]['id'];$user=PortalAuth::user($db);
+    // Security::user clears anonymous sessions; preserve CSRF for subsequent anonymous form submissions.
+    $s=new PortalStore($db,$org,$user);$controller=new PortalController($s);
+    $action=$post?$input($_POST,'action'):'';
+    if($post&&$action==='login'){
+        if(!PortalAuth::login($db,$input($_POST,'email'),$input($_POST,'password'),$_SERVER['REMOTE_ADDR']??'')){http_response_code(401);echo $login('Anmeldung fehlgeschlagen.');exit;}
+        $redirect('?page=dashboard');
+    }
+    if($post&&$action==='logout'){PortalAuth::logout();$redirect('./');}
+    if($post&&in_array($action,['public_book','public_question'],true)){
+        if(!PortalAuth::rate($db,'public:'.($_SERVER['REMOTE_ADDR']??''),20,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
+        if($input($_POST,'privacy')!=='1')throw new \InvalidArgumentException('Bitte Datenschutzhinweise bestätigen.');
+        $type=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org);
+        if($action==='public_book')$public->book($type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
+        else $public->intake($type,$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'subject'),$input($_POST,'body'));
+        $_SESSION['public_notice']=$action==='public_book'?'Termin wurde gespeichert. Im Staging wird keine E-Mail versendet.':'Ihre Frage wurde gespeichert.';
+        $redirect('?public='.$type);
+    }
+    if(!$post&&isset($_GET['public'])){$notice=$_SESSION['public_notice']??'';unset($_SESSION['public_notice']);echo $controller->publicPage(PortalStore::positive($input($_GET,'public')),false,$notice);exit;}
+    if(!$user||(int)$user['organization_id']!==$org){
+        if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])){http_response_code(401);echo $login('Bitte anmelden.');}
+        else echo $login();exit;
+    }
+    if($post){$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';$redirect('?page='.$page);}
+    if(isset($_GET['export'])){if($input($_GET,'export')!=='contacts')throw new PortalDenied('Export nicht verfügbar.');$controller->export();exit;}
+    if(isset($_GET['preview'])){echo $controller->publicPage(PortalStore::positive($input($_GET,'preview')),true);exit;}
+    $page=$input($_GET,'page')?:'dashboard';$message=$_SESSION['notice']??'';unset($_SESSION['notice']);
+    echo $controller->page($page,$message);
+}catch(PortalDenied $e){http_response_code(403);echo PortalView::shell('Zugriff nicht möglich', '<p>'.PortalView::e($e->getMessage()).'</p><p><a href="./">Zurück</a></p>');}
+catch(\InvalidArgumentException $e){http_response_code(422);echo PortalView::shell('Eingaben prüfen','<p>'.PortalView::e($e->getMessage()).'</p><p><a href="./">Zurück</a></p>');}
+catch(\Throwable $e){
+    // No credentials, personal data or SQL error details in public response or error logging.
+    error_log('SprechstundenManager request failed: '.get_class($e));
+    http_response_code($e instanceof \PDOException&&$e->getCode()==='23000'?409:503);
+    echo PortalView::shell('Vorgang nicht abgeschlossen','<p>Der Vorgang konnte nicht gespeichert werden. Prüfen Sie Eingaben und Systemzustand.</p><p><a href="./">Zurück</a></p>');
+}

@@ -1,0 +1,235 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+require_once __DIR__.'/PortalStore.php';
+require_once __DIR__.'/PortalView.php';
+use SprechstundenManager\PortalView as V;
+final class PortalController {
+    const PAGES=[
+        'dashboard'=>['Dashboard','', ['administrator','advisor','editor','viewer']],
+        'bookings'=>['Termine & Buchungen','appointments',['administrator','advisor']],
+        'questions'=>['Fragen','questions',['administrator','advisor']],
+        'contacts'=>['Kontakte','contacts',['administrator']],
+        'reports'=>['Auswertungen','reports',['administrator','viewer']],
+        'types'=>['Sprechstundentypen & Themen','consultations',['administrator','editor']],
+        'landing'=>['Landingpages','consultations',['administrator','editor']],
+        'calendar'=>['Arbeitszeiten & Kalender','calendar',['administrator','advisor']],
+        'profiles'=>['Beraterprofile','consultations',['administrator','advisor']],
+        'organization'=>['Organisation & Branding','',['administrator']],
+        'users'=>['Benutzer & Rollen','',['administrator']],
+        'modules'=>['Module','',['administrator']],
+        'reminders'=>['Warteschlange','reminders',['administrator']],
+        'integrations'=>['Integrationen','integrations',['administrator']],
+        'audit'=>['Änderungsprotokoll','',['administrator']],
+        'account'=>['Mein Konto','',['administrator','advisor','editor','viewer']]
+    ];
+    public function __construct(private PortalStore $s){}
+    public function allowed(string $page):bool {if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
+    public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
+    public function nav():array {
+        $groups=['Arbeitsbereich'=>['dashboard','bookings','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','landing','calendar','profiles','organization','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
+        $out=[];foreach($groups as $g=>$pages)foreach($pages as $p)if($this->allowed($p))$out[$g][$p]=self::PAGES[$p][0];return $out;
+    }
+    private static function plain(array $r):array{return array_map([V::class,'e'],array_values($r));}
+    private function list(string $caption,array $headers,array $rows):string{return V::panel($caption,V::table($headers,$rows));}
+    private function advisors():array {return V::options(array_values(array_filter($this->s->advisors(),fn($r)=>$this->s->role('administrator')||(int)$r['id']===$this->s->actor())));}
+    private function types():array{return V::options(ConsultationTypes::list($this->s->db,$this->s->org,true));}
+    private function counts():array{
+        $s=$this->s;[$scope,$args]=$s->scope('s.advisor_id');$counts=[];
+        if($this->allowed('bookings'))$counts['Zukünftige Termine']=$s->one("SELECT COUNT(*) n FROM consultation_slots s WHERE s.organization_id=? AND s.status<>'cancelled' AND s.starts_at>UTC_TIMESTAMP()".$scope,[$s->org,...$args])['n'];
+        if($this->allowed('questions')){[$scope,$args]=$s->scope('a.advisor_id');$counts['Offene Fragen']=$s->one("SELECT COUNT(*) n FROM questions q LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND q.status<>'closed'".$scope,[$s->org,...$args])['n'];}
+        if($this->allowed('contacts'))$counts['Kontakte']=$s->one('SELECT COUNT(*) n FROM contacts WHERE organization_id=?',[$s->org])['n'];
+        if($this->allowed('reports'))$counts['Buchungen gesamt']=$s->one('SELECT COUNT(*) n FROM bookings b JOIN consultation_slots s ON s.id=b.slot_id WHERE s.organization_id=?',[$s->org])['n'];
+        return $counts;
+    }
+    public function page(string $p,string $message='',bool $error=false):string {
+        $this->guard($p);$s=$this->s;$org=$s->org;
+        $h=match($p){
+            'dashboard','reports'=>$this->dashboard($p),
+            'organization'=>$this->organization(),
+            'modules'=>$this->modules(),
+            'users'=>$this->users(),
+            'types'=>$this->typePage(),
+            'landing'=>$this->landing(),
+            'profiles'=>$this->profiles(),
+            'calendar'=>$this->calendar(),
+            'bookings'=>$this->bookings(),
+            'questions'=>$this->questions(),
+            'contacts'=>$this->contacts(),
+            'reminders'=>$this->reminders(),
+            'integrations'=>V::panel('Microsoft Graph / SMTP','<p>Live-Anbindung nicht konfiguriert. Externe Belegung kann unter Kalender manuell als Sperre erfasst werden. Kein Outlook-, Teams- oder E-Mail-Schreibzugriff.</p>'),
+            'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
+            'account'=>V::panel('Passwort ändern',V::form('password',V::field('old','Bisheriges Passwort','','password').V::field('new','Neues Passwort (14–72 Byte)','','password').V::field('confirm','Passwort bestätigen','','password'))),
+        };
+        return V::shell(self::PAGES[$p][0],$h,$s,$this->nav(),$p,$message,$error);
+    }
+    private function dashboard(string $page):string {
+        $h='<div class="grid">';foreach($this->counts() as $title=>$n)$h.=V::panel($title,'<div class="metric">'.V::e($n).'</div>');$h.='</div>';
+        if($page==='reports'){
+            $rows=$this->s->rows('SELECT t.name,COUNT(s.id) slots,COALESCE(SUM(s.status=\'booked\'),0) booked,COALESCE(SUM(s.status=\'cancelled\'),0) cancelled FROM consultation_types t LEFT JOIN consultation_slots s ON s.type_id=t.id AND s.organization_id=t.organization_id WHERE t.organization_id=? GROUP BY t.id,t.name ORDER BY t.name',[$this->s->org]);
+            $h.=$this->list('Nach Sprechstundentyp',['Typ','Termine','Gebucht','Storniert'],array_map([self::class,'plain'],$rows));
+        }elseif($this->s->role('administrator')&&!$this->s->enabled('consultations'))$h.=V::panel('Einrichtung','<p>Aktivieren Sie die benötigten Module, legen Sie Berater und Sprechstundentypen an und veröffentlichen Sie anschließend eine Landingpage.</p><a class="button" href="?page=modules">Module einrichten</a>');
+        return $h;
+    }
+    private function organization():string{
+        $o=$this->s->organization();$b=Organization::settings($this->s->db,$this->s->org);
+        return V::panel('Stammdaten',V::form('organization',V::field('name','Organisationsname',$o['name']).V::field('timezone','IANA-Zeitzone',$o['timezone'])))
+        .V::panel('Erscheinungsbild',V::form('branding',V::field('brand_name','Anzeigename',$b['brand_name']??$o['name']).V::field('primary_color','Primärfarbe',$b['primary_color']??'#1769d2','color').V::field('secondary_color','Sidebarfarbe',$b['secondary_color']??'#0b1f38','color').V::select('theme','Darstellung',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$b['theme']??'system').V::select('density','Dichte',['comfortable'=>'Komfortabel','compact'=>'Kompakt'],$b['density']??'comfortable')));
+    }
+    private function modules():string{
+        $s=$this->s;$values=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');$f='';
+        $names=['consultations'=>'Sprechstunden','appointments'=>'Buchungen','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen (Testmodus)','integrations'=>'Integrationen (noch ohne Live-Anbindung)','reports'=>'Auswertungen'];
+        foreach(PortalStore::MODULES as $m)$f.='<label class="check"><input type="checkbox" name="modules[]" value="'.V::e($m).'"'.(!empty($values[$m])?' checked':'').'>'.V::e($names[$m]).' · '.($s->enabled($m)?'aktiv':'inaktiv / Abhängigkeit fehlt').'</label>';
+        return V::panel('Module konfigurieren','<p>Deaktivierung erhält bestehende Daten. Abhängige Module bleiben bis zur Aktivierung der Voraussetzungen gesperrt.</p>'.V::form('modules',$f));
+    }
+    private function users():string{
+        $roles=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Auswertung'];
+        $h=V::panel('Benutzer anlegen',V::form('user_create',V::field('email','Login-E-Mail','','email').V::field('password','Initialpasswort (14–72 Byte)','','password').V::select('role','Rolle',$roles)));
+        $rows=[];foreach(Users::list($this->s->db,$this->s->org) as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($this->s->db,$id);
+            $actions=$id===$this->s->actor()?'Eigenes Konto':V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']).V::form('user_role',V::select('role','Rolle',$roles,$rs[0]??''),'Rolle setzen',['id'=>$id]);
+            $rows[]=[V::e($r['email']),V::e(implode(', ',$rs)),V::badge($r['active']?'Aktiv':'Inaktiv'),$actions];}
+        return $h.$this->list('Benutzer',['E-Mail','Rollen','Status','Aktion'],$rows);
+    }
+    private function typePage():string {
+        $s=$this->s;$h=V::panel('Sprechstundentyp anlegen',V::form('type_create',V::field('name','Bezeichnung').V::field('duration','Dauer (Minuten)','30','number')));
+        $rows=[];foreach(ConsultationTypes::list($s->db,$s->org) as $r)$rows[]=[V::e($r['name']),V::e($r['duration_minutes']),V::badge($r['active']?'Aktiv':'Archiviert'),V::form('type_update',V::field('name','Name',$r['name']).V::field('duration','Minuten',(string)$r['duration_minutes'],'number'), 'Ändern',['id'=>$r['id']]).V::form('type_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$r['id'],'active'=>$r['active']?0:1],(bool)$r['active'])];
+        $h.=$this->list('Sprechstundentypen',['Name','Minuten','Status','Aktion'],$rows);
+        $topics=$s->rows('SELECT id,name,active FROM consultation_topics WHERE organization_id=? ORDER BY name',[$s->org]);
+        $h.=V::panel('Beratungsthema anlegen',V::form('topic_create',V::field('name','Thema')));
+        $h.=$this->list('Themen',['Thema','Status','Aktion'],array_map(fn($r)=>[V::e($r['name']),V::badge($r['active']?'Aktiv':'Archiviert'),V::form('topic_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$r['id'],'active'=>$r['active']?0:1],(bool)$r['active'])],$topics));
+        $h.=V::panel('Thema zuordnen',V::form('topic_link',V::select('type','Sprechstundentyp',$this->types()).V::select('topic','Thema',V::options(array_filter($topics,fn($r)=>$r['active'])))));
+        $links=$s->rows('SELECT t.name type_name,c.name topic_name,t.id type_id,c.id topic_id FROM type_topics x JOIN consultation_types t ON t.id=x.type_id JOIN consultation_topics c ON c.id=x.topic_id WHERE t.organization_id=? AND c.organization_id=? ORDER BY t.name,c.name',[$s->org,$s->org]);
+        return $h.$this->list('Zuordnungen',['Typ','Thema','Aktion'],array_map(fn($r)=>[V::e($r['type_name']),V::e($r['topic_name']),V::form('topic_unlink','','Entfernen',['type'=>$r['type_id'],'topic'=>$r['topic_id']],true)],$links));
+    }
+    private function landing():string{
+        $h='';foreach(ConsultationTypes::list($this->s->db,$this->s->org,true) as $t){
+            $r=$this->s->one('SELECT draft_json,published_at,published_json FROM landing_pages WHERE type_id=?',[$t['id']]);$d=$r?json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR):[];
+            $fields=V::field('title','Titel',$d['title']??$t['name']).V::area('intro','Einleitung',$d['intro']??'').V::field('privacy','Datenschutz (HTTPS)',$d['privacy']??'','url').V::field('imprint','Impressum (HTTPS)',$d['imprint']??'','url').'<label class="check"><input type="checkbox" name="publish" value="1"> Entwurf zugleich veröffentlichen</label>';
+            $links=$r&&$r['published_json']?'<p>Veröffentlicht: '.V::e($r['published_at']).' UTC · <a href="?public='.$t['id'].'">Öffentliche Seite</a></p>'.V::form('landing_unpublish','','Veröffentlichung zurücknehmen',['id'=>$t['id']],true):'<p>Entwurf / nicht veröffentlicht</p>';
+            if($r)$links.='<p><a href="?preview='.$t['id'].'">Entwurf ansehen</a></p>';
+            $h.=V::panel($t['name'],$links.V::form('landing_save',$fields,'Speichern',['id'=>$t['id']]));
+        }return $h?:V::panel('Landingpages','Zuerst einen Sprechstundentyp anlegen.');
+    }
+    private function profiles():string{
+        $h='';foreach($this->advisors() as $id=>$name){
+            $p=$this->s->one('SELECT * FROM advisor_profiles WHERE user_id=?',[$id])??[];
+            $h.=V::panel($name,V::form('profile',V::field('name','Öffentlicher Name',$p['public_name']??'').V::field('email','Öffentliche Kontakt-E-Mail',$p['public_email']??'','email',false).V::field('phone','Öffentliches Telefon',$p['public_phone']??'','tel',false).V::area('bio','Beschreibung',$p['bio']??'').'<label class="check"><input type="checkbox" name="published" value="1"'.(!empty($p['published'])?' checked':'').'> Profil veröffentlichen</label>','Speichern',['id'=>$id]));
+        }return $h?:V::panel('Profile','Keine Berater vorhanden.');
+    }
+    private function calendar():string{
+        $s=$this->s;$adv=$this->advisors();$days=[1=>'Montag',2=>'Dienstag',3=>'Mittwoch',4=>'Donnerstag',5=>'Freitag',6=>'Samstag',7=>'Sonntag'];
+        $h=V::panel('Arbeitszeiten',V::form('hours_add',V::select('advisor','Berater',$adv).V::select('weekday','Wochentag',$days).V::field('start','Beginn','09:00','time').V::field('end','Ende','17:00','time')));
+        [$scope,$args]=$s->scope('h.advisor_id');
+        $rows=$s->rows('SELECT h.*,COALESCE(p.public_name,u.email) name FROM working_hours h JOIN users u ON u.id=h.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE h.organization_id=?'.$scope.' ORDER BY name,weekday,start_time',[$s->org,...$args]);
+        $h.=$this->list('Arbeitszeitfenster',['Berater','Tag','Beginn','Ende','Aktion'],array_map(fn($r)=>[V::e($r['name']),$days[$r['weekday']],V::e($r['start_time']),V::e($r['end_time']),V::form('hours_remove','','Entfernen',['id'=>$r['id']],true)],$rows));
+        $h.=V::panel('Ausnahmen und Sperrzeiten',V::form('block_add',V::select('advisor','Geltungsbereich',($s->role('administrator')?[0=>'Ganze Organisation']:[])+$adv).V::select('kind','Art',['absence'=>'Abwesenheit','holiday'=>'Feiertag','break'=>'Pause','external'=>'Manuelle externe Belegung']).V::field('start','Beginn','','datetime-local').V::field('end','Ende','','datetime-local').V::field('label','Bezeichnung')));
+        [$scope,$args]=$s->role('administrator')?['',[]]:[' AND (b.advisor_id=? OR b.advisor_id IS NULL)',[$s->actor()]];
+        $blocks=$s->rows('SELECT b.*,COALESCE(p.public_name,u.email,\'Alle\') name FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=?'.$scope.' ORDER BY starts_at DESC LIMIT 300',[$s->org,...$args]);
+        return $h.$this->list('Sperrzeiten',['Geltung','Beginn','Ende','Art','Bezeichnung','Aktion'],array_map(fn($r)=>[V::e($r['name']),V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['kind']),V::e($r['label']),($s->role('administrator')||$r['advisor_id']!==null)?V::form('block_remove','','Entfernen',['id'=>$r['id']],true):'–'],$blocks));
+    }
+    private function bookings():string{
+        $s=$this->s;$h='';
+        if($s->enabled('calendar')){
+            $f=V::select('type','Sprechstundentyp',$this->types()).V::select('advisor','Berater',$this->advisors()).V::field('start','Beginn','','datetime-local');
+            $h.=V::panel('Einzeltermin erstellen',V::form('slot_create',$f));
+            $h.=V::panel('Wiederkehrende Termine', '<p>Alle Termine der Serie werden gemeinsam gespeichert oder bei einem Konflikt vollständig zurückgesetzt.</p>'.V::form('series_create',$f.V::field('until','Bis einschließlich','','date').V::field('weeks','Intervall (Wochen)','1','number')));
+        }
+        [$scope,$args]=$s->scope('s.advisor_id');
+        $rows=$s->rows("SELECT s.*,t.name type_name,COALESCE(p.public_name,u.email) advisor,c.display_name,c.email,bc.reason FROM consultation_slots s JOIN consultation_types t ON t.id=s.type_id JOIN users u ON u.id=s.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN bookings b ON b.slot_id=s.id LEFT JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id WHERE s.organization_id=?".$scope.' ORDER BY s.starts_at DESC LIMIT 500',[$s->org,...$args]);
+        $data=[];foreach($rows as $r){
+            $action=$r['status']!=='cancelled'?V::form('slot_cancel',V::field('reason','Grund'),'Stornieren',['id'=>$r['id']],true):V::e($r['reason']??'');
+            if($r['status']==='open'&&$s->enabled('contacts')&&$s->enabled('calendar')&&strtotime($r['starts_at'].' UTC')>time())$action.=V::form('book_internal',V::field('name','Kontaktname').V::field('email','E-Mail','','email'),'Buchen',['id'=>$r['id'],'type'=>$r['type_id']]);
+            $data[]=[V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['type_name']),V::e($r['advisor']),V::badge($r['status']),$s->enabled('contacts')?V::e($r['display_name']??'').' '.V::e($r['email']??''):'–',$action];}
+        return $h.$this->list('Termine und Buchungen',['Beginn','Ende','Typ','Berater','Status','Kontakt','Aktion'],$data);
+    }
+    private function questions():string{
+        $s=$this->s;[$scope,$args]=$s->scope('a.advisor_id');
+        $rows=$s->rows('SELECT q.*,c.display_name,c.email,t.name type_name,a.advisor_id FROM questions q JOIN contacts c ON c.id=q.contact_id AND c.organization_id=q.organization_id JOIN consultation_types t ON t.id=q.type_id LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=?'.$scope.' ORDER BY q.id DESC LIMIT 300',[$s->org,...$args]);
+        return $this->list('Eingang',['Kontakt','Typ','Frage','Status','Aktion'],array_map(function($r)use($s){$f=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$r['status']);if($s->role('administrator'))$f.=V::select('advisor','Zuweisung',[0=>'Unverändert']+$this->advisors(),$r['advisor_id']??0);
+            return [V::e($r['display_name']).'<br>'.V::e($r['email']),V::e($r['type_name']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div>',V::badge($r['status']),V::form('question',$f,'Speichern',['id'=>$r['id']])];},$rows));
+    }
+    private function contacts():string{
+        $s=$this->s;$rows=$s->rows('SELECT id,display_name,email FROM contacts WHERE organization_id=? ORDER BY display_name LIMIT 500',[$s->org]);
+        return V::panel('Kontakt anlegen',V::form('contact_create',V::field('name','Name').V::field('email','E-Mail','','email')).'<a href="?export=contacts">Kontakte als CSV exportieren</a>')
+        .$this->list('Kontakte',['Name','E-Mail','Aktion'],array_map(fn($r)=>[V::e($r['display_name']),V::e($r['email']),V::form('contact_rename',V::field('name','Name',$r['display_name']),'Speichern',['id'=>$r['id']])],$rows));
+    }
+    private function reminders():string{
+        $h=V::panel('Testwarteschlange','<p>Es werden keine Nachrichten versendet. Fällige Einträge werden ausschließlich als Test verarbeitet.</p>'.V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten'));
+        return $h.$this->list('Jobs',['Buchung','Art','Fällig (UTC)','Status','Verarbeitet (UTC)'],array_map([self::class,'plain'],$this->s->rows('SELECT booking_id,kind,due_at,state,processed_at FROM delivery_jobs WHERE organization_id=? ORDER BY id DESC LIMIT 300',[$this->s->org])));
+    }
+    public function publicPage(int $type,bool $preview=false,string $message=''):string {
+        $s=$this->s;
+        if($preview){$this->guard('landing');$s->type($type,true);$r=$s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$type])??throw new PortalDenied('Kein Entwurf.');$d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);}
+        else $d=$s->publicLanding($type);
+        $h=V::panel($preview?'Entwurf (nicht öffentlich)':'Information','<div class="prewrap">'.V::e($d['intro']).'</div>');
+        $topics=$s->rows('SELECT c.name FROM consultation_topics c JOIN type_topics x ON x.topic_id=c.id WHERE c.organization_id=? AND c.active=1 AND x.type_id=? ORDER BY c.name',[$s->org,$type]);
+        if($topics)$h.=V::panel('Beratungsthemen','<ul>'.implode('',array_map(fn($r)=>'<li>'.V::e($r['name']).'</li>',$topics)).'</ul>');
+        if(!$preview){
+            $profiles=$s->rows("SELECT DISTINCT p.public_name,p.public_email,p.public_phone,p.bio FROM advisor_profiles p JOIN users u ON u.id=p.user_id AND u.active=1 JOIN consultation_slots s ON s.advisor_id=u.id AND s.organization_id=u.organization_id WHERE u.organization_id=? AND p.published=1 AND s.type_id=? AND s.status<>'cancelled' ORDER BY p.public_name",[$s->org,$type]);
+            foreach($profiles as $p)$h.=V::panel($p['public_name'],'<div class="prewrap">'.V::e($p['bio']).'</div><p>'.V::e($p['public_email']).' '.V::e($p['public_phone']).'</p>');
+            $contact=V::field('name','Name').V::field('email','E-Mail','','email').'<label class="check"><input type="checkbox" name="privacy" value="1" required> Datenschutzhinweise zur Kenntnis genommen.</label>';
+            if($s->enabled('appointments')&&$s->enabled('calendar')&&$s->enabled('contacts')){
+                $options=[];foreach($s->publicSlots($type) as $r)$options[$r['id']]=$s->display($r['starts_at']).' – '.$r['advisor'];
+                $h.=V::panel('Termin buchen',$options?V::form('public_book',V::select('slot','Verfügbare Termine ('.$s->organization()['timezone'].')',$options).$contact,'Verbindlich buchen',['type'=>$type]):'<p>Derzeit keine freien Termine.</p>');
+            }
+            if($s->enabled('questions')){
+                $h.=V::panel('Frage stellen',V::form('public_question',$contact.V::field('subject','Betreff').V::area('body','Ihre Frage'),'Frage übermitteln',['type'=>$type]));
+            }
+        }
+        $h.='<p class="links"><a href="'.V::e($d['privacy']).'">Datenschutz</a><a href="'.V::e($d['imprint']).'">Impressum</a></p>';
+        return V::shell($d['title'],$h,$s,[],'',$message);
+    }
+    public function act(string $action,array $f):string {
+        $s=$this->s;$org=$s->org;
+        $str=static function(string $k)use($f):string{if(!is_string($f[$k]??''))throw new \InvalidArgumentException('Ungültige Eingabe.');return $f[$k]??'';};
+        $i=static fn($k)=>PortalStore::positive($str($k));
+        $page=match($action){
+            'modules'=>'modules','organization','branding'=>'organization','user_create','user_active','user_role'=>'users',
+            'type_create','type_update','type_active','topic_create','topic_active','topic_link','topic_unlink'=>'types',
+            'landing_save','landing_unpublish'=>'landing','profile'=>'profiles',
+            'hours_add','hours_remove','block_add','block_remove'=>'calendar','slot_create','series_create','slot_cancel','book_internal'=>'bookings',
+            'question'=>'questions','contact_create','contact_rename'=>'contacts','jobs_test'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
+        };
+        $this->guard($page);
+        switch($action){
+            case 'modules':$values=$f['modules']??[];if(!is_array($values))throw new \InvalidArgumentException('Ungültige Module.');$s->setModules($values);break;
+            case 'organization':$s->transaction(function()use($s,$org,$str){
+                // Timezone changes cannot silently reinterpret working hours or booked intervals.
+                if($str('timezone')!==$s->organization()['timezone']&&($s->one('SELECT id FROM working_hours WHERE organization_id=? LIMIT 1',[$org])||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$org])))throw new \InvalidArgumentException('Vor Zeitzonenwechsel Arbeitszeiten und künftige Termine bereinigen.');
+                Organization::update($s->db,$org,$str('name'),$str('timezone'));$s->audit('organization.updated','organization',$org);});break;
+            case 'branding':$b=[];foreach(['brand_name','primary_color','secondary_color','theme','density'] as $k)$b[$k]=$str($k);Organization::saveBranding($s->db,$org,$b);$s->audit('branding.updated','organization',$org);break;
+            case 'user_create':$id=Users::create($s->db,$org,$str('email'),$str('password'),$str('role'));$s->audit('user.created','user',$id);break;
+            case 'user_active':$s->setUser($i('id'),$str('active')==='1');break;
+            case 'user_role':$s->changeRole($i('id'),$str('role'));break;
+            case 'type_create':$s->transaction(function()use($s,$org,$str,$i){$id=ConsultationTypes::create($s->db,$org,$str('name'),$i('duration'));$s->audit('type.created','type',$id);});break;
+            case 'type_update':case 'type_active':$s->transaction(function()use($s,$org,$str,$i,$action){$id=$i('id');$s->type($id);if($action==='type_update')ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));else ConsultationTypes::setActive($s->db,$org,$id,$str('active')==='1');$s->audit($action,'type',$id);});break;
+            case 'topic_create':$s->transaction(function()use($s,$org,$str){$s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,ContactInput::name($str('name'))]);$s->audit('topic.created','topic',$s->id());});break;
+            case 'topic_active':$s->transaction(function()use($s,$org,$str,$i){$id=$i('id');$s->run('UPDATE consultation_topics SET active=? WHERE organization_id=? AND id=?',[(int)($str('active')==='1'),$org,$id]);$s->audit('topic.updated','topic',$id);});break;
+            case 'topic_link':case 'topic_unlink':$s->transaction(function()use($s,$org,$i,$action){$t=$i('type');$c=$i('topic');$s->type($t);if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=?',[$org,$c]))throw new \InvalidArgumentException('Thema fehlt.');if($action==='topic_link')$s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?) ON DUPLICATE KEY UPDATE topic_id=VALUES(topic_id)',[$t,$c]);else $s->run('DELETE FROM type_topics WHERE type_id=? AND topic_id=?',[$t,$c]);$s->audit($action,'type',$t);});break;
+            case 'landing_save':$s->saveLanding($i('id'),['title'=>$str('title'),'intro'=>$str('intro'),'privacy'=>$str('privacy'),'imprint'=>$str('imprint')],$str('publish')==='1');break;
+            case 'landing_unpublish':$s->transaction(function()use($s,$i){$id=$i('id');$s->type($id);$s->run('UPDATE landing_pages SET published_json=NULL,published_at=NULL WHERE type_id=?',[$id]);$s->audit('landing.unpublished','type',$id);});break;
+            case 'profile':$s->transaction(function()use($s,$str,$i){$id=$i('id');$s->advisorScope($id);$email=$str('email')!==''?ContactInput::email($str('email')):'';$s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,public_phone,bio,published) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_name=VALUES(public_name),public_email=VALUES(public_email),public_phone=VALUES(public_phone),bio=VALUES(bio),published=VALUES(published)',[$id,ContactInput::name($str('name')),$email,PortalStore::text($str('phone'),80,false),PortalStore::text($str('bio'),5000),(int)($str('published')==='1')]);$s->audit('profile.updated','user',$id);});break;
+            case 'hours_add':$s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'));break;
+            case 'hours_remove':$s->removeHours($i('id'));break;
+            case 'block_add':$s->addBlock($str('advisor')==='0'?null:$i('advisor'),$str('start'),$str('end'),$str('kind'),$str('label'));break;
+            case 'block_remove':$s->removeBlock($i('id'));break;
+            case 'slot_create':$s->createSlot($i('type'),$i('advisor'),$str('start'));break;
+            case 'series_create':$s->series($i('type'),$i('advisor'),$str('start'),$str('until'),$i('weeks'));break;
+            case 'slot_cancel':$s->cancelSlot($i('id'),$str('reason'));break;
+            case 'book_internal':$s->book($i('type'),$i('id'),$str('email'),$str('name'),false);break;
+            case 'question':$s->question($i('id'),$str('status'),in_array($str('advisor'),['','0'],true)?null:$i('advisor'));break;
+            case 'contact_create':$s->transaction(function()use($s,$org,$str){$id=Contacts::createOrFind($s->db,$org,$str('email'),$str('name'));$s->audit('contact.saved','contact',$id);});break;
+            case 'contact_rename':$s->transaction(function()use($s,$org,$i,$str){$id=$i('id');if(!Contacts::find($s->db,$org,$id))throw new \InvalidArgumentException('Kontakt fehlt.');Contacts::rename($s->db,$org,$id,$str('name'));$s->audit('contact.updated','contact',$id);});break;
+            case 'jobs_test':$s->processJobs();break;
+            case 'password':if($str('new')!==$str('confirm'))throw new \InvalidArgumentException('Passwörter stimmen nicht überein.');PortalAuth::password($s->db,$s->actor(),$str('old'),$str('new'));$s->audit('password.changed','user',$s->actor());break;
+        }
+        return $page;
+    }
+    public function export():void{
+        $this->guard('contacts');$s=$this->s;
+        header('Content-Type: text/csv; charset=UTF-8');header('Content-Disposition: attachment; filename="kontakte.csv"');
+        $out=fopen('php://output','wb');fwrite($out,"\xEF\xBB\xBF");fputcsv($out,['Name','E-Mail'],';','"','');
+        foreach($s->rows('SELECT display_name,email FROM contacts WHERE organization_id=? ORDER BY display_name',[$s->org]) as $r)fputcsv($out,array_map(fn($v)=>preg_match('/^[\s]*[=+@-]|^[\t\r\n]/u',$v)?"'".$v:$v,$r),';','"','');
+        fclose($out);
+    }
+}

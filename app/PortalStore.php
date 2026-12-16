@@ -1,0 +1,253 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
+
+final class PortalStore {
+    public const MODULES=['consultations','appointments','contacts','questions','calendar','reminders','integrations','reports'];
+    public function __construct(public \PDO $db,public int $org,public ?array $user=null){}
+    public function rows(string $sql,array $args=[]):array {$q=$this->db->prepare($sql);$q->execute($args);return $q->fetchAll();}
+    public function one(string $sql,array $args=[]):?array {return $this->rows($sql,$args)[0]??null;}
+    public function run(string $sql,array $args=[]):int {$q=$this->db->prepare($sql);$q->execute($args);return $q->rowCount();}
+    public function id():int {return (int)$this->db->lastInsertId();}
+    public function role(string ...$roles):bool {return (bool)array_intersect($roles,$this->user['roles']??[]);}
+    public function requireRole(string ...$roles):void {if(!$this->role(...$roles))throw new PortalDenied('Keine Berechtigung.');}
+    public function actor():int {return (int)($this->user['id']??0);}
+    public function enabled(string $module):bool {return Modules::enabled($this->db,$this->org,$module);}
+    public function requireModule(string $m):void {if(!$this->enabled($m))throw new PortalDenied('Modul nicht verfügbar.');}
+    public function organization():array {return Organization::get($this->db,$this->org)??throw new \RuntimeException('Organisation fehlt.');}
+    public function audit(string $event,string $type,int $id):void {$this->run('INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(?,?,?,?)',[$this->actor()?:null,$event,$type,$id]);}
+    public function transaction(callable $fn):mixed {
+        $this->db->beginTransaction();
+        try {
+            if(!$this->one('SELECT id FROM organizations WHERE id=? FOR UPDATE',[$this->org]))throw new \RuntimeException('Organisation fehlt.');
+            if($this->user){
+                $u=$this->one('SELECT active FROM users WHERE id=? AND organization_id=?',[$this->actor(),$this->org]);
+                if(!$u||!$u['active']||PortalAuth::roles($this->db,$this->actor())!==$this->user['roles'])throw new PortalDenied('Sitzung nicht mehr gültig.');
+            }
+            $result=$fn();$this->db->commit();return $result;
+        }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
+    }
+    public static function positive(mixed $v):int {
+        $id=filter_var($v,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if($id===false)throw new \InvalidArgumentException('Ungültige Auswahl.');return $id;
+    }
+    public static function text(string $s,int $max=10000,bool $required=true):string {
+        $s=trim($s);if(($required&&$s==='')||!mb_check_encoding($s,'UTF-8')||mb_strlen($s)>$max||str_contains($s,"\0"))throw new \InvalidArgumentException('Ungültiger Text.');return $s;
+    }
+    public function type(int $id,bool $active=false):array {
+        $r=$this->one('SELECT * FROM consultation_types WHERE organization_id=? AND id=?'.($active?' AND active=1':''),[$this->org,$id]);
+        return $r??throw new \InvalidArgumentException('Sprechstundentyp nicht verfügbar.');
+    }
+    public function advisor(int $id):array {
+        $r=$this->one("SELECT u.id,u.email FROM users u JOIN user_roles ur ON u.id=ur.user_id JOIN roles r ON r.id=ur.role_id WHERE u.organization_id=? AND u.id=? AND u.active=1 AND r.code='advisor'",[$this->org,$id]);
+        return $r??throw new \InvalidArgumentException('Berater nicht verfügbar.');
+    }
+    public function advisorScope(int $id):void {
+        $this->requireRole('administrator','advisor');
+        if(!$this->role('administrator')&&$id!==$this->actor())throw new PortalDenied('Nur eigene Vorgänge.');
+        $this->advisor($id);
+    }
+    public function advisors():array {return $this->rows("SELECT u.id,COALESCE(p.public_name,u.email) AS name FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.active=1 AND r.code='advisor' ORDER BY name",[$this->org]);}
+    public function scope(string $column='advisor_id'):array {return $this->role('administrator')?['',[]]:[' AND '.$column.'=?',[$this->actor()]];}
+    public function setting(string $key,string $value):void {$this->run('INSERT INTO organization_settings(organization_id,setting_key,setting_value) VALUES(?,?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)',[$this->org,$key,$value]);}
+    public function setModules(array $enabled):void {
+        $this->requireRole('administrator');
+        $this->transaction(function()use($enabled){
+            foreach($enabled as $code)if(!in_array($code,self::MODULES,true))throw new \InvalidArgumentException('Unbekanntes Modul.');
+            foreach(self::MODULES as $code)$this->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled)',[$this->org,$code,(int)in_array($code,$enabled,true)]);
+            $this->audit('modules.updated','organization',$this->org);
+        });
+    }
+    public function setUser(int $id,bool $active):void {
+        $this->requireRole('administrator');
+        $this->transaction(function()use($id,$active){
+            if(!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Benutzer fehlt.');
+            if(!$active){
+                if($id===$this->actor())throw new \InvalidArgumentException('Eigenes Konto kann nicht deaktiviert werden.');
+                if(!$this->one("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.organization_id=? AND u.active=1 AND u.id<>? AND r.code='administrator' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Letzter Administrator.');
+                if($this->one("SELECT id FROM consultation_slots WHERE organization_id=? AND advisor_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Zuerst künftige Termine bearbeiten.');
+            }
+            $this->run('UPDATE users SET active=? WHERE organization_id=? AND id=?',[(int)$active,$this->org,$id]);PortalAuth::invalidate($this->db,$id);
+            $this->audit('user.activation','user',$id);
+        });
+    }
+    public function changeRole(int $id,string $role):void {
+        $this->requireRole('administrator');
+        if(!in_array($role,['administrator','advisor','editor','viewer'],true))throw new \InvalidArgumentException('Ungültige Rolle.');
+        $this->transaction(function()use($id,$role){
+            if($id===$this->actor()||!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Eigenes oder unbekanntes Konto.');
+            if($role!=='advisor'&&$this->one("SELECT id FROM consultation_slots WHERE organization_id=? AND advisor_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Künftige Termine zuerst bearbeiten.');
+            $this->run('INSERT INTO roles(code) VALUES(?) ON DUPLICATE KEY UPDATE id=id',[$role]);
+            $this->run('DELETE FROM user_roles WHERE user_id=?',[$id]);
+            $this->run('INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?',[$id,$role]);PortalAuth::invalidate($this->db,$id);
+            $this->audit('user.role','user',$id);
+        });
+    }
+    public function saveLanding(int $type,array $draft,bool $publish):void {
+        $this->requireRole('administrator','editor');$this->requireModule('consultations');
+        $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000),'privacy'=>self::legalUrl((string)($draft['privacy']??'')),'imprint'=>self::legalUrl((string)($draft['imprint']??''))];
+        $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+        $this->transaction(function()use($type,$publish,$json){$this->type($type,true);
+            $this->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json)',[$type,$json]);
+            if($publish)$this->run('UPDATE landing_pages SET published_json=draft_json,published_at=UTC_TIMESTAMP() WHERE type_id=?',[$type]);
+            $this->audit($publish?'landing.published':'landing.saved','type',$type);
+        });
+    }
+    public static function legalUrl(string $s):string {
+        $s=trim($s);if(strlen($s)>2000||!filter_var($s,FILTER_VALIDATE_URL)||parse_url($s,PHP_URL_SCHEME)!=='https'||parse_url($s,PHP_URL_USER)!==null||parse_url($s,PHP_URL_PASS)!==null)throw new \InvalidArgumentException('Rechtslinks müssen gültige HTTPS-Adressen sein.');return $s;
+    }
+    public function publicLanding(int $type):array {
+        $this->requireModule('consultations');$this->type($type,true);
+        $r=$this->one('SELECT published_json FROM landing_pages WHERE type_id=? AND published_json IS NOT NULL',[$type]);
+        if(!$r)throw new PortalDenied('Nicht veröffentlicht.');
+        return json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR);
+    }
+    public function availability(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
+        if($start>=$end)return false;
+        $z=CalendarRules::timezone($this->organization()['timezone']);$a=$start->setTimezone($z);$b=$end->setTimezone($z);
+        if($a->format('Y-m-d')!==$b->format('Y-m-d'))return false;
+        $windows=$this->rows('SELECT start_time,end_time FROM working_hours WHERE organization_id=? AND advisor_id=? AND weekday=?',[$this->org,$advisor,(int)$a->format('N')]);
+        $allowed=false;
+        foreach($windows as $w) {
+            try{$from=CalendarRules::local($a->format('Y-m-d'),substr($w['start_time'],0,5),$z->getName());$to=CalendarRules::local($a->format('Y-m-d'),substr($w['end_time'],0,5),$z->getName());if($from<=$start&&$end<=$to)$allowed=true;}catch(\InvalidArgumentException){}
+        }
+        if(!$allowed)return false;
+        return !$this->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>? LIMIT 1',[$this->org,$advisor,self::utc($end),self::utc($start)]);
+    }
+    public static function utc(\DateTimeImmutable $d):string {return $d->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');}
+    public static function fromUtc(string $d):\DateTimeImmutable {return new \DateTimeImmutable($d,new \DateTimeZone('UTC'));}
+    public function local(string $s):\DateTimeImmutable {
+        if(!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D',$s))throw new \InvalidArgumentException('Ungültiger Zeitpunkt.');
+        return CalendarRules::local(substr($s,0,10),substr($s,11),$this->organization()['timezone']);
+    }
+    public function display(string $s):string {return self::fromUtc($s)->setTimezone(CalendarRules::timezone($this->organization()['timezone']))->format('d.m.Y H:i');}
+    public function addHours(int $advisor,int $weekday,string $start,string $end):int {
+        $this->requireModule('calendar');$this->advisorScope($advisor);
+        if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$start)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$end)||$start>=$end)throw new \InvalidArgumentException('Ungültiges Arbeitszeitfenster.');
+        return $this->transaction(function()use($advisor,$weekday,$start,$end){
+            if($this->one('SELECT id FROM working_hours WHERE advisor_id=? AND weekday=? AND start_time<? AND end_time>?',[$advisor,$weekday,$end,$start]))throw new \InvalidArgumentException('Arbeitszeiten überlappen.');
+            $this->run('INSERT INTO working_hours(organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,?,?,?)',[$this->org,$advisor,$weekday,$start,$end]);
+            $id=$this->id();$this->audit('hours.created','working_hours',$id);return $id;
+        });
+    }
+    public function removeHours(int $id):void {
+        $this->requireModule('calendar');
+        $this->transaction(function()use($id){
+            $r=$this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Arbeitszeit fehlt.');
+            $this->advisorScope((int)$r['advisor_id']);
+            $this->run('DELETE FROM working_hours WHERE id=?',[$id]);
+            foreach($this->rows("SELECT starts_at,ends_at FROM consultation_slots WHERE organization_id=? AND advisor_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP()",[$this->org,$r['advisor_id']]) as $s)
+                if(!$this->availability((int)$r['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at'])))throw new \InvalidArgumentException('Bestehende Termine zuerst bearbeiten.');
+            $this->audit('hours.removed','working_hours',$id);
+        });
+    }
+    public function addBlock(?int $advisor,string $start,string $end,string $kind,string $label):int {
+        $this->requireModule('calendar');if($advisor===null)$this->requireRole('administrator');else $this->advisorScope($advisor);
+        if(!in_array($kind,['absence','holiday','break','external'],true))throw new \InvalidArgumentException('Ungültige Sperre.');
+        $a=$this->local($start);$b=$this->local($end);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Intervall.');
+        $label=self::text($label,190);if($kind==='external')$label='Belegt (manuell)';
+        return $this->transaction(function()use($advisor,$a,$b,$kind,$label){
+            $args=[$this->org,self::utc($b),self::utc($a)];$scope='';if($advisor!==null){$scope=' AND advisor_id=?';$args[]=$advisor;}
+            if($this->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND starts_at<? AND ends_at>?".$scope.' LIMIT 1',$args))throw new \InvalidArgumentException('Bestehende Termine zuerst stornieren.');
+            $this->run('INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,?,?)',[$this->org,$advisor,self::utc($a),self::utc($b),$kind,$label]);
+            $id=$this->id();$this->audit('block.created','calendar_block',$id);return $id;
+        });
+    }
+    public function removeBlock(int $id):void {
+        $this->requireModule('calendar');$this->transaction(function()use($id){
+            $r=$this->one('SELECT advisor_id FROM calendar_blocks WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Sperre fehlt.');
+            if($r['advisor_id']===null)$this->requireRole('administrator');else $this->advisorScope((int)$r['advisor_id']);
+            $this->run('DELETE FROM calendar_blocks WHERE id=?',[$id]);$this->audit('block.removed','calendar_block',$id);
+        });
+    }
+    private function insertSlot(int $type,int $advisor,\DateTimeImmutable $a):int {
+        $t=$this->type($type,true);$this->advisorScope($advisor);
+        $b=$a->add(new \DateInterval('PT'.$t['duration_minutes'].'M'));
+        if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400||!$this->availability($advisor,$a,$b))throw new \InvalidArgumentException('Zeit außerhalb der verfügbaren Arbeitszeit oder gesperrt.');
+        if($this->one("SELECT id FROM consultation_slots WHERE advisor_id=? AND status<>'cancelled' AND starts_at<? AND ends_at>? LIMIT 1",[$advisor,self::utc($b),self::utc($a)]))throw new \InvalidArgumentException('Termin überschneidet sich.');
+        $this->run('INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at) VALUES(?,?,?,?,?)',[$this->org,$type,$advisor,self::utc($a),self::utc($b)]);
+        $id=$this->id();$this->audit('slot.created','slot',$id);return $id;
+    }
+    public function createSlot(int $type,int $advisor,string $start):int {
+        $this->requireModule('calendar');return $this->transaction(fn()=>$this->insertSlot($type,$advisor,$this->local($start)));
+    }
+    public function series(int $type,int $advisor,string $start,string $until,int $weeks):int {
+        $this->requireModule('calendar');$a=$this->local($start);$end=$this->local($until.'T23:59');
+        if($weeks<1||$weeks>12||$end<$a||$end->getTimestamp()-$a->getTimestamp()>183*86400)throw new \InvalidArgumentException('Serie: höchstens sechs Monate und Intervall 1–12 Wochen.');
+        return $this->transaction(function()use($type,$advisor,$a,$end,$weeks){
+            $this->advisorScope($advisor);$this->type($type,true);
+            $this->run('INSERT INTO session_series(organization_id,type_id,advisor_id,start_date,end_date,local_time,interval_weeks) VALUES(?,?,?,?,?,?,?)',[$this->org,$type,$advisor,$a->format('Y-m-d'),$end->format('Y-m-d'),$a->format('H:i'),$weeks]);
+            $series=$this->id();$time=$a->format('H:i');
+            for($d=$a;$d<=$end;$d=$d->modify('+'.$weeks.' weeks')){
+                $slot=$this->insertSlot($type,$advisor,CalendarRules::local($d->format('Y-m-d'),$time,$a->getTimezone()->getName()));
+                $this->run('INSERT INTO series_slots(series_id,slot_id) VALUES(?,?)',[$series,$slot]);
+            }
+            $this->audit('series.created','series',$series);return $series;
+        });
+    }
+    public function cancelSlot(int $id,string $reason):void {
+        $this->requireModule('appointments');
+        $this->transaction(function()use($id,$reason){
+            $s=$this->one('SELECT * FROM consultation_slots WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Termin fehlt.');
+            $this->advisorScope((int)$s['advisor_id']);
+            if($s['status']==='cancelled')throw new \InvalidArgumentException('Termin bereits storniert.');
+            $reason=self::text($reason,190);
+            if($s['status']==='booked'){
+                $b=$this->one('SELECT id FROM bookings WHERE slot_id=?',[$id])??throw new \RuntimeException('Buchung fehlt.');
+                $this->run('INSERT INTO booking_cancellations(booking_id,organization_id,reason) VALUES(?,?,?)',[$b['id'],$this->org,$reason]);
+                $this->run("UPDATE delivery_jobs SET state='cancelled' WHERE booking_id=? AND state='pending'",[$b['id']]);
+            }
+            $this->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$id]);$this->audit('slot.cancelled','slot',$id);
+        });
+    }
+    public function publicSlots(int $type):array {
+        $this->publicLanding($type);$this->requireModule('appointments');$this->requireModule('calendar');
+        $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND s.starts_at>UTC_TIMESTAMP() AND s.starts_at<DATE_ADD(UTC_TIMESTAMP(),INTERVAL 90 DAY) ORDER BY s.starts_at LIMIT 200",[$this->org,$type]);
+        return array_values(array_filter($list,fn($s)=>$this->availability((int)$s['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at']))));
+    }
+    public function book(int $type,int $slot,string $email,string $name,bool $public=true):int {
+        return $this->transaction(function()use($type,$slot,$email,$name,$public){
+            $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
+            if($public)$this->publicLanding($type);else $this->requireRole('administrator','advisor');
+            $this->type($type,true);
+            $s=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND type_id=? AND id=? AND status='open' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$type,$slot])??throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
+            $this->advisor((int)$s['advisor_id']);if(!$public)$this->advisorScope((int)$s['advisor_id']);
+            if(!$this->availability((int)$s['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at'])))throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
+            $contact=Contacts::createOrFind($this->db,$this->org,$email,$name);
+            $this->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$id=$this->id();
+            $this->run("UPDATE consultation_slots SET status='booked' WHERE id=?",[$slot]);
+            if($this->enabled('reminders')){
+                $this->run("INSERT INTO delivery_jobs(organization_id,booking_id,kind,due_at) VALUES(?,?,'confirmation',UTC_TIMESTAMP()),(?,?,'reminder',GREATEST(UTC_TIMESTAMP(),DATE_SUB(?,INTERVAL 1 DAY)))",[$this->org,$id,$this->org,$id,$s['starts_at']]);
+            }
+            $this->audit('booking.created','booking',$id);return $id;
+        });
+    }
+    public function intake(int $type,string $email,string $name,string $subject,string $body):int {
+        return $this->transaction(function()use($type,$email,$name,$subject,$body){
+            $this->requireModule('questions');$this->publicLanding($type);
+            $contact=Contacts::createOrFind($this->db,$this->org,$email,$name);
+            $id=Questions::create($this->db,$this->org,$contact,$type,ContactInput::subject($subject),ContactInput::body($body));$this->audit('question.created','question',$id);return $id;
+        });
+    }
+    public function question(int $id,string $status,?int $advisor):void {
+        $this->requireModule('questions');$this->requireRole('administrator','advisor');
+        $this->transaction(function()use($id,$status,$advisor){
+            $q=$this->one('SELECT q.status,a.advisor_id FROM questions q LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND q.id=?',[$this->org,$id])??throw new \InvalidArgumentException('Frage fehlt.');
+            if(!$this->role('administrator')&&((int)$q['advisor_id']!==$this->actor()||$advisor!==null))throw new PortalDenied('Nur zugewiesene Fragen.');
+            if($advisor!==null){$this->advisor($advisor);$this->run('INSERT INTO question_assignments(question_id,advisor_id) VALUES(?,?) ON DUPLICATE KEY UPDATE advisor_id=VALUES(advisor_id)',[$id,$advisor]);}
+            if($q['status']!==$status&&!QuestionStatus::change($this->db,$this->org,$id,$q['status'],$status))throw new \InvalidArgumentException('Statuskonflikt.');
+            if(!in_array($status,['open','closed','in_progress'],true))throw new \InvalidArgumentException('Ungültiger Status.');
+            $this->audit('question.updated','question',$id);
+        });
+    }
+    public function processJobs():int {
+        $this->requireModule('reminders');
+        return $this->transaction(function(){
+            $this->run("UPDATE delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots s ON s.id=b.slot_id SET j.state='cancelled' WHERE j.organization_id=? AND j.state='pending' AND (s.status<>'booked' OR s.ends_at<=UTC_TIMESTAMP())",[$this->org]);
+            $n=$this->run("UPDATE delivery_jobs SET state='test_processed',processed_at=UTC_TIMESTAMP() WHERE organization_id=? AND state='pending' AND due_at<=UTC_TIMESTAMP()",[$this->org]);
+            if($n)$this->audit('jobs.test_processed','organization',$this->org);return $n;
+        });
+    }
+}
+final class PortalDenied extends \RuntimeException {}

@@ -49,3 +49,4 @@ jobs:
           php tests/users.php
           php tests/admin_view.php
           php tests/admin_controller.php
+          php tests/portal.php
