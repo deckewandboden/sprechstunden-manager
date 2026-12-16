@@ -49,10 +49,11 @@ function slots(PDO $p,array $topic,string $day): array {
     if($day<$today||$day>$last)return [];
     $start=localDateTime($day,'00:00',$tz);$w=one($p,'SELECT * FROM sm_worktime WHERE user_id=? AND weekday=?',[$topic['advisor_id'],(int)$start->format('N')]);if(!$w)return [];
     $result=[];$d=localDateTime($day,substr($w['starts'],0,5),$tz);$stop=localDateTime($day,substr($w['ends'],0,5),$tz);
+    $busy=graphAvailability($p,(int)$topic['advisor_id'],utcString($d),utcString($stop));
     for($i=0;$d<$stop&&$i<96;$i++,$d=$d->modify('+15 minutes')){
         $end=$d->modify('+'.(int)$topic['duration'].' minutes');
         if($d<=$now->modify('+30 minutes')||$end>$stop)continue;
-        if(slotAvailable($p,(int)$topic['advisor_id'],utcString($d),utcString($end)))$result[]=$d->format('H:i');
+        if(!graphOverlaps($busy,utcString($d),utcString($end))&&slotAvailable($p,(int)$topic['advisor_id'],utcString($d),utcString($end)))$result[]=$d->format('H:i');
     }return $result;
 }
 function advisorHasFuture(PDO $p,int $id): bool {
@@ -138,11 +139,27 @@ function requestBooking(PDO $p,?array $actor,int $topicId,string $date,string $t
     });
 }
 function cancelBooking(PDO $p,array $u,int $id,bool $delete=false): void {
-    needModule($p,'bookings');needWrite($u);schedulingTx($p,function()use($p,$u,$id,$delete){$b=one($p,'SELECT * FROM sm_bookings WHERE id=?',[$id]);if(!$b)throw new InputError('Buchung fehlt.');own($u,(int)$b['advisor_id']);if($b['sync_status']!=='local')throw new InputError('Synchronisierte Termine müssen zuerst extern abgeglichen werden.');
-        if($delete){if($b['status']!=='cancelled')throw new InputError('Bitte zuerst absagen.');run($p,'DELETE FROM sm_bookings WHERE id=?',[$id]);}else run($p,"UPDATE sm_bookings SET status='cancelled',join_url='' WHERE id=?",[$id]);
+    needModule($p,'bookings');needWrite($u);
+    schedulingTx($p,function()use($p,$u,$id,$delete){
+        $b=one($p,'SELECT * FROM sm_bookings WHERE id=?',[$id]);if(!$b)throw new InputError('Buchung fehlt.');own($u,(int)$b['advisor_id']);
+        if(in_array($b['sync_status'],['pending','error'],true))throw new InputError('Zuerst externen Vorgang klären.');
+        if($delete){
+            if($b['status']!=='cancelled')throw new InputError('Bitte zuerst absagen.');
+            run($p,'DELETE FROM sm_bookings WHERE id=?',[$id]);
+        }elseif($b['sync_status']==='synced'){
+            if($b['ends_at']<=gmdate('Y-m-d H:i:s'))throw new InputError('Vergangene Outlook-Termine nicht nachträglich absagen.');
+            graphQueue($p,$u,$b,'cancel');return;
+        }else run($p,"UPDATE sm_bookings SET status='cancelled',join_url='' WHERE id=?",[$id]);
         audit($p,$u,'booking',$id,$delete?'deleted':'cancelled');
     });
 }
 function confirmBooking(PDO $p,array $u,int $id): void {
-    needModule($p,'bookings');needWrite($u);schedulingTx($p,function()use($p,$u,$id){$b=one($p,'SELECT * FROM sm_bookings WHERE id=?',[$id]);if(!$b)throw new InputError('Buchung fehlt.');own($u,(int)$b['advisor_id']);if($b['status']!=='requested'||$b['starts_at']<=gmdate('Y-m-d H:i:s')||!slotAvailable($p,(int)$b['advisor_id'],$b['starts_at'],$b['ends_at'],0,$id))throw new InputError('Termin nicht mehr verfügbar.');run($p,"UPDATE sm_bookings SET status='confirmed' WHERE id=?",[$id]);audit($p,$u,'booking',$id,'confirmed_local');});
+    needModule($p,'bookings');needWrite($u);
+    schedulingTx($p,function()use($p,$u,$id){
+        $b=one($p,'SELECT * FROM sm_bookings WHERE id=?',[$id]);if(!$b)throw new InputError('Buchung fehlt.');own($u,(int)$b['advisor_id']);
+        if($b['status']!=='requested'||$b['sync_status']!=='local'||$b['starts_at']<=gmdate('Y-m-d H:i:s')||!slotAvailable($p,(int)$b['advisor_id'],$b['starts_at'],$b['ends_at'],0,$id))throw new InputError('Termin nicht mehr verfügbar.');
+        graphAssertFree($p,(int)$b['advisor_id'],$b['starts_at'],$b['ends_at']);
+        if(graphMode($p)==='write'){graphQueue($p,$u,$b,'create');return;}
+        run($p,"UPDATE sm_bookings SET status='confirmed' WHERE id=?",[$id]);audit($p,$u,'booking',$id,'confirmed_local');
+    });
 }

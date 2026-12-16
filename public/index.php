@@ -11,7 +11,7 @@ header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
 if(PHP_VERSION_ID<80200){http_response_code(503);echo 'PHP 8.2 oder neuer wird benötigt.';exit;}
-foreach(['Core','Install','Users','Schedule','Domain','View','Pages','PublicPage','Controller'] as $x)require __DIR__.'/../app/'.$x.'.php';
+foreach(['Core','Install','Users','Schedule','Domain','Graph','View','Pages','PublicPage','Controller'] as $x)require __DIR__.'/../app/'.$x.'.php';
 $errors=checkEnvironment();
 if($errors){http_response_code(503);echo '<h1>Systemvoraussetzungen</h1><ul>';foreach($errors as $error)echo '<li>'.e($error).'</li>';echo '</ul>';exit;}
 startSession();
@@ -50,6 +50,7 @@ try {
     }
     $u=current($p);
     if(!$u){if(post())throw new Denied('Bitte anmelden.');redirect('login');}
+    if($route==='graph-callback'){if(post())throw new Denied('Ungültiger Microsoft-Rückruf.');graphCallback($p,$u,$_GET);flash('Microsoft-Konto verbunden. Bitte Verbindung testen.');redirect('profile');}
     if($route==='logout'){if(!post())throw new Denied('Abmeldung muss bestätigt werden.');checkCsrf($_POST);logout();redirect('login');}
     if($route==='profile-image'){$id=integer($_GET,'id');own($u,$id);serveImage(userById($p,$id)['profile_image']);}
     if($route==='admin-avatar'){needAdmin($u);serveImage(userById($p,integer($_GET,'id'))['avatar_image']);}

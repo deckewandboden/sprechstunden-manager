@@ -50,9 +50,9 @@ try:
     a=login('admin@example.invalid','Test-password-123!')
     assert request(a,'users',data={'action':'delete-user','id':1})[0]==200 # denied -> redirect with flash
     passed('authentication and CSRF rejection paths')
-    for route in ['dashboard','organization','users','modules','types','topics','worktime','absences','closed','sessions','bookings','calendar','contacts','questions','reminders','landing-config','audit','system','profile']:
+    for route in ['dashboard','organization','users','modules','types','topics','worktime','absences','closed','sessions','bookings','calendar','contacts','questions','reminders','landing-config','audit','system','profile','integrations']:
         ok(request(a,route),'Abmelden')
-    passed('all 19 admin pages render')
+    passed('all 20 admin pages render')
     save(a,'users',dict(action='save-user',id=0,login_email='advisor@example.invalid',role='advisor',enabled=1,new_password='Advisor-password-123!',**profile('Test Berater')))
     save(a,'users',dict(action='save-user',id=0,login_email='reader@example.invalid',role='reader',enabled=1,new_password='Reader-password-123!',**profile('Test Leser')))
     b=login('advisor@example.invalid','Advisor-password-123!');r=login('reader@example.invalid','Reader-password-123!')
@@ -99,6 +99,23 @@ try:
     ok(request(a,'reminders'),'Bestätigung ausstehend')
     csv=ok(request(a,'csv'));assert 'visitor@example.invalid' in csv and request(b,'csv')[0]==403
     passed('local confirmation, pending reminder, CSV access')
+    # No live Microsoft calls: configure synthetic credentials and verify fail-closed paths.
+    assert request(b,'integrations')[0]==403 and request(r,'integrations')[0]==403
+    graph_cfg=dict(action='graph-config',mode='read',tenant='organizations',client_id='11111111-1111-4111-8111-111111111111',redirect_uri='https://staging.example.invalid/graph-callback.php',client_secret='synthetic-only-secret')
+    h=save(a,'integrations',graph_cfg)
+    assert 'synthetic-only-secret' not in h
+    save(a,'integrations',dict(action='graph-map',id=2,upn='advisor@example.invalid'))
+    h=ok(request(b,'profile'),'advisor@example.invalid')
+    assert 'Mit Microsoft verbinden' in h
+    assert request(b,'graph-callback',{'state':'forged','code':'forged'})[0]==403
+    h=ok(request(anon,'landing',{'slug':'ki-beratung','topic':1,'day':day.isoformat()}),'Kalenderverfügbarkeit kann derzeit nicht zuverlässig geprüft werden')
+    assert '<option value="15:00"' not in h
+    blocked=ok(form(anon,'landing',{**data,'time':'15:00'},{'slug':'ki-beratung','topic':1,'day':day.isoformat()}),'Microsoft-365-Kalender nicht verfügbar')
+    assert 'Ihre Terminanfrage wurde lokal erfasst.' not in blocked
+    denied=ok(form(a,'integrations',{**graph_cfg,'mode':'write','client_secret':''}),'ausdrücklich freigeben')
+    assert 'Änderung gespeichert.' not in denied
+    save(a,'integrations',{**graph_cfg,'mode':'off','client_secret':''})
+    passed('Graph config role restrictions, secret masked, write opt-in, callback state and fail-closed public booking')
     # Unpublish/open route must deny, not simply hide buttons.
     save(a,'landing-config',{**cfg,'mode':'unpublish'},{'id':1})
     assert request(anon,'landing',{'slug':'ki-beratung'})[0]==403

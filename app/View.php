@@ -20,8 +20,9 @@ function formStart(string $route,string $act,array $params=[],bool $upload=false
 }
 function formEnd(string $label='Speichern',?string $cancel=null): string {return '<div class="form-actions sm-actions">'.btn($label).($cancel?linkBtn('Abbrechen',$cancel,[],'secondary-button sm-cancel'):'').'</div></form>';}
 function actionForm(string $route,string $act,int $id,string $label,bool $danger=false,array $extra=[]): string {
-    $s='<form class="sm-inline" method="post" action="'.e(url($route)).'"'.($danger?' data-confirm="Wirklich löschen bzw. absagen?"':'').'>'.csrfInput().hidden('action',$act).hidden('id',$id);foreach($extra as $k=>$v)$s.=hidden($k,$v);
-    return $s.btn($label,$danger?'sm-delete':'sm-secondary').'</form>';
+    $prompt=match($act){'confirm-booking'=>'Outlook-Einladung an den Kontakt verbindlich freigeben?','graph-disconnect'=>'Microsoft-Verbindung wirklich trennen? Offene externe Termine bleiben bestehen.','graph-abandon'=>'Nicht ausgeführten Microsoft-Auftrag verwerfen?',default=>'Wirklich löschen bzw. absagen?'};
+    $s='<form class="sm-inline" method="post" action="'.e(url($route)).'"'.($danger?' data-confirm="'.e($prompt).'"':'').'>'.csrfInput().hidden('action',$act).hidden('id',$id);foreach($extra as $k=>$v)$s.=hidden($k,$v);
+    return $s.btn($label,$act==='confirm-booking'?'sm-save':($danger?'sm-delete':'sm-secondary')).'</form>';
 }
 function panel(string $title,string $body,string $actions=''): string {return '<section class="panel sm-panel"><div class="panel-header"><h2>'.e($title).'</h2>'.$actions.'</div><div class="sm-pad">'.$body.'</div></section>';}
 function title(string $title,string $desc='',string $actions=''): string {return '<div class="page-heading sm-heading"><div><h1>'.e($title).'</h1>'.($desc!==''?'<p>'.e($desc).'</p>':'').'</div>'.$actions.'</div>';}
@@ -57,7 +58,7 @@ function shell(PDO $p,array $u,string $route,string $content): void {
     $links=['sessions'=>['sessions','Sprechstunden','▦'],'bookings'=>['bookings','Beratungstermine','□'],'calendar'=>['calendar','Kalender','▤'],'questions'=>['questions','Fragen','≡'],'contacts'=>['contacts','Kontakte','◎']];
     foreach($links as $r=>$l)if(moduleOn($p,$l[0]))echo navLink($r,$l[1],$route,$l[2]);if(admin($u)&&moduleOn($p,'reminders'))echo navLink('reminders','Erinnerungen',$route,'✉');
     if(admin($u)){
-        $sub=['organization'=>'Unternehmensdaten','users'=>'Benutzer & Rollen','modules'=>'Module','types'=>'Sprechstundentypen','topics'=>'Beratungsthemen','landing-config'=>'Landingpages','worktime'=>'Arbeitszeiten','absences'=>'Abwesenheiten','closed'=>'Feiertage & Sperrtage','audit'=>'Änderungsprotokoll','system'=>'Systemstatus'];$deps=['types'=>'sessions','topics'=>'bookings','landing-config'=>'landing','worktime'=>'calendar','absences'=>'calendar','closed'=>'calendar'];
+        $sub=['organization'=>'Unternehmensdaten','users'=>'Benutzer & Rollen','modules'=>'Module','types'=>'Sprechstundentypen','topics'=>'Beratungsthemen','landing-config'=>'Landingpages','worktime'=>'Arbeitszeiten','absences'=>'Abwesenheiten','closed'=>'Feiertage & Sperrtage','audit'=>'Änderungsprotokoll','integrations'=>'Integrationen & Konnektoren','system'=>'Systemstatus'];$deps=['types'=>'sessions','topics'=>'bookings','landing-config'=>'landing','worktime'=>'calendar','absences'=>'calendar','closed'=>'calendar'];
         echo '<div class="nav-divider"></div><details class="sm-nav-details"'.(isset($sub[$route])?' open':'').'><summary>Organisation &amp; Stammdaten</summary><div class="sm-subnav">';foreach($sub as $r=>$n)if(!isset($deps[$r])||moduleOn($p,$deps[$r]))echo navLink($r,$n,$route);echo '</div></details>';
     }elseif(moduleOn($p,'calendar')){echo navLink('worktime','Meine Arbeitszeiten',$route,'◷').navLink('absences','Meine Abwesenheiten',$route,'▧');}
     echo navLink('profile','Meine Einstellungen',$route,'⚙').'</nav><div class="sidebar-footer"><span>SprechstundenManager</span><small>'.e(VERSION).'</small></div></aside><div class="main-column"><header class="topbar"><button type="button" class="secondary-button sm-mobile-menu" data-menu aria-expanded="false">Menü</button>';

@@ -39,7 +39,7 @@ function dashboardPage(PDO $p,array $u): string {
     foreach($stats as [$l,$v,$r])$html.='<a class="sm-stat" href="'.e(url($r)).'"><span>'.e($l).'</span><strong>'.e($v).'</strong></a>';
     $html.='</div>';
     if(moduleOn($p,'sessions'))$html.=panel('Nächste Sprechstunden',sessionsTable($p,$u,true),linkBtn('Alle Sprechstunden','sessions'));
-    if(admin($u))$html.=panel('Systemstatus','<p>'.pill('Lokale PHP-/Datenbankanwendung','good').' '.pill('Graph / SMTP noch nicht angebunden','warn').'</p><p>Beratungsanfragen werden lokal gespeichert. Es werden keine externen Termine oder E-Mails erzeugt.</p>',linkBtn('Systemdiagnose','system'));
+    if(admin($u))$html.=panel('Systemstatus','<p>'.pill('Lokale PHP-/Datenbankanwendung','good').' '.pill(graphModeLabel(graphMode($p)),'warn').'</p><p>Beratungsanfragen und Microsoft-Konnektor haben getrennte Zustände. SMTP ist noch nicht angebunden.</p>',linkBtn('Systemdiagnose','system'));
     return $html;
 }
 function organizationPage(PDO $p,array $u): string {
@@ -63,7 +63,7 @@ function usersPage(PDO $p,array $u): string {
 function profilePage(PDO $p,array $u): string {
     $f=formStart('profile','profile').field('name','Name',$u['name']).field('display_email','Anmelde-E-Mail',$u['login_email'],'email',false,'disabled').profileFields($u).selectField('theme','Darstellung',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$u['theme']).formEnd();
     $pw=formStart('profile','password').field('current','Aktuelles Passwort','','password',true,'autocomplete="current-password"').field('password','Neues Passwort','','password',true,'autocomplete="new-password"').field('confirm','Wiederholung','','password',true,'autocomplete="new-password"').formEnd('Passwort ändern');
-    return title('Meine Einstellungen','Persönliches Profil und Anmeldesicherheit.').panel('Profil',$f.imageEditor($u,'profile_image','profile',$u)).panel('Passwort',$pw);
+    return title('Meine Einstellungen','Persönliches Profil und Anmeldesicherheit.').panel('Profil',$f.imageEditor($u,'profile_image','profile',$u)).panel('Passwort',$pw).($u['role']!=='reader'?panel('Microsoft-365-Kalender',graphProfilePanel($p,$u)):'');
 }
 function modulesPage(PDO $p,array $u): string {
     needAdmin($u);$m=moduleMap($p);$h=formStart('modules','modules').'<div class="sm-modules">';
@@ -126,14 +126,24 @@ function contactFields(array $v=[]): string {return field('first_name','Vorname'
 function bookingPage(PDO $p,array $u): string {
     needModule($p,'bookings');$list=[];$opts=activeTopicOptions($p,$u);
     foreach(scoped($p,$u,'SELECT b.*,t.title,u.name advisor,c.first_name,c.last_name FROM sm_bookings b JOIN sm_topics t ON t.id=b.topic_id JOIN sm_users u ON u.id=b.advisor_id JOIN sm_contacts c ON c.id=b.contact_id','b.advisor_id') as $x){
-        $act='';if($u['role']!=='reader'){if($x['status']==='requested')$act.=actionForm('bookings','confirm-booking',(int)$x['id'],'Lokal bestätigen');if($x['status']!=='cancelled')$act.=actionForm('bookings','cancel-booking',(int)$x['id'],'Absagen',true);else $act.=actionForm('bookings','delete-booking',(int)$x['id'],'Löschen',true);}
-        $list[]=[$x['title'],$x['first_name'].' '.$x['last_name'],raw(e(localString($p,$x['starts_at'])),$x['starts_at']),$x['advisor'],raw(pill(statusLabel($x['status']),$x['status']==='requested'?'warn':'good')),raw($act)];
+        $act='';$sync=$x['sync_status'];$job=graphJobStatus($p,(int)$x['id']);$id=(int)$x['id'];$label=$sync==='synced'&&$x['status']==='confirmed'?'Outlook bestätigt':statusLabel($x['status']);
+        if($u['role']!=='reader'){
+            if($sync==='local'&&$x['status']==='requested')$act.=actionForm('bookings','confirm-booking',$id,graphMode($p)==='write'?'Outlook-Einladung freigeben':'Lokal bestätigen',graphMode($p)==='write');
+            if(in_array($sync,['local','synced'],true)){
+                if($x['status']!=='cancelled')$act.=actionForm('bookings','cancel-booking',$id,'Absagen',true);else $act.=actionForm('bookings','delete-booking',$id,'Löschen',true);
+            }
+            if($job&&$job['status']==='failed')$act.=actionForm('bookings','graph-retry',$id,'Erneut versuchen').actionForm('bookings','graph-abandon',$id,'Auftrag verwerfen',true);
+        }
+        if($x['join_url']&&$sync==='synced'&&$x['status']==='confirmed')$act.='<a class="secondary-button" target="_blank" rel="noopener noreferrer" href="'.e($x['join_url']).'">Teams öffnen</a>';
+        $syncLabel=match($sync){'local'=>'Lokal','pending'=>'Microsoft-Auftrag vorgemerkt','synced'=>'Outlook synchronisiert','error'=>$job&&$job['status']==='uncertain'?'Ausgang unklar – manuell prüfen':'Synchronisierung fehlgeschlagen',default=>$sync};
+        if($job&&$job['result_code'])$syncLabel.=' · '.graphResultLabel($job['result_code']);
+        $list[]=[$x['title'],$x['first_name'].' '.$x['last_name'],raw(e(localString($p,$x['starts_at'])),$x['starts_at']),$x['advisor'],raw(pill($label,$x['status']==='requested'?'warn':'good')),raw(pill($syncLabel,$sync==='synced'?'good':'warn')),raw($act)];
     }
-    $h=title('Beratungstermine','Lokale Vormerkungen und Bestätigung. Outlook/Teams und E-Mails sind noch nicht angebunden.').panel('Termine',table(['Thema','Kontakt','Beginn','Berater','Status','Aktionen'],$list,'bookings'));
+    $h=title('Beratungstermine',graphModeLabel(graphMode($p)).'. Persönliche Anfragen werden bis zur erfolgreichen Outlook-Einladung nicht als extern bestätigt angezeigt.').panel('Termine',table(['Thema','Kontakt','Beginn','Berater','Status','Kalendersynchronisierung','Aktionen'],$list,'bookings'));
     if($u['role']!=='reader'&&$opts){
-        $topic=isset($_GET['topic'])?integer($_GET,'topic'):array_key_first($opts);if(!isset($opts[$topic]))$topic=array_key_first($opts);$date=isset($_GET['day'])?dateValue($_GET,'day'):(new DateTimeImmutable('tomorrow',zone($p)))->format('Y-m-d');$t=one($p,'SELECT * FROM sm_topics WHERE id=?',[$topic]);$slots=$t?slots($p,$t,$date):[];
+        $topic=isset($_GET['topic'])?integer($_GET,'topic'):array_key_first($opts);if(!isset($opts[$topic]))$topic=array_key_first($opts);$date=isset($_GET['day'])?dateValue($_GET,'day'):(new DateTimeImmutable('tomorrow',zone($p)))->format('Y-m-d');$t=one($p,'SELECT * FROM sm_topics WHERE id=?',[$topic]);$availabilityError=false;try{$slots=$t?slots($p,$t,$date):[];}catch(GraphFailure){$slots=[];$availabilityError=true;}
         $f='<form method="get" class="sm-form" action="index.php">'.hidden('r','bookings').selectField('topic','Thema',$opts,$topic).field('day','Datum',$date,'date').btn('Verfügbarkeit prüfen','sm-secondary').'</form>';
-        if($slots)$f.=formStart('bookings','request-booking').hidden('topic',$topic).hidden('date',$date).selectField('time','Verfügbare Uhrzeit',array_combine($slots,$slots)).contactFields().formEnd('Termin vormerken');else $f.='<p>Keine freien lokalen Zeitfenster an diesem Tag.</p>';
+        if($slots)$f.=formStart('bookings','request-booking').hidden('topic',$topic).hidden('date',$date).selectField('time','Verfügbare Uhrzeit',array_combine($slots,$slots)).contactFields().formEnd('Termin vormerken');else $f.='<p>'.($availabilityError?'Outlook-Verfügbarkeit nicht prüfbar.':'Keine freien Zeitfenster an diesem Tag.').'</p>';
         $h.=panel('Persönlichen Termin vormerken',$f);
     }return $h;
 }
@@ -143,8 +153,20 @@ function calendarPage(PDO $p,array $u): string {
     $from=localDateTime($month.'-01','00:00',zone($p));$to=$from->modify('+1 month');$args=[utcString($to),utcString($from)];$where=$who?' AND s.advisor_id=?':'';if($who)$args[]=$who;
     $list=[];foreach(rows($p,"SELECT s.starts_at,s.ends_at,t.title,u.name FROM sm_sessions s JOIN sm_types t ON t.id=s.type_id JOIN sm_users u ON u.id=s.advisor_id WHERE s.status='scheduled' AND s.starts_at<? AND s.ends_at>?".$where,$args) as $x)$list[]=[raw(e(localString($p,$x['starts_at'])),$x['starts_at']),localString($p,$x['ends_at']),moduleOn($p,'sessions')?$x['title']:'Termin reserviert',$x['name'],'Sprechstunde'];
     foreach(rows($p,"SELECT s.starts_at,s.ends_at,t.title,u.name FROM sm_bookings s JOIN sm_topics t ON t.id=s.topic_id JOIN sm_users u ON u.id=s.advisor_id WHERE s.status<>'cancelled' AND s.starts_at<? AND s.ends_at>?".$where,$args) as $x)$list[]=[raw(e(localString($p,$x['starts_at'])),$x['starts_at']),localString($p,$x['ends_at']),moduleOn($p,'bookings')?$x['title']:'Termin reserviert',$x['name'],'Beratung'];
+    $messages=[];$mode=graphMode($p);
+    if($mode!=='off'){
+        $counselors=$who?[$who=>$opt[$who]]:array_filter($opt,fn($k)=>$k!==0,ARRAY_FILTER_USE_KEY);
+        if(count($counselors)>5){$messages[]='Bei mehr als fünf Beratern bitte einen Berater auswählen, um dessen Outlook-Kalender abzurufen.';$counselors=[];}
+        foreach($counselors as $id=>$name){
+            try{$own=(int)$id===(int)$u['id'];$events=graphEvents(graphToken($p,(int)$id),$args[0],$args[1],$own);
+                foreach($events as $x)$list[]=[raw(e(localString($p,$x['start'])),$x['start']),localString($p,$x['end']),$x['title'],$name,$x['busy']?'Outlook · Belegt':'Outlook · Frei'];
+            }catch(InputError){$messages[]=$name.': Outlook-Verfügbarkeit nicht abrufbar.';}
+        }
+    }
     usort($list,fn($a,$b)=>strcmp($a[0][1],$b[0][1]));$f='<form method="get" class="sm-form" action="index.php">'.hidden('r','calendar').(admin($u)?selectField('who','Berater',[0=>'Alle Berater']+$opt,$who):'').field('month','Monat',$month,'month').btn('Anzeigen','sm-secondary').'</form>';
-    return title('Kalender','Lokale Termine. Noch keine Outlook-Synchronisation.').panel('Zeitraum',$f).panel('Terminübersicht',table(['Beginn','Ende','Titel','Berater','Art'],$list,'calendar'));
+    $notice=$messages?'<ul class="sm-errors">'.implode('',array_map(fn($m)=>'<li>'.e($m).'</li>',$messages)).'</ul>':'';
+    return title('Kalender',graphModeLabel($mode).'. Fremde Outlook-Termine ausschließlich als reservierte Zeit.').panel('Zeitraum',$f.$notice).panel('Terminübersicht',table(['Beginn','Ende','Titel','Berater','Art'],$list,'calendar'));
+
 }
 function contactsPage(PDO $p,array $u): string {
     needModule($p,'contacts');$list=[];foreach(contactsFor($p,$u) as $x)$list[]=[$x['first_name'],$x['last_name'],$x['company'],$x['email'],raw(admin($u)?linkBtn('Bearbeiten','contacts',['id'=>$x['id']]).actionForm('contacts','delete-contact',(int)$x['id'],'Löschen',true):'')];
@@ -193,11 +215,32 @@ function auditPage(PDO $p,array $u): string {
     return title('Änderungsprotokoll','Letzte 1.000 protokollierte Aktionen.').panel('Verlauf',table(['Datum','Bearbeiter','Bereich','Datensatz','Aktion','Änderungen'],$list,'audit'));
 }
 function systemPage(PDO $p,array $u): string {
-    needAdmin($u);$info=[['Anwendung',VERSION],['PHP',PHP_VERSION],['Datenbank',(string)scalar($p,'SELECT VERSION()')],['Schema',(string)scalar($p,'SELECT MAX(version) FROM sm_migrations')],['Zeitzone',settings($p)['timezone']],['Microsoft Graph','Nicht angebunden'],['SMTP / Cron','Kein Versand aktiv'],['Betrieb','Staging / lokale Vormerkungen']];
+    needAdmin($u);$info=[['Anwendung',VERSION],['PHP',PHP_VERSION],['Datenbank',(string)scalar($p,'SELECT VERSION()')],['Schema',(string)scalar($p,'SELECT MAX(version) FROM sm_migrations')],['Zeitzone',settings($p)['timezone']],['Microsoft Graph',graphModeLabel(graphMode($p))],['Graph-Aufträge', (string)scalar($p,"SELECT COUNT(*) FROM sm_graph_jobs WHERE status IN ('queued','running','failed','uncertain')")],['SMTP','Kein Versand aktiv'],['Betrieb','Staging / lokale Vormerkungen']];
     return title('Systemstatus','Statusmeldungen zeigen ausschließlich tatsächlich vorhandene Funktionen.').panel('Umgebung',table(['Bereich','Status'],$info,'system'));
 }
 function pageFor(PDO $p,array $u,string $route): string {
     return match($route){
-        'dashboard'=>dashboardPage($p,$u),'organization'=>organizationPage($p,$u),'users'=>usersPage($p,$u),'profile'=>profilePage($p,$u),'modules'=>modulesPage($p,$u),'types'=>typesPage($p,$u),'topics'=>topicsPage($p,$u),'worktime'=>worktimePage($p,$u),'absences'=>absencesPage($p,$u),'closed'=>closedPage($p,$u),'sessions'=>sessionsPage($p,$u),'bookings'=>bookingPage($p,$u),'calendar'=>calendarPage($p,$u),'contacts'=>contactsPage($p,$u),'questions'=>questionsPage($p,$u),'reminders'=>remindersPage($p,$u),'landing-config'=>landingConfigPage($p,$u),'audit'=>auditPage($p,$u),'system'=>systemPage($p,$u),default=>throw new InputError('Seite nicht gefunden.')
+        'dashboard'=>dashboardPage($p,$u),'organization'=>organizationPage($p,$u),'users'=>usersPage($p,$u),'profile'=>profilePage($p,$u),'modules'=>modulesPage($p,$u),'types'=>typesPage($p,$u),'topics'=>topicsPage($p,$u),'worktime'=>worktimePage($p,$u),'absences'=>absencesPage($p,$u),'closed'=>closedPage($p,$u),'sessions'=>sessionsPage($p,$u),'bookings'=>bookingPage($p,$u),'calendar'=>calendarPage($p,$u),'contacts'=>contactsPage($p,$u),'questions'=>questionsPage($p,$u),'reminders'=>remindersPage($p,$u),'landing-config'=>landingConfigPage($p,$u),'audit'=>auditPage($p,$u),'integrations'=>graphAdminPage($p,$u),'system'=>systemPage($p,$u),default=>throw new InputError('Seite nicht gefunden.')
     };
+}
+function graphModeLabel(string $mode): string {return ['off'=>'Microsoft Graph deaktiviert (nur lokal)','read'=>'Microsoft Graph: Kalenderabgleich','write'=>'Microsoft Graph: Kalenderabgleich und freigegebene Einladungen'][$mode]??'Microsoft Graph unbekannt';}
+function graphResultLabel(string $code): string {return [''=>'–','created'=>'Einladung erstellt','created_no_teams_link'=>'Einladung erstellt, Teams-Link fehlt','cancelled'=>'Absage erstellt','interrupted'=>'Unterbrochener Auftrag','outlook_conflict'=>'Outlook-Zeitfenster mittlerweile belegt','local_conflict'=>'Lokale Kollision','disabled'=>'Integration deaktiviert','not_connected'=>'Konto nicht verbunden','transport'=>'Verbindung unterbrochen','booking_changed'=>'Buchung geändert','event_id_missing'=>'Keine eindeutige Termin-ID','scope_missing'=>'Berechtigung fehlt','internal'=>'Interner Fehler'][$code]??'Microsoft-Auftrag prüfen';}
+function graphAccountLabel(?array $a): string {return !$a?'Nicht zugeordnet':(!$a['token_box']?'Nicht verbunden':(graphScopeAllows($a['scope'],true)?'Verbunden · Lesen/Schreiben':'Verbunden · Lesen'));}
+function graphProfilePanel(PDO $p,array $u): string {
+    $id=(int)$u['id'];$a=graphAccount($p,$id);$cfg=graphConfig($p);
+    $h='<p>'.e(graphAccountLabel($a)).'</p>';
+    if(!$a)return $h.'<p>Der Administrator muss zuerst Ihr Microsoft-Konto zuordnen.</p>';
+    $h.='<p>Microsoft-Konto: <strong>'.e($a['expected_upn']).'</strong></p><p>Letzter erfolgreicher Verbindungs-/Kalendertest: '.e($a['checked_at']?$a['checked_at'].' UTC':'Noch kein Test').'</p>';
+    if($cfg['mode']!=='off')$h.=actionForm('profile','graph-connect',$id,$a['token_box']?'Erneut mit Microsoft verbinden':'Mit Microsoft verbinden');
+    if($a['token_box'])$h.=($cfg['mode']!=='off'?actionForm('profile','graph-check',$id,'Kalenderverbindung testen'):'').actionForm('profile','graph-disconnect',$id,'Verbindung trennen',true);
+    return $h.'<p>Nur Sie verbinden Ihr eigenes Microsoft-Konto. Die Verbindung dient der Verfügbarkeit und – bei freigegebenem Schreibmodus – Ihren Beratungseinladungen. Fremde Kalendereinträge erscheinen ohne Betreff.</p>';
+}
+function graphAdminPage(PDO $p,array $u): string {
+    needAdmin($u);$c=graphConfig($p);$id=getId();$accounts=rows($p,"SELECT u.id,u.name,a.expected_upn,a.token_box IS NOT NULL has_token,a.scope,a.checked_at FROM sm_users u LEFT JOIN sm_graph_accounts a ON a.user_id=u.id WHERE u.enabled=1 AND u.role IN ('admin','advisor') ORDER BY u.name");$data=[];
+    foreach($accounts as $a){$st=$a['expected_upn']===null?'Nicht zugeordnet':(!$a['has_token']?'Nicht verbunden':(graphScopeAllows($a['scope'],true)?'Lesen / Schreiben':'Lesen'));$data[]=[$a['name'],$a['expected_upn']??'–',raw(pill($st,$a['has_token']?'good':'warn')),$a['checked_at']??'–',raw(linkBtn('Zuordnen','integrations',['id'=>$a['id']]))];}
+    $opts=advisorOptions($p,$u);if($id&&!isset($opts[$id]))throw new InputError('Berater nicht verfügbar.');$a=$id?graphAccount($p,$id):null;
+    $form=formStart('integrations','graph-config').selectField('mode','Betriebsmodus',['off'=>'Aus – nur lokale Termine','read'=>'Lesend – Outlook-Verfügbarkeit erforderlich','write'=>'Lesen und Schreiben – Einladungen nach Freigabe'],$c['mode']).field('tenant','Mandanten-ID oder organizations',$c['tenant'],required:false).field('client_id','Anwendungs-ID (Client)',$c['client_id'],required:false).field('redirect_uri','Exakte HTTPS-Callback-URL',$c['redirect_uri'],'url',false,'placeholder="https://staging.example.org/graph-callback.php"').field('client_secret',$c['secret_box']?'Neues Client Secret (optional; derzeit gespeichert)':'Client Secret','','password',false,'autocomplete="new-password"').tick('approve_write','Ich gebe reale Kalendereinträge, Einladungen und Absagen ausdrücklich frei.',false).formEnd();
+    $mapping=$opts?($id?formStart('integrations','graph-map').hidden('id',$id).'<p>Berater: <strong>'.e($opts[$id]).'</strong></p>'.field('upn','Microsoft-Anmeldename (UPN, leer = Zuordnung entfernen)',$a['expected_upn']??'','email',false).formEnd('Zuordnung speichern'):'<p>Wählen Sie in der Tabelle den Berater aus, dessen Microsoft-Konto zugeordnet werden soll.</p>'):'<p>Keine Berater vorhanden.</p>';
+    $jobs=[];foreach(rows($p,'SELECT j.id,j.booking_id,j.kind,j.status,j.result_code,j.attempts,j.created_at FROM sm_graph_jobs j ORDER BY j.id DESC LIMIT 200') as $j)$jobs[]=[$j['id'],$j['booking_id'],$j['kind']==='create'?'Einladung':'Absage',$j['status'],graphResultLabel($j['result_code']),$j['attempts'],$j['created_at']];
+    return title('Integrationen & Konnektoren','Microsoft 365 und Outlook. Der Schreibmodus ist standardmäßig deaktiviert.').panel('Microsoft Graph', '<p>'.e(graphModeLabel($c['mode'])).' · PHP cURL: '.(extension_loaded('curl')?'vorhanden':'fehlt').'</p>'.$form).panel('Kalenderzuordnung',table(['Berater','Microsoft-UPN','Verbindung','Letzter Test (UTC)','Aktionen'],$data,'graph-accounts').$mapping).panel('Auftragswarteschlange','<p>Nur der private PHP-CLI-Worker verarbeitet freigegebene Einladungen und Absagen. Unklare Ausgänge werden nicht automatisch wiederholt.</p><code>php bin/graph-worker.php</code>'.table(['Auftrag','Buchung','Aktion','Status','Ergebnis','Versuche','Erstellt (UTC)'],$jobs,'graph-jobs'));
 }

@@ -5,6 +5,7 @@ require __DIR__.'/../app/Core.php';
 require __DIR__.'/../app/Schedule.php';
 require __DIR__.'/../app/Domain.php';
 require __DIR__.'/../app/PublicPage.php';
+require __DIR__.'/../app/Graph.php';
 $n=0;
 function test(string $label,callable $fn): void {global $n;if(!$fn())throw new \RuntimeException('FAIL '.$label);$n++;echo "PASS $label\n";}
 function rejects(callable $fn): bool {try{$fn();return false;}catch(InputError|Denied){return true;}}
@@ -30,4 +31,13 @@ test('zero ID',fn()=>integer(['id'=>'0'],'id',0)===0);
 test('bad integer array',fn()=>rejects(fn()=>integer(['id'=>[]],'id')));
 test('calendar escaping',fn()=>icsEscape("A,B;C\nD")==='A\\,B\\;C\\nD');
 test('calendar folding',fn()=>max(array_map('strlen',explode("\r\n",icsFold(str_repeat('ü',90)))))<=75);
+test('graph endpoints fixed',fn()=>graphEndpoint('https://graph.microsoft.com/v1.0/me/calendarView?x=1','graph')&&!graphEndpoint('https://graph.microsoft.com.evil.invalid/v1.0/me/calendarView','graph')&&!graphEndpoint('https://graph.microsoft.com@evil.invalid/v1.0/me/calendarView','graph'));
+test('Graph pagination endpoint bounded',fn()=>!graphEndpoint('https://graph.microsoft.com/v1.0/users','graph'));
+test('Graph callback exact',fn()=>graphRedirectUri('https://staging.example.invalid/graph-callback.php')&&!graphRedirectUri('http://staging.example.invalid/graph-callback.php')&&!graphRedirectUri('https://staging.example.invalid/graph-callback.php?x=1'));
+test('least privilege scopes',fn()=>graphScopeAllows('User.Read Calendars.ReadBasic')&&!graphScopeAllows('Calendars.ReadBasic',true)&&graphScopeAllows('Calendars.ReadWrite',true));
+test('Graph UTC date',fn()=>graphDate(['dateTime'=>'2027-01-11T09:30:00.0000000','timeZone'=>'UTC'])==='2027-01-11 09:30:00');
+test('Graph non-UTC rejected',fn()=>rejects(fn()=>graphDate(['dateTime'=>'2027-01-11T09:30:00','timeZone'=>'Europe/Berlin'])));
+test('Graph overlap boundary',fn()=>graphOverlaps([['start'=>'2027-01-11 09:00:00','end'=>'2027-01-11 10:00:00','busy'=>true]],'2027-01-11 09:59:00','2027-01-11 11:00:00')&&!graphOverlaps([['start'=>'2027-01-11 09:00:00','end'=>'2027-01-11 10:00:00','busy'=>true]],'2027-01-11 10:00:00','2027-01-11 11:00:00'));
+test('Teams URL only',fn()=>graphJoin('https://teams.microsoft.com/l/meetup-join/test')!==''&&graphJoin('https://teams.microsoft.com.evil.invalid/test')==='');
+test('Graph transaction UUID',fn()=>graphUuid(graphTxid()));
 echo "$n unit tests PASS\n";

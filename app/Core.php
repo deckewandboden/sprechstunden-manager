@@ -5,14 +5,14 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
-const VERSION = 'R08-alpha.1';
-const SCHEMA = '001';
+const VERSION = 'R09-alpha.1';
+const SCHEMA = '002';
 const ROOT = __DIR__ . '/..';
 const STORAGE = ROOT . '/storage';
 const CONFIG = STORAGE . '/config.json';
 const SETUP_KEY = STORAGE . '/setup.key';
 
-final class InputError extends RuntimeException {}
+class InputError extends RuntimeException {}
 final class Denied extends RuntimeException {}
 function e(mixed $v): string {return htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');}
 function url(string $route, array $params = []): string {return 'index.php?' . http_build_query(['r'=>$route]+$params);}
@@ -97,7 +97,7 @@ function startSession(): void {
     ini_set('session.use_strict_mode','1');ini_set('session.use_only_cookies','1');ini_set('session.use_trans_sid','0');
     session_name('SM'.substr(hash('sha256',realpath(ROOT)?:ROOT),0,16));
     $path=str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME']??'/index.php'));if($path==='.'||$path==='\\')$path='/';
-    session_set_cookie_params(['lifetime'=>0,'path'=>rtrim($path,'/').'/','secure'=>secureRequest(),'httponly'=>true,'samesite'=>'Strict']);
+    session_set_cookie_params(['lifetime'=>0,'path'=>rtrim($path,'/').'/','secure'=>secureRequest(),'httponly'=>true,'samesite'=>'Lax']);
     session_start();if(!isset($_SESSION['csrf']))$_SESSION['csrf']=bin2hex(random_bytes(32));
 }
 function csrf(): string {return (string)($_SESSION['csrf']??'');}

@@ -51,7 +51,7 @@ function install(array $a): void {
         $locked=(int)scalar($p,'SELECT GET_LOCK(?,5)',[$lockName])===1;if(!$locked)throw new InputError('Datenbankinstallation läuft bereits.');
         $tables=rows($p,'SELECT TABLE_NAME AS table_name FROM information_schema.tables WHERE table_schema=DATABASE()');
         // Dedicated DB only. Never run DDL on a foreign application DB.
-        $allowed=['sm_migrations','sm_settings','sm_users','sm_modules','sm_audit','sm_rate','sm_contacts','sm_types','sm_topics','sm_topics_types','sm_landingpages','sm_worktime','sm_absences','sm_closed_days','sm_sessions','sm_bookings','sm_questions','sm_reminders'];
+        $allowed=['sm_migrations','sm_settings','sm_users','sm_modules','sm_audit','sm_rate','sm_contacts','sm_types','sm_topics','sm_topics_types','sm_landingpages','sm_worktime','sm_absences','sm_closed_days','sm_sessions','sm_bookings','sm_questions','sm_reminders','sm_graph_config','sm_graph_accounts','sm_graph_jobs'];
         foreach($tables as $t)if(!in_array($t['table_name'],$allowed,true))throw new InputError('Bitte eine eigene leere Datenbank verwenden.');
         if(in_array('sm_users',array_column($tables,'table_name'),true)&&(int)scalar($p,'SELECT COUNT(*) FROM sm_users')!==0)throw new InputError('Datenbank enthält bereits Benutzer. Keine Neuinstallation darüber möglich.');
         migrate($p);

@@ -20,7 +20,7 @@ function logoUpdate(PDO $p,array $u,array $a,bool $remove): void {
 function action(PDO $p,array $u,string $route,array $a): array {
     checkCsrf($a);$act=text($a,'action',50);$params=[];
     $allow=[
-        'organization'=>['org','logo','logo-remove'],'users'=>['save-user','delete-user','image','image-remove'],'profile'=>['profile','password','image','image-remove'],'modules'=>['modules'],'types'=>['save-type','delete-type'],'topics'=>['save-topic','delete-topic'],'worktime'=>['save-worktime','delete-worktime'],'absences'=>['save-absence','delete-absence'],'closed'=>['save-closed','delete-closed'],'sessions'=>['save-session','cancel-session','delete-session'],'bookings'=>['request-booking','confirm-booking','cancel-booking','delete-booking'],'contacts'=>['save-contact','delete-contact'],'questions'=>['save-question','delete-question'],'reminders'=>['pause-reminder','resume-reminder','withdraw-reminder','delete-reminder'],'landing-config'=>['save-landing']
+        'organization'=>['org','logo','logo-remove'],'users'=>['save-user','delete-user','image','image-remove'],'profile'=>['profile','password','image','image-remove','graph-connect','graph-check','graph-disconnect'],'integrations'=>['graph-config','graph-map'],'modules'=>['modules'],'types'=>['save-type','delete-type'],'topics'=>['save-topic','delete-topic'],'worktime'=>['save-worktime','delete-worktime'],'absences'=>['save-absence','delete-absence'],'closed'=>['save-closed','delete-closed'],'sessions'=>['save-session','cancel-session','delete-session'],'bookings'=>['request-booking','confirm-booking','cancel-booking','delete-booking','graph-retry','graph-abandon'],'contacts'=>['save-contact','delete-contact'],'questions'=>['save-question','delete-question'],'reminders'=>['pause-reminder','resume-reminder','withdraw-reminder','delete-reminder'],'landing-config'=>['save-landing']
     ];
     if(!in_array($act,$allow[$route]??[],true))throw new Denied('Aktion nicht zulässig.');
     switch($act){
@@ -31,6 +31,13 @@ function action(PDO $p,array $u,string $route,array $a): array {
         case 'image':case 'image-remove':
             $id=integer($a,'id');if($route==='users')needAdmin($u);else if($id!==(int)$u['id']||($a['kind']??'')!=='profile_image')throw new Denied('Nur eigenes Profilbild.');
             setImage($p,$u,$id,choice($a,'kind',['profile_image','avatar_image']),$_FILES,$act==='image-remove');if($route==='users')$params=['id'=>$id];break;
+        case 'graph-config':graphSaveConfig($p,$u,$a);break;
+        case 'graph-map':graphMap($p,$u,$a);break;
+        case 'graph-connect':graphBegin($p,$u);break;
+        case 'graph-check':graphCheckOwn($p,$u);break;
+        case 'graph-disconnect':graphDisconnect($p,$u);break;
+        case 'graph-retry':graphRetry($p,$u,integer($a,'id'));break;
+        case 'graph-abandon':graphAbandon($p,$u,integer($a,'id'));break;
         case 'profile':saveProfile($p,$u,$a);break;
         case 'password':changePassword($p,$u,$a);break;
         case 'modules':saveModules($p,$u,$a);break;

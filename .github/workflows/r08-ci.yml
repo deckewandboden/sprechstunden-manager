@@ -1,7 +1,7 @@
-name: R08 PHP + MariaDB
+name: R09 PHP + MariaDB + Graph
 on:
   push:
-    branches: [r08-php-foundation, main]
+    branches: [r08-php-foundation, r09-microsoft-graph, main]
   pull_request:
     branches: [main]
 permissions:
@@ -32,10 +32,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: PHP runtime
         run: |
-          command -v php >/dev/null && php -r 'exit(extension_loaded("pdo_mysql")&&extension_loaded("mbstring")?0:1);' || { sudo apt-get update && sudo apt-get install -y php-cli php-mysql php-mbstring; }
+          command -v php >/dev/null && php -r 'exit(extension_loaded("pdo_mysql")&&extension_loaded("mbstring")&&extension_loaded("curl")?0:1);' || { sudo apt-get update && sudo apt-get install -y php-cli php-mysql php-mbstring php-curl; }
           php -v
           php -m
-          php -r 'foreach (["pdo_mysql","mbstring","openssl","fileinfo","session"] as $x) if(!extension_loaded($x)) {fwrite(STDERR,"Missing $x\n"); exit(1);}'
+          php -r 'foreach (["pdo_mysql","mbstring","openssl","fileinfo","session","curl"] as $x) if(!extension_loaded($x)) {fwrite(STDERR,"Missing $x\n"); exit(1);}'
       - name: PHP syntax
         run: find app public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: JavaScript syntax
@@ -47,3 +47,4 @@ jobs:
           SM_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
         run: |
           python3 tests/integration_http.py || { tail -100 /tmp/sm-http-test.log; exit 1; }
+          php tests/graph_integration.php

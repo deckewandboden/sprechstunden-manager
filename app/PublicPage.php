@@ -13,7 +13,7 @@ function landingRender(PDO $p,int $type,array $cfg,bool $preview=false,string $m
     $photo=$pr['avatar']?'<img src="'.e($preview?url('admin-avatar',['id'=>$who]):url('public-avatar',['slug'=>$slug])).'" alt="'.e($pr['name']).'">':'';
     headHtml($cfg['title']);echo '<body class="sm-public" style="--sm-accent:'.e($accent).'"><header>'.brand($s).'<div>'.e(implode(' · ',array_filter([$pr['phone'],$pr['email']]))).'</div></header>';
     if($preview)echo '<div class="notice">Gespeicherter Entwurf · keine Formularübermittlung '.linkBtn('Zur Konfiguration','landing-config',['id'=>$type]).'</div>';
-    else echo '<div class="notice">Testbetrieb: Termine und Fragen werden lokal erfasst. Kein automatischer E-Mail-Versand.</div>';
+    else echo '<div class="notice">'.e(graphMode($p)==='off'?'Testbetrieb: Termine und Fragen werden lokal erfasst. Kein automatischer E-Mail-Versand.':'Beratungsanfragen werden mit der Outlook-Verfügbarkeit abgeglichen. Eine Einladung erfolgt erst nach Freigabe.').'</div>';
     if($message)echo '<div class="notice" role="status">'.e($message).'</div>';
     foreach($cfg['modules'] as $m){
         switch($m){
@@ -51,10 +51,10 @@ function landingRender(PDO $p,int $type,array $cfg,bool $preview=false,string $m
                 elseif($preview)echo '<p>'.e(implode(' · ',$opts)).'</p><p>Terminbuchung (in Vorschau gesperrt)</p>';
                 else{
                     $topic=isset($_GET['topic'])?integer($_GET,'topic'):array_key_first($opts);if(!isset($opts[$topic]))$topic=array_key_first($opts);
-                    $date=isset($_GET['day'])?dateValue($_GET,'day'):(new DateTimeImmutable('tomorrow',zone($p)))->format('Y-m-d');$topicRow=one($p,'SELECT * FROM sm_topics WHERE id=?',[$topic]);$sl=$topicRow?slots($p,$topicRow,$date):[];
+                    $date=isset($_GET['day'])?dateValue($_GET,'day'):(new DateTimeImmutable('tomorrow',zone($p)))->format('Y-m-d');$topicRow=one($p,'SELECT * FROM sm_topics WHERE id=?',[$topic]);$availabilityError=false;try{$sl=$topicRow?slots($p,$topicRow,$date):[];}catch(GraphFailure){$sl=[];$availabilityError=true;}
                     echo '<form method="get" class="sm-form" action="index.php#booking">'.hidden('r','landing').hidden('slug',$slug).selectField('topic','Thema',$opts,$topic).field('day','Datum',$date,'date').btn('Verfügbare Zeiten anzeigen','sm-secondary').'</form>';
-                    if($sl)echo publicForm($slug,'public-booking').hidden('topic',$topic).hidden('date',$date).selectField('time','Verfügbare Uhrzeit',array_combine($sl,$sl)).contactFields().'<p>Die Vormerkung blockiert das lokale Zeitfenster. Eine verbindliche Bestätigung und externe Kalendersynchronisation erfolgen noch nicht automatisch.</p>'.formEnd('Termin vormerken');
-                    else echo '<p>Keine freien lokalen Zeitfenster an diesem Tag.</p>';
+                    if($sl)echo publicForm($slug,'public-booking').hidden('topic',$topic).hidden('date',$date).selectField('time','Verfügbare Uhrzeit',array_combine($sl,$sl)).contactFields().'<p>Die Vormerkung blockiert das lokale Zeitfenster. Eine verbindliche Einladung erfolgt erst nach Freigabe durch den Berater und erfolgreicher Kalenderübermittlung.</p>'.formEnd('Termin vormerken');
+                    else echo '<p>'.($availabilityError?'Die Kalenderverfügbarkeit kann derzeit nicht zuverlässig geprüft werden. Bitte versuchen Sie es später.':'Keine freien Zeitfenster an diesem Tag.').'</p>';
                 }echo '</section>';break;
             case 'reminder':
                 if(!moduleOn($p,'reminders'))break;
