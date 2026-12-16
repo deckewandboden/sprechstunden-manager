@@ -11,7 +11,7 @@ $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath 
 try {
     foreach ($entry in $archive.Entries) {
         $path = $entry.FullName.Replace('\','/')
-        if ($path.StartsWith('/') -or $path -match '(^|/)\.\.(/|$)' -or $path -match ':' -or $path -match '(?i)^private/(config\.json|setup\.key)$') { throw "Unsicherer ZIP-Eintrag." }
+        if ($path.StartsWith('/') -or $path -match '(^|/)\.\.(/|$)' -or $path -match ':' -or $path -match '(?i)^private/(config\.json|setup\.key|mfa\.key)$') { throw "Unsicherer ZIP-Eintrag." }
     }
 } finally { $archive.Dispose() }
 Expand-Archive -LiteralPath $ZipPath -DestinationPath $Destination

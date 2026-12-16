@@ -55,6 +55,7 @@ jobs:
           php tests/booking_policies.php
           php tests/account_security.php
           php tests/reporting_monitor.php
+          php tests/configuration_transfer.php
       - name: Webspace HTTP integration
         run: |
           printf '%s\n' 'ci-setup-unique-key-0123456789-abcdef' > private/setup.key

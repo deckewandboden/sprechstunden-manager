@@ -1,4 +1,4 @@
-# R08.31 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.32 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
@@ -55,7 +55,7 @@ mode muss staging sein. Nur die vom Anbieter tatsächlich unterstützten TLS-Por
 - Öffentliche Bestätigungs-/Widerrufsseiten verändern Einwilligungen erst nach POST und gültigem Einmalcode. Die Bestätigungsmail wird im Staging weiterhin nicht ausgeliefert; Nutzer müssen später einen freigegebenen Versandkanal erhalten.
 
 
-## R08.31 – Kontowiederherstellung und Mehrfaktor-Anmeldung
+## R08.32 – Kontowiederherstellung und Mehrfaktor-Anmeldung
 - Über „Mein Konto“ richtet der Benutzer einen zeitbasierten Authenticator (manueller Schlüssel) ein. Aktivierung erst nach Passwort- und Codeprüfung. Die zehn Wiederherstellungscodes einmalig offline sichern. Der nächste Authenticator-Code darf nicht mit dem zur Einrichtung verwendeten Code identisch sein.
 - Administratoren können nach Identitätsprüfung und erneuter Eingabe ihres Passworts (bei aktivem MFA zusätzlich Zweitfaktor) für andere aktive Konten einen 30 Minuten gültigen Einmalcode ausstellen. Kein automatischer E-Mail-Versand; Code in einem vereinbarten geschützten Kanal übermitteln. Verarbeitung auf ?recover=1; kein automatischer Login, bestehende MFA bleibt bestehen, alte Sitzungen werden widerrufen.
 - Betreiber-Notfall, ausschließlich in einer geschützten SSH-Sitzung und nach Identitätsprüfung: `php bin/account-recovery.php --issue-reset konto@example.invalid --confirmed-owner`. Den angezeigten Code nicht in Shell-Logs oder Tickets kopieren. Bei Verlust von Authenticator UND aller Rettungscodes ist `php bin/account-recovery.php --clear-mfa konto@example.invalid --confirmed-owner` möglich; eingerichtetem MFA, Codes und Sitzungen wird damit die Gültigkeit entzogen. Anschließend MFA neu einrichten. Kein öffentlich erreichbarer CLI-Endpunkt.
@@ -63,7 +63,13 @@ mode muss staging sein. Nur die vom Anbieter tatsächlich unterstützten TLS-Por
 - In der privaten config.json kann nach Einrichtung der Administratoren `"security":{"require_admin_mfa":true}` gesetzt werden. Nicht eingerichtete Admins dürfen dann ausschließlich ihr Konto/MFA einrichten, ihr Passwort ändern oder sich abmelden; das Deaktivieren aktiver MFA als Admin ist gesperrt. Standard aus, um bestehende Staging-Konten zunächst einzurichten. Vor Live-Freigabe aktivieren und am Host abnehmen.
 
 
-## R08.31 – Auswertungen und Betriebsmonitor
+## R08.32 – Auswertungen und Betriebsmonitor
 - Datum, Sprechstundentyp und Berater filtern die aggregierten Termin- und Fragenberichte. Termine nach Beginn, Fragen nach Eingang, aktueller Status/Zuordnung. CSV enthält keine persönlichen Kontaktdaten oder Fragentexte.
 - Unter Warteschlange: letzter beobachteter Cron-Aufruf, letzter abgeschlossener Testlauf, Laufhistorie, verfügbare Entwürfe, ausstehende/fehlgeschlagene Jobs. Es handelt sich nicht um tatsächliche Versandnachweise. Cron-Laufhistorie 90 Tage, keine externen Verbindungen.
 - Die CI sichert und restauriert jetzt zusätzlich die neuen Tabellen sowie einen separaten MFA-Schlüssel und testet den Login eines synthetischen Kontos in der isolierten Wiederherstellungsdatenbank.
+
+
+## R08.32 – Konfiguration zwischen Installationen übertragen
+- Auf der Ausgangsinstallation als Administrator „Konfiguration übertragen“ öffnen und JSON herunterladen. Das Paket enthält nur freigegebene Konfiguration und den aktuellen redaktionellen Landingpage-Entwurf, keine Bestandsdaten, Benutzer, Kennwörter, OAuth-/SMTP-Konfiguration, Einwilligungen, Kalender, privaten Bilder oder MFA.
+- Eine neue separate Installation (z. B. Hetzner) mit eigener DB und individuellem Erstadministrator einrichten. Vor dem Anlegen weiterer Konten, Typen, Kontakte oder Termine JSON hochladen, Vorschau kontrollieren und Import ausdrücklich bestätigen. Organisation, Branding, Typen, Themen, Zuordnungen und Buchungsregeln werden transaktional übernommen. IDs werden neu zugeordnet; externe Integrationen bleiben deaktiviert. Alle Landingpages bleiben Entwürfe.
+- Danach tatsächliche Rechtslinks und Inhalte prüfen, Logo manuell aus freigegebener Originaldatei hochladen, Beraterkonten/Arbeitszeiten/Integrationen individuell konfigurieren. Erst nach Staging-Abnahme die gewünschten Landingpages veröffentlichen. Keine produktiven Daten durch diesen Transfer migrieren.

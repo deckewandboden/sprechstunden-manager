@@ -287,6 +287,29 @@ account=post(secure,get(secure,"?page=account")[1],"mfa_begin",password=replacem
 secret=re.search(r'class="secret-value"><code>([A-Z2-7]{32})</code>',account).group(1)
 post(secure,account,"mfa_enable",password=replacement,second=authenticator(secret))
 check(get(secure,"?page=dashboard")[0]==401,"MFA backup fixture enrolled")
+# Portable configuration: route, allowlist, preview upload and existing-instance protection.
+status,portable,headers=get(admin,"?export=configuration")
+transfer=json.loads(portable)
+check(status==200 and transfer["format"]=="sprechstunden-manager/configuration/v1" and "attachment" in headers["Content-Disposition"],"Configuration export route")
+check("webcontact@example.invalid" not in portable and "webadmin@example.invalid" not in portable and "password_hash" not in portable,"Portable configuration excludes private data")
+check("integrations" not in transfer["modules"],"Configuration excludes integrations")
+check(get(viewer,"?export=configuration")[0]==403,"Viewer configuration export denied")
+check(get(guest,"?export=configuration")[0]==401,"Anonymous configuration export denied")
+transfer_page=get(admin,"?page=configuration")[1]
+check("Import gesperrt" in transfer_page,"Populated installation import protection")
+boundary="CIFormBoundary0123456789"
+payload=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"csrf\"\r\n\r\n{token(transfer_page)}\r\n"
+         f"--{boundary}\r\nContent-Disposition: form-data; name=\"action\"\r\n\r\nconfiguration_preview\r\n"
+         f"--{boundary}\r\nContent-Disposition: form-data; name=\"configuration\"; filename=\"ci.json\"\r\nContent-Type: application/json\r\n\r\n{portable}\r\n"
+         f"--{boundary}--\r\n").encode()
+with admin.open(urllib.request.Request(BASE,data=payload,headers={"Content-Type":f"multipart/form-data; boundary={boundary}"}),timeout=10) as response:
+    preview=response.read().decode()
+check("Importvorschau" in preview and "Web consultation" in preview,"JSON file preview rendered")
+check('value="configuration_import"' not in preview,"Busy instance has no confirmation action")
+post(admin,preview,"configuration_import",422,transfer_token="a"*64,approved="1")
+check(True,"Forged transfer confirmation denied")
+post(admin,get(admin,"?page=configuration")[1],"configuration_cancel")
+check("Importvorschau" not in get(admin,"?page=configuration")[1],"Preview discarded")
 page=get(admin,"?page=dashboard")[1]
 post(admin,page,"logout")
 check(get(admin,"?page=dashboard")[0]==401,"Logout invalidates session")

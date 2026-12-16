@@ -10,6 +10,7 @@ require_once __DIR__.'/QuestionWorkflow.php';
 require_once __DIR__.'/AccountSecurityView.php';
 require_once __DIR__.'/Reporting.php';
 require_once __DIR__.'/WorkerMonitor.php';
+require_once __DIR__.'/ConfigurationTransfer.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -23,6 +24,7 @@ final class PortalController {
         'calendar'=>['Arbeitszeiten & Kalender','calendar',['administrator','advisor']],
         'profiles'=>['Beraterprofile','consultations',['administrator','advisor']],
         'organization'=>['Organisation & Branding','',['administrator']],
+        'configuration'=>['Konfiguration übertragen','',['administrator']],
         'users'=>['Benutzer & Rollen','',['administrator']],
         'modules'=>['Module','',['administrator']],
         'reminders'=>['Warteschlange','reminders',['administrator']],
@@ -34,7 +36,7 @@ final class PortalController {
     public function allowed(string $page):bool {if(!empty($this->s->user['mfa_setup_required'])&&$page!=='account')return false;if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
     public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
     public function nav():array {
-        $groups=['Arbeitsbereich'=>['dashboard','bookings','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','landing','calendar','profiles','organization','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
+        $groups=['Arbeitsbereich'=>['dashboard','bookings','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','landing','calendar','profiles','organization','configuration','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
         $out=[];foreach($groups as $g=>$pages)foreach($pages as $p)if($this->allowed($p))$out[$g][$p]=self::PAGES[$p][0];return $out;
     }
     private static function plain(array $r):array{return array_map([V::class,'e'],array_values($r));}
@@ -55,6 +57,7 @@ final class PortalController {
             'dashboard'=>$this->dashboard($p),
             'reports'=>(new Reporting($s))->render($filters),
             'organization'=>$this->organization(),
+            'configuration'=>(new ConfigurationTransfer($s))->render(),
             'modules'=>$this->modules(),
             'users'=>$this->users(),
             'types'=>$this->typePage(),

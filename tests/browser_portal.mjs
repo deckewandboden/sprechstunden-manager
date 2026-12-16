@@ -91,6 +91,11 @@ try{
  check(await evaluate("[...document.querySelectorAll('input[name=action]')].some(e=>e.value==='mfa_begin')"),'MFA setup form displayed');
  check(await evaluate("document.querySelector('input[name=new]').autocomplete==='new-password'"),'password change autocomplete semantics');
  await shot('account-security');
+ await navigate('?page=configuration');
+ check(await evaluate("document.querySelector('input[name=configuration][type=file]')!==null"),'configuration JSON upload control');
+ check(await evaluate("[...document.links].some(a=>a.getAttribute('href')==='?export=configuration')"),'configuration download action');
+ check(await evaluate("document.body.innerText.includes('Import gesperrt')"),'populated installation warning');
+ await shot('configuration-transfer');
  await navigate('?page=users');
  check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?reset_user='))"),'admin reset action visible');
 

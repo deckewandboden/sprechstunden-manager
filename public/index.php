@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -126,6 +126,18 @@ try {
         if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])||isset($_GET['reset_user'])){http_response_code(401);echo $login('Bitte anmelden.');}
         else{if(PortalAuth::pending($db))$redirect('?mfa=1');echo $login();}exit;
     }
+    if($post&&in_array($action,['configuration_preview','configuration_import','configuration_cancel'],true)){
+        $controller->guard('configuration');$transfer=new ConfigurationTransfer($s);
+        if($action==='configuration_cancel'){unset($_SESSION['config_import_preview']);$redirect('?page=configuration');}
+        if($action==='configuration_preview'){
+            $file=$_FILES['configuration']??null;
+            if(!$file||$file['error']!==UPLOAD_ERR_OK||$file['size']>ConfigurationTransfer::MAX_BYTES||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültige Konfigurationsdatei.');
+            $raw=file_get_contents($file['tmp_name']);if($raw===false)throw new \InvalidArgumentException('Konfigurationsdatei nicht lesbar.');
+            $transfer->stage($raw);$redirect('?page=configuration');
+        }
+        $result=$transfer->confirm($input($_POST,'transfer_token'),$input($_POST,'approved')==='1');
+        $_SESSION['notice']='Import abgeschlossen: '.$result['types'].' Typen, '.$result['topics'].' Themen, '.$result['drafts'].' unveröffentlichte Entwürfe.';$redirect('?page=configuration');
+    }
     if(!$post&&isset($_GET['reset_user'])){echo AccountSecurityView::issuePage($s,PortalStore::positive($input($_GET,'reset_user')));exit;}
     if($post&&$action==='user_reset_issue'){
         $s->requireRole('administrator');
@@ -162,6 +174,10 @@ try {
     if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));$redirect('?page='.$page);}
     if(isset($_GET['export'])){
         $export=$input($_GET,'export');
+        if($export==='configuration'){
+            $json=(new ConfigurationTransfer($s))->export();
+            header('Content-Type: application/json; charset=UTF-8');header('Content-Disposition: attachment; filename="sprechstunden-konfiguration.json"');echo $json;exit;
+        }
         if(in_array($export,['report_appointments','report_questions'],true)){
             $kind=$export==='report_appointments'?'appointments':'questions';
             $csv=(new Reporting($s))->csv($kind,$_GET);
