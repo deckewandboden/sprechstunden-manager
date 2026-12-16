@@ -35,3 +35,4 @@ jobs:
         run: |
           php tests/foundation.php
           php tests/installer.php
+          php tests/config.php

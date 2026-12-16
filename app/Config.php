@@ -1,0 +1,35 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+final class Config {
+    public static function load(string $path): array {
+        if (!is_file($path) || is_link($path)) throw new \RuntimeException('Configuration unavailable');
+        $raw = file_get_contents($path);
+        if ($raw === false) throw new \RuntimeException('Configuration unreadable');
+        $config = json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+        if (!is_array($config)) throw new \RuntimeException('Invalid configuration');
+        self::validate($config);
+        return $config;
+    }
+    public static function validate(array $config): void {
+        foreach (['dsn','username','password'] as $key) {
+            if (!isset($config['database'][$key]) || !is_string($config['database'][$key])) throw new \InvalidArgumentException('Invalid database configuration');
+        }
+        if (!str_starts_with($config['database']['dsn'],'mysql:')) throw new \InvalidArgumentException('Invalid database driver');
+    }
+    public static function create(string $path,array $config): void {
+        self::validate($config);
+        $data = json_encode($config,JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+        $old = umask(0077);
+        try { $handle = @fopen($path,'xb'); } finally { umask($old); }
+        if ($handle === false) throw new \RuntimeException('Configuration already exists or cannot be created');
+        try {
+            if (fwrite($handle,$data) !== strlen($data) || !fflush($handle)) throw new \RuntimeException('Configuration write failed');
+        } catch (\Throwable $e) {
+            fclose($handle);
+            unlink($path);
+            throw $e;
+        }
+        fclose($handle);
+    }
+}
