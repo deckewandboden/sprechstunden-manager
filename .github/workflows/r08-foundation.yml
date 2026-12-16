@@ -43,3 +43,4 @@ jobs:
           php tests/questions.php
           php tests/calendar_rules.php
           php tests/calendar_boundaries.php
+          php tests/contact_status.php
