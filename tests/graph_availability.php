@@ -1,0 +1,28 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/GraphAvailability.php';
+use SprechstundenManager\GraphAvailability as G;
+$n=0;function ck(bool $b,string $label):void{global $n;if(!$b)throw new RuntimeException($label);echo 'PASS '.(++$n).' '.$label.PHP_EOL;}
+$when=fn($s)=>new DateTimeImmutable('2027-01-15T'.$s.'Z');
+$item=fn($start,$end,$status)=>['start'=>['dateTime'=>'2027-01-15T'.$start,'timeZone'=>'UTC'],'end'=>['dateTime'=>'2027-01-15T'.$end,'timeZone'=>'UTC'],'status'=>$status,'subject'=>'PRIVATE','location'=>'PRIVATE'];
+$mail='calendar@example.invalid';
+$response=['value'=>[['scheduleId'=>$mail,'scheduleItems'=>[$item('10:00:00','10:30:00','busy'),$item('11:00:00','11:30:00','free'),$item('12:00:00','12:30:00','tentative'),$item('13:00:00','13:30:00','unknown')]]]];
+$config=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture-only','mailboxes'=>[2=>$mail]];
+$requests=[];$g=new G($config,function($url,$headers,$body)use(&$requests,$response){$requests[]=[$url,$headers,$body];return str_contains($url,'login.microsoftonline.com')?['access_token'=>'fixture.test.token']:$response;});
+ck(G::configured([])===null,'default is disconnected');
+ck($g->mapped(2)&&!$g->mapped(3),'mailboxes explicit');
+ck($g->free(3,$when('10:00:00'),$when('10:30:00')),'unmapped local only');
+ck(!$requests,'unmapped makes no requests');
+$g->warm(2,$when('09:00:00'),$when('14:00:00'));
+ck(count($requests)===2,'mocked OAuth and one read');
+ck(str_ends_with($requests[1][0],'/calendar/getSchedule'),'read-only endpoint');
+ck($g->free(2,$when('09:00:00'),$when('10:00:00')),'adjacent free');
+ck(!$g->free(2,$when('10:05:00'),$when('10:20:00')),'busy denied');
+ck($g->free(2,$when('11:05:00'),$when('11:20:00')),'free status allowed');
+ck(!$g->free(2,$when('12:05:00'),$when('12:20:00')),'tentative denied');
+ck(!$g->free(2,$when('13:05:00'),$when('13:20:00')),'unknown denied');
+ck(count($requests)===2,'read cache scoped to request');
+ck(count(G::parse($response,$mail))===3,'only blocked intervals retained');
+$bad=new G($config,fn()=>throw new RuntimeException('fixture outage'));
+ck(!$bad->free(2,$when('10:00:00'),$when('10:30:00')),'transport failure blocks');
+echo "Graph fixture $n checks PASS\n";

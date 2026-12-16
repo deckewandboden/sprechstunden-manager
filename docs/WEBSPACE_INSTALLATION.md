@@ -1,4 +1,4 @@
-# R08.24 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.25 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
@@ -27,3 +27,13 @@
 6. Erst nach Abnahme Staging öffnen. Keine automatische Produktivbereitstellung.
 
 Graph, SMTP, Outlook, Teams und echter Versand sind in diesem Stand nicht freigegeben. Kein Versprechen aktueller externer Verfügbarkeit.
+
+## Optionale Microsoft-Graph-Leseprüfung
+Nur nach Freigabe und zunächst mit einem dedizierten Testpostfach. PHP-cURL ist erforderlich. Microsoft Entra App mit minimalen Kalender-Leserechten und auf das Testpostfach begrenztem Zugriff einrichten. In der privaten, nie öffentlich erreichbaren config.json auf oberster Ebene einen graph-Abschnitt ergänzen:
+ 
+~~~json
+{"readonly_enabled":false,"tenant_id":"00000000-0000-0000-0000-000000000000","client_id":"00000000-0000-0000-0000-000000000000","client_secret":"NUR_PRIVAT_EINTRAGEN","mailboxes":{"2":"test@example.invalid"}}
+~~~
+ 
+Die IDs durch tatsächliche Test-App-IDs ersetzen; Schlüssel in mailboxes sind interne Berater-IDs, keine Kontakt-IDs. Erst nach Freigabe readonly_enabled auf true setzen und Integrationsmodul aktivieren. Für zugeordnete Berater werden Terminfenster per getSchedule geprüft; bei Graph-Fehlern werden diese Fenster nicht als verfügbar angeboten. Unzugeordnete Berater bleiben bei rein lokalen Regeln. Betreff, Ort und sonstige Kalenderdetails werden nicht gespeichert oder ausgegeben. Graph-Buchung/Outlook-Schreibzugriff und SMTP bleiben deaktiviert. Eine atomare Reservierung in Outlook ist damit nicht realisiert.
+Dokumentation: https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0 sowie https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow.

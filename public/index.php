@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -37,7 +37,8 @@ try {
     if(count($orgs)!==1)throw new \RuntimeException('Expected exactly one organization');
     $org=(int)$orgs[0]['id'];$user=PortalAuth::user($db);
     // Security::user clears anonymous sessions; preserve CSRF for subsequent anonymous form submissions.
-    $s=new PortalStore($db,$org,$user);$controller=new PortalController($s);
+    $graph=GraphAvailability::configured($config);
+    $s=new PortalStore($db,$org,$user,$graph);$controller=new PortalController($s);
     $action=$post?$input($_POST,'action'):'';
     if(!$post&&isset($_GET['image'])){
         $image=PortalImages::read($s,$input($_GET,'image'),PortalStore::positive($input($_GET,'owner')));
@@ -61,13 +62,18 @@ try {
         $redirect('?page=dashboard');
     }
     if($post&&$action==='logout'){PortalAuth::logout();$redirect('./');}
-    if($post&&in_array($action,['public_book','public_question'],true)){
+    if($post&&in_array($action,['public_book','public_question','public_subscribe'],true)){
         if(!PortalAuth::rate($db,'public:'.($_SERVER['REMOTE_ADDR']??''),20,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
         if($input($_POST,'privacy')!=='1')throw new \InvalidArgumentException('Bitte Datenschutzhinweise bestätigen.');
-        $type=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org);
+        $type=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org,null,$graph);
         if($action==='public_book')$public->book($type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
-        else $public->intake($type,$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'subject'),$input($_POST,'body'));
-        $_SESSION['public_notice']=$action==='public_book'?'Termin wurde gespeichert. Im Staging wird keine E-Mail versendet.':'Ihre Frage wurde gespeichert.';
+        elseif($action==='public_question')$public->intake($type,$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'subject'),$input($_POST,'body'));
+        else {
+            if($input($_POST,'consent')!=='1')throw new \InvalidArgumentException('Einwilligung fehlt.');
+            (new ReminderConsent($public))->request($type,$input($_POST,'email'),$input($_POST,'name'));
+            // Token is not disclosed or sent in staging.
+        }
+        $_SESSION['public_notice']=$action==='public_book'?'Termin wurde gespeichert. Im Staging wird keine E-Mail versendet.':($action==='public_question'?'Ihre Frage wurde gespeichert.':'Anfrage gespeichert. Im Staging wird keine Bestätigungsmail versendet.');
         $redirect('?public='.$type);
     }
     if(!$post&&isset($_GET['public'])){$notice=$_SESSION['public_notice']??'';unset($_SESSION['public_notice']);echo $controller->publicPage(PortalStore::positive($input($_GET,'public')),false,$notice);exit;}

@@ -1,0 +1,54 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+require_once __DIR__.'/PortalStore.php';
+/** Independent consent for future announcements. No active marketing without address verification. */
+final class ReminderConsent {
+    public function __construct(private PortalStore $s){}
+    public function request(int $type,string $email,string $name):?string {
+        $s=$this->s;return $s->transaction(function()use($s,$type,$email,$name){
+            $s->requireModule('reminders');$s->publicLanding($type);
+            $contact=Contacts::createOrFind($s->db,$s->org,$email,$name);
+            $r=$s->one('SELECT id,status FROM reminder_subscriptions WHERE contact_id=? AND type_id=?',[$contact,$type]);
+            // Repeated anonymous opt-in cannot cancel or alter an existing verified subscription.
+            if($r&&in_array($r['status'],['active','paused'],true))return null;
+            $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
+            if($r){$id=(int)$r['id'];$s->run("UPDATE reminder_subscriptions SET status='pending',consent_at=NULL,token_hash=? WHERE id=?",[$hash,$id]);}
+            else{$s->run("INSERT INTO reminder_subscriptions(contact_id,type_id,status,token_hash) VALUES(?,?,'pending',?)",[$contact,$type,$hash]);$id=$s->id();}
+            $s->run("INSERT INTO subscription_tokens(subscription_id,purpose,token_hash,expires_at) VALUES(?,'confirm',?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR)) ON DUPLICATE KEY UPDATE purpose='confirm',token_hash=VALUES(token_hash),expires_at=VALUES(expires_at)",[$id,$hash]);
+            $s->audit('subscription.requested','subscription',$id);
+            // Return token only to internal caller for an approved mail adapter; never display or log it.
+            return $token;
+        });
+    }
+    public function confirm(string $token):string {
+        $s=$this->s;if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new \InvalidArgumentException('Link ungültig oder abgelaufen.');
+        return $s->transaction(function()use($s,$token){
+            $s->requireModule('reminders');
+            $r=$s->one("SELECT r.id,r.type_id FROM subscription_tokens k JOIN reminder_subscriptions r ON r.id=k.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=? AND k.token_hash=? AND k.purpose='confirm' AND k.expires_at>UTC_TIMESTAMP() AND r.status='pending' FOR UPDATE",[$s->org,hash('sha256',$token)])??throw new \InvalidArgumentException('Link ungültig oder abgelaufen.');
+            $s->publicLanding((int)$r['type_id']);
+            $revoke=bin2hex(random_bytes(32));$hash=hash('sha256',$revoke);
+            $s->run("UPDATE reminder_subscriptions SET status='active',consent_at=UTC_TIMESTAMP(),token_hash=? WHERE id=?",[$hash,$r['id']]);
+            $s->run("UPDATE subscription_tokens SET purpose='revoke',token_hash=?,expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 YEAR) WHERE subscription_id=?",[$hash,$r['id']]);
+            $s->audit('subscription.confirmed','subscription',(int)$r['id']);
+            return $revoke;
+        });
+    }
+    public function revoke(string $token):void {
+        $s=$this->s;if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new \InvalidArgumentException('Link ungültig.');
+        $s->transaction(function()use($s,$token){
+            // Withdrawal remains available even when the reminder module is disabled.
+            $r=$s->one("SELECT r.id FROM subscription_tokens k JOIN reminder_subscriptions r ON r.id=k.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=? AND k.token_hash=? AND k.purpose='revoke' AND k.expires_at>UTC_TIMESTAMP() AND r.status IN ('active','paused') FOR UPDATE",[$s->org,hash('sha256',$token)])??throw new \InvalidArgumentException('Link ungültig.');
+            $s->run("UPDATE reminder_subscriptions SET status='revoked' WHERE id=?",[$r['id']]);
+            $s->run('DELETE FROM subscription_tokens WHERE subscription_id=?',[$r['id']]);$s->audit('subscription.revoked','subscription',(int)$r['id']);
+        });
+    }
+    public function adminRevoke(int $id):void {
+        $s=$this->s;$s->requireRole('administrator');
+        $s->transaction(function()use($s,$id){
+            if(!$s->one('SELECT r.id FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id WHERE r.id=? AND c.organization_id=?',[$id,$s->org]))throw new \InvalidArgumentException('Eintrag fehlt.');
+            $s->run("UPDATE reminder_subscriptions SET status='revoked' WHERE id=?",[$id]);
+            $s->run('DELETE FROM subscription_tokens WHERE subscription_id=?',[$id]);$s->audit('subscription.revoked','subscription',$id);
+        });
+    }
+}

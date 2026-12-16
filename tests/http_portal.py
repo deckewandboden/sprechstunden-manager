@@ -102,9 +102,10 @@ check("Storniert" in get(admin,"?page=bookings")[1],"Booking cancelled")
 page=get(admin,"?page=modules")[1]
 post(admin,page,"modules",**{"modules[]":["consultations","contacts"]})
 check(get(admin,"?page=questions")[0]==403,"Module disabled on direct route")
+old_landing=landing
 landing=get(guest,"?public="+type_id)[1]
 check("Frage übermitteln" not in landing,"Disabled public form hidden")
-post(guest,landing,"public_question",403,type=type_id,name="Web test",email="webcontact@example.invalid",privacy="1",subject="Denied",body="Denied")
+post(guest,old_landing,"public_question",403,type=type_id,name="Web test",email="webcontact@example.invalid",privacy="1",subject="Denied",body="Denied")
 check(True,"Disabled public form POST denied")
 page=get(admin,"?page=dashboard")[1]
 post(admin,page,"logout")

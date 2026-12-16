@@ -13,7 +13,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo_mysql, mbstring, gd
+          extensions: pdo_mysql, mbstring, gd, curl
       - name: Syntax
         run: find app public tests bin -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Initialize isolated MariaDB
@@ -45,6 +45,7 @@ jobs:
           php tests/admin_view.php
           php tests/admin_controller.php
           php tests/portal.php
+          php tests/graph_availability.php
       - name: Webspace HTTP integration
         run: |
           printf '%s\n' 'ci-setup-unique-key-0123456789-abcdef' > private/setup.key

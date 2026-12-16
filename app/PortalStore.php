@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
 namespace SprechstundenManager;
+require_once __DIR__.'/GraphAvailability.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
 
 final class PortalStore {
     public const MODULES=['consultations','appointments','contacts','questions','calendar','reminders','integrations','reports'];
-    public function __construct(public \PDO $db,public int $org,public ?array $user=null){}
+    public function __construct(public \PDO $db,public int $org,public ?array $user=null,public ?GraphAvailability $graph=null){}
     public function rows(string $sql,array $args=[]):array {$q=$this->db->prepare($sql);$q->execute($args);return $q->fetchAll();}
     public function one(string $sql,array $args=[]):?array {return $this->rows($sql,$args)[0]??null;}
     public function run(string $sql,array $args=[]):int {$q=$this->db->prepare($sql);$q->execute($args);return $q->rowCount();}
@@ -113,6 +114,7 @@ final class PortalStore {
             try{$from=CalendarRules::local($a->format('Y-m-d'),substr($w['start_time'],0,5),$z->getName());$to=CalendarRules::local($a->format('Y-m-d'),substr($w['end_time'],0,5),$z->getName());if($from<=$start&&$end<=$to)$allowed=true;}catch(\InvalidArgumentException){}
         }
         if(!$allowed)return false;
+        if($this->enabled('integrations')&&$this->graph&&!$this->graph->free($advisor,$start,$end))return false;
         return !$this->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>? LIMIT 1',[$this->org,$advisor,self::utc($end),self::utc($start)]);
     }
     public static function utc(\DateTimeImmutable $d):string {return $d->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');}
@@ -216,6 +218,12 @@ final class PortalStore {
     public function publicSlots(int $type):array {
         $this->publicLanding($type);$this->requireModule('appointments');$this->requireModule('calendar');
         $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND s.starts_at>UTC_TIMESTAMP() AND s.starts_at<DATE_ADD(UTC_TIMESTAMP(),INTERVAL 90 DAY) ORDER BY s.starts_at LIMIT 200",[$this->org,$type]);
+        if($this->graph&&$this->enabled('integrations')){
+            $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));$limit=$now->modify('+30 days');$failed=[];
+            $list=array_values(array_filter($list,fn($r)=>!$this->graph->mapped((int)$r['advisor_id'])||self::fromUtc($r['ends_at'])<=$limit));
+            foreach(array_unique(array_column($list,'advisor_id')) as $id)if($this->graph->mapped((int)$id))try{$this->graph->warm((int)$id,$now,$limit);}catch(\Throwable){$failed[]=(int)$id;}
+            $list=array_values(array_filter($list,fn($r)=>!in_array((int)$r['advisor_id'],$failed,true)));
+        }
         return array_values(array_filter($list,fn($s)=>$this->availability((int)$s['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at']))));
     }
     public function book(int $type,int $slot,string $email,string $name,bool $public=true):int {

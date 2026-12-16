@@ -11,3 +11,8 @@
 - Individuelle Organisationslogos, getrennte interne Profilbilder und öffentliche Avatare, GD-gestützte Dekodierung/Neukodierung; keine ungeprüften Originaldateien im Webroot. Öffentliche Avatare nur bei freigegebenem aktivem Beraterprofil.
 - Administratoren können zukünftige Termine unter Arbeitszeit- und Kollisionsprüfung auf eine Vertretung übertragen.
 - R08.23: alle bisherigen PHP-Tests sowie 77 neue Portal-Checks bestanden; der HTTP-Test stoppte nach 8 Checks aufgrund des falsch kodierten Testparameters für ein PHP-Array. R08.24 korrigiert die Testübermittlung, erneute Abnahme läuft.
+
+## R08.25
+- Optionaler, standardmäßig deaktivierter Microsoft-Graph-Leseadapter für getSchedule, explizite Postfachzuordnung und fail-closed bei externen Fehlern. Keine Kalenderinhalte gespeichert, keine Live-Schreibzugriffe.
+- Separater Einwilligungsprozess mit Pending-Status, gehashten zeitlich begrenzten Bestätigungstokens, Widerruf sowie Admin-Übersicht. Im Staging wird keine Bestätigung versendet; aktive öffentliche Double-opt-in-Zustellung bleibt bis zur freigegebenen SMTP-Anbindung gesperrt.
+- Der HTTP-Test von R08.24 hat 28 Prüfungen erfolgreich ausgeführt; die Test-Logik zur Prüfung des deaktivierten Formulars benötigt den zuvor erhaltenen CSRF-Token. In R08.25 korrigiert.

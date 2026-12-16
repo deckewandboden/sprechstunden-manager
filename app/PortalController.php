@@ -4,6 +4,7 @@ namespace SprechstundenManager;
 require_once __DIR__.'/PortalStore.php';
 require_once __DIR__.'/PortalView.php';
 require_once __DIR__.'/PortalImages.php';
+require_once __DIR__.'/ReminderConsent.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -58,7 +59,7 @@ final class PortalController {
             'questions'=>$this->questions(),
             'contacts'=>$this->contacts(),
             'reminders'=>$this->reminders(),
-            'integrations'=>V::panel('Microsoft Graph / SMTP','<p>Live-Anbindung nicht konfiguriert. Externe Belegung kann unter Kalender manuell als Sperre erfasst werden. Kein Outlook-, Teams- oder E-Mail-Schreibzugriff.</p>'),
+            'integrations'=>V::panel('Microsoft Graph / SMTP',($s->graph?'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>':'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Kein Outlook-, Teams- oder E-Mail-Schreibzugriff.</p>'),
             'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
             'account'=>V::panel('Passwort ändern',V::form('password',V::field('old','Bisheriges Passwort','','password').V::field('new','Neues Passwort (14–72 Byte)','','password').V::field('confirm','Passwort bestätigen','','password'))),
         };
@@ -157,6 +158,8 @@ final class PortalController {
     }
     private function reminders():string{
         $h=V::panel('Testwarteschlange','<p>Es werden keine Nachrichten versendet. Fällige Einträge werden ausschließlich als Test verarbeitet.</p>'.V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten'));
+        $subs=$this->s->rows('SELECT r.id,c.display_name,c.email,t.name,r.status,r.consent_at FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id JOIN consultation_types t ON t.id=r.type_id WHERE c.organization_id=? ORDER BY r.id DESC LIMIT 300',[$this->s->org]);
+        $h.=$this->list('Separate Terminankündigungs-Einwilligungen',['Kontakt','E-Mail','Typ','Status','Bestätigt (UTC)','Aktion'],array_map(fn($r)=>[V::e($r['display_name']),V::e($r['email']),V::e($r['name']),V::badge($r['status']),V::e($r['consent_at']),$r['status']!=='revoked'?V::form('subscription_revoke','','Widerrufen',['id'=>$r['id']],true):'–'],$subs));
         return $h.$this->list('Jobs',['Buchung','Art','Fällig (UTC)','Status','Verarbeitet (UTC)'],array_map([self::class,'plain'],$this->s->rows('SELECT booking_id,kind,due_at,state,processed_at FROM delivery_jobs WHERE organization_id=? ORDER BY id DESC LIMIT 300',[$this->s->org])));
     }
     public function publicPage(int $type,bool $preview=false,string $message=''):string {
@@ -174,6 +177,9 @@ final class PortalController {
                 $options=[];foreach($s->publicSlots($type) as $r)$options[$r['id']]=$s->display($r['starts_at']).' – '.$r['advisor'];
                 $h.=V::panel('Termin buchen',$options?V::form('public_book',V::select('slot','Verfügbare Termine ('.$s->organization()['timezone'].')',$options).$contact,'Verbindlich buchen',['type'=>$type]):'<p>Derzeit keine freien Termine.</p>');
             }
+            if($s->enabled('reminders')){
+                $h.=V::panel('Künftige Terminankündigungen','<p>Freiwillig und unabhängig von Buchung oder Frage. Im Staging wird keine Bestätigungsmail versendet; eine Anfrage bleibt unbestätigt.</p>'.V::form('public_subscribe',$contact.'<label class="check"><input type="checkbox" name="consent" value="1" required> Ich möchte Terminankündigungen per E-Mail erhalten.</label>','Einwilligung anfragen',['type'=>$type]));
+            }
             if($s->enabled('questions')){
                 $h.=V::panel('Frage stellen',V::form('public_question',$contact.V::field('subject','Betreff').V::area('body','Ihre Frage'),'Frage übermitteln',['type'=>$type]));
             }
@@ -190,7 +196,7 @@ final class PortalController {
             'type_create','type_update','type_active','topic_create','topic_active','topic_link','topic_unlink'=>'types',
             'landing_save','landing_unpublish'=>'landing','profile'=>'profiles',
             'hours_add','hours_remove','block_add','block_remove'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','book_internal'=>'bookings',
-            'question'=>'questions','contact_create','contact_rename'=>'contacts','jobs_test'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
+            'question'=>'questions','contact_create','contact_rename'=>'contacts','jobs_test','subscription_revoke'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
         $this->guard($page);
         switch($action){
@@ -223,6 +229,7 @@ final class PortalController {
             case 'question':$s->question($i('id'),$str('status'),in_array($str('advisor'),['','0'],true)?null:$i('advisor'));break;
             case 'contact_create':$s->transaction(function()use($s,$org,$str){$id=Contacts::createOrFind($s->db,$org,$str('email'),$str('name'));$s->audit('contact.saved','contact',$id);});break;
             case 'contact_rename':$s->transaction(function()use($s,$org,$i,$str){$id=$i('id');if(!Contacts::find($s->db,$org,$id))throw new \InvalidArgumentException('Kontakt fehlt.');Contacts::rename($s->db,$org,$id,$str('name'));$s->audit('contact.updated','contact',$id);});break;
+            case 'subscription_revoke':(new ReminderConsent($s))->adminRevoke($i('id'));break;
             case 'jobs_test':$s->processJobs();break;
             case 'password':if($str('new')!==$str('confirm'))throw new \InvalidArgumentException('Passwörter stimmen nicht überein.');PortalAuth::password($s->db,$s->actor(),$str('old'),$str('new'));$s->audit('password.changed','user',$s->actor());break;
         }
