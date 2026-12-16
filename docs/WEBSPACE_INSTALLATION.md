@@ -1,4 +1,4 @@
-# R08.25 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.26 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.

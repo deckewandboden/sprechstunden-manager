@@ -2,6 +2,7 @@
 declare(strict_types=1);
 use SprechstundenManager\{Config,PortalStore};
 require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/Config.php';
 require dirname(__DIR__).'/app/PortalStore.php';
 if(PHP_SAPI!=='cli')exit(1);
 try {

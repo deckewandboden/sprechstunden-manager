@@ -16,3 +16,8 @@
 - Optionaler, standardmäßig deaktivierter Microsoft-Graph-Leseadapter für getSchedule, explizite Postfachzuordnung und fail-closed bei externen Fehlern. Keine Kalenderinhalte gespeichert, keine Live-Schreibzugriffe.
 - Separater Einwilligungsprozess mit Pending-Status, gehashten zeitlich begrenzten Bestätigungstokens, Widerruf sowie Admin-Übersicht. Im Staging wird keine Bestätigung versendet; aktive öffentliche Double-opt-in-Zustellung bleibt bis zur freigegebenen SMTP-Anbindung gesperrt.
 - Der HTTP-Test von R08.24 hat 28 Prüfungen erfolgreich ausgeführt; die Test-Logik zur Prüfung des deaktivierten Formulars benötigt den zuvor erhaltenen CSRF-Token. In R08.25 korrigiert.
+
+## R08.26
+- R08.25: Syntax, Altregression, 99 Portal-Prüfungen, 14 Graph-Fixtures und 30 HTTP-Prüfungen bestanden. Cron initial fehlgeschlagen: Config-Klasse nicht eingebunden; korrigiert.
+- Browserautomation mit Chromium, fünf Bildschirmbreiten, Tabelleninteraktion, Themenwechsel, responsiver Navigation; echte parallele Buchungsprüfung aus zwei CLI-Prozessen, isolierter DB-Backup/Restore und wiederholbarer Migrationstest ergänzt.
+- ZIP-Paketgenerator und PowerShell-5.1-Installationsvorbereitung. Staging-Installation nach Hostprüfung und geprüfter CI; keine automatische Bereitstellung.

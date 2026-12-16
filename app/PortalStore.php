@@ -233,6 +233,11 @@ final class PortalStore {
             $this->type($type,true);
             $s=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND type_id=? AND id=? AND status='open' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$type,$slot])??throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
             $this->advisor((int)$s['advisor_id']);if(!$public)$this->advisorScope((int)$s['advisor_id']);
+            if($public){
+                $days=$this->graph&&$this->enabled('integrations')&&$this->graph->mapped((int)$s['advisor_id'])?30:90;
+                if(self::fromUtc($s['ends_at'])->getTimestamp()>time()+$days*86400)throw new \InvalidArgumentException('Termin liegt außerhalb des Buchungszeitraums.');
+            }
+
             if(!$this->availability((int)$s['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at'])))throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
             $contact=Contacts::createOrFind($this->db,$this->org,$email,$name);
             $this->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$id=$this->id();

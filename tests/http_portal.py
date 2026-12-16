@@ -107,6 +107,8 @@ landing=get(guest,"?public="+type_id)[1]
 check("Frage übermitteln" not in landing,"Disabled public form hidden")
 post(guest,old_landing,"public_question",403,type=type_id,name="Web test",email="webcontact@example.invalid",privacy="1",subject="Denied",body="Denied")
 check(True,"Disabled public form POST denied")
+page=get(admin,"?page=modules")[1]
+post(admin,page,"modules",**{"modules[]":["consultations","appointments","contacts","questions","calendar","reminders","reports"]})
 page=get(admin,"?page=dashboard")[1]
 post(admin,page,"logout")
 check(get(admin,"?page=dashboard")[0]==401,"Logout invalidates session")

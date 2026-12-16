@@ -142,4 +142,14 @@ $consent->revoke($revoke);
 check($s->one('SELECT status FROM reminder_subscriptions WHERE id=?',[$sub['id']])['status']==='revoked','withdrawal works while module disabled');
 rejects(fn()=>$consent->revoke($revoke),'revoke replay denied');
 $s->setModules(PortalStore::MODULES);
+$race=$s->createSlot($type,$advisor,$next->modify('+4 hours')->format('Y-m-d\TH:i'));
+$spawn=function(string $email)use($org,$type,$race){
+    $proc=proc_open([PHP_BINARY,__DIR__.'/race_worker.php',(string)$org,(string)$type,(string)$race,$email],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+    if(!is_resource($proc))throw new RuntimeException('Race worker failed to start');
+    fclose($pipes[0]);fclose($pipes[1]);fclose($pipes[2]);return $proc;
+};
+$first=$spawn('race-first@example.invalid');$secondProc=$spawn('race-second@example.invalid');
+$results=[proc_close($first),proc_close($secondProc)];sort($results);
+check($results===[0,2],'two independent processes: exactly one succeeds');
+check(count($s->rows('SELECT id FROM bookings WHERE slot_id=?',[$race]))===1,'parallel booking persisted exactly once');
 echo "Portal integration $n checks PASS\n";
