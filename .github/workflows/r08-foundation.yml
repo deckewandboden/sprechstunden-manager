@@ -40,3 +40,4 @@ jobs:
           php tests/modules.php
           php tests/slots.php
           php tests/bookings.php
+          php tests/questions.php
