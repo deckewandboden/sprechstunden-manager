@@ -13,7 +13,7 @@ ck(str_contains($ics,'SEQUENCE:2'),'calendar revision');
 ck(str_contains($ics,'SUMMARY:Beratung\, Thema\;\nZweite Zeile'),'calendar text escaped');
 ck(!str_contains($ics,"\r\nZweite Zeile"),'no calendar property injection');
 ck(str_contains(I::ics($uid,3,'Termin',$a,$b,true),'STATUS:CANCELLED'),'cancellation calendar status');
-ck(str_contains($ics,'UID:'.$uid.'@sprechstunden.invalid'),'stable UID');
+ck(str_contains(str_replace("\r\n ",'',$ics),'UID:'.$uid.'@sprechstunden.invalid'),'stable UID');
 $fold=I::fold('SUMMARY:'.str_repeat('Ä',80));
 ck(max(array_map('strlen',explode("\r\n",$fold)))<=75,'ICS octet line length');
 ck(mb_check_encoding($fold,'UTF-8'),'fold preserves Unicode');
