@@ -25,7 +25,6 @@ jobs:
     env:
       SM_TEST_ISOLATED: "1"
       SM_TEST_DB_HOST: 127.0.0.1
-      SM_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
       SM_TEST_DB_NAME: sm_test
       SM_TEST_DB_USER: sm_test
       SM_TEST_DB_PASSWORD: test-only-local-password
@@ -44,5 +43,7 @@ jobs:
       - name: Unit tests
         run: php tests/unit.php
       - name: HTTP integration against MariaDB
+        env:
+          SM_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
         run: |
           python3 tests/http.py || { tail -100 /tmp/sm-http-test.log; exit 1; }
