@@ -4,6 +4,7 @@ namespace SM;
 use PDO;
 use DateTimeImmutable;
 use DateTimeZone;
+require_once __DIR__.'/Planning.php';
 
 // All scheduling mutations take the same row lock before validating or writing.
 // Conservative per-installation serialization avoids overlapping bookings.
@@ -33,9 +34,9 @@ function slotAvailable(PDO $p,int $advisor,string $start,string $end,int $skipSe
     try{counselor($p,$advisor);}catch(InputError){return false;}
     $tz=zone($p);$a=(new DateTimeImmutable($start,utc()))->setTimezone($tz);$b=(new DateTimeImmutable($end,utc()))->setTimezone($tz);
     $day=$a->format('Y-m-d');if($day!==$b->format('Y-m-d'))return false;
-    if(one($p,'SELECT day FROM sm_closed_days WHERE day=?',[$day]))return false;
+    if(periodBlocks($p,$day))return false;
     if(one($p,'SELECT id FROM sm_absences WHERE user_id=? AND starts<=? AND ends>=?',[$advisor,$day,$day]))return false;
-    $w=one($p,'SELECT * FROM sm_worktime WHERE user_id=? AND weekday=?',[$advisor,(int)$a->format('N')]);
+    $w=effectiveWorktime($p,$advisor,(int)$a->format('N'));
     if(!$w)return false;
     $at=$a->format('H:i:s');$bt=$b->format('H:i:s');
     if($at<$w['starts']||$bt>$w['ends'])return false;
@@ -47,13 +48,14 @@ function slotAvailable(PDO $p,int $advisor,string $start,string $end,int $skipSe
 function slots(PDO $p,array $topic,string $day): array {
     $tz=zone($p);$now=new DateTimeImmutable('now',$tz);$today=$now->format('Y-m-d');$last=$now->modify('+90 days')->format('Y-m-d');
     if($day<$today||$day>$last)return [];
-    $start=localDateTime($day,'00:00',$tz);$w=one($p,'SELECT * FROM sm_worktime WHERE user_id=? AND weekday=?',[$topic['advisor_id'],(int)$start->format('N')]);if(!$w)return [];
+    $who=effectiveAdvisor($p,(int)$topic['advisor_id'],$day);if(!$who||periodBlocks($p,$day))return [];
+    $start=localDateTime($day,'00:00',$tz);$w=effectiveWorktime($p,$who,(int)$start->format('N'));if(!$w)return [];
     $result=[];$d=localDateTime($day,substr($w['starts'],0,5),$tz);$stop=localDateTime($day,substr($w['ends'],0,5),$tz);
-    $busy=graphAvailability($p,(int)$topic['advisor_id'],utcString($d),utcString($stop));
+    $busy=graphAvailability($p,$who,utcString($d),utcString($stop));
     for($i=0;$d<$stop&&$i<96;$i++,$d=$d->modify('+15 minutes')){
         $end=$d->modify('+'.(int)$topic['duration'].' minutes');
         if($d<=$now->modify('+30 minutes')||$end>$stop)continue;
-        if(!graphOverlaps($busy,utcString($d),utcString($end))&&slotAvailable($p,(int)$topic['advisor_id'],utcString($d),utcString($end)))$result[]=$d->format('H:i');
+        if(!graphOverlaps($busy,utcString($d),utcString($end))&&slotAvailable($p,$who,utcString($d),utcString($end)))$result[]=$d->format('H:i');
     }return $result;
 }
 function advisorHasFuture(PDO $p,int $id): bool {
@@ -66,6 +68,7 @@ function saveWorktime(PDO $p,array $u,array $a): void {
     if($end<=$start||(($pa==='')!==($pb==='')))throw new InputError('Arbeitszeiten oder Pause ungültig.');
     if($pa!==''){$pa=clock($a,'pause_start');$pb=clock($a,'pause_end');if($pa<$start||$pb>$end||$pb<=$pa)throw new InputError('Pause außerhalb der Arbeitszeit.');}
     schedulingTx($p,function()use($p,$u,$id,$weekday,$start,$end,$pa,$pb){
+        initIndividual($p,$id);
         run($p,'INSERT INTO sm_worktime(user_id,weekday,starts,ends,pause_start,pause_end) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE starts=VALUES(starts),ends=VALUES(ends),pause_start=VALUES(pause_start),pause_end=VALUES(pause_end)',[$id,$weekday,$start,$end,$pa?:null,$pb?:null]);
         assertExistingSlots($p,$id);audit($p,$u,'worktime',$id,'updated',['weekday'=>$weekday,'start'=>$start,'end'=>$end]);
     });
@@ -78,16 +81,20 @@ function assertExistingSlots(PDO $p,int $id): void {
 }
 function deleteWorktime(PDO $p,array $u,array $a): void {
     needModule($p,'calendar');needWrite($u);$id=integer($a,'user_id');own($u,$id);$day=integer($a,'weekday',1,7);
-    schedulingTx($p,function()use($p,$u,$id,$day){run($p,'DELETE FROM sm_worktime WHERE user_id=? AND weekday=?',[$id,$day]);assertExistingSlots($p,$id);audit($p,$u,'worktime',$id,'deleted',['weekday'=>$day]);});
+    schedulingTx($p,function()use($p,$u,$id,$day){counselor($p,$id);initIndividual($p,$id);run($p,'DELETE FROM sm_worktime WHERE user_id=? AND weekday=?',[$id,$day]);assertExistingSlots($p,$id);audit($p,$u,'worktime',$id,'deleted',['weekday'=>$day]);});
 }
 function saveAbsence(PDO $p,array $u,array $a): void {
     needModule($p,'calendar');needWrite($u);$id=integer($a,'id',0);$who=integer($a,'user_id');own($u,$who);counselor($p,$who);
     $start=dateValue($a,'starts');$end=dateValue($a,'ends');if($end<$start)throw new InputError('Datumsbereich ungültig.');
     $reason=choice($a,'reason',['holiday','ill','other']);$rep=integer($a,'replacement_id',0);
+    if($rep&&!admin($u))throw new Denied('Vertretungszuordnung nur durch Administrator.');
     if($rep&&$rep===$who)throw new InputError('Vertretung muss eine andere Person sein.');if($rep)counselor($p,$rep);
-    schedulingTx($p,function()use($p,$u,$id,$who,$start,$end,$reason,$rep){
-        if($id){$old=one($p,'SELECT * FROM sm_absences WHERE id=?',[$id]);if(!$old)throw new InputError('Abwesenheit fehlt.');own($u,(int)$old['user_id']);run($p,'UPDATE sm_absences SET user_id=?,starts=?,ends=?,reason=?,replacement_id=? WHERE id=?',[$who,$start,$end,$reason,$rep?:null,$id]);}
+    schedulingTx($p,function()use($p,$u,$id,$who,$start,$end,$reason,$rep,$a){
+        counselor($p,$who);if($rep)counselor($p,$rep);
+        if(one($p,'SELECT id FROM sm_absences WHERE user_id=? AND id<>? AND starts<=? AND ends>=?',[$who,$id,$end,$start]))throw new InputError('Abwesenheiten dürfen sich nicht überschneiden.');
+        if($id){$old=one($p,'SELECT * FROM sm_absences WHERE id=?',[$id]);if(!$old)throw new InputError('Abwesenheit fehlt.');own($u,(int)$old['user_id']);if($old['replacement_id']&&!admin($u))throw new Denied('Abwesenheit mit Vertretung nur durch Administrator ändern.');run($p,'UPDATE sm_absences SET user_id=?,starts=?,ends=?,reason=?,replacement_id=? WHERE id=?',[$who,$start,$end,$reason,$rep?:null,$id]);}
         else{run($p,'INSERT INTO sm_absences(user_id,starts,ends,reason,replacement_id) VALUES(?,?,?,?,?)',[$who,$start,$end,$reason,$rep?:null]);$id=(int)$p->lastInsertId();}
+        if(checked($a,'transfer_local')){needAdmin($u);if(!$rep)throw new InputError('Vertretung auswählen.');transferAbsenceLocal($p,$u,$who,$start,$end,$rep);}
         assertExistingSlots($p,$who);audit($p,$u,'absence',$id,'saved',['advisor'=>$who,'starts'=>$start,'ends'=>$end,'replacement'=>$rep]);
     });
 }
@@ -130,7 +137,8 @@ function requestBooking(PDO $p,?array $actor,int $topicId,string $date,string $t
     return schedulingTx($p,function()use($p,$actor,$topicId,$date,$time,$a,$publicType){
         needModule($p,'bookings');
         $topic=one($p,'SELECT * FROM sm_topics WHERE id=? AND enabled=1',[$topicId]);if(!$topic)throw new InputError('Thema nicht verfügbar.');
-        $who=(int)$topic['advisor_id'];if($actor)own($actor,$who);
+        $primary=(int)$topic['advisor_id'];$who=effectiveAdvisor($p,$primary,$date);if(!$who)throw new InputError('Termin nicht mehr verfügbar.');if($actor)own($actor,$who);
+        if(isset($a['expected_advisor'])&&integer($a,'expected_advisor')!==$who)throw new InputError('Beraterzuordnung hat sich geändert. Bitte Verfügbarkeit erneut prüfen.');
         if($publicType!==null){$pub=publishedPage($p,$publicType);if(!in_array('booking',$pub['modules'],true)||!in_array($topicId,$pub['topic_ids'],true))throw new Denied('Beratungsthema nicht freigegeben.');}
         $tz=zone($p);$d=localDateTime($date,$time,$tz);$end=$d->modify('+'.(int)$topic['duration'].' minutes');$start=utcString($d);$finish=utcString($end);
         if($d<=new DateTimeImmutable('+30 minutes',$tz)||$d>new DateTimeImmutable('+91 days',$tz)||!in_array($time,slots($p,$topic,$date),true)||!slotAvailable($p,$who,$start,$finish))throw new InputError('Termin nicht mehr verfügbar.');

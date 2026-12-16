@@ -40,4 +40,8 @@ test('Graph non-UTC rejected',fn()=>rejects(fn()=>graphDate(['dateTime'=>'2027-0
 test('Graph overlap boundary',fn()=>graphOverlaps([['start'=>'2027-01-11 09:00:00','end'=>'2027-01-11 10:00:00','busy'=>true]],'2027-01-11 09:59:00','2027-01-11 11:00:00')&&!graphOverlaps([['start'=>'2027-01-11 09:00:00','end'=>'2027-01-11 10:00:00','busy'=>true]],'2027-01-11 10:00:00','2027-01-11 11:00:00'));
 test('Teams URL only',fn()=>graphJoin('https://teams.microsoft.com/l/meetup-join/test')!==''&&graphJoin('https://teams.microsoft.com.evil.invalid/test')==='');
 test('Graph transaction UUID',fn()=>graphUuid(graphTxid()));
+test('regional holiday calculations',fn()=>isset(germanHolidays(2027,'BE')['2027-03-08'])&&!isset(germanHolidays(2027,'NW')['2027-03-08'])&&isset(germanHolidays(2027,'SN')['2027-11-17']));
+test('series dates stay on local weekday',fn()=>seriesDates('2027-03-22','2027-04-05',1)===['2027-03-22','2027-03-29','2027-04-05']);
+test('series maximum horizon',fn()=>rejects(fn()=>seriesDates('2027-01-01','2029-01-01',1)));
+test('school ICS requires all-day events',fn()=>rejects(fn()=>schoolIcs("BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270101T120000Z\nDTEND:20270102\nSUMMARY:Fest\nEND:VEVENT\nEND:VCALENDAR")));
 echo "$n unit tests PASS\n";

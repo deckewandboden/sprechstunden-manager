@@ -12,7 +12,7 @@ $oldUsers=(int)scalar($p,'SELECT COUNT(*) FROM sm_users');$oldBookings=(int)scal
 foreach(['sm_graph_jobs','sm_graph_accounts','sm_graph_config'] as $t)$p->exec('DROP TABLE '.$t);
 run($p,"DELETE FROM sm_migrations WHERE version='002'");
 migrate($p);migrate($p);
-verify((string)scalar($p,'SELECT MAX(version) FROM sm_migrations')==='002'&&(int)scalar($p,'SELECT COUNT(*) FROM sm_users')===$oldUsers&&(int)scalar($p,'SELECT COUNT(*) FROM sm_bookings')===$oldBookings&&graphMode($p)==='off','R08 to R09 upgrade preserves users/bookings, idempotent and disabled by default');
+verify((int)scalar($p,"SELECT COUNT(*) FROM sm_migrations WHERE version='002'")===1&&(int)scalar($p,'SELECT COUNT(*) FROM sm_users')===$oldUsers&&(int)scalar($p,'SELECT COUNT(*) FROM sm_bookings')===$oldBookings&&graphMode($p)==='off','R08 to R09 upgrade preserves users/bookings, idempotent and disabled by default');
 $admin=userById($p,1);$advisor=userById($p,2);$reader=userById($p,3);
 $a=['mode'=>'write','tenant'=>'organizations','client_id'=>'11111111-1111-4111-8111-111111111111','redirect_uri'=>'https://staging.example.invalid/graph-callback.php','client_secret'=>'synthetic-secret','approve_write'=>'1'];
 verify(mustReject(fn()=>graphSaveConfig($p,$advisor,$a)),'advisor cannot configure Graph');

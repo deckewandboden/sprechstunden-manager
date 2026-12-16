@@ -1,7 +1,7 @@
-name: R09 PHP + MariaDB + Graph
+name: R10 PHP + MariaDB + Graph + Planning
 on:
   push:
-    branches: [r08-php-foundation, r09-microsoft-graph, main]
+    branches: [r08-php-foundation, r09-microsoft-graph, r10-calendar-planning, main]
   pull_request:
     branches: [main]
 permissions:
@@ -48,3 +48,4 @@ jobs:
         run: |
           python3 tests/integration_http.py || { tail -100 /tmp/sm-http-test.log; exit 1; }
           php tests/graph_integration.php
+          php tests/planning_integration.php

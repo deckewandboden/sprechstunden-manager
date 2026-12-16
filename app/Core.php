@@ -5,8 +5,8 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
-const VERSION = 'R09-alpha.1';
-const SCHEMA = '002';
+const VERSION = 'R10-alpha.1';
+const SCHEMA = '003';
 const ROOT = __DIR__ . '/..';
 const STORAGE = ROOT . '/storage';
 const CONFIG = STORAGE . '/config.json';

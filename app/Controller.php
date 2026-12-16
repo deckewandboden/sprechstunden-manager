@@ -20,7 +20,7 @@ function logoUpdate(PDO $p,array $u,array $a,bool $remove): void {
 function action(PDO $p,array $u,string $route,array $a): array {
     checkCsrf($a);$act=text($a,'action',50);$params=[];
     $allow=[
-        'organization'=>['org','logo','logo-remove'],'users'=>['save-user','delete-user','image','image-remove'],'profile'=>['profile','password','image','image-remove','graph-connect','graph-check','graph-disconnect'],'integrations'=>['graph-config','graph-map'],'modules'=>['modules'],'types'=>['save-type','delete-type'],'topics'=>['save-topic','delete-topic'],'worktime'=>['save-worktime','delete-worktime'],'absences'=>['save-absence','delete-absence'],'closed'=>['save-closed','delete-closed'],'sessions'=>['save-session','cancel-session','delete-session'],'bookings'=>['request-booking','confirm-booking','cancel-booking','delete-booking','graph-retry','graph-abandon'],'contacts'=>['save-contact','delete-contact'],'questions'=>['save-question','delete-question'],'reminders'=>['pause-reminder','resume-reminder','withdraw-reminder','delete-reminder'],'landing-config'=>['save-landing']
+        'organization'=>['org','logo','logo-remove'],'users'=>['save-user','delete-user','image','image-remove'],'profile'=>['profile','password','image','image-remove','graph-connect','graph-check','graph-disconnect'],'integrations'=>['graph-config','graph-map'],'modules'=>['modules'],'types'=>['save-type','delete-type'],'topics'=>['save-topic','delete-topic'],'worktime'=>['save-worktime','delete-worktime','worktime-mode','save-org-worktime','delete-org-worktime'],'absences'=>['save-absence','delete-absence'],'closed'=>['save-closed','delete-closed','save-region','save-period','delete-period','import-holidays','import-school'],'sessions'=>['save-session','cancel-session','delete-session','create-series','remove-series'],'bookings'=>['request-booking','confirm-booking','cancel-booking','delete-booking','graph-retry','graph-abandon','reschedule-booking'],'contacts'=>['save-contact','delete-contact'],'questions'=>['save-question','delete-question'],'reminders'=>['pause-reminder','resume-reminder','withdraw-reminder','delete-reminder'],'landing-config'=>['save-landing']
     ];
     if(!in_array($act,$allow[$route]??[],true))throw new Denied('Aktion nicht zulässig.');
     switch($act){
@@ -45,6 +45,16 @@ function action(PDO $p,array $u,string $route,array $a): array {
         case 'delete-type':deleteMaster($p,$u,'type',integer($a,'id'));break;
         case 'save-topic':saveTopic($p,$u,$a);break;
         case 'delete-topic':deleteMaster($p,$u,'topic',integer($a,'id'));break;
+        case 'worktime-mode':saveWorktimeMode($p,$u,$a);break;
+        case 'save-org-worktime':case 'delete-org-worktime':orgWorktime($p,$u,$a,$act==='delete-org-worktime');break;
+        case 'save-region':saveRegion($p,$u,$a);break;
+        case 'save-period':savePeriod($p,$u,$a);break;
+        case 'delete-period':deletePeriod($p,$u,integer($a,'id'));break;
+        case 'import-holidays':importHolidays($p,$u,$a);break;
+        case 'import-school':importSchool($p,$u,$a,$_FILES);break;
+        case 'create-series':$params=['series'=>createSeries($p,$u,$a)];break;
+        case 'remove-series':removeSeries($p,$u,integer($a,'id'));break;
+        case 'reschedule-booking':rescheduleBooking($p,$u,$a);break;
         case 'save-worktime':saveWorktime($p,$u,$a);break;
         case 'delete-worktime':deleteWorktime($p,$u,$a);break;
         case 'save-absence':saveAbsence($p,$u,$a);break;

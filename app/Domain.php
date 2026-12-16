@@ -87,7 +87,7 @@ function publishedPage(PDO $p,int $type): array {
     return $cfg;
 }
 function nextSession(PDO $p,int $type): ?array {
-    return one($p,"SELECT s.*,u.name advisor_name FROM sm_sessions s JOIN sm_users u ON u.id=s.advisor_id WHERE s.type_id=? AND s.status='scheduled' AND s.ends_at>UTC_TIMESTAMP() AND u.enabled=1 AND u.role IN ('admin','advisor') ORDER BY s.starts_at,s.id LIMIT 1",[$type]);
+    return one($p,"SELECT s.*,u.name advisor_name FROM sm_sessions s JOIN sm_users u ON u.id=s.advisor_id JOIN sm_types t ON t.id=s.type_id WHERE t.enabled=1 AND s.type_id=? AND s.status='scheduled' AND s.ends_at>UTC_TIMESTAMP() AND u.enabled=1 AND u.role IN ('admin','advisor') ORDER BY s.starts_at,s.id LIMIT 1",[$type]);
 }
 function publicProfile(PDO $p,int $who): array {
     try{$u=counselor($p,$who);}catch(InputError){return ['name'=>'','company'=>'','job_title'=>'','bio'=>'','phone'=>'','email'=>'','website'=>'','avatar'=>''];}

@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace SM;
 use PDO;
 use DateTimeImmutable;
+require_once __DIR__.'/PlanningView.php';
 
 function advisorOptions(PDO $p,array $u,bool $includeNone=false): array {
     $q="SELECT id,name FROM sm_users WHERE enabled=1 AND role IN ('admin','advisor')";$args=[];
@@ -86,21 +87,24 @@ function worktimePage(PDO $p,array $u): string {
     needModule($p,'calendar');$opts=advisorOptions($p,$u);$who=isset($_GET['user_id'])?integer($_GET,'user_id'):(int)$u['id'];own($u,$who);$day=isset($_GET['weekday'])?integer($_GET,'weekday',1,7):1;
     $days=[1=>'Montag',2=>'Dienstag',3=>'Mittwoch',4=>'Donnerstag',5=>'Freitag',6=>'Samstag',7=>'Sonntag'];
     $list=[];foreach(scoped($p,$u,'SELECT w.*,u.name FROM sm_worktime w JOIN sm_users u ON u.id=w.user_id','w.user_id') as $x)$list[]=[$x['name'],$days[$x['weekday']],substr($x['starts'],0,5),substr($x['ends'],0,5),$x['pause_start']?substr($x['pause_start'],0,5).' – '.substr($x['pause_end'],0,5):'–',raw($u['role']==='reader'?'':linkBtn('Bearbeiten','worktime',['user_id'=>$x['user_id'],'weekday'=>$x['weekday']]).actionForm('worktime','delete-worktime',0,'Löschen',true,['user_id'=>$x['user_id'],'weekday'=>$x['weekday']]))];
-    $h=title('Arbeitszeiten','Nur ausdrücklich freigegebene Arbeitszeiten sind buchbar.').panel('Wochenprofile',table(['Berater','Wochentag','Von','Bis','Pause','Aktionen'],$list,'hours'));
-    if($u['role']!=='reader'&&$opts){$v=one($p,'SELECT * FROM sm_worktime WHERE user_id=? AND weekday=?',[$who,$day]);$h.=panel('Arbeitstag bearbeiten',formStart('worktime','save-worktime').selectField('user_id','Berater',$opts,$who).selectField('weekday','Wochentag',$days,$day).field('starts','Beginn',substr($v['starts']??'09:00',0,5),'time').field('ends','Ende',substr($v['ends']??'17:00',0,5),'time').field('pause_start','Pausenbeginn',substr($v['pause_start']??'',0,5),'time',false).field('pause_end','Pausenende',substr($v['pause_end']??'',0,5),'time',false).formEnd());}
+    $h=title('Arbeitszeiten','Organisationsprofil oder individueller Wochenplan. Nicht eingetragene Tage sind arbeitsfrei.').orgWorktimePanel($p,$u,$days).panel('Wochenprofile',table(['Berater','Wochentag','Von','Bis','Pause','Aktionen'],$list,'hours'));
+    if($u['role']!=='reader'&&$opts){
+        $effective=[];foreach($days as $n=>$label){$x=effectiveWorktime($p,$who,$n);$effective[]=[$label,$x?substr($x['starts'],0,5):'Arbeitsfrei',$x?substr($x['ends'],0,5):'–',$x&&!empty($x['pause_start'])?substr($x['pause_start'],0,5).' – '.substr($x['pause_end'],0,5):'–'];}
+        $h.=panel('Wirksamer Wochenplan · '.($opts[$who]??''),(admin($u)?'<form method="get" action="index.php" class="sm-form">'.hidden('r','worktime').selectField('user_id','Berater anzeigen',$opts,$who).btn('Anzeigen','sm-secondary').'</form>':'').table(['Wochentag','Von','Bis','Pause'],$effective,'effective-hours').formStart('worktime','worktime-mode').selectField('user_id','Berater',$opts,$who).selectField('mode','Arbeitszeitmodell',['organization'=>'Organisation übernehmen','individual'=>'Individueller Wochenplan'],worktimeMode($p,$who)).formEnd('Modell speichern'));
+        $v=effectiveWorktime($p,$who,$day);$h.=panel('Individuellen Arbeitstag bearbeiten','<p>Speichern aktiviert den individuellen Wochenplan des gewählten Beraters.</p>'.formStart('worktime','save-worktime').selectField('user_id','Berater',$opts,$who).selectField('weekday','Wochentag',$days,$day).field('starts','Beginn',substr($v['starts']??'09:00',0,5),'time').field('ends','Ende',substr($v['ends']??'17:00',0,5),'time').field('pause_start','Pausenbeginn',substr($v['pause_start']??'',0,5),'time',false).field('pause_end','Pausenende',substr($v['pause_end']??'',0,5),'time',false).formEnd());}
     return $h;
 }
 function absencesPage(PDO $p,array $u): string {
     needModule($p,'calendar');$id=getId();$v=$id?one($p,'SELECT * FROM sm_absences WHERE id=?',[$id]):null;if($v)own($u,(int)$v['user_id']);$opts=advisorOptions($p,$u);$rep=advisorOptions($p,['role'=>'admin'],true);
     $reason=['holiday'=>'Urlaub','ill'=>'Krank','other'=>'Sonstige'];$list=[];
     foreach(scoped($p,$u,'SELECT a.*,u.name advisor, r.name replacement FROM sm_absences a JOIN sm_users u ON u.id=a.user_id LEFT JOIN sm_users r ON r.id=a.replacement_id','a.user_id') as $x)$list[]=[$x['advisor'],$x['starts'],$x['ends'],$reason[$x['reason']],$x['replacement']??'–',raw($u['role']==='reader'?'':linkBtn('Bearbeiten','absences',['id'=>$x['id']]).actionForm('absences','delete-absence',(int)$x['id'],'Löschen',true))];
-    $h=title('Abwesenheiten & Vertretung','Betroffene Termine müssen vor Änderung umgeplant oder abgesagt werden. Die Vertretung wird hinterlegt; eine automatische Umbuchung ist noch nicht angebunden.').panel('Abwesenheiten',table(['Berater','Von','Bis','Art','Vertretung','Aktionen'],$list,'absences'));
-    if($u['role']!=='reader'&&$opts)$h.=panel($id?'Abwesenheit bearbeiten':'Abwesenheit anlegen',formStart('absences','save-absence').hidden('id',$id).selectField('user_id','Berater',$opts,$v['user_id']??$u['id']).field('starts','Von',$v['starts']??gmdate('Y-m-d'),'date').field('ends','Bis',$v['ends']??gmdate('Y-m-d'),'date').selectField('reason','Art',$reason,$v['reason']??'holiday').selectField('replacement_id','Vertretung',$rep,$v['replacement_id']??0).formEnd('Speichern','absences'));
+    $h=title('Abwesenheiten & Vertretung','Neue Termine verwenden eine verfügbare Vertretung. Bestehende Termine werden nur nach ausdrücklicher Freigabe und vollständiger Konfliktprüfung übertragen.').panel('Abwesenheiten',table(['Berater','Von','Bis','Art','Vertretung','Aktionen'],$list,'absences'));
+    if($u['role']!=='reader'&&$opts)$h.=panel($id?'Abwesenheit bearbeiten':'Abwesenheit anlegen',formStart('absences','save-absence').hidden('id',$id).selectField('user_id','Berater',$opts,$v['user_id']??$u['id']).field('starts','Von',$v['starts']??gmdate('Y-m-d'),'date').field('ends','Bis',$v['ends']??gmdate('Y-m-d'),'date').selectField('reason','Art',$reason,$v['reason']??'holiday').(admin($u)?selectField('replacement_id','Vertretung',$rep,$v['replacement_id']??0):hidden('replacement_id',0)).(admin($u)?tick('transfer_local','Betroffene lokale Termine an Vertretung übertragen (keine externen Termine oder Links).'):'').formEnd('Speichern','absences'));
     return $h;
 }
 function closedPage(PDO $p,array $u): string {
     needAdmin($u);needModule($p,'calendar');$list=[];foreach(rows($p,'SELECT * FROM sm_closed_days ORDER BY day') as $x)$list[]=[$x['day'],$x['title'],raw(actionForm('closed','delete-closed',0,'Löschen',true,['day'=>$x['day']]))];
-    return title('Feiertage & Sperrtage','Manuelle Sperrtage. Automatischer Feiertags-/Ferienimport folgt.').panel('Sperrtage',table(['Datum','Bezeichnung','Aktionen'],$list,'closed')).panel('Sperrtag anlegen / ändern',formStart('closed','save-closed').field('day','Datum',gmdate('Y-m-d'),'date').field('title','Bezeichnung').formEnd());
+    return title('Feiertage & Ferien','Feiertage, informative Schulferien und arbeitsfreie Sondertage.').periodPanels($p,$u).panel('Sperrtage',table(['Datum','Bezeichnung','Aktionen'],$list,'closed')).panel('Sperrtag anlegen / ändern',formStart('closed','save-closed').field('day','Datum',gmdate('Y-m-d'),'date').field('title','Bezeichnung').formEnd());
 }
 function sessionsTable(PDO $p,array $u,bool $upcoming=false): string {
     $sql='SELECT s.*,t.title,u.name advisor FROM sm_sessions s JOIN sm_types t ON t.id=s.type_id JOIN sm_users u ON u.id=s.advisor_id';$where=[];$args=[];
@@ -112,7 +116,7 @@ function sessionsTable(PDO $p,array $u,bool $upcoming=false): string {
 }
 function sessionsPage(PDO $p,array $u): string {
     needModule($p,'sessions');$id=getId();$v=$id?one($p,'SELECT * FROM sm_sessions WHERE id=?',[$id]):null;if($v)own($u,(int)$v['advisor_id']);
-    $types=activeTypeOptions($p);$opts=advisorOptions($p,$u);$h=title('Sprechstunden','Einzeltermine anlegen, bearbeiten oder absagen. Serienautomatik folgt.').panel('Termine',sessionsTable($p,$u));
+    $types=activeTypeOptions($p);$opts=advisorOptions($p,$u);$h=title('Sprechstunden','Einzeltermine und Serien mit Kalenderprüfung.').panel('Termine',sessionsTable($p,$u));
     if($u['role']!=='reader'){
         if(!$types||!$opts)$h.=panel('Neuer Termin','<p>Bitte zuerst Sprechstundentyp, Berater und Arbeitszeiten anlegen.</p>');
         else{
@@ -120,7 +124,7 @@ function sessionsPage(PDO $p,array $u): string {
             $end=$v?(new DateTimeImmutable($v['ends_at'],utc()))->setTimezone(zone($p)):$d->modify('+1 hour');
             $h.=panel($id?'Termin bearbeiten':'Neuen Termin anlegen',formStart('sessions','save-session').hidden('id',$id).selectField('type_id','Sprechstundentyp',$types,$v['type_id']??'').selectField('advisor_id','Berater / Vertretung',$opts,$v['advisor_id']??$u['id']).field('date','Datum',$d->format('Y-m-d'),'date').field('start','Beginn',$d->format('H:i'),'time').field('end','Ende',$end->format('H:i'),'time').field('join_url','Teilnahmelink (HTTPS)',$v['join_url']??'','url',false).field('location','Ort / Raum',$v['location']??'',required:false).formEnd('Speichern','sessions'));
         }
-    }return $h;
+    }return $h.seriesPanel($p,$u,$types,$opts);
 }
 function contactFields(array $v=[]): string {return field('first_name','Vorname',$v['first_name']??'').field('last_name','Nachname',$v['last_name']??'').field('company','Firma / Organisation',$v['company']??'',required:false).field('email','E-Mail',$v['email']??'','email');}
 function bookingPage(PDO $p,array $u): string {
@@ -128,6 +132,7 @@ function bookingPage(PDO $p,array $u): string {
     foreach(scoped($p,$u,'SELECT b.*,t.title,u.name advisor,c.first_name,c.last_name FROM sm_bookings b JOIN sm_topics t ON t.id=b.topic_id JOIN sm_users u ON u.id=b.advisor_id JOIN sm_contacts c ON c.id=b.contact_id','b.advisor_id') as $x){
         $act='';$sync=$x['sync_status'];$job=graphJobStatus($p,(int)$x['id']);$id=(int)$x['id'];$label=$sync==='synced'&&$x['status']==='confirmed'?'Outlook bestätigt':statusLabel($x['status']);
         if($u['role']!=='reader'){
+            if($sync==='local'&&$x['status']!=='cancelled'&&!$job&&$x['starts_at']>gmdate('Y-m-d H:i:s'))$act.=linkBtn('Umbuchen','bookings',['move'=>$id]);
             if($sync==='local'&&$x['status']==='requested')$act.=actionForm('bookings','confirm-booking',$id,graphMode($p)==='write'?'Outlook-Einladung freigeben':'Lokal bestätigen',graphMode($p)==='write');
             if(in_array($sync,['local','synced'],true)){
                 if($x['status']!=='cancelled')$act.=actionForm('bookings','cancel-booking',$id,'Absagen',true);else $act.=actionForm('bookings','delete-booking',$id,'Löschen',true);
@@ -140,10 +145,11 @@ function bookingPage(PDO $p,array $u): string {
         $list[]=[$x['title'],$x['first_name'].' '.$x['last_name'],raw(e(localString($p,$x['starts_at'])),$x['starts_at']),$x['advisor'],raw(pill($label,$x['status']==='requested'?'warn':'good')),raw(pill($syncLabel,$sync==='synced'?'good':'warn')),raw($act)];
     }
     $h=title('Beratungstermine',graphModeLabel(graphMode($p)).'. Persönliche Anfragen werden bis zur erfolgreichen Outlook-Einladung nicht als extern bestätigt angezeigt.').panel('Termine',table(['Thema','Kontakt','Beginn','Berater','Status','Kalendersynchronisierung','Aktionen'],$list,'bookings'));
+    $h.=reschedulePanel($p,$u);
     if($u['role']!=='reader'&&$opts){
         $topic=isset($_GET['topic'])?integer($_GET,'topic'):array_key_first($opts);if(!isset($opts[$topic]))$topic=array_key_first($opts);$date=isset($_GET['day'])?dateValue($_GET,'day'):(new DateTimeImmutable('tomorrow',zone($p)))->format('Y-m-d');$t=one($p,'SELECT * FROM sm_topics WHERE id=?',[$topic]);$availabilityError=false;try{$slots=$t?slots($p,$t,$date):[];}catch(GraphFailure){$slots=[];$availabilityError=true;}
         $f='<form method="get" class="sm-form" action="index.php">'.hidden('r','bookings').selectField('topic','Thema',$opts,$topic).field('day','Datum',$date,'date').btn('Verfügbarkeit prüfen','sm-secondary').'</form>';
-        if($slots)$f.=formStart('bookings','request-booking').hidden('topic',$topic).hidden('date',$date).selectField('time','Verfügbare Uhrzeit',array_combine($slots,$slots)).contactFields().formEnd('Termin vormerken');else $f.='<p>'.($availabilityError?'Outlook-Verfügbarkeit nicht prüfbar.':'Keine freien Zeitfenster an diesem Tag.').'</p>';
+        if($slots&&($assigned=effectiveAdvisor($p,(int)$t['advisor_id'],$date))&&(admin($u)||$assigned===(int)$u['id']))$f.='<p>Berater: '.e(counselor($p,$assigned)['name']).'</p>'.formStart('bookings','request-booking').hidden('topic',$topic).hidden('date',$date).hidden('expected_advisor',$assigned).selectField('time','Verfügbare Uhrzeit',array_combine($slots,$slots)).contactFields().formEnd('Termin vormerken');else $f.='<p>'.($availabilityError?'Outlook-Verfügbarkeit nicht prüfbar.':'Keine freien Zeitfenster an diesem Tag.').'</p>';
         $h.=panel('Persönlichen Termin vormerken',$f);
     }return $h;
 }
@@ -153,6 +159,9 @@ function calendarPage(PDO $p,array $u): string {
     $from=localDateTime($month.'-01','00:00',zone($p));$to=$from->modify('+1 month');$args=[utcString($to),utcString($from)];$where=$who?' AND s.advisor_id=?':'';if($who)$args[]=$who;
     $list=[];foreach(rows($p,"SELECT s.starts_at,s.ends_at,t.title,u.name FROM sm_sessions s JOIN sm_types t ON t.id=s.type_id JOIN sm_users u ON u.id=s.advisor_id WHERE s.status='scheduled' AND s.starts_at<? AND s.ends_at>?".$where,$args) as $x)$list[]=[raw(e(localString($p,$x['starts_at'])),$x['starts_at']),localString($p,$x['ends_at']),moduleOn($p,'sessions')?$x['title']:'Termin reserviert',$x['name'],'Sprechstunde'];
     foreach(rows($p,"SELECT s.starts_at,s.ends_at,t.title,u.name FROM sm_bookings s JOIN sm_topics t ON t.id=s.topic_id JOIN sm_users u ON u.id=s.advisor_id WHERE s.status<>'cancelled' AND s.starts_at<? AND s.ends_at>?".$where,$args) as $x)$list[]=[raw(e(localString($p,$x['starts_at'])),$x['starts_at']),localString($p,$x['ends_at']),moduleOn($p,'bookings')?$x['title']:'Termin reserviert',$x['name'],'Beratung'];
+    $localFirst=$from->format('Y-m-d');$localLast=$to->modify('-1 day')->format('Y-m-d');
+    foreach(rows($p,"SELECT * FROM sm_calendar_periods WHERE starts<=? AND ends>=? AND (region='' OR region=?)",[$localLast,$localFirst,calendarRegion($p)]) as $x)$list[]=[raw(e($x['starts']),$x['starts'].' 00:00:00'),$x['ends'],$x['title'],'–',$x['kind']==='school'?'Schulferien · Information':'Sperrtag'];
+    foreach(rows($p,'SELECT * FROM sm_closed_days WHERE day BETWEEN ? AND ?',[$localFirst,$localLast]) as $x)$list[]=[raw(e($x['day']),$x['day'].' 00:00:00'),$x['day'],$x['title'],'–','Sperrtag'];
     $messages=[];$mode=graphMode($p);
     if($mode!=='off'){
         $counselors=$who?[$who=>$opt[$who]]:array_filter($opt,fn($k)=>$k!==0,ARRAY_FILTER_USE_KEY);
