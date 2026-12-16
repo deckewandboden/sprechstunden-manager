@@ -23,7 +23,11 @@ final class DeliveryQueue {
         $s->run("UPDATE delivery_jobs SET state='cancelled' WHERE organization_id=? AND booking_id=? AND kind='confirmation' AND state='pending'",[$s->org,$booking]);
         if(!$s->enabled('reminders'))return;
         self::enqueue($s,$booking,'reschedule',gmdate('Y-m-d H:i:s'));
-        self::enqueue($s,$booking,'reminder',gmdate('Y-m-d H:i:s',max(time(),PortalStore::fromUtc($start)->getTimestamp()-86400)));
+        $type=$s->one('SELECT sl.type_id FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE sl.organization_id=? AND b.id=?',[$s->org,$booking]);
+        if(!$type)throw new \InvalidArgumentException('Buchung fehlt.');
+        $due=BookingPolicy::reminderDue((new BookingPolicy($s))->get((int)$type['type_id']),PortalStore::fromUtc($start)->getTimestamp(),time());
+        if($due!==null)self::enqueue($s,$booking,'reminder',$due);
+        else $s->run("UPDATE delivery_jobs SET state='cancelled' WHERE organization_id=? AND booking_id=? AND kind='reminder' AND state='pending'",[$s->org,$booking]);
     }
     public static function cancelled(PortalStore $s,int $booking):void {
         $s->run("UPDATE delivery_jobs SET state='cancelled' WHERE organization_id=? AND booking_id=? AND state='pending'",[$s->org,$booking]);

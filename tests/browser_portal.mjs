@@ -63,6 +63,8 @@ try{
  await resize(1366,900);await navigate('?page=reminders');
  check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?mail_preview='))"),'mail preview link');
  await shot('delivery-queue');
+ await navigate('?page=types');
+ check(await evaluate("document.querySelector('input[name=lead_hours]').value==='12' && document.querySelector('input[name=buffer_minutes]').value==='10'"),'persisted booking policy controls');
  await navigate('?page=landing');
  const publicLink=await evaluate("[...document.links].find(a=>a.getAttribute('href').startsWith('?public=')).getAttribute('href')");
  await navigate(publicLink);

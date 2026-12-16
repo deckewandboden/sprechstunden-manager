@@ -4,6 +4,7 @@ namespace SprechstundenManager;
 require_once __DIR__.'/GraphAvailability.php';
 require_once __DIR__.'/DeliveryQueue.php';
 require_once __DIR__.'/LandingSections.php';
+require_once __DIR__.'/BookingPolicy.php';
 require_once __DIR__.'/ContactLifecycle.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
 
@@ -162,8 +163,8 @@ final class PortalStore {
             $r=$this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Arbeitszeit fehlt.');
             $this->advisorScope((int)$r['advisor_id']);
             $this->run('DELETE FROM working_hours WHERE id=?',[$id]);
-            foreach($this->rows("SELECT starts_at,ends_at FROM consultation_slots WHERE organization_id=? AND advisor_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP()",[$this->org,$r['advisor_id']]) as $s)
-                if(!$this->availability((int)$r['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at'])))throw new \InvalidArgumentException('Bestehende Termine zuerst bearbeiten.');
+            foreach($this->rows("SELECT sl.starts_at,sl.ends_at,COALESCE(b.minutes,0) buffer FROM consultation_slots sl LEFT JOIN slot_buffers b ON b.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(b.minutes,0) MINUTE)>UTC_TIMESTAMP()",[$this->org,$r['advisor_id']]) as $s)
+                if(!$this->availability((int)$r['advisor_id'],self::fromUtc($s['starts_at']),BookingPolicy::bufferedEnd(self::fromUtc($s['ends_at']),(int)$s['buffer'])))throw new \InvalidArgumentException('Bestehende Termine zuerst bearbeiten.');
             $this->audit('hours.removed','working_hours',$id);
         });
     }
@@ -173,8 +174,8 @@ final class PortalStore {
         $a=$this->local($start);$b=$this->local($end);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Intervall.');
         $label=self::text($label,190);if($kind==='external')$label='Belegt (manuell)';
         return $this->transaction(function()use($advisor,$a,$b,$kind,$label){
-            $args=[$this->org,self::utc($b),self::utc($a)];$scope='';if($advisor!==null){$scope=' AND advisor_id=?';$args[]=$advisor;}
-            if($this->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND starts_at<? AND ends_at>?".$scope.' LIMIT 1',$args))throw new \InvalidArgumentException('Bestehende Termine zuerst stornieren.');
+            $args=[$this->org,self::utc($b),self::utc($a)];$scope='';if($advisor!==null){$scope=' AND sl.advisor_id=?';$args[]=$advisor;}
+            if($this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>?".$scope.' LIMIT 1',$args))throw new \InvalidArgumentException('Bestehende Termine zuerst stornieren.');
             $this->run('INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,?,?)',[$this->org,$advisor,self::utc($a),self::utc($b),$kind,$label]);
             $id=$this->id();$this->audit('block.created','calendar_block',$id);return $id;
         });
@@ -189,10 +190,10 @@ final class PortalStore {
     private function insertSlot(int $type,int $advisor,\DateTimeImmutable $a):int {
         $t=$this->type($type,true);$this->advisorScope($advisor);
         $b=$a->add(new \DateInterval('PT'.$t['duration_minutes'].'M'));
-        if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400||!$this->availability($advisor,$a,$b))throw new \InvalidArgumentException('Zeit außerhalb der verfügbaren Arbeitszeit oder gesperrt.');
-        if($this->one("SELECT id FROM consultation_slots WHERE advisor_id=? AND status<>'cancelled' AND starts_at<? AND ends_at>? LIMIT 1",[$advisor,self::utc($b),self::utc($a)]))throw new \InvalidArgumentException('Termin überschneidet sich.');
+        $policy=new BookingPolicy($this);$buffer=$policy->get($type)['buffer_minutes'];
+        if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400||!$policy->available($advisor,$a,$b,$buffer))throw new \InvalidArgumentException('Zeit inklusive Terminpuffer nicht verfügbar.');
         $this->run('INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at) VALUES(?,?,?,?,?)',[$this->org,$type,$advisor,self::utc($a),self::utc($b)]);
-        $id=$this->id();$this->audit('slot.created','slot',$id);return $id;
+        $id=$this->id();if($buffer)$this->run('INSERT INTO slot_buffers(slot_id,minutes) VALUES(?,?)',[$id,$buffer]);$this->audit('slot.created','slot',$id);return $id;
     }
     public function createSlot(int $type,int $advisor,string $start):int {
         $this->requireModule('calendar');return $this->transaction(fn()=>$this->insertSlot($type,$advisor,$this->local($start)));
@@ -250,8 +251,8 @@ final class PortalStore {
     }
     private function moveLocked(array $r,int $target,\DateTimeImmutable $start,\DateTimeImmutable $end,string $kind):void {
         $this->advisor($target);
-        if($start->getTimestamp()<=time()||$start->getTimestamp()>time()+366*86400||!$this->availability($target,$start,$end))throw new \InvalidArgumentException('Vertretung oder Zeit nicht verfügbar.');
-        if($this->one("SELECT id FROM consultation_slots WHERE organization_id=? AND advisor_id=? AND status<>'cancelled' AND starts_at<? AND ends_at>? AND id<>? LIMIT 1",[$this->org,$target,self::utc($end),self::utc($start),$r['id']]))throw new \InvalidArgumentException('Termin überschneidet sich.');
+        $policy=new BookingPolicy($this);$buffer=$policy->minutes((int)$r['id']);
+        if($start->getTimestamp()<=time()||$start->getTimestamp()>time()+366*86400||!$policy->available($target,$start,$end,$buffer,(int)$r['id']))throw new \InvalidArgumentException('Vertretung oder Zeit inklusive Terminpuffer nicht verfügbar.');
         $this->run('UPDATE consultation_slots SET advisor_id=?,starts_at=?,ends_at=? WHERE id=?',[$target,self::utc($start),self::utc($end),$r['id']]);
         $this->recordRevision($r,$target,self::utc($start),self::utc($end),$kind);
         if($r['status']==='booked'){
@@ -284,9 +285,11 @@ final class PortalStore {
         return $this->transaction(function()use($type,$advisor,$date,$from,$to,$skip){
             $a=$this->local($date.'T'.$from);$b=$this->local($date.'T'.$to);
             if($a>=$b||$a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400)throw new \InvalidArgumentException('Ungültiger Zeitraum.');
-            $minutes=(int)$this->type($type,true)['duration_minutes'];$n=0;
-            foreach(CalendarRules::generate($a,$b,$minutes) as [$start,$end]){
-                $conflict=!$this->availability($advisor,$start,$end)||$this->one("SELECT id FROM consultation_slots WHERE organization_id=? AND advisor_id=? AND status<>'cancelled' AND starts_at<? AND ends_at>? LIMIT 1",[$this->org,$advisor,self::utc($end),self::utc($start)]);
+            $minutes=(int)$this->type($type,true)['duration_minutes'];$policy=new BookingPolicy($this);$buffer=$policy->get($type)['buffer_minutes'];$n=0;
+            if($b->getTimestamp()-$a->getTimestamp()>86400)throw new \InvalidArgumentException('Raster umfasst maximal einen Kalendertag.');
+            for($start=$a;$start<$b;$start=$next){
+                $end=$start->add(new \DateInterval('PT'.$minutes.'M'));$next=BookingPolicy::bufferedEnd($end,$buffer);if($next>$b)break;
+                $conflict=!$policy->available($advisor,$start,$end,$buffer);
                 if($conflict&&$skip)continue;
                 if($conflict)throw new \InvalidArgumentException('Konflikt im Terminraster. Keine Termine gespeichert.');
                 $this->insertSlot($type,$advisor,$start);$n++;
@@ -312,22 +315,23 @@ final class PortalStore {
                 $from=self::utc($a);$to=self::utc($b);
                 $old=$this->one("SELECT id,label FROM calendar_blocks WHERE organization_id=? AND advisor_id IS NULL AND kind='holiday' AND starts_at=? AND ends_at=?",[$this->org,$from,$to]);
                 if($old){if($old['label']===$label)continue;throw new \InvalidArgumentException('Feiertag bereits mit anderer Bezeichnung vorhanden.');}
-                if($this->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND starts_at<? AND ends_at>? LIMIT 1",[$this->org,$to,$from]))throw new \InvalidArgumentException('Feiertag kollidiert mit Termin. Import vollständig zurückgesetzt.');
+                if($this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$this->org,$to,$from]))throw new \InvalidArgumentException('Feiertag kollidiert mit Termin. Import vollständig zurückgesetzt.');
                 $this->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,NULL,?,?,'holiday',?)",[$this->org,$from,$to,$label]);
                 $this->audit('holiday.imported','calendar_block',$this->id());$n++;
             }return $n;
         });
     }
     public function publicSlots(int $type):array {
-        $this->publicSection($type,'bookings');$this->requireModule('appointments');$this->requireModule('calendar');
-        $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND s.starts_at>UTC_TIMESTAMP() AND s.starts_at<DATE_ADD(UTC_TIMESTAMP(),INTERVAL 90 DAY) ORDER BY s.starts_at LIMIT 200",[$this->org,$type]);
+        $this->publicSection($type,'bookings');$this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
+        $policy=new BookingPolicy($this);$p=$policy->get($type);$stamp=time();
+        $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(bf.minutes,0) buffer,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND s.starts_at>=? AND DATE_ADD(s.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)<=? ORDER BY s.starts_at LIMIT 200",[$this->org,$type,gmdate('Y-m-d H:i:s',max($stamp+1,$stamp+$p['lead_hours']*3600)),gmdate('Y-m-d H:i:s',$stamp+$p['horizon_days']*86400)]);
         if($this->graph&&$this->enabled('integrations')){
             $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));$limit=$now->modify('+30 days');$failed=[];
-            $list=array_values(array_filter($list,fn($r)=>!$this->graph->mapped((int)$r['advisor_id'])||self::fromUtc($r['ends_at'])<=$limit));
+            $list=array_values(array_filter($list,fn($r)=>!$this->graph->mapped((int)$r['advisor_id'])||BookingPolicy::bufferedEnd(self::fromUtc($r['ends_at']),(int)$r['buffer'])<=$limit));
             foreach(array_unique(array_column($list,'advisor_id')) as $id)if($this->graph->mapped((int)$id))try{$this->graph->warm((int)$id,$now,$limit);}catch(\Throwable){$failed[]=(int)$id;}
             $list=array_values(array_filter($list,fn($r)=>!in_array((int)$r['advisor_id'],$failed,true)));
         }
-        return array_values(array_filter($list,fn($s)=>$this->availability((int)$s['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at']))));
+        return array_values(array_filter($list,fn($s)=>$policy->available((int)$s['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at']),(int)$s['buffer'],(int)$s['id'])));
     }
     public function book(int $type,int $slot,string $email,string $name,bool $public=true):int {
         return $this->transaction(function()use($type,$slot,$email,$name,$public){
@@ -336,18 +340,19 @@ final class PortalStore {
             $this->type($type,true);
             $s=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND type_id=? AND id=? AND status='open' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$type,$slot])??throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
             $this->advisor((int)$s['advisor_id']);if(!$public)$this->advisorScope((int)$s['advisor_id']);
+            $policy=new BookingPolicy($this);$p=$policy->get($type);$buffer=$policy->minutes($slot);$start=self::fromUtc($s['starts_at']);$end=self::fromUtc($s['ends_at']);
             if($public){
-                $days=$this->graph&&$this->enabled('integrations')&&$this->graph->mapped((int)$s['advisor_id'])?30:90;
-                if(self::fromUtc($s['ends_at'])->getTimestamp()>time()+$days*86400)throw new \InvalidArgumentException('Termin liegt außerhalb des Buchungszeitraums.');
+                $mapped=$this->graph&&$this->enabled('integrations')&&$this->graph->mapped((int)$s['advisor_id']);
+                if(!BookingPolicy::allowed($p,$start->getTimestamp(),BookingPolicy::bufferedEnd($end,$buffer)->getTimestamp(),time(),$mapped))throw new \InvalidArgumentException('Termin liegt außerhalb des Buchungszeitraums.');
             }
-
-            if(!$this->availability((int)$s['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at'])))throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
+            if(!$policy->available((int)$s['advisor_id'],$start,$end,$buffer,$slot))throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
             $contact=ContactLifecycle::findOrReactivate($this,$email,$name);
             $this->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$id=$this->id();
             $this->run("UPDATE consultation_slots SET status='booked' WHERE id=?",[$slot]);
             DeliveryQueue::identity($this,$id);
             if($this->enabled('reminders')){
-                $this->run("INSERT INTO delivery_jobs(organization_id,booking_id,kind,due_at) VALUES(?,?,'confirmation',UTC_TIMESTAMP()),(?,?,'reminder',GREATEST(UTC_TIMESTAMP(),DATE_SUB(?,INTERVAL 1 DAY)))",[$this->org,$id,$this->org,$id,$s['starts_at']]);
+                DeliveryQueue::enqueue($this,$id,'confirmation',gmdate('Y-m-d H:i:s'));
+                $due=BookingPolicy::reminderDue($p,$start->getTimestamp(),time());if($due!==null)DeliveryQueue::enqueue($this,$id,'reminder',$due);
             }
             $this->audit('booking.created','booking',$id);return $id;
         });

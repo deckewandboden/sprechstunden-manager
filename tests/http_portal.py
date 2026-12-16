@@ -56,6 +56,13 @@ post(admin,page,"type_create",name="Web consultation",duration="30")
 page=get(admin,"?page=landing")[1]
 type_id=re.search(r'name="id" value="(\d+)"',page).group(1)
 check(get(browser(),"?public="+type_id)[0]==403,"Unpublished landing denied")
+policy_page=get(admin,"?page=types")[1]
+check("Buchungsvorlauf" in policy_page,"Policy form rendered")
+policy=dict(id=type_id,lead_hours="12",horizon_days="30",buffer_minutes="10",reminder_hours="12")
+post(admin,policy_page,"type_policy",422,**{**policy,"horizon_days":"0"})
+policy_page=post(admin,get(admin,"?page=types")[1],"type_policy",**policy)
+check('name="buffer_minutes" type="number" value="10"' in policy_page,"Booking policy persisted")
+
 fields=dict(id=type_id,title="Web public title",intro="CI introduction",privacy="https://example.invalid/privacy",imprint="https://example.invalid/imprint",publish="1")
 post(admin,page,"landing_save",**fields)
 guest=browser()
@@ -71,6 +78,7 @@ post(admin,page,"slot_create",advisor=advisor_id,type=type_id,start=start.strfti
 status,landing,_=get(guest,"?public="+type_id)
 slot=re.search(r'<select name="slot" required><option value="(\d+)"',landing).group(1)
 check("Verbindlich buchen" in landing,"New slot public")
+check("12 Stunden Vorlauf" in landing,"Public configured lead displayed")
 booking=dict(type=type_id,slot=slot,name="Web test contact",email="webcontact@example.invalid",privacy="1")
 booked=post(guest,landing,"public_book",**booking)
 check("Termin wurde gespeichert" in booked,"Anonymous booking and redirect")
