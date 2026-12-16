@@ -9,11 +9,11 @@ $db = SprechstundenManager\database([
     'username' => getenv('TEST_DB_USER'),
     'password' => getenv('TEST_DB_PASSWORD'),
 ]);
-$sql = file_get_contents(dirname(__DIR__) . '/database/migrations/001_core.sql');
-foreach (range(1,2) as $run) {
-    foreach (explode(';', $sql) as $statement) {
-        if (trim($statement) !== '') $db->exec($statement);
-    }
+require dirname(__DIR__) . '/app/Migrator.php';
+SprechstundenManager\Migrator::apply($db);
+SprechstundenManager\Migrator::apply($db);
+if ((int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn() !== 1) {
+    throw new RuntimeException('Unexpected migration count');
 }
 foreach (['organizations','users','roles','user_roles','audit_events'] as $table) {
     $db->query('SELECT * FROM ' . $table . ' LIMIT 0');

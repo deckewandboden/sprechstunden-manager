@@ -1,0 +1,47 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+
+final class Migrator {
+    public static function apply(\PDO $db): void {
+        if ((int)$db->query("SELECT GET_LOCK('sm_migrate', 10)")->fetchColumn() !== 1) {
+            throw new \RuntimeException('Migration lock unavailable');
+        }
+        try {
+            $db->exec("CREATE TABLE IF NOT EXISTS schema_migrations (
+                version VARCHAR(190) PRIMARY KEY,
+                checksum CHAR(64) NOT NULL,
+                applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            $files = glob(dirname(__DIR__) . '/database/migrations/*.sql');
+            if (!$files) throw new \RuntimeException('No migrations found');
+            sort($files, SORT_STRING);
+            $known = $db->query('SELECT version,checksum FROM schema_migrations')->fetchAll(\PDO::FETCH_KEY_PAIR);
+            $available = array_map('basename', $files);
+            if (array_diff(array_keys($known), $available)) throw new \RuntimeException('Unknown applied migration');
+            foreach ($files as $file) {
+                $version = basename($file);
+                $sql = file_get_contents($file);
+                if ($sql === false) throw new \RuntimeException('Migration unreadable');
+                $checksum = hash('sha256', $sql);
+                if (isset($known[$version]) && !hash_equals($known[$version], $checksum)) {
+                    throw new \RuntimeException('Applied migration checksum mismatch');
+                }
+            }
+            foreach ($files as $file) {
+                $version = basename($file);
+                if (isset($known[$version])) continue;
+                $sql = file_get_contents($file);
+                if ($sql === false) throw new \RuntimeException('Migration unreadable');
+                // Restricted format: simple, restart-safe DDL without embedded semicolons.
+                foreach (explode(';', $sql) as $statement) {
+                    if (trim($statement) !== '') $db->exec($statement);
+                }
+                $db->prepare('INSERT INTO schema_migrations (version,checksum) VALUES (?,?)')
+                    ->execute([$version,hash('sha256',$sql)]);
+            }
+        } finally {
+            $db->query("SELECT RELEASE_LOCK('sm_migrate')");
+        }
+    }
+}

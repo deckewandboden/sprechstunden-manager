@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace SprechstundenManager;
+require_once __DIR__ . '/Migrator.php';
 
 final class Installer {
     public static function initialize(\PDO $db, string $name, string $email, string $password): void {
@@ -14,11 +15,7 @@ final class Installer {
             throw new \RuntimeException('Installation lock unavailable');
         }
         try {
-            $sql = file_get_contents(dirname(__DIR__) . '/database/migrations/001_core.sql');
-            if ($sql === false) throw new \RuntimeException('Migration missing');
-            foreach (explode(';', $sql) as $statement) {
-                if (trim($statement) !== '') $db->exec($statement);
-            }
+            Migrator::apply($db);
             $db->beginTransaction();
             if ((int)$db->query('SELECT COUNT(*) FROM organizations')->fetchColumn() !== 0) {
                 throw new \RuntimeException('Installation already initialized');
