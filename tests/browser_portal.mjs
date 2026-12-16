@@ -28,7 +28,7 @@ try{
  check(true,'real browser login');
  for(const width of [320,390,768,1366,1920]){
    await resize(width,900);
-   for(const page of ['dashboard','organization','types','bookings','calendar','questions','contacts','landing']){
+   for(const page of ['dashboard','organization','types','bookings','calendar','questions','contacts','landing','reports']){
       await navigate('?page='+page);
       check(await evaluate("document.querySelector('h1')!==null && document.documentElement.scrollWidth <= innerWidth+2"),page+' no viewport overflow '+width);
       if(width===390&&['dashboard','bookings','landing'].includes(page))await shot(page+'-'+width);
@@ -63,6 +63,16 @@ try{
  await resize(1366,900);await navigate('?page=reminders');
  check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?mail_preview='))"),'mail preview link');
  await shot('delivery-queue');
+ check(await evaluate("document.body.innerText.includes('Letzter Cron-Aufruf') && document.body.innerText.includes('Testlauf abgeschlossen')"),'Cron telemetry rendered');
+ await navigate('?page=reports');
+ check(await evaluate("document.querySelector('input[name=from]')!==null && document.querySelector('select[name=type_filter]')!==null"),'Report date and type filters rendered');
+ check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?export=report_appointments'))"),'Report CSV action rendered');
+ await shot('reports-desktop');
+ await resize(390,844);
+ check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2"),'Report mobile layout');
+ await shot('reports-mobile');
+ await resize(1366,900);
+
  await navigate('?page=types');
  check(await evaluate("document.querySelector('input[name=lead_hours]').value==='12' && document.querySelector('input[name=buffer_minutes]').value==='10'"),'persisted booking policy controls');
  await navigate('?page=landing');

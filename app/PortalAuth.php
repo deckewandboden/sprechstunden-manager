@@ -71,7 +71,9 @@ final class PortalAuth {
         if(!isset($_SESSION['user_id']))return null;
         $u=Security::user($db);
         if(!$u || !isset($_SESSION['issued'],$_SESSION['version']) || time()-$_SESSION['issued']>43200 || $_SESSION['version']!==self::version($db,(int)$u['id'])||(AccountSecurity::enabled($db,(int)$u['id'])&&empty($_SESSION['mfa_verified']))){$_SESSION=[];return null;}
-        $u['roles']=self::roles($db,(int)$u['id']);$u['session_version']=$_SESSION['version'];return $u;
+        $u['roles']=self::roles($db,(int)$u['id']);
+        if(!$u['roles']||$_SESSION['version']!==self::version($db,(int)$u['id'])){$_SESSION=[];return null;}
+        $u['session_version']=$_SESSION['version'];return $u;
     }
     public static function refresh(int $id,int $version,bool $verified):void {
         if((int)($_SESSION['user_id']??0)!==$id)throw new \LogicException('Session owner mismatch');

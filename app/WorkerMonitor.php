@@ -1,0 +1,49 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+require_once __DIR__.'/PortalStore.php';
+require_once __DIR__.'/PortalView.php';
+use SprechstundenManager\PortalView as V;
+/** Operational telemetry, independent of delivery attempt state; never describes render counts as sends. */
+final class WorkerMonitor {
+    public function __construct(private PortalStore $s){}
+    public function run(string $source,?callable $fixture=null):int {
+        $s=$this->s;
+        if(!in_array($source,['cron','manual'],true))throw new \InvalidArgumentException('Ungültiger Lauf.');
+        if($source==='manual'){$s->requireRole('administrator');$s->requireModule('reminders');}
+        if($source==='cron'&&(PHP_SAPI!=='cli'||$s->user!==null))throw new PortalDenied('Cron nur im Betreiberprozess.');
+        $s->run('INSERT INTO worker_runs(organization_id,actor_id,source) VALUES(?,?,?)',[$s->org,$s->actor()?:null,$source]);$id=$s->id();
+        try{
+            $enabled=$s->enabled('reminders');$n=0;
+            if($enabled)$n=$fixture===null?$s->processJobs():$fixture();
+            if(!is_int($n)||$n<0||$n>100)throw new \RuntimeException('Unexpected worker result');
+            $s->run('UPDATE worker_runs SET status=?,prepared_count=?,finished_at=UTC_TIMESTAMP() WHERE id=? AND organization_id=?',[$enabled?'completed':'disabled',$n,$id,$s->org]);
+            if($source==='cron'){
+                $s->run('DELETE FROM login_limits WHERE window_start<?',[time()-86400]);
+                $s->run('DELETE FROM worker_runs WHERE organization_id=? AND started_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 90 DAY) AND id<>?',[$s->org,$id]);
+            }
+            return $n;
+        }catch(\Throwable $e){
+            $s->run("UPDATE worker_runs SET status='failed',finished_at=UTC_TIMESTAMP(),error_code='worker_failed' WHERE id=? AND organization_id=?",[$id,$s->org]);
+            throw new \RuntimeException('Testlauf nicht abgeschlossen',0,$e);
+        }
+    }
+    public function data():array {
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');
+        $rows=$s->rows('SELECT source,status,started_at,finished_at,prepared_count,error_code FROM worker_runs WHERE organization_id=? ORDER BY id DESC LIMIT 50',[$s->org]);
+        $cron=$s->one("SELECT status,started_at,finished_at,prepared_count FROM worker_runs WHERE organization_id=? AND source='cron' ORDER BY id DESC LIMIT 1",[$s->org]);
+        $success=$s->one("SELECT finished_at FROM worker_runs WHERE organization_id=? AND source='cron' AND status='completed' ORDER BY id DESC LIMIT 1",[$s->org]);
+        $counts=$s->one("SELECT COUNT(*) all_jobs,COALESCE(SUM(j.state='pending' AND a.result IS NULL AND j.due_at<=UTC_TIMESTAMP()),0) due_now,COALESCE(SUM(j.state='pending' AND a.result='retry'),0) retrying,COALESCE(SUM(j.state='pending' AND a.result='failed'),0) failed,COALESCE(SUM(j.state='test_processed'),0) prepared,COALESCE(SUM(j.state='cancelled'),0) cancelled FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=?",[$s->org]);
+        return ['runs'=>$rows,'last_cron'=>$cron,'last_completed'=>$success,'queue'=>array_map('intval',$counts)];
+    }
+    public function render():string {
+        $d=$this->data();$s=$this->s;$c=$d['last_cron'];$q=$d['queue'];
+        $labels=['running'=>'Läuft','completed'=>'Testlauf abgeschlossen','disabled'=>'Modul deaktiviert','failed'=>'Fehlgeschlagen'];
+        $stale=$c&&$c['status']==='running'&&PortalStore::fromUtc($c['started_at'])->getTimestamp()<time()-900;
+        $h='<p><strong>Letzter Cron-Aufruf:</strong> '.($c?V::e($s->display($c['started_at']).' · '.$labels[$c['status']]):'Noch nicht beobachtet').'</p><p><strong>Letzter abgeschlossener Cron-Testlauf:</strong> '.($d['last_completed']?V::e($s->display($d['last_completed']['finished_at'])):'Noch nicht beobachtet').'</p>';
+        if($stale)$h.='<p class="notice error">Ein Lauf ist seit mehr als 15 Minuten nicht abgeschlossen. Cron-Prozess prüfen.</p>';
+        $h.='<div class="grid">';foreach(['due_now'=>'Neue fällige Jobs','retrying'=>'Wiederholung geplant','failed'=>'Fehlgeschlagen','prepared'=>'Entwürfe erzeugt','cancelled'=>'Storniert'] as $key=>$label)$h.=V::panel($label,'<div class="metric">'.V::e($q[$key]).'</div>');$h.='</div>';
+        $h.=V::table(['Quelle','Beginn (lokal)','Ende (lokal)','Status','Entwürfe','Fehlercode'],array_map(fn($r)=>[V::e($r['source']==='cron'?'Cron':'Manuell'),V::e($s->display($r['started_at'])),V::e($r['finished_at']?$s->display($r['finished_at']):'–'),V::e($labels[$r['status']]),V::e($r['prepared_count']),V::e($r['error_code'])],$d['runs']));
+        return V::panel('Betriebsmonitor (kein Versand)',$h);
+    }
+}

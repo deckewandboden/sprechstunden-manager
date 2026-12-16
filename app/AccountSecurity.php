@@ -83,6 +83,7 @@ final class AccountSecurity {
     }
     public function disable(string $password,string $code):void {
         $s=$this->s;$id=$this->identity();
+        if(!empty($s->user['mfa_required_policy']))throw new PortalDenied('Mehrfaktor-Anmeldung ist für Administratoren verpflichtend.');
         $s->transaction(function()use($s,$id,$password,$code){
             $this->checkCurrent($id,$password,$code);
             self::clearLocked($s,$id);$s->audit('user.mfa_disabled','user',$id);

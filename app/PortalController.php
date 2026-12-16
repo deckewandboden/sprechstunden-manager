@@ -8,6 +8,8 @@ require_once __DIR__.'/ReminderConsent.php';
 require_once __DIR__.'/CalendarWorkspace.php';
 require_once __DIR__.'/QuestionWorkflow.php';
 require_once __DIR__.'/AccountSecurityView.php';
+require_once __DIR__.'/Reporting.php';
+require_once __DIR__.'/WorkerMonitor.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -29,7 +31,7 @@ final class PortalController {
         'account'=>['Mein Konto','',['administrator','advisor','editor','viewer']]
     ];
     public function __construct(private PortalStore $s){}
-    public function allowed(string $page):bool {if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
+    public function allowed(string $page):bool {if(!empty($this->s->user['mfa_setup_required'])&&$page!=='account')return false;if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
     public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
     public function nav():array {
         $groups=['Arbeitsbereich'=>['dashboard','bookings','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','landing','calendar','profiles','organization','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
@@ -50,7 +52,8 @@ final class PortalController {
     public function page(string $p,string $message='',bool $error=false,array $filters=[]):string {
         $this->guard($p);$s=$this->s;$org=$s->org;
         $h=match($p){
-            'dashboard','reports'=>$this->dashboard($p),
+            'dashboard'=>$this->dashboard($p),
+            'reports'=>(new Reporting($s))->render($filters),
             'organization'=>$this->organization(),
             'modules'=>$this->modules(),
             'users'=>$this->users(),
@@ -70,10 +73,7 @@ final class PortalController {
     }
     private function dashboard(string $page):string {
         $h='<div class="grid">';foreach($this->counts() as $title=>$n)$h.=V::panel($title,'<div class="metric">'.V::e($n).'</div>');$h.='</div>';
-        if($page==='reports'){
-            $rows=$this->s->rows('SELECT t.name,COUNT(s.id) slots,COALESCE(SUM(s.status=\'booked\'),0) booked,COALESCE(SUM(s.status=\'cancelled\'),0) cancelled FROM consultation_types t LEFT JOIN consultation_slots s ON s.type_id=t.id AND s.organization_id=t.organization_id WHERE t.organization_id=? GROUP BY t.id,t.name ORDER BY t.name',[$this->s->org]);
-            $h.=$this->list('Nach Sprechstundentyp',['Typ','Termine','Gebucht','Storniert'],array_map([self::class,'plain'],$rows));
-        }elseif($this->s->role('administrator')&&!$this->s->enabled('consultations'))$h.=V::panel('Einrichtung','<p>Aktivieren Sie die benötigten Module, legen Sie Berater und Sprechstundentypen an und veröffentlichen Sie anschließend eine Landingpage.</p><a class="button" href="?page=modules">Module einrichten</a>');
+        if($this->s->role('administrator')&&!$this->s->enabled('consultations'))$h.=V::panel('Einrichtung','<p>Aktivieren Sie die benötigten Module, legen Sie Berater und Sprechstundentypen an und veröffentlichen Sie anschließend eine Landingpage.</p><a class="button" href="?page=modules">Module einrichten</a>');
         return $h;
     }
     private function organization():string{
@@ -198,7 +198,7 @@ final class PortalController {
         .$this->list('Archivierte Kontakte',['Name','E-Mail','Buchungen','Fragen','Archiviert (UTC)','Aktion'],$archived);
     }
     private function reminders():string{
-        $h=V::panel('Testwarteschlange','<p>Es werden keine Nachrichten versendet. Fällige Einträge werden als Mail- und Kalenderentwurf gerendert. Kein Versand, begrenzte automatische Wiederholungen bei Renderfehlern.</p>'.V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten'));
+        $h=(new WorkerMonitor($this->s))->render().V::panel('Testwarteschlange','<p>Es werden keine Nachrichten versendet. Fällige Einträge werden als Mail- und Kalenderentwurf gerendert. Kein Versand, begrenzte automatische Wiederholungen bei Renderfehlern.</p>'.V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten'));
         $subs=$this->s->rows('SELECT r.id,c.display_name,c.email,t.name,r.status,r.consent_at FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id JOIN consultation_types t ON t.id=r.type_id WHERE c.organization_id=? ORDER BY r.id DESC LIMIT 300',[$this->s->org]);
         $h.=$this->list('Separate Terminankündigungs-Einwilligungen',['Kontakt','E-Mail','Typ','Status','Bestätigt (UTC)','Aktion'],array_map(fn($r)=>[V::e($r['display_name']),V::e($r['email']),V::e($r['name']),V::badge($r['status']),V::e($r['consent_at']),($r['status']!=='revoked'?V::form('subscription_revoke','','Widerrufen',['id'=>$r['id']],true):'–').(in_array($r['status'],['active','paused'],true)?V::form('subscription_pause','',$r['status']==='active'?'Pausieren':'Fortsetzen',['id'=>$r['id'],'paused'=>$r['status']==='active'?1:0]):'')],$subs));
         $jobs=$this->s->rows('SELECT j.id,j.booking_id,j.kind,j.due_at,j.state,j.processed_at,a.attempts,a.result,a.next_attempt_at,a.error_code,a.rendered_bytes FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=? ORDER BY j.id DESC LIMIT 300',[$this->s->org]);
@@ -298,7 +298,7 @@ final class PortalController {
             case 'subscription_revoke':(new ReminderConsent($s))->adminRevoke($i('id'));break;
             case 'job_retry':(new DeliveryQueue($s))->retry($i('id'));break;
             case 'subscription_pause':(new ReminderConsent($s))->setPaused($i('id'),$str('paused')==='1');break;
-            case 'jobs_test':$s->processJobs();break;
+            case 'jobs_test':(new WorkerMonitor($s))->run('manual');break;
             case 'password':if($str('new')!==$str('confirm'))throw new \InvalidArgumentException('Passwörter stimmen nicht überein.');PortalAuth::password($s->db,$s->actor(),$str('old'),$str('new'),$str('second'),$s->user['session_version']??null);$s->audit('password.changed','user',$s->actor());break;
         }
         return $page;

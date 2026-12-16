@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -36,10 +36,21 @@ try {
     $orgs=$db->query('SELECT id FROM organizations LIMIT 2')->fetchAll();
     if(count($orgs)!==1)throw new \RuntimeException('Expected exactly one organization');
     $org=(int)$orgs[0]['id'];$user=PortalAuth::user($db);
+    if($user&&in_array('administrator',$user['roles'],true)&&($config['security']['require_admin_mfa']??false)===true){
+        $user['mfa_required_policy']=true;$user['mfa_setup_required']=!AccountSecurity::enabled($db,(int)$user['id']);
+    }
     // Security::user clears anonymous sessions; preserve CSRF for subsequent anonymous form submissions.
     $graph=GraphAvailability::configured($config);
     $s=new PortalStore($db,$org,$user,$graph);$controller=new PortalController($s);
     $action=$post?$input($_POST,'action'):'';
+    // When the operator requires admin MFA, password-only admins may only enroll, change their password, or log out.
+    if(!empty($user['mfa_setup_required'])){
+        if(!$post&&(!$_GET||(count($_GET)===1&&($_GET['page']??null)==='dashboard')))$redirect('?page=account');
+        $accountGet=!$post&&count($_GET)===1&&($_GET['page']??null)==='account';
+        $accountPost=$post&&in_array($action,['mfa_begin','mfa_enable','mfa_cancel','password','logout'],true);
+        $logoGet=!$post&&count($_GET)===2&&($_GET['image']??null)==='organization_logo'&&($_GET['owner']??null)===(string)$org;
+        if(!$accountGet&&!$accountPost&&!$logoGet)throw new PortalDenied('Administrator: Mehrfaktor-Anmeldung zuerst einrichten.');
+    }
     if(!$post&&isset($_GET['image'])){
         $image=PortalImages::read($s,$input($_GET,'image'),PortalStore::positive($input($_GET,'owner')));
         if(!$image){http_response_code(404);exit;}
@@ -135,7 +146,7 @@ try {
             $p=AccountSecurityView::enrollment($s)??throw new \InvalidArgumentException('Einrichtung abgelaufen. Bitte erneut beginnen.');
             $codes=$account->enable($input($_POST,'password'),$p['secret'],$input($_POST,'second'));
         }elseif($action==='mfa_regenerate')$codes=$account->regenerate($input($_POST,'password'),$input($_POST,'second'));
-        else{$account->disable($input($_POST,'password'),$input($_POST,'second'));PortalAuth::logout();$redirect('./');}
+        else{if(!empty($user['mfa_required_policy']))throw new PortalDenied('Mehrfaktor-Anmeldung ist für Administratoren verpflichtend.');$account->disable($input($_POST,'password'),$input($_POST,'second'));PortalAuth::logout();$redirect('./');}
         PortalAuth::logout();echo AccountSecurityView::recoveryCodes($codes);exit;
     }
     if(!$post&&isset($_GET['mail_preview'])){echo $controller->mailPreview(PortalStore::positive($input($_GET,'mail_preview')));exit;}
@@ -149,7 +160,15 @@ try {
     }
     if(!$post&&isset($_GET['question_detail'])){echo $controller->questionDetail(PortalStore::positive($input($_GET,'question_detail')));exit;}
     if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));$redirect('?page='.$page);}
-    if(isset($_GET['export'])){if($input($_GET,'export')!=='contacts')throw new PortalDenied('Export nicht verfügbar.');$controller->export();exit;}
+    if(isset($_GET['export'])){
+        $export=$input($_GET,'export');
+        if(in_array($export,['report_appointments','report_questions'],true)){
+            $kind=$export==='report_appointments'?'appointments':'questions';
+            $csv=(new Reporting($s))->csv($kind,$_GET);
+            header('Content-Type: text/csv; charset=UTF-8');header('Content-Disposition: attachment; filename="auswertung-'.$kind.'.csv"');echo $csv;exit;
+        }
+        if($export!=='contacts')throw new PortalDenied('Export nicht verfügbar.');$controller->export();exit;
+    }
     if(isset($_GET['preview'])){echo $controller->publicPage(PortalStore::positive($input($_GET,'preview')),true);exit;}
     $page=$input($_GET,'page')?:'dashboard';$message=$_SESSION['notice']??'';unset($_SESSION['notice']);
     echo $controller->page($page,$message,false,$_GET);

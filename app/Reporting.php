@@ -1,0 +1,111 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+require_once __DIR__.'/PortalStore.php';
+require_once __DIR__.'/PortalView.php';
+use SprechstundenManager\PortalView as V;
+/** Aggregates only: no visitor names, e-mail addresses, bodies or provider data in reports/CSV. */
+final class Reporting {
+    public function __construct(private PortalStore $s){}
+    private function guard():void {$this->s->requireRole('administrator','viewer');$this->s->requireModule('reports');}
+    private function date(string $value,\DateTimeZone $zone):\DateTimeImmutable {
+        if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$value))throw new \InvalidArgumentException('Ungültiger Auswertungszeitraum.');
+        $d=\DateTimeImmutable::createFromFormat('!Y-m-d',$value,$zone);
+        if(!$d||$d->format('Y-m-d')!==$value||(int)$d->format('Y')<2000||(int)$d->format('Y')>2100)throw new \InvalidArgumentException('Ungültiger Auswertungszeitraum.');
+        return $d;
+    }
+    public function advisors():array {
+        $s=$this->s;$this->guard();
+        $historical='';
+        if($s->enabled('appointments'))$historical.=" OR EXISTS(SELECT 1 FROM consultation_slots sl WHERE sl.organization_id=u.organization_id AND sl.advisor_id=u.id)";
+        if($s->enabled('questions'))$historical.=" OR EXISTS(SELECT 1 FROM question_assignments a JOIN questions q ON q.id=a.question_id WHERE q.organization_id=u.organization_id AND a.advisor_id=u.id)";
+        return $s->rows("SELECT u.id,COALESCE(NULLIF(p.public_name,''),CONCAT('Berater #',u.id)) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE u.organization_id=? AND (EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='advisor')".$historical.") ORDER BY name,u.id",[$s->org]);
+    }
+    public function filters(array $input):array {
+        $this->guard();$s=$this->s;$zone=CalendarRules::timezone($s->organization()['timezone']);$today=new \DateTimeImmutable('today',$zone);
+        $get=static function(string $k,string $default)use($input):string{$v=$input[$k]??$default;if(!is_string($v))throw new \InvalidArgumentException('Ungültiger Filter.');return $v;};
+        $from=$this->date($get('from',$today->modify('first day of this month')->format('Y-m-d')),$zone);
+        $until=$this->date($get('until',$today->modify('last day of this month')->format('Y-m-d')),$zone);
+        if($until<$from||$from->diff($until)->days>365)throw new \InvalidArgumentException('Auswertung: höchstens 366 aufeinanderfolgende Kalendertage.');
+        $id=static function(string $raw):int{return $raw==='0'?0:PortalStore::positive($raw);};
+        $type=$id($get('type_filter','0'));$advisor=$id($get('advisor_filter','0'));
+        if($type)$s->type($type);
+        if($advisor&&!in_array($advisor,array_map('intval',array_column($this->advisors(),'id')),true))throw new \InvalidArgumentException('Beraterfilter nicht verfügbar.');
+        return ['from'=>$from->format('Y-m-d'),'until'=>$until->format('Y-m-d'),'fromUtc'=>PortalStore::utc($from),'endUtc'=>PortalStore::utc($until->modify('+1 day')),'type'=>$type,'advisor'=>$advisor,'zone'=>$zone->getName()];
+    }
+    private static function totals():array{return ['slots'=>0,'booked'=>0,'unbooked'=>0,'cancelled'=>0,'bookings'=>0,'cancelled_bookings'=>0];}
+    private static function percent(array $r):?int{$den=$r['booked']+$r['unbooked'];return $den?(int)round($r['booked']*100/$den):null;}
+    private function appointmentData(array $f):array {
+        $s=$this->s;$where='sl.organization_id=? AND sl.starts_at>=? AND sl.starts_at<?';$args=[$s->org,$f['fromUtc'],$f['endUtc']];
+        if($f['type']){$where.=' AND sl.type_id=?';$args[]=$f['type'];}
+        if($f['advisor']){$where.=' AND sl.advisor_id=?';$args[]=$f['advisor'];}
+        $rows=$s->rows("SELECT sl.type_id,sl.advisor_id,t.name type_name,COALESCE(NULLIF(p.public_name,''),CONCAT('Berater #',sl.advisor_id)) advisor_name,COUNT(sl.id) slots,SUM(sl.status='booked') booked,SUM(sl.status='open') unbooked,SUM(sl.status='cancelled') cancelled,COUNT(b.id) bookings,SUM(CASE WHEN sl.status='cancelled' AND b.id IS NOT NULL THEN 1 ELSE 0 END) cancelled_bookings FROM consultation_slots sl JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id LEFT JOIN advisor_profiles p ON p.user_id=sl.advisor_id AND p.published=1 LEFT JOIN bookings b ON b.slot_id=sl.id WHERE ".$where." GROUP BY sl.type_id,sl.advisor_id,t.name,advisor_name ORDER BY t.name,advisor_name",$args);
+        $total=self::totals();$types=[];$advisors=[];
+        foreach($rows as $r){
+            $tid=(int)$r['type_id'];$aid=(int)$r['advisor_id'];
+            $types[$tid]??=['name'=>$r['type_name']]+self::totals();$advisors[$aid]??=['name'=>$r['advisor_name']]+self::totals();
+            foreach(array_keys($total) as $k){$value=(int)$r[$k];$types[$tid][$k]+=$value;$advisors[$aid][$k]+=$value;$total[$k]+=$value;}
+        }
+        foreach($types as &$r)$r['occupancy']=self::percent($r);unset($r);
+        foreach($advisors as &$r)$r['occupancy']=self::percent($r);unset($r);
+        $total['occupancy']=self::percent($total);
+        return ['total'=>$total,'types'=>array_values($types),'advisors'=>array_values($advisors)];
+    }
+    private function questionData(array $f):array {
+        $s=$this->s;$where='q.organization_id=? AND q.created_at>=? AND q.created_at<?';$args=[$s->org,$f['fromUtc'],$f['endUtc']];
+        if($f['type']){$where.=' AND q.type_id=?';$args[]=$f['type'];}
+        if($f['advisor']){$where.=' AND a.advisor_id=?';$args[]=$f['advisor'];}
+        $rows=$s->rows("SELECT t.name type_name,COALESCE(ct.name,'Ohne Themenzuordnung') topic_name,COUNT(q.id) questions,SUM(q.status='open') open_count,SUM(q.status='in_progress') in_progress,SUM(q.status='closed') closed_count,SUM(a.advisor_id IS NULL) unassigned FROM questions q JOIN consultation_types t ON t.id=q.type_id AND t.organization_id=q.organization_id LEFT JOIN question_topics qt ON qt.question_id=q.id LEFT JOIN consultation_topics ct ON ct.id=qt.topic_id AND ct.organization_id=q.organization_id LEFT JOIN question_assignments a ON a.question_id=q.id WHERE ".$where." GROUP BY t.id,t.name,qt.topic_id,ct.name ORDER BY t.name,topic_name",$args);
+        $total=['questions'=>0,'open_count'=>0,'in_progress'=>0,'closed_count'=>0,'unassigned'=>0];
+        foreach($rows as &$r)foreach(array_keys($total) as $k){$r[$k]=(int)$r[$k];$total[$k]+=$r[$k];}
+        unset($r);return ['total'=>$total,'topics'=>$rows];
+    }
+    public function data(array $input):array {
+        $f=$this->filters($input);$s=$this->s;
+        // A consistent read snapshot without blocking the organization's appointment lock.
+        $s->db->beginTransaction();
+        try{
+            $result=['filters'=>$f,'appointments'=>$s->enabled('appointments')?$this->appointmentData($f):null,'questions'=>$s->enabled('questions')?$this->questionData($f):null];$s->db->commit();return $result;
+        }catch(\Throwable $e){if($s->db->inTransaction())$s->db->rollBack();throw $e;}
+    }
+    private static function metric(string $label,mixed $value):string{return V::panel($label,'<div class="metric">'.V::e($value).'</div>');}
+    private static function occupancy(?int $value):string{return $value===null?'–':'<meter min="0" max="100" value="'.$value.'" aria-label="Buchungsquote"></meter> '.$value.' %';}
+    private static function bookingTable(array $rows):string {
+        return V::table(['Name','Termine gesamt','Gebucht','Nicht gebucht','Storniert','Buchungen gesamt','Abgesagte Buchungen','Buchungsquote'],array_map(fn($r)=>[V::e($r['name']),V::e($r['slots']),V::e($r['booked']),V::e($r['unbooked']),V::e($r['cancelled']),V::e($r['bookings']),V::e($r['cancelled_bookings']),self::occupancy($r['occupancy'])],$rows));
+    }
+    private static function query(array $f):string{return http_build_query(['from'=>$f['from'],'until'=>$f['until'],'type_filter'=>$f['type'],'advisor_filter'=>$f['advisor']],'','&',PHP_QUERY_RFC3986);}
+    public function render(array $input=[]):string {
+        $d=$this->data($input);$s=$this->s;$f=$d['filters'];
+        $h=V::panel('Auswertungszeitraum','<form method="get" class="form"><input type="hidden" name="page" value="reports">'.V::field('from','Von',$f['from'],'date').V::field('until','Bis einschließlich',$f['until'],'date').V::select('type_filter','Sprechstundentyp',[0=>'Alle Typen']+V::options(ConsultationTypes::list($s->db,$s->org)),$f['type']).V::select('advisor_filter','Berater',[0=>'Alle Berater']+V::options($this->advisors()),$f['advisor']).'<button>Auswerten</button><a class="button danger" href="?page=reports">Filter zurücksetzen</a></form><p class="muted">Lokale Zeitzone: '.V::e($f['zone']).'. Termine nach Terminbeginn, Fragen nach Eingang; Status und Zuordnung entsprechen dem aktuellen Stand. Buchungsquote = gebucht / (gebucht + nicht gebucht); abgesagte Termine ausgeschlossen.</p>');
+        if($d['appointments']!==null){
+            $a=$d['appointments'];$t=$a['total'];
+            $h.='<div class="grid">'.self::metric('Termine gesamt',$t['slots']).self::metric('Gebucht',$t['booked']).self::metric('Abgesagte Buchungen',$t['cancelled_bookings']).self::metric('Buchungsquote',$t['occupancy']===null?'–':$t['occupancy'].' %').'</div>';
+            $h.=V::panel('Nach Sprechstundentyp',self::bookingTable($a['types'])).V::panel('Nach Berater',self::bookingTable($a['advisors']).'<p><a class="button" href="?export=report_appointments&amp;'.V::e(self::query($f)).'">Terminbericht als CSV</a></p>');
+        }
+        if($d['questions']!==null){
+            $q=$d['questions'];$t=$q['total'];
+            $h.='<div class="grid">'.self::metric('Fragen gesamt',$t['questions']).self::metric('Offene Fragen',$t['open_count']).self::metric('In Bearbeitung',$t['in_progress']).self::metric('Abgeschlossen',$t['closed_count']).'</div>';
+            $h.=V::panel('Fragen nach Beratungsthema',V::table(['Typ','Thema','Eingänge','Offen','In Bearbeitung','Abgeschlossen','Nicht zugewiesen'],array_map(fn($r)=>array_map([V::class,'e'],array_values($r)),$q['topics'])).'<p><a class="button" href="?export=report_questions&amp;'.V::e(self::query($f)).'">Fragenbericht als CSV</a></p>');
+        }
+        if($d['questions']===null&&$d['appointments']===null)$h.=V::panel('Keine aktiven Vorgangsmodule','<p>Aktivieren Sie Termine oder Fragen, um diese Auswertungen zu nutzen.</p>');
+        return $h;
+    }
+    public static function csvCell(mixed $v):string {
+        $s=(string)$v;return preg_match('/^[\s]*[=+@-]|^[\t\r\n]/u',$s)?"'".$s:$s;
+    }
+    public function csv(string $kind,array $input):string {
+        $d=$this->data($input);$f=$d['filters'];
+        if(!in_array($kind,['appointments','questions'],true)||$d[$kind]===null)throw new PortalDenied('Bericht nicht verfügbar.');
+        $stream=fopen('php://temp','w+');fwrite($stream,"\xEF\xBB\xBF");
+        $write=static fn(array $r)=>fputcsv($stream,array_map([self::class,'csvCell'],$r),';','"','');
+        if($kind==='appointments'){
+            $write(['Von','Bis','Zeitzone','Typ/Auswertung','Name','Termine gesamt','Gebucht','Nicht gebucht','Storniert','Buchungen gesamt','Abgesagte Buchungen','Buchungsquote (%)']);
+            $a=$d['appointments'];
+            foreach(['types'=>'Sprechstundentyp','advisors'=>'Berater'] as $key=>$label)foreach($a[$key] as $r)$write([$f['from'],$f['until'],$f['zone'],$label,...array_values($r)]);
+        }else{
+            $write(['Von','Bis','Zeitzone','Typ','Thema','Eingänge','Offen','In Bearbeitung','Abgeschlossen','Nicht zugewiesen']);
+            foreach($d['questions']['topics'] as $r)$write([$f['from'],$f['until'],$f['zone'],...array_values($r)]);
+        }
+        rewind($stream);$body=stream_get_contents($stream);fclose($stream);return $body;
+    }
+}

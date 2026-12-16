@@ -1,4 +1,4 @@
-# R08.30 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.31 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
@@ -55,9 +55,15 @@ mode muss staging sein. Nur die vom Anbieter tatsächlich unterstützten TLS-Por
 - Öffentliche Bestätigungs-/Widerrufsseiten verändern Einwilligungen erst nach POST und gültigem Einmalcode. Die Bestätigungsmail wird im Staging weiterhin nicht ausgeliefert; Nutzer müssen später einen freigegebenen Versandkanal erhalten.
 
 
-## R08.30 – Kontowiederherstellung und Mehrfaktor-Anmeldung
+## R08.31 – Kontowiederherstellung und Mehrfaktor-Anmeldung
 - Über „Mein Konto“ richtet der Benutzer einen zeitbasierten Authenticator (manueller Schlüssel) ein. Aktivierung erst nach Passwort- und Codeprüfung. Die zehn Wiederherstellungscodes einmalig offline sichern. Der nächste Authenticator-Code darf nicht mit dem zur Einrichtung verwendeten Code identisch sein.
 - Administratoren können nach Identitätsprüfung und erneuter Eingabe ihres Passworts (bei aktivem MFA zusätzlich Zweitfaktor) für andere aktive Konten einen 30 Minuten gültigen Einmalcode ausstellen. Kein automatischer E-Mail-Versand; Code in einem vereinbarten geschützten Kanal übermitteln. Verarbeitung auf ?recover=1; kein automatischer Login, bestehende MFA bleibt bestehen, alte Sitzungen werden widerrufen.
 - Betreiber-Notfall, ausschließlich in einer geschützten SSH-Sitzung und nach Identitätsprüfung: `php bin/account-recovery.php --issue-reset konto@example.invalid --confirmed-owner`. Den angezeigten Code nicht in Shell-Logs oder Tickets kopieren. Bei Verlust von Authenticator UND aller Rettungscodes ist `php bin/account-recovery.php --clear-mfa konto@example.invalid --confirmed-owner` möglich; eingerichtetem MFA, Codes und Sitzungen wird damit die Gültigkeit entzogen. Anschließend MFA neu einrichten. Kein öffentlich erreichbarer CLI-Endpunkt.
 - **private/mfa.key** wird beim ersten Aktivieren erzeugt (Zugriff nur für PHP-Prozess, Modus 0600). Gemeinsam mit DB und Konfiguration getrennt, vertraulich und außerhalb des Webroots sichern. Bei Verlust nicht neu erzeugen, solange verschlüsselte MFA-Datensätze vorhanden sind; ansonsten Betreiber-Wiederherstellung je betroffenem Konto. Niemals ins Release-ZIP oder Repository übernehmen. Backup-Restore auch mit MFA-Anmeldung im isolierten Ziel prüfen.
-- Zurzeit optionale MFA-Aktivierung pro Konto; vor Live-Freigabe administrative MFA organisatorisch verpflichtend einrichten und abnehmen.
+- In der privaten config.json kann nach Einrichtung der Administratoren `"security":{"require_admin_mfa":true}` gesetzt werden. Nicht eingerichtete Admins dürfen dann ausschließlich ihr Konto/MFA einrichten, ihr Passwort ändern oder sich abmelden; das Deaktivieren aktiver MFA als Admin ist gesperrt. Standard aus, um bestehende Staging-Konten zunächst einzurichten. Vor Live-Freigabe aktivieren und am Host abnehmen.
+
+
+## R08.31 – Auswertungen und Betriebsmonitor
+- Datum, Sprechstundentyp und Berater filtern die aggregierten Termin- und Fragenberichte. Termine nach Beginn, Fragen nach Eingang, aktueller Status/Zuordnung. CSV enthält keine persönlichen Kontaktdaten oder Fragentexte.
+- Unter Warteschlange: letzter beobachteter Cron-Aufruf, letzter abgeschlossener Testlauf, Laufhistorie, verfügbare Entwürfe, ausstehende/fehlgeschlagene Jobs. Es handelt sich nicht um tatsächliche Versandnachweise. Cron-Laufhistorie 90 Tage, keine externen Verbindungen.
+- Die CI sichert und restauriert jetzt zusätzlich die neuen Tabellen sowie einen separaten MFA-Schlüssel und testet den Login eines synthetischen Kontos in der isolierten Wiederherstellungsdatenbank.

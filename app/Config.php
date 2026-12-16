@@ -16,6 +16,7 @@ final class Config {
             if (!isset($config['database'][$key]) || !is_string($config['database'][$key])) throw new \InvalidArgumentException('Invalid database configuration');
         }
         if (!str_starts_with($config['database']['dsn'],'mysql:')) throw new \InvalidArgumentException('Invalid database driver');
+        if(array_key_exists('security',$config)&&(!is_array($config['security'])||(array_key_exists('require_admin_mfa',$config['security'])&&!is_bool($config['security']['require_admin_mfa']))))throw new \InvalidArgumentException('Invalid security policy');
     }
     public static function create(string $path,array $config): void {
         self::validate($config);

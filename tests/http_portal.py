@@ -2,6 +2,8 @@
 import datetime as dt
 import base64
 import hashlib
+import json
+from pathlib import Path
 import hmac
 import struct
 import time
@@ -250,6 +252,41 @@ post(secure,get(secure,"?page=account")[1],"mfa_disable",password=replacement,se
 check(get(secure,"?page=dashboard")[0]==401,"Disable invalidates session")
 dashboard=post(secure,get(secure)[1],"login",email="websecure@example.invalid",password=replacement)
 check("Dashboard" in dashboard and "Zweitfaktor bestätigen" not in dashboard,"Authorized disable returns to password login")
+# Aggregate reports use the same validated filters in HTML and CSV.
+report_args=urllib.parse.urlencode(dict(from_=dt.date.today().isoformat(),until=start.date().isoformat(),type_filter=type_id)).replace("from_=","from=")
+status,report,_=get(viewer,"?page=reports&"+report_args)
+check(status==200 and "Web consultation" in report and "Buchungsquote" in report,"Viewer aggregate report")
+status,csv,headers=get(viewer,"?export=report_appointments&"+report_args)
+check(status==200 and "Web consultation" in csv and "attachment" in headers["Content-Disposition"],"Viewer filtered appointment CSV")
+check("webcontact@example.invalid" not in csv and "webadvisor@example.invalid" not in csv,"Aggregate CSV privacy")
+check(get(advisor,"?export=report_appointments&"+report_args)[0]==403,"Advisor aggregate export denied")
+check(get(guest,"?export=report_questions&"+report_args)[0]==401,"Anonymous aggregate export denied")
+check(get(viewer,"?page=reports&from=2027-02-31")[0]==422,"Invalid report date rejected")
+check("CI subject" not in get(viewer,"?export=report_questions&"+report_args)[1],"Question report excludes body and subject")
+check("Betriebsmonitor (kein Versand)" in get(admin,"?page=reminders")[1],"Worker monitor visible")
+
+# Test optional mandatory administrator MFA with the isolated webspace configuration only.
+cfg_path=Path(__file__).resolve().parents[1]/"private/config.json"
+original_cfg=cfg_path.read_text()
+cfg=json.loads(original_cfg)
+if "dbname=sm_web_test" not in cfg["database"]["dsn"]: raise RuntimeError("Not the isolated webspace database")
+try:
+    cfg["security"]={"require_admin_mfa":True}
+    cfg_path.write_text(json.dumps(cfg))
+    account=get(admin,"?page=dashboard")[1]
+    check("Einrichtung verpflichtend" in account,"Mandatory admin MFA redirects to setup")
+    check(get(admin,"?page=users")[0]==403,"Unenrolled mandatory admin denied users")
+    check(get(admin,"?page=account&export=contacts")[0]==403,"Mixed route cannot bypass mandatory MFA")
+    post(admin,get(admin,"?page=account")[1],"user_create",403,email="blocked@example.invalid",password=PASS,role="viewer")
+    check(True,"Unenrolled mandatory admin forged mutation denied")
+finally:
+    cfg_path.write_text(original_cfg)
+check(get(admin,"?page=users")[0]==200,"Explicit staging policy restored")
+# Keep the synthetic MFA account enrolled for the actual isolated backup/restore test.
+account=post(secure,get(secure,"?page=account")[1],"mfa_begin",password=replacement)
+secret=re.search(r'class="secret-value"><code>([A-Z2-7]{32})</code>',account).group(1)
+post(secure,account,"mfa_enable",password=replacement,second=authenticator(secret))
+check(get(secure,"?page=dashboard")[0]==401,"MFA backup fixture enrolled")
 page=get(admin,"?page=dashboard")[1]
 post(admin,page,"logout")
 check(get(admin,"?page=dashboard")[0]==401,"Logout invalidates session")

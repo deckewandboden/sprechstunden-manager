@@ -54,6 +54,7 @@ jobs:
           php tests/content_workflows.php
           php tests/booking_policies.php
           php tests/account_security.php
+          php tests/reporting_monitor.php
       - name: Webspace HTTP integration
         run: |
           printf '%s\n' 'ci-setup-unique-key-0123456789-abcdef' > private/setup.key
@@ -64,10 +65,18 @@ jobs:
           python3 tests/http_portal.py
           php bin/process-jobs.php
           sudo mariadb-dump --single-transaction sm_web_test > /tmp/sm-ci-backup.sql
-          sudo mariadb -e "CREATE DATABASE sm_restore_test CHARACTER SET utf8mb4;"
+          sudo mariadb -e "CREATE DATABASE sm_restore_test CHARACTER SET utf8mb4; GRANT ALL ON sm_restore_test.* TO 'sm_web_test'@'127.0.0.1';"
           sudo mariadb sm_restore_test < /tmp/sm-ci-backup.sql
           test "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_web_test.bookings')" = "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_restore_test.bookings')"
           test "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_web_test.schema_migrations')" = "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_restore_test.schema_migrations')"
+          for table in landing_versions question_notes question_answers type_booking_policies slot_buffers user_mfa user_recovery_codes worker_runs; do
+            test "$(sudo mariadb -Nse "SELECT COUNT(*) FROM sm_web_test.$table")" = "$(sudo mariadb -Nse "SELECT COUNT(*) FROM sm_restore_test.$table")"
+          done
+          keycopy=$(mktemp)
+          cp private/mfa.key "$keycopy"
+          chmod 600 "$keycopy"
+          RESTORE_DSN='mysql:host=127.0.0.1;port=3306;dbname=sm_restore_test;charset=utf8mb4' RESTORE_DB_USER='sm_web_test' RESTORE_DB_PASSWORD='ci-web-db-only' RESTORE_MFA_KEY="$keycopy" php tests/restore_security.php
+          rm "$keycopy"
           rm /tmp/sm-ci-backup.sql
           php bin/update.php --backup-confirmed
           echo "CI backup/restore and migration rerun PASS"
