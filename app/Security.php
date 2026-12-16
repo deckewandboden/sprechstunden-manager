@@ -16,13 +16,9 @@ final class Security {
         return isset($_SESSION['csrf']) && hash_equals($_SESSION['csrf'],$token);
     }
     public static function login(\PDO $db,string $email,string $password): bool {
-        $q=$db->prepare('SELECT id,password_hash FROM users WHERE email=? AND active=1 LIMIT 2');
-        $q->execute([strtolower(trim($email))]);
-        $rows=$q->fetchAll();
-        if (count($rows)!==1 || !password_verify($password,$rows[0]['password_hash'])) return false;
-        session_regenerate_id(true);
-        $_SESSION=['user_id'=>(int)$rows[0]['id'],'csrf'=>bin2hex(random_bytes(32)),'last_activity'=>time()];
-        return true;
+        // Compatibility entrypoint uses the same rate limit, MFA and session version as the portal.
+        require_once __DIR__.'/PortalAuth.php';
+        return PortalAuth::login($db,$email,$password,$_SERVER['REMOTE_ADDR']??'legacy-cli');
     }
     public static function user(\PDO $db): ?array {
         if (!isset($_SESSION['user_id'],$_SESSION['last_activity']) || time()-$_SESSION['last_activity']>1800) {

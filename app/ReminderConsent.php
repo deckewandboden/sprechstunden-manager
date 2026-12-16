@@ -38,7 +38,7 @@ final class ReminderConsent {
         $s=$this->s;if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new \InvalidArgumentException('Link ungültig.');
         $s->transaction(function()use($s,$token){
             // Withdrawal remains available even when the reminder module is disabled.
-            $r=$s->one("SELECT r.id FROM subscription_tokens k JOIN reminder_subscriptions r ON r.id=k.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=? AND k.token_hash=? AND k.purpose='revoke' AND k.expires_at>UTC_TIMESTAMP() AND r.status IN ('active','paused') FOR UPDATE",[$s->org,hash('sha256',$token)])??throw new \InvalidArgumentException('Link ungültig.');
+            $r=$s->one("SELECT r.id FROM subscription_tokens k JOIN reminder_subscriptions r ON r.id=k.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=? AND k.token_hash=? AND k.purpose='revoke' AND r.status IN ('active','paused') FOR UPDATE",[$s->org,hash('sha256',$token)])??throw new \InvalidArgumentException('Link ungültig.');
             $s->run("UPDATE reminder_subscriptions SET status='revoked' WHERE id=?",[$r['id']]);
             $s->run('DELETE FROM subscription_tokens WHERE subscription_id=?',[$r['id']]);$s->audit('subscription.revoked','subscription',(int)$r['id']);
         });
@@ -46,6 +46,7 @@ final class ReminderConsent {
     public function setPaused(int $id,bool $paused):void {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');
         $s->transaction(function()use($s,$id,$paused){
+            $s->requireModule('reminders');
             $r=$s->one('SELECT r.status,r.consent_at FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id WHERE r.id=? AND c.organization_id=?',[$id,$s->org])??throw new \InvalidArgumentException('Eintrag fehlt.');
             if(!$r['consent_at']||!in_array($r['status'],['active','paused'],true))throw new \InvalidArgumentException('Nur bestätigte Einwilligungen können pausiert werden.');
             $s->run('UPDATE reminder_subscriptions SET status=? WHERE id=?',[$paused?'paused':'active',$id]);$s->audit($paused?'subscription.paused':'subscription.resumed','subscription',$id);

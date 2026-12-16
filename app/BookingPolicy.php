@@ -26,7 +26,7 @@ final class BookingPolicy {
     public function save(int $type,array $fields):void {
         $s=$this->s;$s->requireRole('administrator','editor');$s->requireModule('consultations');$p=self::validated($fields);
         $s->transaction(function()use($s,$type,$p){
-            $s->type($type,true);
+            $s->requireModule('consultations');$s->type($type,true);
             $s->run('INSERT INTO type_booking_policies(type_id,lead_hours,horizon_days,buffer_minutes,reminder_hours) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE lead_hours=VALUES(lead_hours),horizon_days=VALUES(horizon_days),buffer_minutes=VALUES(buffer_minutes),reminder_hours=VALUES(reminder_hours)',[$type,$p['lead_hours'],$p['horizon_days'],$p['buffer_minutes'],$p['reminder_hours']]);
             $s->audit('type.booking_policy','type',$type);
         });

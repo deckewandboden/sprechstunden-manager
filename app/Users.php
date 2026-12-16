@@ -11,12 +11,14 @@ final class Users {
   $email=ContactInput::email($email);
   if(strlen($password)<14 || strlen($password)>72 || str_contains($password,"\0"))throw new \InvalidArgumentException('Invalid password');
   if(!in_array($role,self::ROLES,true))throw new \InvalidArgumentException('Invalid role');
-  $db->beginTransaction();
+  $own=!$db->inTransaction();
+  if($own)$db->beginTransaction();
   try{
+   $q=$db->prepare('SELECT id FROM organizations WHERE id=? FOR UPDATE');$q->execute([$org]);if(!$q->fetchColumn())throw new \InvalidArgumentException('Organization unavailable');
    $q=$db->prepare('INSERT INTO users (organization_id,email,password_hash) VALUES (?,?,?)');$q->execute([$org,$email,password_hash($password,PASSWORD_DEFAULT)]);$id=(int)$db->lastInsertId();
    $q=$db->prepare('INSERT INTO roles (code) VALUES (?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)');$q->execute([$role]);$rid=(int)$db->lastInsertId();
-   $q=$db->prepare('INSERT INTO user_roles (user_id,role_id) VALUES (?,?)');$q->execute([$id,$rid]);$db->commit();return $id;
-  }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+   $q=$db->prepare('INSERT INTO user_roles (user_id,role_id) VALUES (?,?)');$q->execute([$id,$rid]);if($own)$db->commit();return $id;
+  }catch(\Throwable $e){if($own&&$db->inTransaction())$db->rollBack();throw $e;}
  }
  public static function setActive(\PDO $db,int $org,int $id,bool $active): bool {
   $db->beginTransaction();

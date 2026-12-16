@@ -38,7 +38,7 @@ final class GraphAvailability {
     }
     public static function parse(array $response,string $mailbox):array {
         $rows=$response['value']??null;
-        if(!is_array($rows)||count($rows)!==1||!is_array($rows[0])||isset($rows[0]['error'])||strcasecmp((string)($rows[0]['scheduleId']??''),$mailbox)!==0||!is_array($rows[0]['scheduleItems']??null))throw new \RuntimeException('Graph schedule unavailable');
+        if(!is_array($rows)||!array_is_list($rows)||count($rows)!==1||!is_array($rows[0])||isset($rows[0]['error'])||!is_string($rows[0]['scheduleId']??null)||strcasecmp($rows[0]['scheduleId'],$mailbox)!==0||!is_array($rows[0]['scheduleItems']??null)||!array_is_list($rows[0]['scheduleItems']))throw new \RuntimeException('Graph schedule unavailable');
         $busy=[];
         foreach($rows[0]['scheduleItems'] as $item){
             if(!is_array($item)||!is_array($item['start']??null)||!is_array($item['end']??null))throw new \RuntimeException('Graph schedule invalid');
@@ -51,14 +51,15 @@ final class GraphAvailability {
         return $busy;
     }
     public function warm(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):void {
-        if(!$this->mapped($advisor))return;
         if($start>=$end||$end->getTimestamp()-$start->getTimestamp()>31*86400)throw new \InvalidArgumentException('Graph interval must be at most 31 days');
+        if(!$this->mapped($advisor))return;
         $mailbox=$this->config['mailboxes'][$advisor];$utc=new \DateTimeZone('UTC');
         $format=static fn(\DateTimeImmutable $v)=>['dateTime'=>$v->setTimezone($utc)->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
         $response=($this->transport)('https://graph.microsoft.com/v1.0/users/'.rawurlencode($mailbox).'/calendar/getSchedule',['Authorization: Bearer '.$this->accessToken(),'Content-Type: application/json','Prefer: outlook.timezone="UTC"'],json_encode(['schedules'=>[$mailbox],'startTime'=>$format($start),'endTime'=>$format($end),'availabilityViewInterval'=>5],JSON_THROW_ON_ERROR));
         $this->cache[$advisor]=[$start,$end,self::parse($response,$mailbox)];
     }
     public function free(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
+        if($start>=$end)return false;
         if(!$this->mapped($advisor))return true;
         try{
             $cached=$this->cache[$advisor]??null;

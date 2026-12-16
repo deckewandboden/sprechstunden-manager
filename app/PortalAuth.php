@@ -4,8 +4,8 @@ namespace SprechstundenManager;
 require_once __DIR__.'/Security.php';
 require_once __DIR__.'/AccountSecurity.php';
 final class PortalAuth {
-    public static function roles(\PDO $db,int $id): array {
-        $q=$db->prepare('SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id=r.id JOIN users u ON u.id=ur.user_id WHERE u.active=1 AND u.id=?');
+    public static function roles(\PDO $db,int $id,bool $activeOnly=true): array {
+        $q=$db->prepare('SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id=r.id JOIN users u ON u.id=ur.user_id WHERE u.id=?'.($activeOnly?' AND u.active=1':''));
         $q->execute([$id]);$roles=$q->fetchAll(\PDO::FETCH_COLUMN);sort($roles);return $roles;
     }
     public static function version(\PDO $db,int $id): int {
@@ -25,8 +25,8 @@ final class PortalAuth {
     }
     public static function login(\PDO $db,string $email,string $password,string $ip):bool {
         $email=strtolower(trim($email));
-        $a=self::rate($db,'login-ip:'.$ip,30);$b=self::rate($db,'login-account:'.$email,12);
-        if(!$a||!$b||strlen($email)>254||strlen($password)>72||str_contains($password,"\0"))return false;
+        if(!self::rate($db,'login-ip:'.$ip,30)||strlen($email)>254||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($password)>72||str_contains($password,"\0"))return false;
+        if(!self::rate($db,'login-account:'.$email,12))return false;
         $db->beginTransaction();
         try{
             $q=$db->prepare('SELECT id,password_hash FROM users WHERE email=? AND active=1 LIMIT 2 FOR UPDATE');

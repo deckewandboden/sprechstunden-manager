@@ -48,7 +48,7 @@ final class PortalController {
         if($this->allowed('bookings'))$counts['Zukünftige Termine']=$s->one("SELECT COUNT(*) n FROM consultation_slots s WHERE s.organization_id=? AND s.status<>'cancelled' AND s.starts_at>UTC_TIMESTAMP()".$scope,[$s->org,...$args])['n'];
         if($this->allowed('questions')){[$scope,$args]=$s->scope('a.advisor_id');$counts['Offene Fragen']=$s->one("SELECT COUNT(*) n FROM questions q LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND q.status<>'closed'".$scope,[$s->org,...$args])['n'];}
         if($this->allowed('contacts'))$counts['Kontakte']=$s->one('SELECT COUNT(*) n FROM contacts WHERE organization_id=?',[$s->org])['n'];
-        if($this->allowed('reports'))$counts['Buchungen gesamt']=$s->one('SELECT COUNT(*) n FROM bookings b JOIN consultation_slots s ON s.id=b.slot_id WHERE s.organization_id=?',[$s->org])['n'];
+        if($this->allowed('reports')&&$s->enabled('appointments'))$counts['Buchungen gesamt']=$s->one('SELECT COUNT(*) n FROM bookings b JOIN consultation_slots s ON s.id=b.slot_id WHERE s.organization_id=?',[$s->org])['n'];
         return $counts;
     }
     public function page(string $p,string $message='',bool $error=false,array $filters=[]):string {
@@ -93,7 +93,7 @@ final class PortalController {
     private function users():string{
         $roles=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Auswertung'];
         $h=V::panel('Benutzer anlegen',V::form('user_create',V::field('email','Login-E-Mail','','email').V::field('password','Initialpasswort (14–72 Byte)','','password').V::select('role','Rolle',$roles)));
-        $rows=[];foreach(Users::list($this->s->db,$this->s->org) as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($this->s->db,$id);
+        $rows=[];foreach(Users::list($this->s->db,$this->s->org) as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($this->s->db,$id,false);
             $actions=$id===$this->s->actor()?'Eigenes Konto':V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']).V::form('user_role',V::select('role','Rolle',$roles,$rs[0]??''),'Rolle setzen',['id'=>$id]);
             if($id!==$this->s->actor()&&$r['active'])$actions.='<p><a href="?reset_user='.$id.'">Wiederherstellungscode ausstellen</a></p>';
             $rows[]=[V::e($r['email']),V::e(implode(', ',$rs)),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($this->s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
@@ -146,8 +146,9 @@ final class PortalController {
     }
     private function calendar(array $filters=[]):string{
         $s=$this->s;$adv=$this->advisors();$days=[1=>'Montag',2=>'Dienstag',3=>'Mittwoch',4=>'Donnerstag',5=>'Freitag',6=>'Samstag',7=>'Sonntag'];
-        $date=$filters['week']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($filter)||!ctype_digit($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
-        $h=(new CalendarWorkspace($s))->render($date,(int)$filter).V::panel('Arbeitszeiten',V::form('hours_add',V::select('advisor','Berater',$adv).V::select('weekday','Wochentag',$days).V::field('start','Beginn','09:00','time').V::field('end','Ende','17:00','time')));
+        $date=$filters['week']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
+        $advisorFilter=$filter==='0'?0:PortalStore::positive($filter);
+        $h=(new CalendarWorkspace($s))->render($date,$advisorFilter).V::panel('Arbeitszeiten',V::form('hours_add',V::select('advisor','Berater',$adv).V::select('weekday','Wochentag',$days).V::field('start','Beginn','09:00','time').V::field('end','Ende','17:00','time')));
         [$scope,$args]=$s->scope('h.advisor_id');
         $rows=$s->rows('SELECT h.*,COALESCE(p.public_name,u.email) name FROM working_hours h JOIN users u ON u.id=h.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE h.organization_id=?'.$scope.' ORDER BY name,weekday,start_time',[$s->org,...$args]);
         $h.=$this->list('Arbeitszeitfenster',['Berater','Tag','Beginn','Ende','Aktion'],array_map(fn($r)=>[V::e($r['name']),$days[$r['weekday']],V::e($r['start_time']),V::e($r['end_time']),V::form('hours_remove','','Entfernen',['id'=>$r['id']],true)],$rows));
@@ -250,6 +251,7 @@ final class PortalController {
         $s=$this->s;$org=$s->org;
         $str=static function(string $k)use($f):string{if(!is_string($f[$k]??''))throw new \InvalidArgumentException('Ungültige Eingabe.');return $f[$k]??'';};
         $i=static fn($k)=>PortalStore::positive($str($k));
+        $bool=static function(string $k)use($str):bool{$v=$str($k);if(!in_array($v,['0','1'],true))throw new \InvalidArgumentException('Ungültiger Status.');return $v==='1';};
         $page=match($action){
             'modules'=>'modules','organization','branding'=>'organization','user_create','user_active','user_role'=>'users',
             'type_create','type_update','type_active','type_policy','topic_create','topic_active','topic_link','topic_unlink'=>'types',
@@ -258,22 +260,23 @@ final class PortalController {
             'question','question_note','question_answer'=>'questions','contact_create','contact_rename','contact_archive','contact_restore'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
         $this->guard($page);
-        switch($action){
+        $s->mutationModule(self::PAGES[$page][1]?:null);
+        try{switch($action){
             case 'modules':$values=$f['modules']??[];if(!is_array($values))throw new \InvalidArgumentException('Ungültige Module.');$s->setModules($values);break;
             case 'organization':$s->transaction(function()use($s,$org,$str){
                 // Timezone changes cannot silently reinterpret working hours or booked intervals.
-                if($str('timezone')!==$s->organization()['timezone']&&($s->one('SELECT id FROM working_hours WHERE organization_id=? LIMIT 1',[$org])||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$org])))throw new \InvalidArgumentException('Vor Zeitzonenwechsel Arbeitszeiten und künftige Termine bereinigen.');
+                if($str('timezone')!==$s->organization()['timezone']&&($s->one('SELECT id FROM working_hours WHERE organization_id=? LIMIT 1',[$org])||$s->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND ends_at>UTC_TIMESTAMP() LIMIT 1',[$org])||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$org])))throw new \InvalidArgumentException('Vor Zeitzonenwechsel Arbeitszeiten, künftige Termine und Sperren bereinigen.');
                 Organization::update($s->db,$org,$str('name'),$str('timezone'));$s->audit('organization.updated','organization',$org);});break;
-            case 'branding':$b=[];foreach(['brand_name','primary_color','secondary_color','theme','density'] as $k)$b[$k]=$str($k);Organization::saveBranding($s->db,$org,$b);$s->audit('branding.updated','organization',$org);break;
-            case 'user_create':$id=Users::create($s->db,$org,$str('email'),$str('password'),$str('role'));$s->audit('user.created','user',$id);break;
-            case 'user_active':$s->setUser($i('id'),$str('active')==='1');break;
+            case 'branding':$b=[];foreach(['brand_name','primary_color','secondary_color','theme','density'] as $k)$b[$k]=$str($k);$s->transaction(function()use($s,$org,$b){Organization::saveBranding($s->db,$org,$b);$s->audit('branding.updated','organization',$org);});break;
+            case 'user_create':$s->transaction(function()use($s,$org,$str){$id=Users::create($s->db,$org,$str('email'),$str('password'),$str('role'));$s->audit('user.created','user',$id);});break;
+            case 'user_active':$s->setUser($i('id'),$bool('active'));break;
             case 'user_role':$s->changeRole($i('id'),$str('role'));break;
             case 'type_create':$s->transaction(function()use($s,$org,$str,$i){$id=ConsultationTypes::create($s->db,$org,$str('name'),$i('duration'));$s->audit('type.created','type',$id);});break;
-            case 'type_update':case 'type_active':$s->transaction(function()use($s,$org,$str,$i,$action){$id=$i('id');$s->type($id);if($action==='type_update')ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));else ConsultationTypes::setActive($s->db,$org,$id,$str('active')==='1');$s->audit($action,'type',$id);});break;
+            case 'type_update':case 'type_active':$s->transaction(function()use($s,$org,$str,$i,$action,$bool){$id=$i('id');$s->type($id);if($action==='type_update')ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));else ConsultationTypes::setActive($s->db,$org,$id,$bool('active'));$s->audit($action,'type',$id);});break;
             case 'type_policy':$p=[];foreach(array_keys(BookingPolicy::DEFAULT) as $k)$p[$k]=$str($k);(new BookingPolicy($s))->save($i('id'),$p);break;
             case 'topic_create':$s->transaction(function()use($s,$org,$str){$s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,ContactInput::name($str('name'))]);$s->audit('topic.created','topic',$s->id());});break;
-            case 'topic_active':$s->transaction(function()use($s,$org,$str,$i){$id=$i('id');$s->run('UPDATE consultation_topics SET active=? WHERE organization_id=? AND id=?',[(int)($str('active')==='1'),$org,$id]);$s->audit('topic.updated','topic',$id);});break;
-            case 'topic_link':case 'topic_unlink':$s->transaction(function()use($s,$org,$i,$action){$t=$i('type');$c=$i('topic');$s->type($t);if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=?',[$org,$c]))throw new \InvalidArgumentException('Thema fehlt.');if($action==='topic_link')$s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?) ON DUPLICATE KEY UPDATE topic_id=VALUES(topic_id)',[$t,$c]);else $s->run('DELETE FROM type_topics WHERE type_id=? AND topic_id=?',[$t,$c]);$s->audit($action,'type',$t);});break;
+            case 'topic_active':$s->transaction(function()use($s,$org,$bool,$i){$id=$i('id');if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=?',[$org,$id]))throw new \InvalidArgumentException('Thema fehlt.');$s->run('UPDATE consultation_topics SET active=? WHERE organization_id=? AND id=?',[(int)$bool('active'),$org,$id]);$s->audit('topic.updated','topic',$id);});break;
+            case 'topic_link':case 'topic_unlink':$s->transaction(function()use($s,$org,$i,$action){$t=$i('type');$c=$i('topic');$s->type($t,$action==='topic_link');if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=?'.($action==='topic_link'?' AND active=1':''),[$org,$c]))throw new \InvalidArgumentException('Thema fehlt.');if($action==='topic_link')$s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?) ON DUPLICATE KEY UPDATE topic_id=VALUES(topic_id)',[$t,$c]);else $s->run('DELETE FROM type_topics WHERE type_id=? AND topic_id=?',[$t,$c]);$s->audit($action,'type',$t);});break;
             case 'landing_save':$sections=LandingSections::DEFAULT;if(array_key_exists('section_0',$f)){$sections=[];for($j=0;$j<count(LandingSections::DEFAULT);$j++)$sections[]=$str('section_'.$j);}$s->saveLanding($i('id'),['title'=>$str('title'),'intro'=>$str('intro'),'privacy'=>$str('privacy'),'imprint'=>$str('imprint'),'sections'=>$sections],$str('publish')==='1');break;
             case 'landing_restore':$s->restoreLanding($i('id'),$i('version'));break;
             case 'landing_unpublish':$s->transaction(function()use($s,$i){$id=$i('id');$s->type($id);$previous=$s->one('SELECT published_json,published_at FROM landing_pages WHERE type_id=?',[$id]);if(!empty($previous['published_json'])&&!$s->one('SELECT id FROM landing_versions WHERE type_id=? AND organization_id=? LIMIT 1',[$id,$s->org]))$s->run('INSERT INTO landing_versions(type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?)',[$id,$s->org,$s->actor(),$previous['published_json'],$previous['published_at']]);$s->run('UPDATE landing_pages SET published_json=NULL,published_at=NULL WHERE type_id=?',[$id]);$s->audit('landing.unpublished','type',$id);});break;
@@ -300,10 +303,10 @@ final class PortalController {
             case 'contact_rename':$s->transaction(function()use($s,$org,$i,$str){$id=$i('id');if(!Contacts::find($s->db,$org,$id)||$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Aktiver Kontakt fehlt.');Contacts::rename($s->db,$org,$id,$str('name'));$s->audit('contact.updated','contact',$id);});break;
             case 'subscription_revoke':(new ReminderConsent($s))->adminRevoke($i('id'));break;
             case 'job_retry':(new DeliveryQueue($s))->retry($i('id'));break;
-            case 'subscription_pause':(new ReminderConsent($s))->setPaused($i('id'),$str('paused')==='1');break;
+            case 'subscription_pause':(new ReminderConsent($s))->setPaused($i('id'),$bool('paused'));break;
             case 'jobs_test':(new WorkerMonitor($s))->run('manual');break;
             case 'password':if($str('new')!==$str('confirm'))throw new \InvalidArgumentException('Passwörter stimmen nicht überein.');PortalAuth::password($s->db,$s->actor(),$str('old'),$str('new'),$str('second'),$s->user['session_version']??null);$s->audit('password.changed','user',$s->actor());break;
-        }
+        }}finally{$s->mutationModule(null);}
         return $page;
     }
     public function questionDetail(int $id):string {

@@ -51,7 +51,7 @@ final class DeliveryQueue {
     }
     public function preview(int $id):MailMessage {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');
-        return $s->transaction(fn()=>$this->render($this->job($id)));
+        return $s->transaction(function()use($s,$id){$s->requireModule('reminders');return $this->render($this->job($id));});
     }
     /** A bounded batch with deterministic backoff; exceptions never expose message data. */
     public function process(int $limit=100,?callable $fixtureRenderer=null):int {
@@ -59,6 +59,7 @@ final class DeliveryQueue {
         if($s->user)$s->requireRole('administrator');
         if($limit<1||$limit>100)throw new \InvalidArgumentException('Ungültige Jobanzahl.');
         return $s->transaction(function()use($s,$limit,$fixtureRenderer){
+            $s->requireModule('reminders');
             $s->run("UPDATE delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id SET j.state='cancelled' WHERE j.organization_id=? AND j.state='pending' AND ((j.kind<>'cancellation' AND (sl.status<>'booked' OR sl.starts_at<=UTC_TIMESTAMP())) OR (j.kind='cancellation' AND sl.status<>'cancelled'))",[$s->org]);
             $jobs=$s->rows("SELECT j.id,COALESCE(a.attempts,0) attempts FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=? AND j.state='pending' AND j.due_at<=UTC_TIMESTAMP() AND (a.result IS NULL OR (a.result='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) ORDER BY j.due_at,j.id LIMIT ".$limit,[$s->org]);
             $n=0;
@@ -83,7 +84,7 @@ final class DeliveryQueue {
     public function retry(int $id):void {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');
         $s->transaction(function()use($s,$id){
-            $j=$this->job($id);if($j['state']!=='pending'||!$s->one("SELECT job_id FROM delivery_attempts WHERE job_id=? AND result='failed'",[$id]))throw new \InvalidArgumentException('Nur fehlgeschlagene Testjobs wiederholen.');
+            $s->requireModule('reminders');$j=$this->job($id);if($j['state']!=='pending'||!$s->one("SELECT job_id FROM delivery_attempts WHERE job_id=? AND result='failed'",[$id]))throw new \InvalidArgumentException('Nur fehlgeschlagene Testjobs wiederholen.');
             $s->run("DELETE FROM delivery_attempts WHERE job_id=?",[$id]);$s->audit('job.retry_requested','delivery_job',$id);
         });
     }

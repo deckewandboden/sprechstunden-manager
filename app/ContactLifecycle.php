@@ -13,6 +13,7 @@ final class ContactLifecycle {
     public function archive(int $id):void {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
         $s->transaction(function()use($s,$id){
+            $s->requireModule('contacts');
             if(!Contacts::find($s->db,$s->org,$id))throw new \InvalidArgumentException('Kontakt fehlt.');
             if($s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Kontakt bereits archiviert.');
             if($s->one("SELECT b.id FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE sl.organization_id=? AND b.contact_id=? AND sl.status='booked' AND sl.ends_at>UTC_TIMESTAMP() LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Kontakt besitzt einen zukünftigen gebuchten Termin.');
@@ -24,6 +25,7 @@ final class ContactLifecycle {
     public function restore(int $id):void {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
         $s->transaction(function()use($s,$id){
+            $s->requireModule('contacts');
             if(!Contacts::find($s->db,$s->org,$id)||!$s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Archivierter Kontakt fehlt.');
             $s->audit('contact.restored','contact',$id);
         });

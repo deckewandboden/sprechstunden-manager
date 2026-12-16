@@ -54,6 +54,21 @@ try{
    check(true,'theme persisted '+theme);
    await shot('theme-'+theme);
  }
+ // High-contrast organization theme (restore the fixture colors after the check).
+ await navigate('?page=organization');
+ const savedColors=await evaluate("[document.querySelector('input[name=primary_color]').value,document.querySelector('input[name=secondary_color]').value]");
+ await evaluate("document.querySelector('input[name=primary_color]').value='#ffffff';document.querySelector('input[name=secondary_color]').value='#ffffff';document.querySelector('input[name=primary_color]').closest('form').requestSubmit()");
+ await wait("document.documentElement.style.getPropertyValue('--primary')==='#ffffff'");
+ check(await evaluate("getComputedStyle(document.querySelector('.sidebar')).color==='rgb(0, 0, 0)'"),'light corporate sidebar uses dark foreground');
+ check(await evaluate("document.documentElement.style.getPropertyValue('--primary-ink')==='#000000'"),'light corporate button uses dark foreground');
+ check(await evaluate("getComputedStyle(document.querySelector('.save')).color==='rgb(255, 255, 255)'"),'semantic save retains white foreground');
+ await evaluate("document.querySelector('input[name=primary_color]').value="+JSON.stringify(savedColors[0])+";document.querySelector('input[name=secondary_color]').value="+JSON.stringify(savedColors[1])+";document.querySelector('input[name=primary_color]').closest('form').requestSubmit()");
+ await wait("document.documentElement.style.getPropertyValue('--primary')==="+JSON.stringify(savedColors[0]));
+ await navigate('?page=bookings');
+ await evaluate("(()=>{const t=[...document.querySelectorAll('table')].find(t=>t.tHead.rows[0].cells[0].textContent.includes('Beginn'));const b=t.tBodies[0];b.replaceChildren();for(const date of ['31.12.2026 10:00','01.01.2027 08:00','01.12.2026 12:00']){const r=b.insertRow();for(let i=0;i<t.tHead.rows[0].cells.length;i++)r.insertCell().textContent=i===0?date:'';}t.querySelector('th button.sort').click();})()");
+ check(await evaluate("[...document.querySelectorAll('table')].find(t=>t.tHead.rows[0].cells[0].textContent.includes('Beginn')).tBodies[0].rows[0].cells[0].textContent==='01.12.2026 12:00'"),'German date column ascending chronological order');
+ await evaluate("[...document.querySelectorAll('table')].find(t=>t.tHead.rows[0].cells[0].textContent.includes('Beginn')).querySelector('th button.sort').click()");
+ check(await evaluate("[...document.querySelectorAll('table')].find(t=>t.tHead.rows[0].cells[0].textContent.includes('Beginn')).tBodies[0].rows[0].cells[0].textContent==='01.01.2027 08:00'"),'German date column descending chronological order');
  await navigate('?page=calendar');
  check(await evaluate("document.querySelectorAll('.calendar-day').length===7"),'week has seven rendered day columns');
  check(await evaluate("document.querySelector('input[name=week]')!==null"),'week jump form');
@@ -83,6 +98,9 @@ try{
  check(await evaluate("document.querySelector('[data-step=\"2\"]').hidden"),'question wizard validates contact');
  await evaluate("(()=>{const f=document.querySelector('.question-step');f.querySelector('input[name=name]').value='CI Browser';f.querySelector('input[name=email]').value='browser@example.invalid';f.querySelector('input[name=privacy]').checked=true;f.querySelector('.step-next').click()})()");
  check(await evaluate("document.querySelector('[data-step=\"1\"]').hidden && !document.querySelector('[data-step=\"2\"]').hidden"),'question wizard proceeds');
+ check(await evaluate("document.querySelector('[data-step=\"2\"]').closest('form').noValidate"),'enhanced wizard validates only visible step');
+ await evaluate("document.querySelector('[data-step=\"2\"]').closest('form').requestSubmit()");
+ check(await evaluate("!document.querySelector('[data-step=\"2\"]').hidden && document.querySelector('input[name=subject]').matches(':invalid')"),'empty question prevented on second step');
  await shot('question-step-two');
  await evaluate("document.querySelector('.step-back').click()");
  check(await evaluate("!document.querySelector('[data-step=\"1\"]').hidden && document.querySelector('.question-step input[name=name]').value==='CI Browser'"),'question wizard retains values on back');

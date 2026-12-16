@@ -26,11 +26,13 @@ final class Organization {
     default=>throw new \InvalidArgumentException('Unknown setting')
    };
   }
-  $db->beginTransaction();
+  $own=!$db->inTransaction();
+  if($own)$db->beginTransaction();
   try{
+   $q=$db->prepare('SELECT id FROM organizations WHERE id=? FOR UPDATE');$q->execute([$id]);if(!$q->fetchColumn())throw new \InvalidArgumentException('Organization unavailable');
    $q=$db->prepare('INSERT INTO organization_settings (organization_id,setting_key,setting_value) VALUES (?,?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');
    foreach($clean as $key=>$value)$q->execute([$id,$key,$value]);
-   $db->commit();
-  }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+   if($own)$db->commit();
+  }catch(\Throwable $e){if($own&&$db->inTransaction())$db->rollBack();throw $e;}
  }
 }
