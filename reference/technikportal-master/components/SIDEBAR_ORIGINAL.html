@@ -1,0 +1,173 @@
+    <aside class="sidebar">
+
+        <a class="brand brand-link" href="{% url 'portal:dashboard' %}" aria-label="Startseite">
+            {% if portal_organisation and portal_organisation.logo %}
+                <img class="brand-logo-image brand-logo-image--light" src="{% url 'organisation:logo' %}?variant=light&amp;v={{ portal_organisation.geaendert_am|date:'U' }}" alt="{{ portal_organisation.firmenname|default:'Firmenlogo' }}">
+                <img class="brand-logo-image brand-logo-image--dark" src="{% url 'organisation:logo' %}?variant=dark&amp;v={{ portal_organisation.geaendert_am|date:'U' }}" alt="{{ portal_organisation.firmenname|default:'Firmenlogo' }}">
+            {% else %}
+                <span class="brand-text-wrap"><span class="brand-main">netstyle</span><span class="brand-sub">Informationstechnik</span></span>
+            {% endif %}
+        </a>
+
+        <nav class="navigation">
+
+            <a class="nav-item"
+               href="{% url 'portal:dashboard' %}">
+                <span class="nav-icon">⌂</span>
+                <span>Dashboard</span>
+            </a>
+
+            <div class="nav-divider"></div>
+
+            {% if portal_darf_checkliste_starten %}
+            <a class="nav-item"
+               href="{% url 'portal:neue_checkliste' %}">
+                <span class="nav-icon">＋</span>
+                <span>Neue Checkliste</span>
+            </a>
+            {% endif %}
+
+            <!-- NETSTYLE_PRUEFPLAENE_NAV_START -->
+
+            {% if portal_darf_pruefplaene_verwalten %}
+
+            <a
+                class="nav-item"
+                href="{% url 'portal:pruefplan_neu' %}"
+            >
+                <span class="nav-icon">＋</span>
+                <span>Wartungsplan anlegen</span>
+            </a>
+
+            <a class="nav-item" href="{% url 'portal:meine_pruefplaene' %}">
+                <span class="nav-icon">↻</span>
+                <span>Meine Wartungspläne</span>
+            </a>
+
+            <a class="nav-item" href="{% url 'portal:pruefplaene' %}">
+                <span class="nav-icon">≡</span>
+                <span>Alle Wartungspläne</span>
+            </a>
+
+            {% endif %}
+
+            <!-- NETSTYLE_PRUEFPLAENE_NAV_END -->
+
+
+                        <a class="nav-item"
+               href="{% url 'portal:meine_vorgaenge' %}">
+                <span class="nav-icon">▣</span>
+                <span>Meine Vorgänge</span>
+            </a>
+
+
+            {% if portal_darf_vorgangsuebersicht_alle_sehen %}
+
+            <a class="nav-item"
+               href="{% url 'portal:alle_vorgaenge' %}">
+                <span class="nav-icon">≡</span>
+                <span>Alle Vorgänge</span>
+            </a>
+
+            {% endif %}
+
+            <div class="nav-divider"></div>
+
+            <a class="nav-item"
+               href="{% url 'portal:vorlagen' %}">
+                <span class="nav-icon">✓</span>
+                <span>Vorlagen</span>
+            </a>
+
+            <a class="nav-item"
+               href="{% url 'portal:kunden' %}">
+                <span class="nav-icon">◎</span>
+                <span>Kunden</span>
+            </a>
+
+            {% if portal_darf_inventar_sehen %}
+            <a class="nav-item" href="{% url 'inventar:uebersicht' %}">
+                <span class="nav-icon">▦</span>
+                <span>Inventar</span>
+            </a>
+            {% endif %}
+
+            {% comment %} NETSTYLE_CREDENTIAL_NAV_4B {% endcomment %}
+            {% zugangsdaten_navigation_erlaubt as credential_nav_erlaubt %}
+            {% if credential_nav_erlaubt %}
+            <a class="nav-item" href="{% url 'zugangsdaten:liste' %}"><span class="nav-icon">🔐</span><span>Zugangsdaten</span></a>
+            {% endif %}
+
+            <a class="nav-item"
+               href="{% url 'portal:kategorien' %}">
+                <span class="nav-icon">◇</span>
+                <span>Kategorien</span>
+            </a>
+
+            <a class="nav-item"
+               href="{% url 'portal:wissensbausteine' %}">
+                <span class="nav-icon">▤</span>
+                <span>Wissensbausteine</span>
+            </a>
+
+            <a class="nav-item"
+               href="{% url 'portal:wissensdatenbank' %}">
+                <span class="nav-icon">⌕</span>
+                <span>Wissensdatenbank</span>
+            </a>
+
+            <a class="nav-item"
+               href="{% url 'portal:berichte' %}">
+                <span class="nav-icon">▥</span>
+                <span>Berichte</span>
+            </a>
+
+            <!-- NETSTYLE DETAILPROTOKOLL NAV START -->
+
+            <a
+                class="nav-item"
+                href="{% url 'portal:protokoll' %}"
+            >
+                <span class="nav-icon">≡</span>
+                <span>Prüfprotokoll</span>
+            </a>
+
+            <!-- NETSTYLE DETAILPROTOKOLL NAV END -->
+
+
+            {% if portal_ist_admin %}
+
+            <div class="nav-divider"></div>
+
+<a class="nav-item" href="{% url 'portal:benutzer' %}">
+    <span class="nav-icon">♙</span>
+    <span>Benutzer & Rollen</span>
+</a>
+
+<a class="nav-item" href="{% url 'organisation:stammdaten' %}"><span class="nav-icon">▦</span><span>Organisation & Stammdaten</span></a>
+<a class="nav-item" href="{% url 'organisation:email_versand' %}"><span class="nav-icon">✉</span><span>E-Mail-Versand</span></a>
+<a class="nav-item" href="{% url 'organisation:integrationen_konnektoren' %}"><span class="nav-icon">⇄</span><span>Integrationen &amp; Konnektoren</span></a>
+<a class="nav-item" href="{% url 'organisation:kalender' %}"><span class="nav-icon">▤</span><span>Arbeitszeiten, Feiertage &amp; Ferien</span></a>
+
+<a class="nav-item" href="{% url 'organisation:design' %}"><span class="nav-icon">◈</span><span>Design &amp; Branding</span></a>
+
+            {% endif %}
+
+            {% if request.user.is_staff %}
+
+            <a class="nav-item"
+               href="/admin/">
+                <span class="nav-icon">⚙</span>
+                <span>Django-Administration</span>
+            </a>
+
+            {% endif %}
+
+        </nav>
+
+        <div class="sidebar-footer">
+            <span>{{ portal_organisation.firmenname|default:"netstyle" }} Technikportal</span>
+            <small>Unternehmensportal · Completion</small>
+        </div>
+
+    </aside>

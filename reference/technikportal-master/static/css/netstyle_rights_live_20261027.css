@@ -1,0 +1,13 @@
+/* Only scoped add-ons; central NETSTYLE theme remains authoritative. */
+.nsrb-activate{display:flex;align-items:center;gap:8px;font-weight:600;min-width:230px}
+.nsrb-activate input{width:18px;height:18px}
+.nsrb-role-form{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.nsrb-role-form label{display:flex;flex-direction:column;flex:1 1 170px;gap:5px;font-weight:600;color:var(--portal-text,#172a48)}
+.nsrb-role-form select,.nsrb-role-form input{background:var(--portal-surface,#fff);color:var(--portal-text,#172a48);border:1px solid var(--portal-border,#bac9dc);border-radius:6px;padding:8px;width:100%;box-sizing:border-box}
+.nsrb-role-form button{flex:0 0 auto}
+.nsrb-table .hf10-inline-actions{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;white-space:nowrap;overflow-x:auto}
+.nsrb-table td.nsrb-all-actions{min-width:340px}
+.nsrb-table .hf10-inline-actions > *{flex:0 0 auto}
+.nsrb-savebar{flex-wrap:nowrap;overflow-x:auto}
+.nsrb-savebar span{flex:0 1 auto;min-width:160px}
+@media(max-width:1000px){.nsrb-savebar{flex-wrap:wrap}}

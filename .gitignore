@@ -1,0 +1,37 @@
+# Lokale Konfiguration / Geheimnisse
+.env
+.env.*
+!.env.example
+/config/local.php
+/config/install.php
+/config/secrets.php
+*.pem
+*.key
+*.p12
+*.pfx
+# Laufzeit und Daten
+/storage/*
+!/storage/.gitkeep
+/data/
+/var/
+/public/uploads/
+**/data/
+**/__pycache__/
+*.pyc
+*.log
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+/backups/
+# Build / Werkzeuge
+/vendor/
+/node_modules/
+/dist/
+/build/
+/coverage/
+.phpunit.cache/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

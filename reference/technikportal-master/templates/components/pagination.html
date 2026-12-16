@@ -1,0 +1,10 @@
+{% load portal_table %}
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+<nav class="pagination-bar" aria-label="Seitennavigation">
+  <div class="pagination-current">Seite {{ page_obj.number }} von {{ page_obj.paginator.num_pages }} · {{ page_obj.paginator.count }} Einträge</div>
+  <div class="pagination-actions">
+    {% if page_obj.has_previous %}<a class="secondary-button" href="{% query_update_param page_param page_obj.previous_page_number %}">← Zurück</a>{% endif %}
+    {% if page_obj.has_next %}<a class="secondary-button" href="{% query_update_param page_param page_obj.next_page_number %}">Weiter →</a>{% endif %}
+  </div>
+</nav>
+{% endif %}

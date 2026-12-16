@@ -1,0 +1,46 @@
+/* HF10: scoped corrections. Do not override the shared theme tokens. */
+.hf10-inline-actions {display:flex!important;flex-flow:row nowrap!important;gap:8px;align-items:center;white-space:nowrap;min-width:max-content}
+.hf10-inline-actions form {display:inline-flex;margin:0;align-items:center}
+.hf10-inline-actions button,.hf10-inline-actions a{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-height:34px;line-height:1.2}
+.hf10-danger-button{border:1px solid #c52a29;border-radius:7px;padding:8px 13px;background:#bd2727;color:#fff;cursor:pointer;font-weight:700}
+.hf10-danger-button:hover{background:#9f1b1b;color:#fff}
+.hf10-kunde-notiz textarea {min-height:100px;max-width:100%;resize:vertical}
+.hf10-kunde-aktiv {align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end;gap:6px}
+.hf10-customer-active-toggle {display:flex!important;flex-direction:row!important;align-items:center!important;gap:10px!important;margin:0!important;min-height:42px!important;cursor:pointer}
+.hf10-customer-active-toggle input[type=checkbox]{appearance:none!important;display:inline-block!important;position:relative;width:42px!important;min-width:42px!important;height:24px!important;min-height:24px!important;border:1px solid var(--ns-light-border,#bbc8d8)!important;border-radius:99px!important;background:#7e8da0!important;cursor:pointer;vertical-align:middle}
+.hf10-customer-active-toggle input[type=checkbox]:checked{background:var(--ns-light-primary,#1769d2)!important;border-color:var(--ns-light-primary,#1769d2)!important}
+.hf10-customer-active-toggle input[type=checkbox]:before{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .12s ease}
+.hf10-customer-active-toggle input[type=checkbox]:checked:before{transform:translateX(18px)}
+.hf10-customer-active-toggle input[type=checkbox]:focus-visible{outline:3px solid #81ace7!important;outline-offset:2px}
+.hf10-vorgang-row{cursor:pointer}
+.hf10-vorgang-row:hover{background:rgba(60,128,220,.09)!important}
+.hf10-vorgang-row:focus-visible{outline:2px solid var(--ns-light-focus,#4f8fdb);outline-offset:-2px}
+/* Error text must contrast with dark and light backgrounds. */
+.pruefplan-error-panel{display:block!important;background:#fff4ec!important;border:1px solid #bc4a24!important;color:#5d261b!important;padding:14px 16px!important}
+.pruefplan-error-panel p,.pruefplan-error-panel strong{color:#5d261b!important;opacity:1!important}
+html[data-theme-mode=dark] .pruefplan-error-panel,html.ns-hf4-dark .pruefplan-error-panel{background:#3a201e!important;border-color:#eb977b!important;color:#fff1e9!important}
+html[data-theme-mode=dark] .pruefplan-error-panel :is(p,strong),html.ns-hf4-dark .pruefplan-error-panel :is(p,strong){color:#fff1e9!important}
+/* Preserve full actions in the table, without wrapping/stacks or cut-off. */
+.activity-table-fixed{table-layout:fixed!important;min-width:1100px!important;width:100%}
+.activity-table-fixed .activity-col-time{width:120px!important}
+.activity-table-fixed .activity-col-workorder{width:130px!important}
+.activity-table-fixed .activity-col-checklist{width:190px!important}
+.activity-table-fixed .activity-col-type{width:150px!important}
+.activity-table-fixed .activity-col-user{width:140px!important}
+.activity-table-fixed .activity-col-description{width:auto!important}
+.activity-table-fixed .activity-col-action{width:125px!important}
+.activity-table-fixed td:last-child,.activity-table-fixed th:last-child{min-width:125px!important;padding-left:12px!important;padding-right:16px!important;white-space:nowrap!important;overflow:visible!important}
+.activity-table-fixed td:last-child>a{white-space:nowrap;min-width:85px;display:inline-flex;align-items:center;justify-content:center}
+.activity-table-fixed td:nth-child(6){min-width:200px;overflow-wrap:anywhere}
+.activity-table-fixed{border-collapse:separate;border-spacing:0}
+.activity-table-fixed+.pagination-bar{min-width:0}
+/* Dropdown on long forms must not be clipped by nearby cards/panels. */
+.pruefplan-editor-main>.panel:has(.checklist-template-picker.is-open){position:relative;z-index:20;overflow:visible!important}
+.pruefplan-editor-main .checklist-template-picker-list{max-height:min(300px,45vh);z-index:200!important}
+.pruefplan-editor-main .checklist-template-picker-option{min-height:34px;white-space:normal;overflow-wrap:anywhere}
+.hf10-picker-help{display:block;margin-top:4px;font-size:.75rem;color:var(--ns-light-text-secondary,#667085)}
+/* Screenshot 14:09: text inside dark warning banner must remain readable. */
+.portal-message.warning,.portal-message.warning *{color:#fff2d5!important;opacity:1!important}
+.portal-message.warning{background:#39291c!important;border-color:#bf8b45!important}
+.portal-message.error,.portal-message.error *{color:#fff0ec!important;opacity:1!important}
+.portal-message.error{background:#3c2022!important;border-color:#cb645f!important}

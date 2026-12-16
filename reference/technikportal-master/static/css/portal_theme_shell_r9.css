@@ -1,0 +1,211 @@
+/* NETSTYLE TECHNIKPORTAL | CENTRAL THEME SHELL | HF10 R9 FIX3
+ * CHAT=NETSTYLE_TECHNIKPORTAL_HAUPTCHAT_R20_HF10
+ * This is the versioned compatibility layer of the systemwide design master.
+ * It does not introduce a module-specific color palette. R21 is not accessed.
+ */
+
+/* ========================================================================== */
+/* NETSTYLE TECHNIKPORTAL | R20 HF10 R9 GLOBAL THEME SHELL FIX1               */
+/* CHAT=NETSTYLE_TECHNIKPORTAL_HAUPTCHAT_R20_HF10 | R21 NOT MODIFIED           */
+/* Personal monochrome and contrast must include THE WHOLE portal shell.        */
+/* These are central portal tokens, never module-specific CSS or DB branding.   */
+/* ========================================================================== */
+html[data-color-mode="monochrom"] {
+  --portal-brand-sidebar: #303030 !important;
+  --portal-sidebar: #303030 !important;
+  --portal-sidebar-text: #FFFFFF !important;
+  --portal-sidebar-muted: #DFDFDF !important;
+}
+html[data-theme-mode="dark"][data-color-mode="monochrom"] {
+  --portal-brand-sidebar: #151515 !important;
+  --portal-sidebar: #151515 !important;
+  --portal-sidebar-text: #FFFFFF !important;
+  --portal-sidebar-muted: #DADADA !important;
+}
+html[data-color-mode="kontrast"] {
+  --portal-brand-sidebar: #000000 !important;
+  --portal-sidebar: #000000 !important;
+  --portal-sidebar-text: #FFFFFF !important;
+  --portal-sidebar-muted: #FFFFFF !important;
+}
+/* In SYSTEM mode the OS dark preference must resolve to the same special-mode
+   palette as explicit Dark; the historical rule only targeted explicit Dark. */
+@media (prefers-color-scheme: dark) {
+  html[data-theme-mode="system"][data-color-mode="monochrom"] {
+    --portal-brand-sidebar: #151515 !important;
+    --portal-sidebar: #151515 !important;
+    --portal-sidebar-text: #FFFFFF !important;
+    --portal-sidebar-muted: #DADADA !important;
+    --portal-brand-primary: #CBD5E1 !important;
+    --portal-brand-accent: #94A3B8 !important;
+    --portal-link: #E2E8F0 !important;
+    --portal-button-primary-bg: #CBD5E1 !important;
+    --portal-button-primary-text: #0F172A !important;
+    --portal-button-primary-hover: #E2E8F0 !important;
+    --portal-nav-active-bg: #64748B !important;
+    --portal-nav-active-text: #FFFFFF !important;
+  }
+  html[data-theme-mode="system"][data-color-mode="kontrast"] {
+    --portal-brand-sidebar: #000000 !important;
+    --portal-sidebar: #000000 !important;
+    --portal-sidebar-text: #FFFFFF !important;
+    --portal-sidebar-muted: #FFFFFF !important;
+    --portal-bg: #000000 !important;
+    --portal-surface: #090909 !important;
+    --portal-surface-raised: #111111 !important;
+    --portal-text: #FFFFFF !important;
+    --portal-heading: #FFFFFF !important;
+    --portal-text-muted: #D7D7D7 !important;
+    --portal-border: #FFFFFF !important;
+    --portal-brand-primary: #FFD400 !important;
+    --portal-brand-accent: #FFD400 !important;
+    --portal-link: #8CC8FF !important;
+    --portal-button-primary-bg: #FFD400 !important;
+    --portal-button-primary-text: #000000 !important;
+    --portal-button-primary-hover: #FFE45B !important;
+    --portal-nav-active-bg: #FFD400 !important;
+    --portal-nav-active-text: #000000 !important;
+  }
+}
+
+/* HF10 R9 SHELL FIX3: contrast is a portal-wide control contract.
+   The global search submit had a separate higher-priority blue button rule,
+   while the contrast navigation already uses the central yellow/black tokens.
+   Override ONLY explicit Dark+Contrast and OS-Dark System+Contrast. Do not
+   change company palettes, light-contrast, SMTP components or connector cards. */
+html[data-theme-mode="dark"][data-color-mode="kontrast"]
+  .global-search-submit.search-submit {
+  background: var(--portal-nav-active-bg, #FFD400) !important;
+  border-color: var(--portal-nav-active-bg, #FFD400) !important;
+  color: var(--portal-nav-active-text, #000000) !important;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme-mode="system"][data-color-mode="kontrast"]
+    .global-search-submit.search-submit {
+    background: var(--portal-nav-active-bg, #FFD400) !important;
+    border-color: var(--portal-nav-active-bg, #FFD400) !important;
+    color: var(--portal-nav-active-text, #000000) !important;
+  }
+}
+
+/* ========================================================================
+   R20 HF10 R10 – SYSTEMWIDE HIGH CONTRAST READABILITY
+   CHAT=NETSTYLE_TECHNIKPORTAL_HAUPTCHAT_R20_HF10 | R21=NOT_MODIFIED
+   Text and surface colors derive from the ACTIVE central portal theme tokens.
+   Applies to customer, inventory, documentation and other portal module tables.
+   Avoid blanket '* {color:...}' that destroys semantic buttons and status badges.
+   ======================================================================== */
+html[data-color-mode="kontrast"] :is(
+  .workorder-table, .enterprise-actions-table, .table-wrapper,
+  .compact-list, .compact-list > a, .customer-overview-grid a,
+  .customer-tabs a, .customer-tabs-main a,
+  .panel, .portal-panel, .data-table, .asset-detail-grid,
+  .customer-overview-grid-large a, .inventar-launch-card,
+  .runtime-credential-card, .report-table
+) {
+  border-color:var(--portal-border) !important;
+}
+html[data-color-mode="kontrast"] :is(
+  .workorder-table td, .workorder-table th, .workorder-table td strong,
+  .workorder-table td small, .enterprise-actions-table td,
+  .data-table td, .data-table th, .customer-overview-grid a,
+  .compact-list > a, .compact-list > a strong,
+  .compact-list > a span, .inventar-launch-card p,
+  .customer-overview-grid-large a span, .asset-detail-grid > div span,
+  .runtime-credential-row span, .asset-credential-row span,
+  .empty-state, .eyebrow, .customer-name-link,
+  .report-table td, .report-table th
+) {
+  color:var(--portal-text) !important;
+}
+html[data-color-mode="kontrast"] :is(
+  .workorder-table td a, .enterprise-actions-table td a,
+  .customer-name-link, .compact-list > a:hover,
+  .customer-overview-grid a:hover
+):not(.primary-button):not(.secondary-button):not(.danger-button) {
+  color:var(--portal-link) !important;
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
+html[data-color-mode="kontrast"] :is(
+  .workorder-table td small, .compact-list > a span,
+  .inventar-launch-card p, .asset-detail-grid > div span,
+  .customer-overview-grid-large a span, .empty-state
+) {
+  color:var(--portal-text-muted) !important;
+}
+/* Rows are normally hard-coded dark blue in older portal components. Make
+   their backgrounds use central tokens too, without recoloring status badges. */
+html[data-color-mode="kontrast"] :is(
+  .workorder-table tbody tr, .enterprise-actions-table tbody tr,
+  .compact-list > a, .customer-overview-grid a,
+  .customer-tabs a:not(.is-active), .inventar-launch-card
+) {
+  background:var(--portal-surface-raised) !important;
+  border-color:var(--portal-border) !important;
+}
+/* Contrast text input, placeholder and focus visibility – form-wide contract. */
+html[data-color-mode="kontrast"] :is(
+  .portal-input, .portal-form input:not([type="checkbox"]):not([type="radio"]),
+  .portal-form select, .portal-form textarea, .global-search-input
+) {
+  background:var(--portal-surface-raised) !important;
+  color:var(--portal-text) !important;
+  border-color:var(--portal-border) !important;
+}
+html[data-color-mode="kontrast"] :is(input,textarea)::placeholder {
+  color:var(--portal-text-muted) !important;
+  opacity:1;
+}
+html[data-color-mode="kontrast"] :is(a,button,input,select,textarea,summary):focus-visible {
+  outline:3px solid var(--portal-focus, var(--portal-brand-primary)) !important;
+  outline-offset:2px;
+}
+/* Nightmode contrast: override more specific dark-blue legacy href selectors.
+   Includes both explicit dark and OS-dark system themes. */
+html[data-theme-mode="dark"][data-color-mode="kontrast"] :is(
+  .workorder-table tbody tr td a, .workorder-table tbody tr td strong,
+  .compact-list > a span, .compact-list > a strong,
+  .customer-name-link, .enterprise-actions-table tbody tr td
+) { color:var(--portal-text) !important; }
+@media(prefers-color-scheme:dark) {
+  html[data-theme-mode="system"][data-color-mode="kontrast"] :is(
+    .workorder-table tbody tr td a, .workorder-table tbody tr td strong,
+    .compact-list > a span, .compact-list > a strong,
+    .customer-name-link, .enterprise-actions-table tbody tr td
+  ) { color:var(--portal-text) !important; }
+}
+/* Mailpit is a separate sandbox section, never a production routing card. */
+#organisation-email-versand .ns-mail-test-sandbox {
+  margin-top:16px;
+  padding:12px;
+  border:1px dashed var(--portal-border) !important;
+  background:var(--portal-surface) !important;
+  color:var(--portal-text) !important;
+}
+#organisation-email-versand .ns-mail-test-sandbox h2 {
+  font-size:1rem;
+  color:var(--portal-heading) !important;
+}
+#organisation-email-versand .ns-mail-test-sandbox p {
+  color:var(--portal-text-muted) !important;
+}
+#ns-integrations-hub .ns-integrations-table-wrapper {overflow-x:auto}
+#ns-integrations-hub .ns-integrations-table {min-width:900px;width:100%}
+#ns-integrations-hub .ns-integrations-table td small {display:block;color:var(--portal-text-muted)}
+/* WCAG AAA 7:1 small text in high-contrast LIGHT, including OS System/Light.
+   Keep these tokens central so the customer and inventory classes above inherit. */
+html[data-theme-mode="light"][data-color-mode="kontrast"] {
+  --portal-text-muted:#262626 !important;
+  --portal-text:#000000 !important;
+  --portal-heading:#000000 !important;
+  --portal-link:#003A8C !important;
+}
+@media(prefers-color-scheme:light) {
+  html[data-theme-mode="system"][data-color-mode="kontrast"] {
+    --portal-text-muted:#262626 !important;
+    --portal-text:#000000 !important;
+    --portal-heading:#000000 !important;
+    --portal-link:#003A8C !important;
+  }
+}

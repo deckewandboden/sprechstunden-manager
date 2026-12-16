@@ -1,0 +1,39 @@
+<div class="topbar-user portal-user-menu" data-user-menu>
+    <a class="notification" href="{% url 'portal:aktivitaeten' %}" title="Aktivitäten">◇</a>
+
+    <button class="user-menu-trigger" type="button" data-user-menu-trigger aria-expanded="false" aria-haspopup="menu">
+        <span class="avatar">
+            {% if portal_profil and portal_profil.profilbild %}
+                <img src="{% url 'portal:benutzer_profilbild' request.user.pk %}" alt="Profilbild">
+            {% elif portal_profil %}
+                {{ portal_profil.initialen }}
+            {% else %}
+                {{ request.user.username|slice:":2"|upper }}
+            {% endif %}
+        </span>
+        <span class="user-data">
+            <strong>{% if request.user.get_full_name %}{{ request.user.get_full_name }}{% else %}{{ request.user.username }}{% endif %}</strong>
+            <span>{% if request.user.technikerprofil %}{{ request.user.technikerprofil.get_rolle_display }}{% else %}Benutzer{% endif %}</span>
+        </span>
+        <span class="user-menu-chevron" aria-hidden="true">⌄</span>
+    </button>
+
+    <div class="user-menu-dropdown" data-user-menu-dropdown role="menu" hidden>
+        <div class="user-menu-heading"><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><span>Persönlicher Bereich</span></div>
+        <a role="menuitem" href="{% url 'portal:meine_einstellungen' %}">Meine Einstellungen</a>
+        <a role="menuitem" href="{% url 'portal:meine_vorgaenge' %}">Meine Vorgänge</a>
+        {% if portal_darf_pruefplaene_verwalten %}<a role="menuitem" href="{% url 'portal:meine_pruefplaene' %}">Meine Wartungspläne</a>{% endif %}
+        <a role="menuitem" href="{% url 'portal:aktivitaeten' %}">Aktivitäten</a>
+        {% if portal_ist_admin %}
+          <div class="user-menu-divider"></div>
+          <a role="menuitem" href="{% url 'portal:benutzer' %}">Benutzer & Rollen</a>
+          <a role="menuitem" href="{% url 'organisation:stammdaten' %}">Organisation & Stammdaten</a>
+          <a role="menuitem" href="{% url 'organisation:email_versand' %}">E-Mail-Versand</a>
+          <a role="menuitem" href="{% url 'organisation:integrationen_konnektoren' %}">Integrationen &amp; Konnektoren</a>
+          <a role="menuitem" href="{% url 'organisation:kalender' %}">Arbeitszeiten, Feiertage &amp; Ferien</a>
+          <a role="menuitem" href="{% url 'organisation:design' %}">Design &amp; Branding</a>
+        {% endif %}
+        <div class="user-menu-divider"></div>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button role="menuitem" class="user-menu-logout" type="submit">Abmelden</button></form>
+    </div>
+</div>

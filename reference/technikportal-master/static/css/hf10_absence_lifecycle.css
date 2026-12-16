@@ -1,0 +1,27 @@
+/* HF10 portal design extension: uses shared theme tokens, no divergent palette. */
+.ns-hf10-recipient-area {margin-top:16px; padding:16px; border:1px solid var(--ns-border, var(--border-color, #52647c)); border-radius:10px;}
+.ns-hf10-recipient-area label {display:block;margin-bottom:8px;font-weight:650;}
+.ns-hf10-auto-representative {margin:0 0 12px;color:var(--ns-text,inherit);}
+.ns-hf10-recipient-actions, .ns-hf10-recipient-chip {display:flex;flex-flow:row nowrap;align-items:center;gap:8px;}
+.ns-hf10-recipient-actions {overflow-x:auto;padding-bottom:4px;}
+.ns-hf10-recipient-actions select {flex:1 0 230px;min-width:230px;}
+.ns-hf10-recipient-actions button, .ns-hf10-recipient-chip button {flex:0 0 auto;white-space:nowrap;}
+.ns-hf10-selected {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;}
+.ns-hf10-recipient-chip {max-width:100%;padding:5px 7px;border:1px solid var(--ns-border,#52647c);border-radius:8px;background:var(--ns-surface-raised,transparent);color:var(--ns-text,inherit);}
+.ns-hf10-recipient-chip span {max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ns-hf10-js-hidden {display:none !important;}
+.ns-hf10-lifecycle-cell {display:block;white-space:nowrap;}
+.ns-hf10-lifecycle-cell small {display:block;color:var(--ns-text-secondary,inherit);}
+/* Light/dark explicit contrast fix for maintenance-plan status banner. */
+.ns-hf10-status-alert {background:#3b2020 !important;color:#fff2eb !important;border:1px solid #c96650 !important;}
+.ns-hf10-status-alert * {color:#fff2eb !important;opacity:1 !important;}
+/* Customer form: checkbox remains a checkbox, aligned with note textarea. */
+.ns-hf10-customer-active {display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:40px;}
+.ns-hf10-customer-active input[type="checkbox"] {width:17px;height:17px;flex:0 0 17px;}
+/* The dark-mode screenshot showed dark text on a dark warning banner. */
+.portal-message.warning {background:#39291c !important;border:1px solid #bf8b45 !important;color:#fff1d2 !important;}
+.portal-message.warning .portal-message-copy {color:#fff1d2 !important;opacity:1 !important;}
+.portal-message.warning .portal-message-close {color:#fff1d2 !important;}
+.portal-message.error {background:#3c2022 !important;border:1px solid #cb645f !important;color:#fff1ed !important;}
+.portal-message.error .portal-message-copy {color:#fff1ed !important;opacity:1 !important;}
+.portal-message.error .portal-message-close {color:#fff1ed !important;}

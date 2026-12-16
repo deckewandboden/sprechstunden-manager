@@ -1,0 +1,25 @@
+{# NETSTYLE_PORTAL_DESIGN_CORE_R1: generic deterministic field renderer #}
+{% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+<div class="structured-form-grid portal-generated-fields">
+{% for field in form.visible_fields %}
+    {% if field.field.widget.input_type == "checkbox" %}
+    <div class="form-field checkbox-field{% if field.errors %} has-error{% endif %}">
+        <label class="portal-check-row" for="{{ field.id_for_label }}">
+            {{ field }}
+            <span class="portal-check-copy">
+                <strong>{{ field.label }}</strong>
+                {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+            </span>
+        </label>
+        {% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+    </div>
+    {% else %}
+    <div class="form-field{% if field.errors %} has-error{% endif %}">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+        {% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+    </div>
+    {% endif %}
+{% endfor %}
+</div>

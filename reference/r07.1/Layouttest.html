@@ -1,0 +1,39 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Layoutprüfung • digital.navigator</title>
+<style>body{font:16px system-ui;color:#122844;margin:24px}button{background:#0054a6;color:white;font:inherit;border:0;border-radius:6px;padding:10px 16px}iframe{border:1px solid #aeb9ca}pre{white-space:pre-wrap}section{overflow:auto;max-height:70vh;margin-top:12px}</style>
+<h1>Layoutprüfung für R07.1</h1><p>Die mitgelieferte Datei server/index.html auswählen. Die Prüfung verwendet nur Beispieldaten. Das Fenster im Vordergrund lassen.</p>
+<input id="file" type="file" accept=".html"> <button id="run">Prüfung starten</button> <button id="download" disabled>Protokoll speichern</button>
+<p id="progress"></p><section><iframe id="preview" height="900" title="Geprüfte Ansicht"></iframe></section><pre id="report"></pre>
+<script>
+const el=id=>document.getElementById(id),frame=el('preview');
+el('download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([el('report').textContent],{type:'text/plain'}));a.download='Layouttest.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+el('run').onclick=async()=>{
+ if(!el('file').files[0])return alert('Bitte server/index.html auswählen.');
+ el('run').disabled=true;el('download').disabled=true;el('report').textContent='';
+ try {
+ const src=await el('file').files[0].text();
+ if(!src.includes('async function bootstrapR07()'))throw Error('Falsche Datei');
+ const ready=new Promise(r=>frame.onload=r);
+ frame.srcdoc=src.replace('await bootstrapR07();','persistR07=()=>{};').replace('</body>',`<script>
+ window.viewsForTest=()=>[['Administrator',1],['Berater',2],['Leser',3]].flatMap(([r,m])=>{role=r;me=m;return [...new Set([...Object.keys(pages),'settings'])].filter(k=>allowed(k)).map(k=>[r,m,k])});
+ window.showForTest=([r,m,k])=>{role=r;me=m;selectedPage=k;calendarUser=m;questionId=null;orgExpanded=true;render();};
+ <\/script></body>`);
+ await ready;const w=frame.contentWindow,d=w.document;const views=w.viewsForTest();let count=0,issues=0;
+ for(const width of [390,768,1366,1920]){
+ frame.width=width;
+ for(const view of views){
+ const title=width+' px | '+view[0]+' | '+view[2];el('progress').textContent=title;
+ let notes=[];
+ try {w.showForTest(view);await new Promise(r=>setTimeout(r,75));
+ for(const node of d.querySelectorAll('html,.main-column,.content,.dn-data-toolbar,.dn-column-filter,.panel-header,.dn-public-header,.form-actions,.dn-builder-row')){
+ if(node.clientWidth&&node.scrollWidth>node.clientWidth+3)notes.push((node.className||node.tagName)+' +'+(node.scrollWidth-node.clientWidth)+'px');
+ }
+ const top=d.querySelector('.topbar')?.getBoundingClientRect(),h=d.querySelector('main h1')?.getBoundingClientRect();
+ if(h?.height&&top?.bottom>h.top+2)notes.push('Überschrift überdeckt');
+ if(!d.querySelector('#page:not([hidden]),#settings:not([hidden])')?.innerText.trim())notes.push('Inhalt fehlt');
+ }catch(e){notes.push(e.message)}
+ count++;if(notes.length)issues++;el('report').textContent+=title+' | '+(notes.length?'Prüfen: '+notes.join(', '):'Keine gemessene Überschreitung')+'\n';
+ }}
+ el('progress').textContent=count+' Messungen, '+issues+' mit Prüfhinweis. Sichtprüfung zusätzlich erforderlich.';el('download').disabled=false;
+ }catch(e){el('progress').textContent=e.message}finally{el('run').disabled=false}
+};
+</script></html>
