@@ -12,10 +12,10 @@ $db = SprechstundenManager\database([
 require dirname(__DIR__) . '/app/Migrator.php';
 SprechstundenManager\Migrator::apply($db);
 SprechstundenManager\Migrator::apply($db);
-if ((int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn() !== 2) {
+if ((int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn() !== 3) {
     throw new RuntimeException('Unexpected migration count');
 }
-foreach (['organizations','users','roles','user_roles','audit_events','organization_modules','organization_settings'] as $table) {
+foreach (['organizations','users','roles','user_roles','audit_events','organization_modules','organization_settings','consultation_types','consultation_slots'] as $table) {
     $db->query('SELECT * FROM ' . $table . ' LIMIT 0');
 }
 echo "Foundation schema smoke test PASS\n";
