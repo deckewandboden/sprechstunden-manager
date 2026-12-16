@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -22,7 +22,7 @@ $private=dirname(__DIR__).'/private';$configPath=$private.'/config.json';
 $post=$_SERVER['REQUEST_METHOD']==='POST';
 $input=static function(array $a,string $k):string{if(!is_string($a[$k]??''))throw new \InvalidArgumentException('Ungültige Eingabe.');return $a[$k]??'';};
 $redirect=static function(string $dest):never{header('Location: '.$dest,true,303);exit;};
-$login=static fn(string $msg='')=>PortalView::shell('Anmelden',PortalView::panel('Zugang zum SprechstundenManager',PortalView::form('login',PortalView::field('email','E-Mail','','email').PortalView::field('password','Passwort','','password'),'Anmelden')),null,[],'',$msg,true);
+$login=static fn(string $msg='')=>PortalView::shell('Anmelden',PortalView::panel('Zugang zum SprechstundenManager',PortalView::form('login',PortalView::field('email','E-Mail','','email').AccountSecurityView::password('password','Passwort'),'Anmelden').'<p><a href="?recover=1">Passwort vergessen?</a></p>'),null,[],'',$msg,true);
 try {
     if(!in_array($_SERVER['REQUEST_METHOD'],['GET','HEAD','POST'],true)){http_response_code(405);header('Allow: GET, HEAD, POST');exit;}
     if($post&&!Security::verifyCsrf($input($_POST,'csrf')))throw new PortalDenied('Sicherheitsprüfung fehlgeschlagen. Seite neu laden.');
@@ -59,9 +59,31 @@ try {
 
     if($post&&$action==='login'){
         if(!PortalAuth::login($db,$input($_POST,'email'),$input($_POST,'password'),$_SERVER['REMOTE_ADDR']??'')){http_response_code(401);echo $login('Anmeldung fehlgeschlagen.');exit;}
-        $redirect('?page=dashboard');
+        $redirect(PortalAuth::pending($db)?'?mfa=1':'?page=dashboard');
     }
     if($post&&$action==='logout'){PortalAuth::logout();$redirect('./');}
+    if(!$post&&isset($_GET['mfa'])){
+        if(!PortalAuth::pending($db)){http_response_code(401);echo $login('Bitte erneut anmelden.');exit;}
+        echo AccountSecurityView::challenge();exit;
+    }
+    if($post&&$action==='mfa_login'){
+        if(!PortalAuth::challenge($db,$input($_POST,'second'),$_SERVER['REMOTE_ADDR']??'')){
+            http_response_code(401);echo PortalAuth::pending($db)?AccountSecurityView::challenge('Code ungültig oder bereits verwendet.'):$login('Bitte erneut anmelden.');exit;
+        }
+        $redirect('?page=dashboard');
+    }
+    if(!$post&&isset($_GET['recover'])){
+        if($user)throw new PortalDenied('Bitte zuerst abmelden.');
+        echo AccountSecurityView::recover();exit;
+    }
+    if($post&&$action==='password_recover'){
+        if($user)throw new PortalDenied('Bitte zuerst abmelden.');
+        if(!PortalAuth::rate($db,'reset-ip:'.($_SERVER['REMOTE_ADDR']??''),15,900))throw new PortalDenied('Bitte später erneut versuchen.');
+        if($input($_POST,'new')!==$input($_POST,'confirm'))throw new \InvalidArgumentException('Passwörter stimmen nicht überein.');
+        (new PasswordRecovery(new PortalStore($db,$org)))->reset($input($_POST,'reset_token'),$input($_POST,'new'));
+        PortalAuth::logout();$redirect('./');
+    }
+
     if(!$post&&isset($_GET['consent'])){echo $controller->consentPage($input($_GET,'consent'));exit;}
     if($post&&in_array($action,['consent_confirm','consent_revoke'],true)){
         if(!PortalAuth::rate($db,'consent:'.($_SERVER['REMOTE_ADDR']??''),20,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
@@ -90,8 +112,31 @@ try {
     }
     if(!$post&&isset($_GET['public'])){$notice=$_SESSION['public_notice']??'';unset($_SESSION['public_notice']);echo $controller->publicPage(PortalStore::positive($input($_GET,'public')),false,$notice);exit;}
     if(!$user||(int)$user['organization_id']!==$org){
-        if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])){http_response_code(401);echo $login('Bitte anmelden.');}
-        else echo $login();exit;
+        if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])||isset($_GET['reset_user'])){http_response_code(401);echo $login('Bitte anmelden.');}
+        else{if(PortalAuth::pending($db))$redirect('?mfa=1');echo $login();}exit;
+    }
+    if(!$post&&isset($_GET['reset_user'])){echo AccountSecurityView::issuePage($s,PortalStore::positive($input($_GET,'reset_user')));exit;}
+    if($post&&$action==='user_reset_issue'){
+        $s->requireRole('administrator');
+        if(!PortalAuth::rate($db,'credential-admin:'.$s->actor(),10,600))throw new PortalDenied('Bitte später erneut versuchen.');
+        $token=(new PasswordRecovery($s))->issue(PortalStore::positive($input($_POST,'id')),$input($_POST,'password'),$input($_POST,'second'));
+        echo AccountSecurityView::issued($s,$token);exit;
+    }
+    if($post&&in_array($action,['mfa_begin','mfa_enable','mfa_cancel','mfa_regenerate','mfa_disable'],true)){
+        $controller->guard('account');$account=new AccountSecurity($s);
+        if(!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');
+        if($action==='mfa_cancel'){unset($_SESSION['mfa_enroll']);$redirect('?page=account');}
+        if($action==='mfa_begin'){
+            $secret=$account->begin($input($_POST,'password'));
+            $_SESSION['mfa_enroll']=['id'=>$s->actor(),'version'=>PortalAuth::version($db,$s->actor()),'secret'=>$secret,'expires'=>time()+300];
+            $redirect('?page=account');
+        }
+        if($action==='mfa_enable'){
+            $p=AccountSecurityView::enrollment($s)??throw new \InvalidArgumentException('Einrichtung abgelaufen. Bitte erneut beginnen.');
+            $codes=$account->enable($input($_POST,'password'),$p['secret'],$input($_POST,'second'));
+        }elseif($action==='mfa_regenerate')$codes=$account->regenerate($input($_POST,'password'),$input($_POST,'second'));
+        else{$account->disable($input($_POST,'password'),$input($_POST,'second'));PortalAuth::logout();$redirect('./');}
+        PortalAuth::logout();echo AccountSecurityView::recoveryCodes($codes);exit;
     }
     if(!$post&&isset($_GET['mail_preview'])){echo $controller->mailPreview(PortalStore::positive($input($_GET,'mail_preview')));exit;}
     if(!$post&&isset($_GET['mail_ics'])){
@@ -103,7 +148,7 @@ try {
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="termin.ics"');echo $ics;exit;
     }
     if(!$post&&isset($_GET['question_detail'])){echo $controller->questionDetail(PortalStore::positive($input($_GET,'question_detail')));exit;}
-    if($post){$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));$redirect('?page='.$page);}
+    if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));$redirect('?page='.$page);}
     if(isset($_GET['export'])){if($input($_GET,'export')!=='contacts')throw new PortalDenied('Export nicht verfügbar.');$controller->export();exit;}
     if(isset($_GET['preview'])){echo $controller->publicPage(PortalStore::positive($input($_GET,'preview')),true);exit;}
     $page=$input($_GET,'page')?:'dashboard';$message=$_SESSION['notice']??'';unset($_SESSION['notice']);

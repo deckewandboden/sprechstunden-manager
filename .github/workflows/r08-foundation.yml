@@ -53,12 +53,13 @@ jobs:
           php tests/advanced_workflows.php
           php tests/content_workflows.php
           php tests/booking_policies.php
+          php tests/account_security.php
       - name: Webspace HTTP integration
         run: |
           printf '%s\n' 'ci-setup-unique-key-0123456789-abcdef' > private/setup.key
           SM_TEST_HTTP=1 php -S 127.0.0.1:8765 -t public > /tmp/portal-http.log 2>&1 &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true; rm -f private/setup.key private/config.json private/install.lock; cat /tmp/portal-http.log' EXIT
+          trap 'kill "$server" 2>/dev/null || true; rm -f private/setup.key private/config.json private/install.lock private/mfa.key; cat /tmp/portal-http.log' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           python3 tests/http_portal.py
           php bin/process-jobs.php
@@ -73,7 +74,7 @@ jobs:
           chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
           "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --user-data-dir=/tmp/sm-chrome about:blank > /tmp/portal-chrome.log 2>&1 &
           browser=$!
-          trap 'kill "$browser" "$server" 2>/dev/null || true; rm -f private/setup.key private/config.json private/install.lock; cat /tmp/portal-http.log' EXIT
+          trap 'kill "$browser" "$server" 2>/dev/null || true; rm -f private/setup.key private/config.json private/install.lock private/mfa.key; cat /tmp/portal-http.log' EXIT
           node tests/browser_portal.mjs
       - name: Package integrity
         run: |

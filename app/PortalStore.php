@@ -27,8 +27,8 @@ final class PortalStore {
         try {
             if(!$this->one('SELECT id FROM organizations WHERE id=? FOR UPDATE',[$this->org]))throw new \RuntimeException('Organisation fehlt.');
             if($this->user){
-                $u=$this->one('SELECT active FROM users WHERE id=? AND organization_id=?',[$this->actor(),$this->org]);
-                if(!$u||!$u['active']||PortalAuth::roles($this->db,$this->actor())!==$this->user['roles'])throw new PortalDenied('Sitzung nicht mehr gültig.');
+                $u=$this->one('SELECT active FROM users WHERE id=? AND organization_id=? FOR UPDATE',[$this->actor(),$this->org]);
+                if(!$u||!$u['active']||PortalAuth::roles($this->db,$this->actor())!==$this->user['roles']||(isset($this->user['session_version'])&&$this->user['session_version']!==PortalAuth::version($this->db,$this->actor())))throw new PortalDenied('Sitzung nicht mehr gültig.');
             }
             $result=$fn();$this->db->commit();return $result;
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
@@ -72,8 +72,9 @@ final class PortalStore {
                 if($id===$this->actor())throw new \InvalidArgumentException('Eigenes Konto kann nicht deaktiviert werden.');
                 if(!$this->one("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.organization_id=? AND u.active=1 AND u.id<>? AND r.code='administrator' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Letzter Administrator.');
                 if($this->one("SELECT id FROM consultation_slots WHERE organization_id=? AND advisor_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Zuerst künftige Termine bearbeiten.');
+                if($this->one("SELECT q.id FROM questions q JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND a.advisor_id=? AND q.status<>'closed' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Offene Fragen zuerst übertragen oder abschließen.');
             }
-            $this->run('UPDATE users SET active=? WHERE organization_id=? AND id=?',[(int)$active,$this->org,$id]);PortalAuth::invalidate($this->db,$id);
+            $this->run('UPDATE users SET active=? WHERE organization_id=? AND id=?',[(int)$active,$this->org,$id]);$this->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($this->db,$id);
             $this->audit('user.activation','user',$id);
         });
     }
@@ -83,9 +84,10 @@ final class PortalStore {
         $this->transaction(function()use($id,$role){
             if($id===$this->actor()||!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Eigenes oder unbekanntes Konto.');
             if($role!=='advisor'&&$this->one("SELECT id FROM consultation_slots WHERE organization_id=? AND advisor_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Künftige Termine zuerst bearbeiten.');
+            if($role!=='advisor'&&$this->one("SELECT q.id FROM questions q JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND a.advisor_id=? AND q.status<>'closed' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Offene Fragen zuerst übertragen oder abschließen.');
             $this->run('INSERT INTO roles(code) VALUES(?) ON DUPLICATE KEY UPDATE id=id',[$role]);
             $this->run('DELETE FROM user_roles WHERE user_id=?',[$id]);
-            $this->run('INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?',[$id,$role]);PortalAuth::invalidate($this->db,$id);
+            $this->run('INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?',[$id,$role]);$this->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($this->db,$id);
             $this->audit('user.role','user',$id);
         });
     }
@@ -371,6 +373,7 @@ final class PortalStore {
             $q=$this->one('SELECT q.status,q.contact_id,a.advisor_id FROM questions q LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND q.id=?',[$this->org,$id])??throw new \InvalidArgumentException('Frage fehlt.');
             if(!$this->role('administrator')&&((int)$q['advisor_id']!==$this->actor()||$advisor!==null))throw new PortalDenied('Nur zugewiesene Fragen.');
             if($status!=='closed'&&$this->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$q['contact_id']]))throw new \InvalidArgumentException('Kontakt zuerst reaktivieren.');
+            if($status!=='closed'&&$advisor===null&&!empty($q['advisor_id']))$this->advisor((int)$q['advisor_id']);
             if($advisor!==null){$this->advisor($advisor);$this->run('INSERT INTO question_assignments(question_id,advisor_id) VALUES(?,?) ON DUPLICATE KEY UPDATE advisor_id=VALUES(advisor_id)',[$id,$advisor]);}
             if($q['status']!==$status&&!QuestionStatus::change($this->db,$this->org,$id,$q['status'],$status))throw new \InvalidArgumentException('Statuskonflikt.');
             if(!in_array($status,['open','closed','in_progress'],true))throw new \InvalidArgumentException('Ungültiger Status.');

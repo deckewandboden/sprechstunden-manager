@@ -1,4 +1,4 @@
-# R08.29 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.30 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
@@ -53,3 +53,11 @@ mode muss staging sein. Nur die vom Anbieter tatsächlich unterstützten TLS-Por
 - Authentifizierter ICS-Download und stabile Kalender-ID mit Revisionsnummer; keine automatische Outlook-Einladung. Der Graph-Erstellungs-/Teams-Requestplan hat keinen Transport. Graph-Schreibzugriff bleibt blockiert.
 - Die Testwarteschlange erzeugt MIME/ICS-Inhalte, zeigt Versuche und Fehlercode und wiederholt Renderfehler begrenzt. Keine produktive Auslieferung, kein versehentliches Versenden von Kontakt- oder Buchungsdaten.
 - Öffentliche Bestätigungs-/Widerrufsseiten verändern Einwilligungen erst nach POST und gültigem Einmalcode. Die Bestätigungsmail wird im Staging weiterhin nicht ausgeliefert; Nutzer müssen später einen freigegebenen Versandkanal erhalten.
+
+
+## R08.30 – Kontowiederherstellung und Mehrfaktor-Anmeldung
+- Über „Mein Konto“ richtet der Benutzer einen zeitbasierten Authenticator (manueller Schlüssel) ein. Aktivierung erst nach Passwort- und Codeprüfung. Die zehn Wiederherstellungscodes einmalig offline sichern. Der nächste Authenticator-Code darf nicht mit dem zur Einrichtung verwendeten Code identisch sein.
+- Administratoren können nach Identitätsprüfung und erneuter Eingabe ihres Passworts (bei aktivem MFA zusätzlich Zweitfaktor) für andere aktive Konten einen 30 Minuten gültigen Einmalcode ausstellen. Kein automatischer E-Mail-Versand; Code in einem vereinbarten geschützten Kanal übermitteln. Verarbeitung auf ?recover=1; kein automatischer Login, bestehende MFA bleibt bestehen, alte Sitzungen werden widerrufen.
+- Betreiber-Notfall, ausschließlich in einer geschützten SSH-Sitzung und nach Identitätsprüfung: `php bin/account-recovery.php --issue-reset konto@example.invalid --confirmed-owner`. Den angezeigten Code nicht in Shell-Logs oder Tickets kopieren. Bei Verlust von Authenticator UND aller Rettungscodes ist `php bin/account-recovery.php --clear-mfa konto@example.invalid --confirmed-owner` möglich; eingerichtetem MFA, Codes und Sitzungen wird damit die Gültigkeit entzogen. Anschließend MFA neu einrichten. Kein öffentlich erreichbarer CLI-Endpunkt.
+- **private/mfa.key** wird beim ersten Aktivieren erzeugt (Zugriff nur für PHP-Prozess, Modus 0600). Gemeinsam mit DB und Konfiguration getrennt, vertraulich und außerhalb des Webroots sichern. Bei Verlust nicht neu erzeugen, solange verschlüsselte MFA-Datensätze vorhanden sind; ansonsten Betreiber-Wiederherstellung je betroffenem Konto. Niemals ins Release-ZIP oder Repository übernehmen. Backup-Restore auch mit MFA-Anmeldung im isolierten Ziel prüfen.
+- Zurzeit optionale MFA-Aktivierung pro Konto; vor Live-Freigabe administrative MFA organisatorisch verpflichtend einrichten und abnehmen.

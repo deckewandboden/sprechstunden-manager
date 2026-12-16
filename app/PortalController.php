@@ -7,6 +7,7 @@ require_once __DIR__.'/PortalImages.php';
 require_once __DIR__.'/ReminderConsent.php';
 require_once __DIR__.'/CalendarWorkspace.php';
 require_once __DIR__.'/QuestionWorkflow.php';
+require_once __DIR__.'/AccountSecurityView.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -63,7 +64,7 @@ final class PortalController {
             'reminders'=>$this->reminders(),
             'integrations'=>V::panel('Microsoft Graph / SMTP',($s->graph?'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>':'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>'),
             'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
-            'account'=>V::panel('Passwort ändern',V::form('password',V::field('old','Bisheriges Passwort','','password').V::field('new','Neues Passwort (14–72 Byte)','','password').V::field('confirm','Passwort bestätigen','','password'))),
+            'account'=>AccountSecurityView::account($s),
         };
         return V::shell(self::PAGES[$p][0],$h,$s,$this->nav(),$p,$message,$error);
     }
@@ -91,8 +92,9 @@ final class PortalController {
         $h=V::panel('Benutzer anlegen',V::form('user_create',V::field('email','Login-E-Mail','','email').V::field('password','Initialpasswort (14–72 Byte)','','password').V::select('role','Rolle',$roles)));
         $rows=[];foreach(Users::list($this->s->db,$this->s->org) as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($this->s->db,$id);
             $actions=$id===$this->s->actor()?'Eigenes Konto':V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']).V::form('user_role',V::select('role','Rolle',$roles,$rs[0]??''),'Rolle setzen',['id'=>$id]);
-            $rows[]=[V::e($r['email']),V::e(implode(', ',$rs)),V::badge($r['active']?'Aktiv':'Inaktiv'),$actions];}
-        return $h.$this->list('Benutzer',['E-Mail','Rollen','Status','Aktion'],$rows);
+            if($id!==$this->s->actor()&&$r['active'])$actions.='<p><a href="?reset_user='.$id.'">Wiederherstellungscode ausstellen</a></p>';
+            $rows[]=[V::e($r['email']),V::e(implode(', ',$rs)),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($this->s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
+        return $h.$this->list('Benutzer',['E-Mail','Rollen','Status','Mehrfaktor','Aktion'],$rows);
     }
     private function typePage():string {
         $s=$this->s;$h=V::panel('Sprechstundentyp anlegen',V::form('type_create',V::field('name','Bezeichnung').V::field('duration','Dauer (Minuten)','30','number')));
@@ -297,7 +299,7 @@ final class PortalController {
             case 'job_retry':(new DeliveryQueue($s))->retry($i('id'));break;
             case 'subscription_pause':(new ReminderConsent($s))->setPaused($i('id'),$str('paused')==='1');break;
             case 'jobs_test':$s->processJobs();break;
-            case 'password':if($str('new')!==$str('confirm'))throw new \InvalidArgumentException('Passwörter stimmen nicht überein.');PortalAuth::password($s->db,$s->actor(),$str('old'),$str('new'));$s->audit('password.changed','user',$s->actor());break;
+            case 'password':if($str('new')!==$str('confirm'))throw new \InvalidArgumentException('Passwörter stimmen nicht überein.');PortalAuth::password($s->db,$s->actor(),$str('old'),$str('new'),$str('second'),$s->user['session_version']??null);$s->audit('password.changed','user',$s->actor());break;
         }
         return $page;
     }

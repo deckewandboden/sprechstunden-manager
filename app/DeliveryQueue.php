@@ -21,7 +21,9 @@ final class DeliveryQueue {
     }
     public static function changed(PortalStore $s,int $booking,string $start):void {
         $s->run("UPDATE delivery_jobs SET state='cancelled' WHERE organization_id=? AND booking_id=? AND kind='confirmation' AND state='pending'",[$s->org,$booking]);
-        if(!$s->enabled('reminders'))return;
+        if(!$s->enabled('reminders')){
+            $s->run("UPDATE delivery_jobs SET state='cancelled' WHERE organization_id=? AND booking_id=? AND state='pending'",[$s->org,$booking]);return;
+        }
         self::enqueue($s,$booking,'reschedule',gmdate('Y-m-d H:i:s'));
         $type=$s->one('SELECT sl.type_id FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE sl.organization_id=? AND b.id=?',[$s->org,$booking]);
         if(!$type)throw new \InvalidArgumentException('Buchung fehlt.');

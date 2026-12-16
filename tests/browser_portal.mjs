@@ -78,6 +78,12 @@ try{
  check(await evaluate("!document.querySelector('[data-step=\"1\"]').hidden && document.querySelector('.question-step input[name=name]').value==='CI Browser'"),'question wizard retains values on back');
  await navigate('?page=account');
  check(await evaluate("document.querySelector('input[name=old][type=password]')!==null"),'password form displayed');
+ check(await evaluate("[...document.querySelectorAll('input[name=action]')].some(e=>e.value==='mfa_begin')"),'MFA setup form displayed');
+ check(await evaluate("document.querySelector('input[name=new]').autocomplete==='new-password'"),'password change autocomplete semantics');
+ await shot('account-security');
+ await navigate('?page=users');
+ check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?reset_user='))"),'admin reset action visible');
+
  // 200% zoom approximated by a 683 CSS px viewport (responsive layout and accessibility).
  await resize(683,450);await navigate('?page=bookings');
  check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2"),'200 percent equivalent CSS viewport');
