@@ -1,0 +1,3 @@
+# R08.03 – CLI database initialization
+
+Development only. CLI reads JSON from standard input with keys database (dsn, username, password), organization, email, password. Do not commit or log this input. No public installer is exposed. Use a dedicated empty database. A database advisory lock serializes initialization; existing organizations prevent a second initialization. DDL is not transactional; account creation is transactional. Persistent private configuration, migration version tracking, browser installer, recovery and application activation remain outstanding. PHP 8.2 and MariaDB compatibility require CI and hosting tests.
