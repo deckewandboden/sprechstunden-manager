@@ -47,3 +47,4 @@ jobs:
           php tests/booking_management.php
           php tests/organization_types.php
           php tests/users.php
+          php tests/admin_view.php
