@@ -1,0 +1,35 @@
+name: R08 foundation
+on:
+  push:
+    branches: ['development/r08-foundation']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-only
+          MARIADB_DATABASE: sm_test
+          MARIADB_USER: sm_test
+          MARIADB_PASSWORD: ci-test-only
+        ports:
+          - 3306:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring
+      - name: Syntax
+        run: find app public tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Schema smoke test
+        env:
+          TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=sm_test;charset=utf8mb4
+          TEST_DB_USER: sm_test
+          TEST_DB_PASSWORD: ci-test-only
+        run: php tests/foundation.php
