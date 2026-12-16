@@ -59,10 +59,10 @@ Die lokale Verfügbarkeit berücksichtigt keine Outlook-Kalender.
 find app public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
 node --check public/assets/sm.js
 php tests/unit.php
-# tests/http.py nur auf einer isolierten leeren Testdatenbank und mit SM_TEST_ISOLATED=1
+# tests/integration_http.py nur auf einer isolierten leeren Testdatenbank und mit SM_TEST_ISOLATED=1
 # sowie SM_TEST_DB_HOST, SM_TEST_DB_PORT, SM_TEST_DB_NAME,
 # SM_TEST_DB_USER und SM_TEST_DB_PASSWORD starten.
-python3 tests/http.py
+python3 tests/integration_http.py
 ```
 
 Der Workflow `tests/r08-ci.yml.template` enthält den vollständigen Ablauf zum

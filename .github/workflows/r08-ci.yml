@@ -46,4 +46,4 @@ jobs:
         env:
           SM_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
         run: |
-          python3 tests/http.py || { tail -100 /tmp/sm-http-test.log; exit 1; }
+          python3 tests/integration_http.py || { tail -100 /tmp/sm-http-test.log; exit 1; }
