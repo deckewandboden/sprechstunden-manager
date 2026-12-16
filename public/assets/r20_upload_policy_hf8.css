@@ -1,0 +1,39 @@
+/* HF8: common upload semantics, light/dark pending preview parity. */
+.runtime-upload-validation-error:not([hidden]) {
+  margin:8px 0; padding:9px 12px; border-radius:8px;
+  background:#fff0ed; color:#9a251c; border:1px solid #edb7ac;
+  font-weight:600; line-height:1.45;
+}
+:is(html[data-theme-mode="dark"],html.ns-hf4-dark)
+  .runtime-upload-validation-error:not([hidden]) {
+  background:#3c252a; color:#ffcfca; border-color:#a35f62;
+}
+:is(html[data-theme-mode="dark"],html.ns-hf4-dark)
+  :is(.runtime-upload-pending-card,.runtime-upload-pending-card--image) {
+  background:var(--portal-surface-raised,#17283f)!important;
+  color:var(--portal-text,#e8eef7)!important;
+  border-color:var(--portal-border-strong,#425b7c)!important;
+}
+:is(html[data-theme-mode="dark"],html.ns-hf4-dark)
+  .runtime-upload-pending-card :is(.runtime-upload-pending-info,.runtime-upload-pending-info strong,.runtime-upload-pending-info span) {
+  color:var(--portal-text,#e8eef7)!important; opacity:1!important;
+}
+:is(html[data-theme-mode="dark"],html.ns-hf4-dark)
+  .runtime-upload-pending-card .runtime-upload-pending-actions a {
+  color:#b2d4ff!important; text-decoration:underline;
+}
+:is(html[data-theme-mode="dark"],html.ns-hf4-dark)
+  .runtime-upload-pending-card .runtime-upload-clear {
+  color:#ffb9b9!important;background:transparent!important;
+}
+:is(html[data-theme-mode="dark"],html.ns-hf4-dark)
+  .runtime-upload-pending-card :is(a,button):focus-visible {
+  outline:2px solid #b2d4ff;outline-offset:2px;
+}
+@media (prefers-color-scheme:dark) {
+  html[data-theme-mode="system"]:not(.ns-hf4-dark) .runtime-upload-pending-card {
+    background:var(--portal-surface-raised,#17283f)!important;
+    color:var(--portal-text,#e8eef7)!important;
+    border-color:var(--portal-border-strong,#425b7c)!important;
+  }
+}

@@ -1,0 +1,514 @@
+/* NETSTYLE Technikportal R20 Nachtmodus HF1
+ * Loaded after all portal core and R20 scoped stylesheets.
+ * Explicit dark + system/dark only. No mutations in light mode.
+ * Theme design tokens and WCAG text contrast are central contracts.
+ */
+/* All dark-mode overrides are duplicated into the OS-dark branch below. */
+
+/* Explicit dark preference. */
+html[data-theme-mode="dark"] {
+  --ns-night-text: #E8EEF7;
+  --ns-night-muted: #B7C8DE;
+  --ns-night-label: #B7C8DE;
+  --ns-night-surface: #111C2D;
+  --ns-night-raised: #15253B;
+  --ns-night-inset: #17273E;
+  --ns-night-border: #344962;
+  --ns-night-link: #8FC1FF;
+  --ns-night-on-blue: #FFFFFF;
+  --ns-night-btn: #1769D2;
+  --ns-night-selected: #16375E;
+}
+html[data-theme-mode="dark"] { --portal-text-muted: var(--ns-night-muted); --portal-border: var(--ns-night-border); }
+html[data-theme-mode="dark"] .pruefplan-definition-list dt,
+html[data-theme-mode="dark"] .pruefplan-kpi span,
+html[data-theme-mode="dark"] .pruefplan-preview-row > div > span,
+html[data-theme-mode="dark"] .pruefplan-preview-row .pruefplan-weekend-shift,
+html[data-theme-mode="dark"] .pruefplan-preview-row .school-holiday-note {
+ color: var(--ns-night-label) !important;
+ opacity: 1 !important;
+}
+html[data-theme-mode="dark"] .pruefplan-definition-list dd,
+html[data-theme-mode="dark"] .pruefplan-kpi strong,
+html[data-theme-mode="dark"] .pruefplan-preview-row > div > strong {
+ color: var(--ns-night-text) !important;
+ opacity: 1 !important;
+}
+html[data-theme-mode="dark"] .pruefplan-definition-list > div {border-color:var(--ns-night-border)!important;}
+html[data-theme-mode="dark"] .pruefplan-definition-list dt,
+html[data-theme-mode="dark"] .pruefplan-preview-row > div > span,
+html[data-theme-mode="dark"] .pruefplan-kpi span {
+  font-size:11.5px!important;
+  line-height:1.4!important;
+  letter-spacing:.025em!important;
+}
+html[data-theme-mode="dark"] .pruefplan-definition-list dd,
+html[data-theme-mode="dark"] .pruefplan-preview-row > div > strong {
+  font-size:13px!important;
+  line-height:1.4!important;
+}
+html[data-theme-mode="dark"] .pruefplan-preview-panel-full .pruefplan-preview-list,
+html[data-theme-mode="dark"] .pruefplan-preview-panel .pruefplan-preview-list {
+  box-sizing:border-box !important;
+  padding:18px 18px 20px !important;
+  gap:12px !important;
+  margin:0 !important;
+}
+html[data-theme-mode="dark"] .pruefplan-preview-row {
+  background:var(--ns-night-raised) !important;
+  border:1px solid var(--ns-night-border) !important;
+  color:var(--ns-night-text) !important;
+  border-radius:10px !important;
+  padding:14px 14px !important;
+  row-gap:9px !important;
+}
+html[data-theme-mode="dark"] .pruefplan-preview-row > div {min-width:0 !important;display:grid;gap:4px;}
+html[data-theme-mode="dark"] .pruefplan-preview-row .school-holiday-note,
+html[data-theme-mode="dark"] .pruefplan-preview-row .pruefplan-weekend-shift {
+  font-size:11px!important;
+  line-height:1.45!important;
+  margin:6px 0 0!important;
+  overflow-wrap:anywhere;
+}
+html[data-theme-mode="dark"] .pruefplan-preview-panel-full .panel-header {margin-bottom:0!important;}
+html[data-theme-mode="dark"] .pruefplan-detail-stack { gap:18px !important; margin-bottom:18px!important; }
+html[data-theme-mode="dark"] .pruefplan-detail-stack > .panel,
+html[data-theme-mode="dark"] #pruefplan-historie { overflow:hidden; }
+html[data-theme-mode="dark"] .pruefplan-detail-stack + #pruefplan-historie { margin-top:20px!important; }
+html[data-theme-mode="dark"] #pruefplan-historie > .panel-header {
+  padding:18px 20px 16px!important;
+  margin:0!important;
+  border-bottom:1px solid var(--ns-night-border)!important;
+}
+html[data-theme-mode="dark"] #pruefplan-historie .table-wrapper {padding-top:12px!important;}
+html[data-theme-mode="dark"] #pruefplan-historie .workorder-table {margin:0!important;}
+html[data-theme-mode="dark"] .pruefplan-kpi {background:var(--ns-night-surface)!important;color:var(--ns-night-text)!important;}
+html[data-theme-mode="dark"] .settings-choice-card {
+  background:var(--ns-night-raised)!important;
+  border:1px solid var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+  box-shadow:none!important;
+}
+html[data-theme-mode="dark"] .settings-choice-card strong,
+html[data-theme-mode="dark"] .settings-choice-card span {color:var(--ns-night-text)!important;}
+html[data-theme-mode="dark"] .settings-choice-card:has(input:checked),
+html[data-theme-mode="dark"] .settings-choice-card.is-active,
+html[data-theme-mode="dark"] .settings-choice-card.is-selected {
+  background:var(--ns-night-selected)!important;
+  color:var(--ns-night-text)!important;
+  border-color:#8FC1FF!important;
+  box-shadow:0 0 0 1px #8FC1FF inset!important;
+}
+html[data-theme-mode="dark"] .settings-choice-card input[type="radio"] {accent-color:#8FC1FF!important;}
+html[data-theme-mode="dark"] .settings-choice-card:focus-within {outline:2px solid #8FC1FF!important;outline-offset:2px!important;}
+html[data-theme-mode="dark"] .personal-settings-panel .structured-form fieldset,
+html[data-theme-mode="dark"] .personal-settings-panel fieldset,
+html[data-theme-mode="dark"] .personal-settings-panel .calendar-toggle-card {
+  background:var(--ns-night-surface)!important;
+  color:var(--ns-night-text)!important;
+  border-color:var(--ns-night-border)!important;
+}
+html[data-theme-mode="dark"] .personal-settings-panel fieldset legend {color:var(--ns-night-text)!important;}
+html[data-theme-mode="dark"] .personal-settings-panel .form-field > small,
+html[data-theme-mode="dark"] .personal-settings-panel .calendar-toggle-card small,
+html[data-theme-mode="dark"] .ns-r20-personal-profile p {color:var(--ns-night-muted)!important;opacity:1!important;}
+html[data-theme-mode="dark"] .portal-section-tabs,
+html[data-theme-mode="dark"] .portal-subnav,
+html[data-theme-mode="dark"] .customer-tabs,
+html[data-theme-mode="dark"] .enterprise-list-toolbar-panel,
+html[data-theme-mode="dark"] .worktime-row,
+html[data-theme-mode="dark"] .calendar-toggle-card,
+html[data-theme-mode="dark"] .credential-scope-card,
+html[data-theme-mode="dark"] .advanced-vault-details,
+html[data-theme-mode="dark"] .technical-details,
+html[data-theme-mode="dark"] .search-summary,
+html[data-theme-mode="dark"] .customer-autocomplete-list,
+html[data-theme-mode="dark"] .portal-confirm-dialog,
+html[data-theme-mode="dark"] .settings-choice-grid > label {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="dark"] .portal-section-tabs a:not(.is-active),
+html[data-theme-mode="dark"] .customer-tabs a:not(.is-active),
+html[data-theme-mode="dark"] .portal-subnav a:not(.is-active),
+html[data-theme-mode="dark"] .workorder-table a:not(.primary-button):not(.secondary-button),
+html[data-theme-mode="dark"] .compact-list a:not(.primary-button):not(.secondary-button) {
+  color:var(--ns-night-link)!important;
+}
+html[data-theme-mode="dark"] .portal-section-tabs a.is-active,
+html[data-theme-mode="dark"] .portal-subnav a.is-active,
+html[data-theme-mode="dark"] .customer-tabs a.is-active {
+  background:var(--ns-night-btn)!important;
+  color:var(--ns-night-on-blue)!important;
+  border-color:var(--ns-night-btn)!important;
+}
+html[data-theme-mode="dark"] .portal-section-tabs > a.is-active:not(.nav-item):not(.primary-button):not(.secondary-button):not(.brand-link):not(.portal-danger-button):not(.notification),
+html[data-theme-mode="dark"] .portal-subnav > a.is-active:not(.nav-item):not(.primary-button):not(.secondary-button):not(.brand-link):not(.portal-danger-button):not(.notification),
+html[data-theme-mode="dark"] .customer-tabs > a.is-active:not(.nav-item):not(.primary-button):not(.secondary-button):not(.brand-link):not(.portal-danger-button):not(.notification) {
+  color:#FFF!important;
+}
+html[data-theme-mode="dark"] .workorder-table th,
+html[data-theme-mode="dark"] .pruefplan-table th,
+html[data-theme-mode="dark"] .enterprise-actions-table th {
+  background:var(--ns-night-inset)!important;
+  color:var(--ns-night-text)!important;
+  border-color:var(--ns-night-border)!important;
+}
+html[data-theme-mode="dark"] .workorder-table td,
+html[data-theme-mode="dark"] .pruefplan-table td,
+html[data-theme-mode="dark"] .enterprise-actions-table td {
+  background:var(--ns-night-surface)!important;
+  color:var(--ns-night-text)!important;
+  border-color:var(--ns-night-border)!important;
+}
+html[data-theme-mode="dark"] .workorder-table tbody tr:hover td,
+html[data-theme-mode="dark"] .pruefplan-table tbody tr:hover td {
+  background:var(--ns-night-raised)!important;
+}
+html[data-theme-mode="dark"] .workorder-table .table-sort:not(.is-active),
+html[data-theme-mode="dark"] .enterprise-actions-table .table-sort:not(.is-active) {
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="dark"] .workorder-table .table-sort.is-active,
+html[data-theme-mode="dark"] .enterprise-actions-table .table-sort.is-active {
+  color:var(--ns-night-link)!important;
+}
+html[data-theme-mode="dark"] .pagination-bar,
+html[data-theme-mode="dark"] .table-empty-state,
+html[data-theme-mode="dark"] .customer-overview-panels .customer-note,
+html[data-theme-mode="dark"] .ns-r20-worktime-standard,
+html[data-theme-mode="dark"] .ns-r20-responsibility-info > div,
+html[data-theme-mode="dark"] .ns-r20-advanced-details {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="dark"] .table-empty-state,
+html[data-theme-mode="dark"] .pagination-current,
+html[data-theme-mode="dark"] .mini-badge,
+html[data-theme-mode="dark"] .ns-r20-overline,
+html[data-theme-mode="dark"] .pruefplan-field-hint,
+html[data-theme-mode="dark"] .search-summary p,
+html[data-theme-mode="dark"] .search-summary span,
+html[data-theme-mode="dark"] .dashboard-category-copy small {
+  color:var(--ns-night-muted)!important;
+}
+html[data-theme-mode="dark"] .compact-list > a,
+html[data-theme-mode="dark"] .compact-list > div,
+html[data-theme-mode="dark"] .customer-overview-panels .compact-list > a,
+html[data-theme-mode="dark"] .search-result-card,
+html[data-theme-mode="dark"] .search-result-card .panel-header,
+html[data-theme-mode="dark"] .dashboard-category-link,
+html[data-theme-mode="dark"] .inventar-launch-card,
+html[data-theme-mode="dark"] .search-summary {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="dark"] .customer-overview-panels .compact-list a strong,
+html[data-theme-mode="dark"] .search-summary strong,
+html[data-theme-mode="dark"] .dashboard-category-link strong,
+html[data-theme-mode="dark"] .search-result-card strong {color:var(--ns-night-text)!important;}
+html[data-theme-mode="dark"] .portal-input,
+html[data-theme-mode="dark"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme-mode="dark"] select,
+html[data-theme-mode="dark"] textarea {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="dark"] input::placeholder,
+html[data-theme-mode="dark"] textarea::placeholder {color:var(--ns-night-muted)!important;opacity:1!important;}
+html[data-theme-mode="dark"] .primary-button,
+html[data-theme-mode="dark"] button.primary-button,
+html[data-theme-mode="dark"] a.primary-button,
+html[data-theme-mode="dark"] .search-submit {
+  background:var(--ns-night-btn)!important;
+  border-color:var(--ns-night-btn)!important;
+  color:#fff!important;
+}
+html[data-theme-mode="dark"] .secondary-button,
+html[data-theme-mode="dark"] a.secondary-button,
+html[data-theme-mode="dark"] button.secondary-button {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-link)!important;
+}
+html[data-theme-mode="dark"] .pruefplan-danger-button:not(:disabled),
+html[data-theme-mode="dark"] .ns-r20-delete:not(:disabled) {
+  background:#b33232!important;
+  border-color:#d25f5f!important;
+  color:#fff!important;
+}
+html[data-theme-mode="dark"] .pruefplan-error-panel {background:#38221f!important;border-color:#b45b4a!important;color:#ffe4d8!important;}
+html[data-theme-mode="dark"] .pruefplan-error-panel strong,
+html[data-theme-mode="dark"] .pruefplan-error-panel p {color:#ffe4d8!important;}
+html[data-theme-mode="dark"] .pruefplan-error-panel::before {background:#63372d!important;color:#ffe4d8!important;}
+html[data-theme-mode="dark"] .status-badge,
+html[data-theme-mode="dark"] .mini-badge {border-color:var(--ns-night-border)!important;}
+html[data-theme-mode="dark"] .ns-r20-personal-profile,
+html[data-theme-mode="dark"] .personal-settings-panel {color:var(--ns-night-text)!important;}
+html[data-theme-mode="dark"] .ns-r20-personal-profile h2,
+html[data-theme-mode="dark"] .personal-settings-panel h2 {color:var(--ns-night-text)!important;}
+html[data-theme-mode="dark"] .pruefplan-preview-panel-full + #pruefplan-historie {margin-top:18px!important;}
+@media (max-width:700px) {
+html[data-theme-mode="dark"] .pruefplan-preview-panel-full .pruefplan-preview-list {padding:14px!important;gap:12px!important;}
+html[data-theme-mode="dark"] #pruefplan-historie > .panel-header {padding:14px 16px!important;}
+html[data-theme-mode="dark"] #pruefplan-historie .table-wrapper {padding-top:10px!important;}
+}
+
+/* Follow system preference only when the OS is dark. */
+@media(prefers-color-scheme:dark){
+html[data-theme-mode="system"] {
+  --ns-night-text: #E8EEF7;
+  --ns-night-muted: #B7C8DE;
+  --ns-night-label: #B7C8DE;
+  --ns-night-surface: #111C2D;
+  --ns-night-raised: #15253B;
+  --ns-night-inset: #17273E;
+  --ns-night-border: #344962;
+  --ns-night-link: #8FC1FF;
+  --ns-night-on-blue: #FFFFFF;
+  --ns-night-btn: #1769D2;
+  --ns-night-selected: #16375E;
+}
+html[data-theme-mode="system"] { --portal-text-muted: var(--ns-night-muted); --portal-border: var(--ns-night-border); }
+html[data-theme-mode="system"] .pruefplan-definition-list dt,
+html[data-theme-mode="system"] .pruefplan-kpi span,
+html[data-theme-mode="system"] .pruefplan-preview-row > div > span,
+html[data-theme-mode="system"] .pruefplan-preview-row .pruefplan-weekend-shift,
+html[data-theme-mode="system"] .pruefplan-preview-row .school-holiday-note {
+ color: var(--ns-night-label) !important;
+ opacity: 1 !important;
+}
+html[data-theme-mode="system"] .pruefplan-definition-list dd,
+html[data-theme-mode="system"] .pruefplan-kpi strong,
+html[data-theme-mode="system"] .pruefplan-preview-row > div > strong {
+ color: var(--ns-night-text) !important;
+ opacity: 1 !important;
+}
+html[data-theme-mode="system"] .pruefplan-definition-list > div {border-color:var(--ns-night-border)!important;}
+html[data-theme-mode="system"] .pruefplan-definition-list dt,
+html[data-theme-mode="system"] .pruefplan-preview-row > div > span,
+html[data-theme-mode="system"] .pruefplan-kpi span {
+  font-size:11.5px!important;
+  line-height:1.4!important;
+  letter-spacing:.025em!important;
+}
+html[data-theme-mode="system"] .pruefplan-definition-list dd,
+html[data-theme-mode="system"] .pruefplan-preview-row > div > strong {
+  font-size:13px!important;
+  line-height:1.4!important;
+}
+html[data-theme-mode="system"] .pruefplan-preview-panel-full .pruefplan-preview-list,
+html[data-theme-mode="system"] .pruefplan-preview-panel .pruefplan-preview-list {
+  box-sizing:border-box !important;
+  padding:18px 18px 20px !important;
+  gap:12px !important;
+  margin:0 !important;
+}
+html[data-theme-mode="system"] .pruefplan-preview-row {
+  background:var(--ns-night-raised) !important;
+  border:1px solid var(--ns-night-border) !important;
+  color:var(--ns-night-text) !important;
+  border-radius:10px !important;
+  padding:14px 14px !important;
+  row-gap:9px !important;
+}
+html[data-theme-mode="system"] .pruefplan-preview-row > div {min-width:0 !important;display:grid;gap:4px;}
+html[data-theme-mode="system"] .pruefplan-preview-row .school-holiday-note,
+html[data-theme-mode="system"] .pruefplan-preview-row .pruefplan-weekend-shift {
+  font-size:11px!important;
+  line-height:1.45!important;
+  margin:6px 0 0!important;
+  overflow-wrap:anywhere;
+}
+html[data-theme-mode="system"] .pruefplan-preview-panel-full .panel-header {margin-bottom:0!important;}
+html[data-theme-mode="system"] .pruefplan-detail-stack { gap:18px !important; margin-bottom:18px!important; }
+html[data-theme-mode="system"] .pruefplan-detail-stack > .panel,
+html[data-theme-mode="system"] #pruefplan-historie { overflow:hidden; }
+html[data-theme-mode="system"] .pruefplan-detail-stack + #pruefplan-historie { margin-top:20px!important; }
+html[data-theme-mode="system"] #pruefplan-historie > .panel-header {
+  padding:18px 20px 16px!important;
+  margin:0!important;
+  border-bottom:1px solid var(--ns-night-border)!important;
+}
+html[data-theme-mode="system"] #pruefplan-historie .table-wrapper {padding-top:12px!important;}
+html[data-theme-mode="system"] #pruefplan-historie .workorder-table {margin:0!important;}
+html[data-theme-mode="system"] .pruefplan-kpi {background:var(--ns-night-surface)!important;color:var(--ns-night-text)!important;}
+html[data-theme-mode="system"] .settings-choice-card {
+  background:var(--ns-night-raised)!important;
+  border:1px solid var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+  box-shadow:none!important;
+}
+html[data-theme-mode="system"] .settings-choice-card strong,
+html[data-theme-mode="system"] .settings-choice-card span {color:var(--ns-night-text)!important;}
+html[data-theme-mode="system"] .settings-choice-card:has(input:checked),
+html[data-theme-mode="system"] .settings-choice-card.is-active,
+html[data-theme-mode="system"] .settings-choice-card.is-selected {
+  background:var(--ns-night-selected)!important;
+  color:var(--ns-night-text)!important;
+  border-color:#8FC1FF!important;
+  box-shadow:0 0 0 1px #8FC1FF inset!important;
+}
+html[data-theme-mode="system"] .settings-choice-card input[type="radio"] {accent-color:#8FC1FF!important;}
+html[data-theme-mode="system"] .settings-choice-card:focus-within {outline:2px solid #8FC1FF!important;outline-offset:2px!important;}
+html[data-theme-mode="system"] .personal-settings-panel .structured-form fieldset,
+html[data-theme-mode="system"] .personal-settings-panel fieldset,
+html[data-theme-mode="system"] .personal-settings-panel .calendar-toggle-card {
+  background:var(--ns-night-surface)!important;
+  color:var(--ns-night-text)!important;
+  border-color:var(--ns-night-border)!important;
+}
+html[data-theme-mode="system"] .personal-settings-panel fieldset legend {color:var(--ns-night-text)!important;}
+html[data-theme-mode="system"] .personal-settings-panel .form-field > small,
+html[data-theme-mode="system"] .personal-settings-panel .calendar-toggle-card small,
+html[data-theme-mode="system"] .ns-r20-personal-profile p {color:var(--ns-night-muted)!important;opacity:1!important;}
+html[data-theme-mode="system"] .portal-section-tabs,
+html[data-theme-mode="system"] .portal-subnav,
+html[data-theme-mode="system"] .customer-tabs,
+html[data-theme-mode="system"] .enterprise-list-toolbar-panel,
+html[data-theme-mode="system"] .worktime-row,
+html[data-theme-mode="system"] .calendar-toggle-card,
+html[data-theme-mode="system"] .credential-scope-card,
+html[data-theme-mode="system"] .advanced-vault-details,
+html[data-theme-mode="system"] .technical-details,
+html[data-theme-mode="system"] .search-summary,
+html[data-theme-mode="system"] .customer-autocomplete-list,
+html[data-theme-mode="system"] .portal-confirm-dialog,
+html[data-theme-mode="system"] .settings-choice-grid > label {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="system"] .portal-section-tabs a:not(.is-active),
+html[data-theme-mode="system"] .customer-tabs a:not(.is-active),
+html[data-theme-mode="system"] .portal-subnav a:not(.is-active),
+html[data-theme-mode="system"] .workorder-table a:not(.primary-button):not(.secondary-button),
+html[data-theme-mode="system"] .compact-list a:not(.primary-button):not(.secondary-button) {
+  color:var(--ns-night-link)!important;
+}
+html[data-theme-mode="system"] .portal-section-tabs a.is-active,
+html[data-theme-mode="system"] .portal-subnav a.is-active,
+html[data-theme-mode="system"] .customer-tabs a.is-active {
+  background:var(--ns-night-btn)!important;
+  color:var(--ns-night-on-blue)!important;
+  border-color:var(--ns-night-btn)!important;
+}
+html[data-theme-mode="system"] .portal-section-tabs > a.is-active:not(.nav-item):not(.primary-button):not(.secondary-button):not(.brand-link):not(.portal-danger-button):not(.notification),
+html[data-theme-mode="system"] .portal-subnav > a.is-active:not(.nav-item):not(.primary-button):not(.secondary-button):not(.brand-link):not(.portal-danger-button):not(.notification),
+html[data-theme-mode="system"] .customer-tabs > a.is-active:not(.nav-item):not(.primary-button):not(.secondary-button):not(.brand-link):not(.portal-danger-button):not(.notification) {
+  color:#FFF!important;
+}
+html[data-theme-mode="system"] .workorder-table th,
+html[data-theme-mode="system"] .pruefplan-table th,
+html[data-theme-mode="system"] .enterprise-actions-table th {
+  background:var(--ns-night-inset)!important;
+  color:var(--ns-night-text)!important;
+  border-color:var(--ns-night-border)!important;
+}
+html[data-theme-mode="system"] .workorder-table td,
+html[data-theme-mode="system"] .pruefplan-table td,
+html[data-theme-mode="system"] .enterprise-actions-table td {
+  background:var(--ns-night-surface)!important;
+  color:var(--ns-night-text)!important;
+  border-color:var(--ns-night-border)!important;
+}
+html[data-theme-mode="system"] .workorder-table tbody tr:hover td,
+html[data-theme-mode="system"] .pruefplan-table tbody tr:hover td {
+  background:var(--ns-night-raised)!important;
+}
+html[data-theme-mode="system"] .workorder-table .table-sort:not(.is-active),
+html[data-theme-mode="system"] .enterprise-actions-table .table-sort:not(.is-active) {
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="system"] .workorder-table .table-sort.is-active,
+html[data-theme-mode="system"] .enterprise-actions-table .table-sort.is-active {
+  color:var(--ns-night-link)!important;
+}
+html[data-theme-mode="system"] .pagination-bar,
+html[data-theme-mode="system"] .table-empty-state,
+html[data-theme-mode="system"] .customer-overview-panels .customer-note,
+html[data-theme-mode="system"] .ns-r20-worktime-standard,
+html[data-theme-mode="system"] .ns-r20-responsibility-info > div,
+html[data-theme-mode="system"] .ns-r20-advanced-details {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="system"] .table-empty-state,
+html[data-theme-mode="system"] .pagination-current,
+html[data-theme-mode="system"] .mini-badge,
+html[data-theme-mode="system"] .ns-r20-overline,
+html[data-theme-mode="system"] .pruefplan-field-hint,
+html[data-theme-mode="system"] .search-summary p,
+html[data-theme-mode="system"] .search-summary span,
+html[data-theme-mode="system"] .dashboard-category-copy small {
+  color:var(--ns-night-muted)!important;
+}
+html[data-theme-mode="system"] .compact-list > a,
+html[data-theme-mode="system"] .compact-list > div,
+html[data-theme-mode="system"] .customer-overview-panels .compact-list > a,
+html[data-theme-mode="system"] .search-result-card,
+html[data-theme-mode="system"] .search-result-card .panel-header,
+html[data-theme-mode="system"] .dashboard-category-link,
+html[data-theme-mode="system"] .inventar-launch-card,
+html[data-theme-mode="system"] .search-summary {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="system"] .customer-overview-panels .compact-list a strong,
+html[data-theme-mode="system"] .search-summary strong,
+html[data-theme-mode="system"] .dashboard-category-link strong,
+html[data-theme-mode="system"] .search-result-card strong {color:var(--ns-night-text)!important;}
+html[data-theme-mode="system"] .portal-input,
+html[data-theme-mode="system"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme-mode="system"] select,
+html[data-theme-mode="system"] textarea {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-text)!important;
+}
+html[data-theme-mode="system"] input::placeholder,
+html[data-theme-mode="system"] textarea::placeholder {color:var(--ns-night-muted)!important;opacity:1!important;}
+html[data-theme-mode="system"] .primary-button,
+html[data-theme-mode="system"] button.primary-button,
+html[data-theme-mode="system"] a.primary-button,
+html[data-theme-mode="system"] .search-submit {
+  background:var(--ns-night-btn)!important;
+  border-color:var(--ns-night-btn)!important;
+  color:#fff!important;
+}
+html[data-theme-mode="system"] .secondary-button,
+html[data-theme-mode="system"] a.secondary-button,
+html[data-theme-mode="system"] button.secondary-button {
+  background:var(--ns-night-raised)!important;
+  border-color:var(--ns-night-border)!important;
+  color:var(--ns-night-link)!important;
+}
+html[data-theme-mode="system"] .pruefplan-danger-button:not(:disabled),
+html[data-theme-mode="system"] .ns-r20-delete:not(:disabled) {
+  background:#b33232!important;
+  border-color:#d25f5f!important;
+  color:#fff!important;
+}
+html[data-theme-mode="system"] .pruefplan-error-panel {background:#38221f!important;border-color:#b45b4a!important;color:#ffe4d8!important;}
+html[data-theme-mode="system"] .pruefplan-error-panel strong,
+html[data-theme-mode="system"] .pruefplan-error-panel p {color:#ffe4d8!important;}
+html[data-theme-mode="system"] .pruefplan-error-panel::before {background:#63372d!important;color:#ffe4d8!important;}
+html[data-theme-mode="system"] .status-badge,
+html[data-theme-mode="system"] .mini-badge {border-color:var(--ns-night-border)!important;}
+html[data-theme-mode="system"] .ns-r20-personal-profile,
+html[data-theme-mode="system"] .personal-settings-panel {color:var(--ns-night-text)!important;}
+html[data-theme-mode="system"] .ns-r20-personal-profile h2,
+html[data-theme-mode="system"] .personal-settings-panel h2 {color:var(--ns-night-text)!important;}
+html[data-theme-mode="system"] .pruefplan-preview-panel-full + #pruefplan-historie {margin-top:18px!important;}
+@media (max-width:700px) {
+html[data-theme-mode="system"] .pruefplan-preview-panel-full .pruefplan-preview-list {padding:14px!important;gap:12px!important;}
+html[data-theme-mode="system"] #pruefplan-historie > .panel-header {padding:14px 16px!important;}
+html[data-theme-mode="system"] #pruefplan-historie .table-wrapper {padding-top:10px!important;}
+}
+}

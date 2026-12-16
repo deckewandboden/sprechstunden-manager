@@ -1,0 +1,48 @@
+name: R08 PHP + MariaDB
+on:
+  push:
+    branches: [r08-php-foundation, main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: sm_test
+          MARIADB_USER: sm_test
+          MARIADB_PASSWORD: test-only-local-password
+          MARIADB_ROOT_PASSWORD: test-only-root-password
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      SM_TEST_ISOLATED: "1"
+      SM_TEST_DB_HOST: 127.0.0.1
+      SM_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+      SM_TEST_DB_NAME: sm_test
+      SM_TEST_DB_USER: sm_test
+      SM_TEST_DB_PASSWORD: test-only-local-password
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP runtime
+        run: |
+          command -v php >/dev/null && php -r 'exit(extension_loaded("pdo_mysql")&&extension_loaded("mbstring")?0:1);' || { sudo apt-get update && sudo apt-get install -y php-cli php-mysql php-mbstring; }
+          php -v
+          php -m
+          php -r 'foreach (["pdo_mysql","mbstring","openssl","fileinfo","session"] as $x) if(!extension_loaded($x)) {fwrite(STDERR,"Missing $x\n"); exit(1);}'
+      - name: PHP syntax
+        run: find app public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: JavaScript syntax
+        run: node --check public/assets/sm.js
+      - name: Unit tests
+        run: php tests/unit.php
+      - name: HTTP integration against MariaDB
+        run: |
+          python3 tests/http.py || { tail -100 /tmp/sm-http-test.log; exit 1; }

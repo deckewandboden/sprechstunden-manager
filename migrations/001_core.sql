@@ -1,0 +1,166 @@
+CREATE TABLE IF NOT EXISTS sm_migrations (
+  version VARCHAR(32) PRIMARY KEY,
+  applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_settings (
+  name VARCHAR(100) PRIMARY KEY,
+  value TEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_users (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(160) NOT NULL,
+  login_email VARCHAR(254) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role ENUM('admin','advisor','reader') NOT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  auth_epoch INT UNSIGNED NOT NULL DEFAULT 1,
+  company VARCHAR(180) NOT NULL DEFAULT '',
+  job_title VARCHAR(180) NOT NULL DEFAULT '',
+  phone VARCHAR(60) NOT NULL DEFAULT '',
+  public_email VARCHAR(254) NOT NULL DEFAULT '',
+  website VARCHAR(512) NOT NULL DEFAULT '',
+  bio TEXT NOT NULL,
+  public_contact TINYINT(1) NOT NULL DEFAULT 0,
+  profile_image VARCHAR(80) NOT NULL DEFAULT '',
+  avatar_image VARCHAR(80) NOT NULL DEFAULT '',
+  theme ENUM('system','light','dark') NOT NULL DEFAULT 'system',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_modules (
+  code VARCHAR(40) PRIMARY KEY,
+  enabled TINYINT(1) NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_audit (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NULL,
+  actor VARCHAR(160) NOT NULL,
+  entity VARCHAR(64) NOT NULL,
+  entity_id BIGINT UNSIGNED NULL,
+  action VARCHAR(64) NOT NULL,
+  changes LONGTEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_audit_entity(entity,entity_id,created_at),
+  FOREIGN KEY(user_id) REFERENCES sm_users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_rate (
+  rate_key CHAR(64) PRIMARY KEY,
+  window_start DATETIME NOT NULL,
+  attempts INT UNSIGNED NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_contacts (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  first_name VARCHAR(100) NOT NULL,
+  last_name VARCHAR(100) NOT NULL,
+  company VARCHAR(180) NOT NULL DEFAULT '',
+  email VARCHAR(254) NOT NULL UNIQUE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_types (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(180) NOT NULL,
+  slug VARCHAR(120) NOT NULL UNIQUE,
+  description TEXT NOT NULL,
+  advisor_id BIGINT UNSIGNED NOT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  FOREIGN KEY(advisor_id) REFERENCES sm_users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_topics (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(180) NOT NULL,
+  advisor_id BIGINT UNSIGNED NOT NULL,
+  duration SMALLINT UNSIGNED NOT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  FOREIGN KEY(advisor_id) REFERENCES sm_users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_topics_types (
+  type_id BIGINT UNSIGNED NOT NULL,
+  topic_id BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY(type_id,topic_id),
+  FOREIGN KEY(type_id) REFERENCES sm_types(id) ON DELETE CASCADE,
+  FOREIGN KEY(topic_id) REFERENCES sm_topics(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_landingpages (
+  type_id BIGINT UNSIGNED PRIMARY KEY,
+  draft_json LONGTEXT NOT NULL,
+  published_json LONGTEXT NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY(type_id) REFERENCES sm_types(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_worktime (
+  user_id BIGINT UNSIGNED NOT NULL,
+  weekday TINYINT UNSIGNED NOT NULL,
+  starts TIME NOT NULL,
+  ends TIME NOT NULL,
+  pause_start TIME NULL,
+  pause_end TIME NULL,
+  PRIMARY KEY(user_id,weekday),
+  FOREIGN KEY(user_id) REFERENCES sm_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_absences (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  starts DATE NOT NULL,
+  ends DATE NOT NULL,
+  reason ENUM('holiday','ill','other') NOT NULL,
+  replacement_id BIGINT UNSIGNED NULL,
+  FOREIGN KEY(user_id) REFERENCES sm_users(id) ON DELETE RESTRICT,
+  FOREIGN KEY(replacement_id) REFERENCES sm_users(id) ON DELETE RESTRICT,
+  KEY ix_absences(user_id,starts,ends)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_closed_days (
+  day DATE PRIMARY KEY,
+  title VARCHAR(180) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_sessions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  type_id BIGINT UNSIGNED NOT NULL,
+  advisor_id BIGINT UNSIGNED NOT NULL,
+  starts_at DATETIME NOT NULL,
+  ends_at DATETIME NOT NULL,
+  join_url VARCHAR(1000) NOT NULL DEFAULT '',
+  location VARCHAR(255) NOT NULL DEFAULT '',
+  status ENUM('scheduled','cancelled') NOT NULL DEFAULT 'scheduled',
+  KEY ix_session_advisor(advisor_id,starts_at,ends_at),
+  FOREIGN KEY(type_id) REFERENCES sm_types(id) ON DELETE RESTRICT,
+  FOREIGN KEY(advisor_id) REFERENCES sm_users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_bookings (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  topic_id BIGINT UNSIGNED NOT NULL,
+  contact_id BIGINT UNSIGNED NOT NULL,
+  advisor_id BIGINT UNSIGNED NOT NULL,
+  starts_at DATETIME NOT NULL,
+  ends_at DATETIME NOT NULL,
+  status ENUM('requested','confirmed','cancelled') NOT NULL DEFAULT 'requested',
+  sync_status ENUM('local','pending','error','synced') NOT NULL DEFAULT 'local',
+  event_ref VARCHAR(255) NULL,
+  join_url VARCHAR(1000) NOT NULL DEFAULT '',
+  KEY ix_booking_advisor(advisor_id,starts_at,ends_at),
+  FOREIGN KEY(topic_id) REFERENCES sm_topics(id) ON DELETE RESTRICT,
+  FOREIGN KEY(contact_id) REFERENCES sm_contacts(id) ON DELETE RESTRICT,
+  FOREIGN KEY(advisor_id) REFERENCES sm_users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_questions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  type_id BIGINT UNSIGNED NOT NULL,
+  contact_id BIGINT UNSIGNED NOT NULL,
+  advisor_id BIGINT UNSIGNED NOT NULL,
+  session_id BIGINT UNSIGNED NULL,
+  body TEXT NOT NULL,
+  status ENUM('open','working','done') NOT NULL DEFAULT 'open',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(type_id) REFERENCES sm_types(id) ON DELETE RESTRICT,
+  FOREIGN KEY(contact_id) REFERENCES sm_contacts(id) ON DELETE RESTRICT,
+  FOREIGN KEY(advisor_id) REFERENCES sm_users(id) ON DELETE RESTRICT,
+  FOREIGN KEY(session_id) REFERENCES sm_sessions(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sm_reminders (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  type_id BIGINT UNSIGNED NOT NULL,
+  contact_id BIGINT UNSIGNED NOT NULL,
+  status ENUM('pending','active','paused','withdrawn') NOT NULL DEFAULT 'pending',
+  consent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_reminder(type_id,contact_id),
+  FOREIGN KEY(type_id) REFERENCES sm_types(id) ON DELETE RESTRICT,
+  FOREIGN KEY(contact_id) REFERENCES sm_contacts(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

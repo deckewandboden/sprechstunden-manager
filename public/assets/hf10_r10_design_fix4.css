@@ -1,0 +1,362 @@
+/* NETSTYLE Technikportal R20 HF10 R10 Design FIX4.
+   Uses the ACTIVE global --portal-* theme tokens, never a competing palette. */
+.sidebar .navigation .nav-item {
+  display:flex;flex-flow:row nowrap;align-items:center;
+  gap:12px;min-height:38px;padding:8px 12px;line-height:1.4;box-sizing:border-box;
+}
+.sidebar .navigation .nav-item > .nav-icon {
+  display:inline-flex;flex:0 0 22px;min-width:22px;align-items:center;justify-content:center;line-height:1;
+}
+.sidebar .navigation .nav-item > span:not(.nav-icon){min-width:0}
+.sidebar .navigation .nav-divider{margin-block:8px}
+#organisation-email-versand {
+  background:var(--portal-surface)!important;color:var(--portal-text)!important;
+  border-color:var(--portal-border)!important;
+}
+#organisation-email-versand :is(.ns-mail-provider,.ns-mail-provider > summary,.ns-mail-provider-body,.ns-mail-test-sandbox) {
+  background:var(--portal-surface)!important;color:var(--portal-text)!important;
+  border-color:var(--portal-border)!important;
+}
+#organisation-email-versand .ns-mail-policy {
+  background:var(--portal-surface-muted)!important;color:var(--portal-text)!important;
+  border-color:var(--portal-border)!important;
+}
+#organisation-email-versand :is(.ns-mail-heading h1,.ns-mail-heading h2,.ns-mail-provider-name,.ns-mail-test-sandbox h2,.ns-mail-field > label) {
+  color:var(--portal-text)!important;
+}
+#organisation-email-versand :is(.ns-mail-help,.ns-mail-heading p,.ns-mail-provider-name small,.ns-mail-field small,.ns-r10-save-note,.ns-mail-test-sandbox p) {
+  color:var(--portal-text-muted)!important;
+}
+#organisation-email-versand .ns-mail-field :is(input:not([type=checkbox]),select,textarea),
+#organisation-email-versand .ns-mail-test-form :is(input,select) {
+  background:var(--portal-surface-raised)!important;border:1px solid var(--portal-border)!important;
+  color:var(--portal-text)!important;min-height:40px!important;
+}
+#organisation-email-versand :is(input,textarea)::placeholder {color:var(--portal-text-muted)!important;opacity:1}
+#organisation-email-versand .ns-mail-provider-number {
+  background:var(--portal-surface-muted)!important;color:var(--portal-link)!important;
+  border:1px solid var(--portal-border)!important;
+}
+#organisation-email-versand .ns-mail-provider[open]{box-shadow:none!important;border-color:var(--portal-border)!important}
+#organisation-email-versand .ns-mail-provider > summary{border-bottom:1px solid var(--portal-border)}
+#organisation-email-versand .ns-r10-save-note{font-size:.8rem;line-height:1.45;margin:0 0 12px}
+/* One horizontal action line for toggle, saved provider state, secret readiness,
+   STARTTLS/SSL and connection test. No wrapping into vertical button stacks. */
+#organisation-email-versand .ns-r10-provider-actions {
+  display:flex!important;flex-flow:row nowrap!important;align-items:center!important;
+  justify-content:flex-start;gap:12px;width:100%;min-width:0;max-width:100%;
+  margin-bottom:14px;padding:3px 2px 9px;box-sizing:border-box;
+  overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;
+  scrollbar-width:thin;scrollbar-color:var(--portal-brand-primary) var(--portal-surface-muted);
+}
+#organisation-email-versand .ns-r10-provider-actions > *{flex:0 0 auto;min-width:0}
+#organisation-email-versand .ns-r10-provider-toggle {
+  display:inline-flex!important;flex-flow:row nowrap;align-items:center;justify-content:flex-start;
+  gap:10px;min-height:44px!important;margin:0!important;padding:6px 12px!important;
+  border:2px solid var(--portal-danger)!important;border-radius:7px!important;
+  background:var(--portal-surface-raised)!important;color:var(--portal-text)!important;
+  cursor:pointer;white-space:nowrap;
+}
+#organisation-email-versand .ns-r10-provider-toggle.is-on {
+  border-color:var(--portal-button-primary-bg)!important;
+  background:var(--portal-button-primary-bg)!important;
+  color:var(--portal-button-primary-text)!important;
+}
+#organisation-email-versand .ns-r10-provider-toggle input[type=checkbox] {
+  accent-color:currentColor;width:17px;height:17px;flex:0 0 17px;margin:0;
+}
+#organisation-email-versand .ns-r10-provider-toggle-copy {
+  display:flex;flex-flow:column nowrap;align-items:flex-start;gap:2px;
+  font-weight:700;font-size:.82rem;line-height:1.25;
+}
+#organisation-email-versand .ns-r10-provider-toggle-copy small {
+  font-size:.72rem;font-weight:500;white-space:nowrap;color:inherit!important;opacity:.95;
+}
+#organisation-email-versand .ns-r10-provider-status {
+  width:auto!important;min-width:max-content;max-width:none!important;
+  display:inline-flex!important;flex:0 0 auto;align-items:center!important;
+  flex-flow:row nowrap!important;gap:9px!important;padding:0!important;overflow:visible!important;
+}
+#organisation-email-versand .ns-r10-provider-status > *{flex:0 0 auto;white-space:nowrap}
+#organisation-email-versand .ns-r10-provider-status :is(.ns-r10-status,.ns-r10-secret-status) {
+  display:inline-flex;align-items:center;min-height:36px;box-sizing:border-box;
+  padding:6px 10px;border:1px solid var(--portal-border)!important;border-radius:6px;
+  background:var(--portal-surface-muted)!important;color:var(--portal-text)!important;
+  font-size:.76rem;font-weight:600;
+}
+#organisation-email-versand .ns-r10-provider-status .ns-r10-status[data-pending="true"] {
+  border-style:dashed!important;border-width:2px!important;border-color:var(--portal-focus)!important;
+}
+#organisation-email-versand .ns-r10-provider-status > button,
+#organisation-email-versand .ns-r10-security-actions > button {
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+  min-height:40px!important;white-space:nowrap;border-radius:6px;
+  font-size:.8rem;font-weight:700;padding:7px 12px;
+}
+#organisation-email-versand .ns-r10-provider-status > button {
+  color:var(--portal-link)!important;border:1px solid var(--portal-link)!important;
+  background:var(--portal-surface-raised)!important;
+}
+#organisation-email-versand .ns-r10-security-field {
+  display:inline-flex;align-items:center;gap:7px;min-width:max-content;
+}
+#organisation-email-versand .ns-r10-security-field > label {
+  font-size:.76rem!important;font-weight:700!important;color:var(--portal-text)!important;
+}
+#organisation-email-versand .ns-r10-security-select {
+  position:absolute!important;width:1px!important;height:1px!important;
+  margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;
+}
+#organisation-email-versand .ns-r10-security-actions {
+  display:inline-flex!important;align-items:center!important;gap:7px!important;
+  flex-flow:row nowrap!important;padding:0!important;margin:0!important;
+  width:auto!important;max-width:none!important;overflow:visible!important;
+}
+#organisation-email-versand .ns-r10-security-actions > button {
+  border:1px solid var(--portal-link)!important;
+  background:var(--portal-surface-raised)!important;color:var(--portal-link)!important;
+}
+#organisation-email-versand .ns-r10-security-actions > button.is-on {
+  border-color:var(--portal-button-primary-bg)!important;
+  background:var(--portal-button-primary-bg)!important;
+  color:var(--portal-button-primary-text)!important;
+}
+#organisation-email-versand .ns-mail-toolbar {border-color:var(--portal-border)!important}
+#organisation-email-versand .ns-mail-actions {flex-flow:row nowrap!important;align-items:center!important}
+#organisation-email-versand .ns-mail-actions > button {margin:0!important}
+#organisation-email-versand .ns-mail-test-sandbox {
+  border:1px dashed var(--portal-border)!important;margin-top:18px;padding:16px;
+}
+#organisation-email-versand .ns-mail-test-sandbox .ns-mail-actions {margin-top:10px;padding-top:4px}
+#organisation-email-versand .ns-mail-test-sandbox button:disabled {cursor:not-allowed;opacity:.65}
+#organisation-email-versand :is(input,select,button,summary,a):focus-visible,
+.sidebar .navigation .nav-item:focus-visible {
+  outline:3px solid var(--portal-focus)!important;outline-offset:2px;
+}
+html[data-color-mode="kontrast"] #organisation-email-versand :is(
+  .ns-mail-policy,.ns-mail-provider,.ns-mail-provider-body,
+  .ns-r10-provider-status .ns-r10-status,.ns-r10-provider-status .ns-r10-secret-status,.ns-mail-test-sandbox
+) {border-color:var(--portal-border)!important}
+html[data-color-mode="kontrast"] #organisation-email-versand .ns-r10-provider-toggle:not(.is-on) {
+  background:var(--portal-surface-raised)!important;color:var(--portal-text)!important;
+}
+@media(max-width:767px) {
+  #organisation-email-versand .ns-r10-provider-actions{scrollbar-width:auto}
+  #organisation-email-versand .ns-r10-provider-toggle{min-height:44px!important}
+  #organisation-email-versand .ns-mail-test-sandbox{padding:12px}
+}
+/* Personal settings must inherit actual contrast palette, including selected
+   choice cards and the success message. Current personal preview JS supplies
+   data-settings-choice/is-selected, but no independent palette is introduced. */
+html[data-color-mode="kontrast"] [data-personal-settings-form] :is(fieldset,[data-settings-choice],.settings-card,.settings-panel) {
+  background:var(--portal-surface-raised)!important;
+  border-color:var(--portal-border)!important;
+  color:var(--portal-text)!important;
+}
+html[data-color-mode="kontrast"] [data-personal-settings-form] [data-settings-choice] :is(label,span,strong,small) {
+  color:var(--portal-text)!important;
+}
+html[data-color-mode="kontrast"] [data-personal-settings-form] [data-settings-choice].is-selected {
+  background:var(--portal-button-primary-bg)!important;
+  border-color:var(--portal-button-primary-bg)!important;
+  color:var(--portal-button-primary-text)!important;
+}
+html[data-color-mode="kontrast"] [data-personal-settings-form] [data-settings-choice].is-selected :is(label,span,strong,small) {
+  color:var(--portal-button-primary-text)!important;
+}
+html[data-color-mode="kontrast"] :is(.portal-message,.portal-message--success,.portal-message--error) {
+  background:var(--portal-surface)!important;
+  border:1px solid var(--portal-border)!important;
+  color:var(--portal-text)!important;
+}
+html[data-color-mode="kontrast"] :is(.portal-message,.portal-message--success,.portal-message--error) :is(p,span,strong,small) {
+  color:var(--portal-text)!important;
+}
+/* Disabled Mailpit buttons must remain legible in high contrast. */
+html[data-color-mode="kontrast"] #organisation-email-versand .ns-mail-test-sandbox button:disabled {
+  opacity:1!important;
+  background:var(--portal-surface-muted)!important;
+  border-color:var(--portal-border)!important;
+  color:var(--portal-text-muted)!important;
+}
+
+/* NETSTYLE R20/HF10/R10 DESIGN FIX5 – portal-wide readability acceptance.
+   Supplements FIX4; no DB, mail, or new theme persistence mechanism.
+   All contrast colors resolve through the central --portal-* theme contract. */
+
+/* Restore AAA-readable supporting text across customers/inventory/documentation
+   in the normal dark corporate palette. Previous component CSS had navy text on
+   navy backgrounds with higher specificity than the general R3 theme layer. */
+html[data-theme-mode="dark"] :is(.customer-table,.portal-table,.list-table,.data-table,.workorder-table,.report-table,.enterprise-actions-table) :is(td,th),
+html[data-theme-mode="dark"] :is(.customer-table,.portal-table,.list-table,.data-table,.workorder-table,.report-table,.enterprise-actions-table) td :is(strong,span:not([class*="status"]):not([class*="badge"]),em),
+html[data-theme-mode="dark"] :is(.customer-contact-cell,.customer-name-link,.customer-address-cell,.customer-location-cell) {
+  color:var(--portal-text) !important;
+}
+html[data-theme-mode="dark"] :is(.customer-table,.portal-table,.list-table,.data-table,.workorder-table,.report-table,.enterprise-actions-table) td :is(small,.muted,.helptext) {
+  color:var(--portal-text-muted) !important;
+}
+html[data-theme-mode="dark"] :is(.customer-table,.portal-table,.list-table,.data-table,.workorder-table,.report-table,.enterprise-actions-table) td a:not(.primary-button):not(.secondary-button):not(.danger-button),
+html[data-theme-mode="dark"] :is(a.customer-name-link,.customer-contact-cell a) {
+  color:var(--portal-link) !important;
+}
+@media (prefers-color-scheme:dark) {
+  html[data-theme-mode="system"] :is(.customer-table,.portal-table,.list-table,.data-table,.workorder-table,.report-table,.enterprise-actions-table) :is(td,th),
+  html[data-theme-mode="system"] :is(.customer-table,.portal-table,.list-table,.data-table,.workorder-table,.report-table,.enterprise-actions-table) td :is(strong,span:not([class*="status"]):not([class*="badge"]),em),
+  html[data-theme-mode="system"] :is(.customer-contact-cell,.customer-name-link,.customer-address-cell,.customer-location-cell) {color:var(--portal-text) !important}
+  html[data-theme-mode="system"] :is(.customer-table,.portal-table,.list-table,.data-table,.workorder-table,.report-table,.enterprise-actions-table) td :is(small,.muted,.helptext) {color:var(--portal-text-muted) !important}
+  html[data-theme-mode="system"] :is(.customer-table,.portal-table,.list-table,.data-table,.workorder-table,.report-table,.enterprise-actions-table) td a:not(.primary-button):not(.secondary-button):not(.danger-button),
+  html[data-theme-mode="system"] :is(a.customer-name-link,.customer-contact-cell a) {color:var(--portal-link) !important}
+}
+
+/* Contrast must be TRUE monochrome surfaces, rather than dark-blue cards with
+   a yellow search button. This token layer is independent of company branding. */
+html[data-color-mode="kontrast"] {
+  --portal-brand-soft:var(--portal-surface-raised) !important;
+  --portal-surface-muted:var(--portal-surface) !important;
+  --portal-info:var(--portal-link) !important;
+  --blue-soft:var(--portal-surface-raised) !important;
+  --portal-shadow:none !important;
+}
+html[data-theme-mode="dark"][data-color-mode="kontrast"] {
+  --portal-sidebar:#000000 !important;
+  --portal-brand-sidebar:#000000 !important;
+  --portal-sidebar-text:#FFFFFF !important;
+  --portal-sidebar-muted:#FFFFFF !important;
+  --portal-surface-muted:#090909 !important;
+  --portal-border-strong:#FFFFFF !important;
+  --portal-focus:#FFD400 !important;
+  --portal-brand-soft:#111111 !important;
+  --blue-soft:#111111 !important;
+}
+@media (prefers-color-scheme:dark) {
+  html[data-theme-mode="system"][data-color-mode="kontrast"] {
+    --portal-sidebar:#000000 !important;
+    --portal-brand-sidebar:#000000 !important;
+    --portal-sidebar-text:#FFFFFF !important;
+    --portal-sidebar-muted:#FFFFFF !important;
+    --portal-surface-muted:#090909 !important;
+    --portal-border-strong:#FFFFFF !important;
+    --portal-focus:#FFD400 !important;
+    --portal-brand-soft:#111111 !important;
+    --blue-soft:#111111 !important;
+  }
+}
+/* Root panels, their nested cards, and all tables retain the semantic theme.
+   No blanket * color rule: keep status, buttons, warnings, and link semantics. */
+html[data-color-mode="kontrast"] :is(
+  .personal-settings-panel,.panel,.portal-card,.dashboard-card,.kpi-card,
+  .worktime-row,.audit-note,.portal-panel,.customer-tabs,
+  .ns-mail-policy,.ns-mail-provider,.ns-mail-test-sandbox,
+  .ns-integrations-table-wrapper,
+  .search-filter-panel,.filter-bar,.filter-panel,.report-filter,fieldset
+) {
+  background:var(--portal-surface) !important;
+  color:var(--portal-text) !important;
+  border-color:var(--portal-border) !important;
+  box-shadow:none !important;
+}
+html[data-color-mode="kontrast"] :is(
+  table,.customer-table,.portal-table,.list-table,.data-table,.workorder-table,
+  .report-table,.enterprise-actions-table,.ns-integrations-table
+) {
+  background:var(--portal-surface) !important;
+  color:var(--portal-text) !important;
+  border-color:var(--portal-border) !important;
+}
+html[data-color-mode="kontrast"] table :is(thead,tbody,tfoot,tr,td,th),
+html[data-color-mode="kontrast"] :is(.customer-table,.portal-table,.list-table,.data-table,.workorder-table,.report-table,.enterprise-actions-table,.ns-integrations-table) :is(thead,tbody,tfoot,tr,td,th) {
+  background:var(--portal-surface) !important;
+  color:var(--portal-text) !important;
+  border-color:var(--portal-border) !important;
+}
+html[data-color-mode="kontrast"] table thead th {
+  background:var(--portal-surface-raised) !important;
+  color:var(--portal-heading) !important;
+}
+html[data-color-mode="kontrast"] table td :is(strong,span:not([class*="status"]):not([class*="badge"]),em,small,.muted,.helptext),
+html[data-color-mode="kontrast"] :is(.customer-contact-cell,.customer-address-cell,.customer-location-cell,.customer-name-cell) :is(span,strong,small) {
+  color:var(--portal-text) !important;
+}
+html[data-color-mode="kontrast"] table td a:not(.primary-button):not(.secondary-button):not(.danger-button),
+html[data-color-mode="kontrast"] a.customer-name-link,
+html[data-color-mode="kontrast"] .customer-contact-cell a,
+html[data-color-mode="kontrast"] table th a {
+  color:var(--portal-link) !important;
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
+html[data-color-mode="kontrast"] table tbody tr:hover :is(td,th),
+html[data-color-mode="kontrast"] table tbody tr:focus-within :is(td,th) {
+  background:var(--portal-surface-raised) !important;
+}
+/* High-contrast page headings and metadata. */
+html[data-color-mode="kontrast"] :is(.page-heading h1,.page-heading h2,.panel h2,.panel h3,.settings-panel-title,.work-profile-title,legend) {
+  color:var(--portal-heading) !important;
+}
+html[data-color-mode="kontrast"] :is(.page-heading p,.panel p,.panel small,.fieldset-help,.helptext) {
+  color:var(--portal-text-muted) !important;
+}
+/* Actual personal-settings choice component is .settings-choice-card; FIX4
+   matched a data-attribute but did not override the legacy blue backgrounds. */
+html[data-color-mode="kontrast"] [data-personal-settings-form] .settings-choice-card,
+html[data-color-mode="kontrast"] [data-personal-settings-form] [data-settings-choice] {
+  background:var(--portal-surface-raised) !important;
+  color:var(--portal-text) !important;
+  border:1px solid var(--portal-border) !important;
+  box-shadow:none !important;
+}
+html[data-color-mode="kontrast"] [data-personal-settings-form] .settings-choice-card.is-selected,
+html[data-color-mode="kontrast"] [data-personal-settings-form] [data-settings-choice].is-selected {
+  background:var(--portal-button-primary-bg) !important;
+  color:var(--portal-button-primary-text) !important;
+  border:2px solid var(--portal-button-primary-bg) !important;
+  box-shadow:0 0 0 1px var(--portal-border) !important;
+}
+html[data-color-mode="kontrast"] [data-personal-settings-form] .settings-choice-card.is-selected :is(span,strong,small,label),
+html[data-color-mode="kontrast"] [data-personal-settings-form] [data-settings-choice].is-selected :is(span,strong,small,label) {
+  color:var(--portal-button-primary-text) !important;
+}
+html[data-color-mode="kontrast"] [data-personal-settings-form] .settings-choice-card:not(.is-selected) :is(span,strong,small,label) {
+  color:var(--portal-text) !important;
+}
+/* Previous success notification retained very dark text via its more specific
+   semantic success rules. Cover actual portal-message and legacy Django alerts. */
+html[data-color-mode="kontrast"] :is(
+  .portal-message,.portal-message.info,.portal-message.success,
+  .portal-message--success,.portal-message--error,
+  .alert,.alert-success,.alert-info,.alert-error,
+  .messages > li,.message,.flash-message,.notification-banner
+) {
+  background:var(--portal-surface) !important;
+  border:1px solid var(--portal-border) !important;
+  color:var(--portal-text) !important;
+}
+html[data-color-mode="kontrast"] :is(
+  .portal-message,.portal-message.info,.portal-message.success,
+  .portal-message--success,.portal-message--error,
+  .alert,.alert-success,.alert-info,.alert-error,
+  .messages > li,.message,.flash-message,.notification-banner
+) :is(span,strong,small,p,div:not(.portal-message-icon),button:not(.primary-button)) {
+  color:var(--portal-text) !important;
+}
+html[data-color-mode="kontrast"] :is(.portal-message,.alert,.messages > li,.flash-message) a {color:var(--portal-link) !important}
+/* Space between the border and heading text in the personal settings / work
+   profile header, without moving site-wide grid gutters. */
+body:has([data-personal-settings-form]) .content > :is(.page-heading,.profile-heading,.work-profile-heading) {
+  padding-inline:12px;
+  box-sizing:border-box;
+}
+body:has([data-personal-settings-form]) :is(.personal-settings-panel,.workprofile-panel) > :is(.page-heading,h2,h3) {
+  padding-inline:12px;
+}
+/* Preserve strong navigation icon/text alignment and adequate touch targets. */
+html .sidebar .navigation .nav-item {display:flex!important;align-items:center!important;gap:12px!important;padding-inline:12px!important;min-height:40px!important}
+html .sidebar .navigation .nav-item > .nav-icon {display:inline-flex!important;flex:0 0 22px!important;min-width:22px!important;justify-content:center!important;align-items:center!important}
+html .sidebar .navigation .nav-item > span:not(.nav-icon) {min-width:0}
+/* Enforce WCAG-visible focus without introducing coloured contrast backgrounds. */
+html[data-color-mode="kontrast"] :is(a,button,input,select,textarea,summary):focus-visible {
+  outline:3px solid var(--portal-focus) !important;
+  outline-offset:2px;
+}
+
+html[data-color-mode="kontrast"] #ns-integrations-hub {background:var(--portal-surface) !important;color:var(--portal-text) !important;border-color:var(--portal-border) !important}
