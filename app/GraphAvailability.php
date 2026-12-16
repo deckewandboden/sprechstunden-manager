@@ -13,7 +13,7 @@ final class GraphAvailability {
         if($transport===null&&!extension_loaded('curl'))throw new \RuntimeException('Graph requires cURL');
         $this->transport=$transport!==null?\Closure::fromCallable($transport):self::http(...);
     }
-    public static function configured(array $config):?self {return !empty($config['graph']['readonly_enabled'])?new self($config['graph']):null;}
+    public static function configured(array $config):?self {return ($config['graph']['readonly_enabled']??false)===true?new self($config['graph']):null;}
     public function mapped(int $advisor):bool{return isset($this->config['mailboxes'][$advisor]);}
     public function mappingCount():int{return count($this->config['mailboxes']);}
     private static function http(string $url,array $headers,string $body):array {

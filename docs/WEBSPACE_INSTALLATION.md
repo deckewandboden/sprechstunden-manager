@@ -1,4 +1,4 @@
-# R08.26 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.27 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
@@ -37,3 +37,19 @@ Nur nach Freigabe und zunächst mit einem dedizierten Testpostfach. PHP-cURL ist
  
 Die IDs durch tatsächliche Test-App-IDs ersetzen; Schlüssel in mailboxes sind interne Berater-IDs, keine Kontakt-IDs. Erst nach Freigabe readonly_enabled auf true setzen und Integrationsmodul aktivieren. Für zugeordnete Berater werden Terminfenster per getSchedule geprüft; bei Graph-Fehlern werden diese Fenster nicht als verfügbar angeboten. Unzugeordnete Berater bleiben bei rein lokalen Regeln. Betreff, Ort und sonstige Kalenderdetails werden nicht gespeichert oder ausgegeben. Graph-Buchung/Outlook-Schreibzugriff und SMTP bleiben deaktiviert. Eine atomare Reservierung in Outlook ist damit nicht realisiert.
 Dokumentation: https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0 sowie https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow.
+
+## R08.27 – SMTP-Testadapter, ohne produktiven Versand
+Der normale Cronjob rendert ausschließlich lokale Nachrichtenentwürfe; er besitzt keinen Aufruf eines SMTP-Transports. Ein eigener CLI-Testadapter kann nach ausdrücklicher Freigabe mit einem dedizierten, vom Betreiber kontrollierten **Testpostfach** eine synthetische Nachricht senden. Kein Kontakt aus der Datenbank wird übernommen. Den folgenden Abschnitt nur in der privaten Konfiguration ergänzen, nicht in Git:
+ 
+~~~json
+{"smtp_test":{"enabled":false,"host":"smtp.example.invalid","port":587,"username":"NUR_PRIVAT_EINTRAGEN","password":"NUR_PRIVAT_EINTRAGEN","sender":"test@example.invalid","test_recipient":"probe@example.invalid"}}
+~~~
+ 
+mode muss staging sein. Nur die vom Anbieter tatsächlich unterstützten TLS-Ports 587 (STARTTLS) oder 465 (implizites TLS) einsetzen; Zertifikatsprüfung ist erzwungen. Nach Prüfung des Empfängers und ausdrücklicher Freigabe enabled auf true setzen und auf dem Staging-Host den Befehl php bin/smtp-test.php --approved-test ausführen. Anschließend wieder deaktivieren. Ein unbekannter Annahmestatus wird nicht automatisch wiederholt. Keine echte SMTP-Ausführung in CI; nur Protokoll-Fixtures. Bei fehlender Verbindung oder Berechtigung keine produktive Freigabe.
+ 
+### Kalender und Nachrichten
+- Terminraster, Wochenansicht und Änderungen bestehender Buchungen einschließlich Vertretung und zukünftiger Serien-Stornierungen. Der Serienstandard lässt gebuchte Termine stehen; deren Stornierung muss gesondert ausgewählt werden.
+- Feiertage werden ausschließlich aus expliziten Daten importiert (Datum;Bezeichnung). Keine vermuteten regionalen Feiertagsregeln.
+- Authentifizierter ICS-Download und stabile Kalender-ID mit Revisionsnummer; keine automatische Outlook-Einladung. Der Graph-Erstellungs-/Teams-Requestplan hat keinen Transport. Graph-Schreibzugriff bleibt blockiert.
+- Die Testwarteschlange erzeugt MIME/ICS-Inhalte, zeigt Versuche und Fehlercode und wiederholt Renderfehler begrenzt. Keine produktive Auslieferung, kein versehentliches Versenden von Kontakt- oder Buchungsdaten.
+- Öffentliche Bestätigungs-/Widerrufsseiten verändern Einwilligungen erst nach POST und gültigem Einmalcode. Die Bestätigungsmail wird im Staging weiterhin nicht ausgeliefert; Nutzer müssen später einen freigegebenen Versandkanal erhalten.

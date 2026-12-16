@@ -96,8 +96,36 @@ post(viewer,get(viewer,"?page=reports")[1],"user_create",403,email="evil@example
 check(True,"Viewer forged POST denied")
 status,csv,headers=get(admin,"?export=contacts")
 check(status==200 and "webcontact@example.invalid" in csv and "attachment" in headers["Content-Disposition"],"Admin CSV download")
+status,ics,headers=get(admin,"?calendar_export="+slot)
+check(status==200 and "BEGIN:VCALENDAR" in ics and "text/calendar" in headers["Content-Type"],"Authenticated calendar export")
+check(get(viewer,"?calendar_export="+slot)[0]==403,"Viewer calendar export denied")
+check(get(guest,"?calendar_export="+slot)[0]==401,"Anonymous calendar export denied")
+page=get(admin,"?page=bookings")[1]
+post(admin,page,"slot_reschedule",id=slot,start=(start+dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"))
+status,after,_=get(admin,"?calendar_export="+slot)
+check(status==200 and "SEQUENCE:1" in after,"Calendar export revision after move")
+check(re.search(r"UID:([^\\r\\n]+)",ics).group(1)==re.search(r"UID:([^\\r\\n]+)",after).group(1),"Stable calendar UID")
+week=get(admin,"?page=calendar&week="+start.strftime("%Y-%m-%d")+"&advisor_filter="+advisor_id)[1]
+check("Wochenkalender" in week and "Web consultation" in week,"Filtered weekly calendar")
+check("webcontact@example.invalid" not in week,"Weekly calendar omits contact email")
+check(get(advisor,"?page=calendar&advisor_filter=99999")[0]==403,"Advisor foreign calendar denied")
+check(get(admin,"?page=calendar&week=2027-02-31")[0]==422,"Invalid date denied")
+consent=get(guest,"?consent=confirm")[1]
+check("Bitte bestätigen" in consent,"Consent GET requires explicit POST")
+post(guest,consent,"consent_confirm",422,token="a"*64)
+check(True,"Invalid confirmation token rejected")
 page=get(admin,"?page=bookings")[1]
 post(admin,page,"slot_cancel",id=slot,reason="CI cancelled")
+status,canceled,_=get(admin,"?calendar_export="+slot)
+check(status==200 and "STATUS:CANCELLED" in canceled,"Cancelled calendar export")
+queue=get(admin,"?page=reminders")[1]
+job=re.search(r'href="\\?mail_preview=(\\d+)"',queue).group(1)
+status,preview,_=get(admin,"?mail_preview="+job)
+check(status==200 and "Nur Vorschau" in preview and "Terminabsage" in preview,"Mail preview generated")
+check(get(advisor,"?mail_preview="+job)[0]==403,"Advisor global mail preview denied")
+check(get(guest,"?mail_preview="+job)[0]==401,"Anonymous mail preview denied")
+post(admin,queue,"jobs_test")
+check("Entwurf erzeugt" in get(admin,"?page=reminders")[1],"Queue renders cancellation")
 check("Storniert" in get(admin,"?page=bookings")[1],"Booking cancelled")
 page=get(admin,"?page=modules")[1]
 post(admin,page,"modules",**{"modules[]":["consultations","contacts"]})

@@ -54,6 +54,15 @@ try{
    check(true,'theme persisted '+theme);
    await shot('theme-'+theme);
  }
+ await navigate('?page=calendar');
+ check(await evaluate("document.querySelectorAll('.calendar-day').length===7"),'week has seven rendered day columns');
+ check(await evaluate("document.querySelector('input[name=week]')!==null"),'week jump form');
+ await resize(390,844);
+ check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2 && document.querySelectorAll('.calendar-day').length===7"),'responsive calendar layout');
+ await shot('weekly-calendar-mobile');
+ await resize(1366,900);await navigate('?page=reminders');
+ check(await evaluate("document.querySelector('a[href^=\\\"?mail_preview=\\\"]')!==null"),'mail preview link');
+ await shot('delivery-queue');
  await navigate('?page=account');
  check(await evaluate("document.querySelector('input[name=old][type=password]')!==null"),'password form displayed');
  // 200% zoom approximated by a 683 CSS px viewport (responsive layout and accessibility).

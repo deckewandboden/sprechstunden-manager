@@ -4,14 +4,14 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import hashlib
 import sys
 root=Path(__file__).resolve().parents[1]
-output=Path(sys.argv[1]) if len(sys.argv)>1 else root/"dist"/"SprechstundenManager_R08.26.zip"
+output=Path(sys.argv[1]) if len(sys.argv)>1 else root/"dist"/"SprechstundenManager_R08.27.zip"
 output.parent.mkdir(parents=True,exist_ok=True)
 files=[]
 for folder in ("app","database","public"):
     for path in (root/folder).rglob("*"):
         if path.is_file() and not path.is_symlink() and (path.suffix in (".php",".sql",".css",".js") or path.name==".htaccess"):
             files.append(path)
-for relative in ("private/.htaccess","private/.gitignore","bin/install.php","bin/process-jobs.php","bin/update.php","bin/prepare-webspace.ps1","docs/WEBSPACE_INSTALLATION.md","README.md"):
+for relative in ("private/.htaccess","private/.gitignore","bin/install.php","bin/process-jobs.php","bin/smtp-test.php","bin/update.php","bin/prepare-webspace.ps1","docs/WEBSPACE_INSTALLATION.md","README.md"):
     files.append(root/relative)
 with ZipFile(output,"w",compression=ZIP_DEFLATED) as z:
     for p in sorted(files):

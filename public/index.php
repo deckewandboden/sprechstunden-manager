@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -62,6 +62,18 @@ try {
         $redirect('?page=dashboard');
     }
     if($post&&$action==='logout'){PortalAuth::logout();$redirect('./');}
+    if(!$post&&isset($_GET['consent'])){echo $controller->consentPage($input($_GET,'consent'));exit;}
+    if($post&&in_array($action,['consent_confirm','consent_revoke'],true)){
+        if(!PortalAuth::rate($db,'consent:'.($_SERVER['REMOTE_ADDR']??''),20,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
+        $consent=new ReminderConsent(new PortalStore($db,$org,null,$graph));
+        if($action==='consent_confirm'){
+            $revoke=$consent->confirm($input($_POST,'token'));
+            // Only the holder of a valid one-use token receives the withdrawal link. Fragment avoids server logs.
+            $h='<p class="notice">Einwilligung bestätigt.</p><p>Bewahren Sie diesen persönlichen Widerrufslink auf:</p><a href="?consent=revoke#'.PortalView::e($revoke).'">Einwilligung widerrufen</a>';
+            echo PortalView::shell('Einwilligung bestätigt',PortalView::panel('Bestätigung',$h),$s);
+        }else{$consent->revoke($input($_POST,'token'));echo $controller->consentPage('revoke','Einwilligung widerrufen.');}
+        exit;
+    }
     if($post&&in_array($action,['public_book','public_question','public_subscribe'],true)){
         if(!PortalAuth::rate($db,'public:'.($_SERVER['REMOTE_ADDR']??''),20,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
         if($input($_POST,'privacy')!=='1')throw new \InvalidArgumentException('Bitte Datenschutzhinweise bestätigen.');
@@ -78,14 +90,23 @@ try {
     }
     if(!$post&&isset($_GET['public'])){$notice=$_SESSION['public_notice']??'';unset($_SESSION['public_notice']);echo $controller->publicPage(PortalStore::positive($input($_GET,'public')),false,$notice);exit;}
     if(!$user||(int)$user['organization_id']!==$org){
-        if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])){http_response_code(401);echo $login('Bitte anmelden.');}
+        if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])){http_response_code(401);echo $login('Bitte anmelden.');}
         else echo $login();exit;
+    }
+    if(!$post&&isset($_GET['mail_preview'])){echo $controller->mailPreview(PortalStore::positive($input($_GET,'mail_preview')));exit;}
+    if(!$post&&isset($_GET['mail_ics'])){
+        $message=(new DeliveryQueue($s))->preview(PortalStore::positive($input($_GET,'mail_ics')));
+        header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="termin.ics"');echo $message->calendar;exit;
+    }
+    if(!$post&&isset($_GET['calendar_export'])){
+        $ics=(new CalendarWorkspace($s))->export(PortalStore::positive($input($_GET,'calendar_export')));
+        header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="termin.ics"');echo $ics;exit;
     }
     if($post){$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';$redirect('?page='.$page);}
     if(isset($_GET['export'])){if($input($_GET,'export')!=='contacts')throw new PortalDenied('Export nicht verfügbar.');$controller->export();exit;}
     if(isset($_GET['preview'])){echo $controller->publicPage(PortalStore::positive($input($_GET,'preview')),true);exit;}
     $page=$input($_GET,'page')?:'dashboard';$message=$_SESSION['notice']??'';unset($_SESSION['notice']);
-    echo $controller->page($page,$message);
+    echo $controller->page($page,$message,false,$_GET);
 }catch(PortalDenied $e){http_response_code(403);echo PortalView::shell('Zugriff nicht möglich', '<p>'.PortalView::e($e->getMessage()).'</p><p><a href="./">Zurück</a></p>');}
 catch(\InvalidArgumentException $e){http_response_code(422);echo PortalView::shell('Eingaben prüfen','<p>'.PortalView::e($e->getMessage()).'</p><p><a href="./">Zurück</a></p>');}
 catch(\Throwable $e){

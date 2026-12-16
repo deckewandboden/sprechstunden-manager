@@ -21,3 +21,10 @@
 - R08.25: Syntax, Altregression, 99 Portal-Prüfungen, 14 Graph-Fixtures und 30 HTTP-Prüfungen bestanden. Cron initial fehlgeschlagen: Config-Klasse nicht eingebunden; korrigiert.
 - Browserautomation mit Chromium, fünf Bildschirmbreiten, Tabelleninteraktion, Themenwechsel, responsiver Navigation; echte parallele Buchungsprüfung aus zwei CLI-Prozessen, isolierter DB-Backup/Restore und wiederholbarer Migrationstest ergänzt.
 - ZIP-Paketgenerator und PowerShell-5.1-Installationsvorbereitung. Staging-Installation nach Hostprüfung und geprüfter CI; keine automatische Bereitstellung.
+
+## R08.27
+- R08.26: vollständiger GitHub-CI-Lauf 49900985853 erfolgreich (101 Portal-, 14 Graph-, 30 HTTP- und 52 echte Chromium-Checks; Altregression, Backup/Restore, ZIP-Integrität).
+- Wochenkalender mit Beraterfilter, Tagesraster-Generierung, transaktionaler Feiertagsimport, Verschiebung bestehender Termine, Serien-Stornierung (gebuchte Termine nur bei expliziter Wahl), revisionsbasierte Terminänderungshistorie und authentifizierter ICS-Export.
+- Nachrichtenerzeugung für Bestätigung, Erinnerung, Änderung und Absage, MIME-Anhang, persistente Versuche und begrenzte Wiederholungen, Admin-Vorschau. SMTP-Protokolladapter mit erzwungenem TLS und genau einem explizit freigegebenen Testpostfach; kein Versand aus Cron oder Portal.
+- Reiner Graph-Erstellungs-/Teams-Payloadplan mit stabiler Transaktions-ID; kein externer Graph-Schreibzugriff. Referenz: https://learn.microsoft.com/en-us/graph/api/calendar-post-events?view=graph-rest-1.0 und https://learn.microsoft.com/graph/outlook-calendar-online-meetings.
+- Öffentliche tokenbasierte Einwilligungs-/Widerrufsseiten, bestätigte Einwilligungen pausieren/fortsetzen. Versand von Bestätigungscodes bleibt blockiert.

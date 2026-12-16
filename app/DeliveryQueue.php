@@ -1,0 +1,84 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+require_once __DIR__.'/CalendarInvitation.php';
+require_once __DIR__.'/MailMessage.php';
+/** Render-only queue. No network transport can be called from process(). */
+final class DeliveryQueue {
+    const KINDS=['confirmation','reminder','reschedule','cancellation'];
+    public function __construct(private PortalStore $s){}
+    public static function identity(PortalStore $s,int $booking):string {
+        $row=$s->one('SELECT uid FROM booking_calendar_identity WHERE booking_id=?',[$booking]);
+        if($row)return $row['uid'];
+        $uid=bin2hex(random_bytes(32));
+        $s->run('INSERT INTO booking_calendar_identity(booking_id,uid) VALUES(?,?)',[$booking,$uid]);return $uid;
+    }
+    /** Caller holds the transaction lock. Reset only the same booking/kind, never duplicate. */
+    public static function enqueue(PortalStore $s,int $booking,string $kind,string $due):void {
+        if(!in_array($kind,self::KINDS,true))throw new \InvalidArgumentException('Ungültiger Job.');
+        $s->run("INSERT INTO delivery_jobs(organization_id,booking_id,kind,due_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE due_at=VALUES(due_at),state='pending',processed_at=NULL",[$s->org,$booking,$kind,$due]);
+        $s->run('DELETE a FROM delivery_attempts a JOIN delivery_jobs j ON j.id=a.job_id WHERE j.organization_id=? AND j.booking_id=? AND j.kind=?',[$s->org,$booking,$kind]);
+    }
+    public static function changed(PortalStore $s,int $booking,string $start):void {
+        $s->run("UPDATE delivery_jobs SET state='cancelled' WHERE organization_id=? AND booking_id=? AND kind='confirmation' AND state='pending'",[$s->org,$booking]);
+        if(!$s->enabled('reminders'))return;
+        self::enqueue($s,$booking,'reschedule',gmdate('Y-m-d H:i:s'));
+        self::enqueue($s,$booking,'reminder',gmdate('Y-m-d H:i:s',max(time(),PortalStore::fromUtc($start)->getTimestamp()-86400)));
+    }
+    public static function cancelled(PortalStore $s,int $booking):void {
+        $s->run("UPDATE delivery_jobs SET state='cancelled' WHERE organization_id=? AND booking_id=? AND state='pending'",[$s->org,$booking]);
+        if($s->enabled('reminders'))self::enqueue($s,$booking,'cancellation',gmdate('Y-m-d H:i:s'));
+    }
+    private function job(int $id):array {
+        $s=$this->s;
+        return $s->one('SELECT j.id,j.booking_id,j.kind,j.state,j.due_at,b.slot_id,s.starts_at,s.ends_at,s.status,t.name type_name,c.email,c.display_name,COALESCE(p.public_name,\'Beratungsteam\') advisor_name,(SELECT COUNT(*) FROM slot_revisions h WHERE h.slot_id=s.id) revision FROM delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots s ON s.id=b.slot_id AND s.organization_id=j.organization_id JOIN consultation_types t ON t.id=s.type_id AND t.organization_id=s.organization_id JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN advisor_profiles p ON p.user_id=s.advisor_id AND p.published=1 WHERE j.organization_id=? AND j.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Job nicht verfügbar.');
+    }
+    private function render(array $r):MailMessage {
+        $s=$this->s;$kind=$r['kind'];if(!in_array($kind,self::KINDS,true))throw new \InvalidArgumentException('Jobart fehlt.');
+        $org=$s->organization();$tz=$org['timezone'];$when=$s->display($r['starts_at']).' – '.$s->display($r['ends_at']).' ('.$tz.')';
+        $subject=match($kind){'confirmation'=>'Terminbestätigung','reminder'=>'Terminerinnerung','reschedule'=>'Terminänderung','cancellation'=>'Terminabsage'};
+        $text=$subject."\n\nTermin: ".$r['type_name']."\nZeit: ".$when."\nBeratung: ".$r['advisor_name']."\nOrganisation: ".$org['name']."\n";
+        // Never include private cancellation notes or private advisor email addresses.
+        $uid=self::identity($s,(int)$r['booking_id']);
+        $ics=CalendarInvitation::ics($uid,(int)$r['revision'],$r['type_name'],PortalStore::fromUtc($r['starts_at']),PortalStore::fromUtc($r['ends_at']),$kind==='cancellation');
+        return new MailMessage($r['email'],$subject,$text,$ics);
+    }
+    public function preview(int $id):MailMessage {
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');
+        return $s->transaction(fn()=>$this->render($this->job($id)));
+    }
+    /** A bounded batch with deterministic backoff; exceptions never expose message data. */
+    public function process(int $limit=100,?callable $fixtureRenderer=null):int {
+        $s=$this->s;$s->requireModule('reminders');
+        if($s->user)$s->requireRole('administrator');
+        if($limit<1||$limit>100)throw new \InvalidArgumentException('Ungültige Jobanzahl.');
+        return $s->transaction(function()use($s,$limit,$fixtureRenderer){
+            $s->run("UPDATE delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id SET j.state='cancelled' WHERE j.organization_id=? AND j.state='pending' AND ((j.kind<>'cancellation' AND (sl.status<>'booked' OR sl.starts_at<=UTC_TIMESTAMP())) OR (j.kind='cancellation' AND sl.status<>'cancelled'))",[$s->org]);
+            $jobs=$s->rows("SELECT j.id,COALESCE(a.attempts,0) attempts FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=? AND j.state='pending' AND j.due_at<=UTC_TIMESTAMP() AND (a.result IS NULL OR (a.result='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) ORDER BY j.due_at,j.id LIMIT ".$limit,[$s->org]);
+            $n=0;
+            foreach($jobs as $job){
+                $id=(int)$job['id'];$attempt=(int)$job['attempts']+1;
+                try{
+                    $message=$this->render($this->job($id));
+                    // Fixture hook for CI only, not an SMTP channel; web/cron never passes a callback.
+                    if($fixtureRenderer!==null)$fixtureRenderer($message);
+                    $bytes=strlen($message->mime('stage@example.invalid',hash('sha256','test:'.$id)));
+                    $s->run("INSERT INTO delivery_attempts(job_id,attempts,result,rendered_bytes) VALUES(?,?,'prepared',?) ON DUPLICATE KEY UPDATE attempts=VALUES(attempts),result='prepared',rendered_bytes=VALUES(rendered_bytes),error_code=NULL,next_attempt_at=NULL,updated_at=UTC_TIMESTAMP()",[$id,$attempt,$bytes]);
+                    $s->run("UPDATE delivery_jobs SET state='test_processed',processed_at=UTC_TIMESTAMP() WHERE id=?",[$id]);$n++;
+                }catch(\Throwable){
+                    $result=$attempt>=3?'failed':'retry';$next=$result==='retry'?gmdate('Y-m-d H:i:s',time()+60*(2**($attempt-1))):null;
+                    $s->run("INSERT INTO delivery_attempts(job_id,attempts,result,next_attempt_at,error_code) VALUES(?,?,?,?,'render_failed') ON DUPLICATE KEY UPDATE attempts=VALUES(attempts),result=VALUES(result),next_attempt_at=VALUES(next_attempt_at),error_code=VALUES(error_code),updated_at=UTC_TIMESTAMP()",[$id,$attempt,$result,$next]);
+                    $s->audit('job.'.$result,'delivery_job',$id);
+                }
+            }
+            if($n)$s->audit('jobs.test_prepared','organization',$s->org);return $n;
+        });
+    }
+    public function retry(int $id):void {
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');
+        $s->transaction(function()use($s,$id){
+            $j=$this->job($id);if($j['state']!=='pending'||!$s->one("SELECT job_id FROM delivery_attempts WHERE job_id=? AND result='failed'",[$id]))throw new \InvalidArgumentException('Nur fehlgeschlagene Testjobs wiederholen.');
+            $s->run("DELETE FROM delivery_attempts WHERE job_id=?",[$id]);$s->audit('job.retry_requested','delivery_job',$id);
+        });
+    }
+}

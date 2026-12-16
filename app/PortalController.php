@@ -5,6 +5,7 @@ require_once __DIR__.'/PortalStore.php';
 require_once __DIR__.'/PortalView.php';
 require_once __DIR__.'/PortalImages.php';
 require_once __DIR__.'/ReminderConsent.php';
+require_once __DIR__.'/CalendarWorkspace.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -44,7 +45,7 @@ final class PortalController {
         if($this->allowed('reports'))$counts['Buchungen gesamt']=$s->one('SELECT COUNT(*) n FROM bookings b JOIN consultation_slots s ON s.id=b.slot_id WHERE s.organization_id=?',[$s->org])['n'];
         return $counts;
     }
-    public function page(string $p,string $message='',bool $error=false):string {
+    public function page(string $p,string $message='',bool $error=false,array $filters=[]):string {
         $this->guard($p);$s=$this->s;$org=$s->org;
         $h=match($p){
             'dashboard','reports'=>$this->dashboard($p),
@@ -54,12 +55,12 @@ final class PortalController {
             'types'=>$this->typePage(),
             'landing'=>$this->landing(),
             'profiles'=>$this->profiles(),
-            'calendar'=>$this->calendar(),
+            'calendar'=>$this->calendar($filters),
             'bookings'=>$this->bookings(),
             'questions'=>$this->questions(),
             'contacts'=>$this->contacts(),
             'reminders'=>$this->reminders(),
-            'integrations'=>V::panel('Microsoft Graph / SMTP',($s->graph?'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>':'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Kein Outlook-, Teams- oder E-Mail-Schreibzugriff.</p>'),
+            'integrations'=>V::panel('Microsoft Graph / SMTP',($s->graph?'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>':'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>'),
             'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
             'account'=>V::panel('Passwort ändern',V::form('password',V::field('old','Bisheriges Passwort','','password').V::field('new','Neues Passwort (14–72 Byte)','','password').V::field('confirm','Passwort bestätigen','','password'))),
         };
@@ -118,13 +119,15 @@ final class PortalController {
             $h.=V::panel($name,V::form('profile',V::field('name','Öffentlicher Name',$p['public_name']??'').V::field('email','Öffentliche Kontakt-E-Mail',$p['public_email']??'','email',false).V::field('phone','Öffentliches Telefon',$p['public_phone']??'','tel',false).V::area('bio','Beschreibung',$p['bio']??'').'<label class="check"><input type="checkbox" name="published" value="1"'.(!empty($p['published'])?' checked':'').'> Profil veröffentlichen</label>','Speichern',['id'=>$id]).PortalImages::form($this->s,'internal_avatar',(int)$id,'Internes Profilbild').PortalImages::form($this->s,'public_avatar',(int)$id,'Öffentlicher Avatar'));
         }return $h?:V::panel('Profile','Keine Berater vorhanden.');
     }
-    private function calendar():string{
+    private function calendar(array $filters=[]):string{
         $s=$this->s;$adv=$this->advisors();$days=[1=>'Montag',2=>'Dienstag',3=>'Mittwoch',4=>'Donnerstag',5=>'Freitag',6=>'Samstag',7=>'Sonntag'];
-        $h=V::panel('Arbeitszeiten',V::form('hours_add',V::select('advisor','Berater',$adv).V::select('weekday','Wochentag',$days).V::field('start','Beginn','09:00','time').V::field('end','Ende','17:00','time')));
+        $date=$filters['week']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($filter)||!ctype_digit($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
+        $h=(new CalendarWorkspace($s))->render($date,(int)$filter).V::panel('Arbeitszeiten',V::form('hours_add',V::select('advisor','Berater',$adv).V::select('weekday','Wochentag',$days).V::field('start','Beginn','09:00','time').V::field('end','Ende','17:00','time')));
         [$scope,$args]=$s->scope('h.advisor_id');
         $rows=$s->rows('SELECT h.*,COALESCE(p.public_name,u.email) name FROM working_hours h JOIN users u ON u.id=h.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE h.organization_id=?'.$scope.' ORDER BY name,weekday,start_time',[$s->org,...$args]);
         $h.=$this->list('Arbeitszeitfenster',['Berater','Tag','Beginn','Ende','Aktion'],array_map(fn($r)=>[V::e($r['name']),$days[$r['weekday']],V::e($r['start_time']),V::e($r['end_time']),V::form('hours_remove','','Entfernen',['id'=>$r['id']],true)],$rows));
         $h.=V::panel('Ausnahmen und Sperrzeiten',V::form('block_add',V::select('advisor','Geltungsbereich',($s->role('administrator')?[0=>'Ganze Organisation']:[])+$adv).V::select('kind','Art',['absence'=>'Abwesenheit','holiday'=>'Feiertag','break'=>'Pause','external'=>'Manuelle externe Belegung']).V::field('start','Beginn','','datetime-local').V::field('end','Ende','','datetime-local').V::field('label','Bezeichnung')));
+        if($s->role('administrator'))$h.=V::panel('Feiertage importieren','<p>Eine Zeile pro Datum: JJJJ-MM-TT;Bezeichnung. Ganze lokale Kalendertage, maximal 100. Bei Terminkollision wird der gesamte Import zurückgesetzt.</p>'.V::form('holidays_import',V::area('holidays','Feiertagsliste')));
         [$scope,$args]=$s->role('administrator')?['',[]]:[' AND (b.advisor_id=? OR b.advisor_id IS NULL)',[$s->actor()]];
         $blocks=$s->rows('SELECT b.*,COALESCE(p.public_name,u.email,\'Alle\') name FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=?'.$scope.' ORDER BY starts_at DESC LIMIT 300',[$s->org,...$args]);
         return $h.$this->list('Sperrzeiten',['Geltung','Beginn','Ende','Art','Bezeichnung','Aktion'],array_map(fn($r)=>[V::e($r['name']),V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['kind']),V::e($r['label']),($s->role('administrator')||$r['advisor_id']!==null)?V::form('block_remove','','Entfernen',['id'=>$r['id']],true):'–'],$blocks));
@@ -136,14 +139,23 @@ final class PortalController {
             $h.=V::panel('Einzeltermin erstellen',V::form('slot_create',$f));
             $h.=V::panel('Wiederkehrende Termine', '<p>Alle Termine der Serie werden gemeinsam gespeichert oder bei einem Konflikt vollständig zurückgesetzt.</p>'.V::form('series_create',$f.V::field('until','Bis einschließlich','','date').V::field('weeks','Intervall (Wochen)','1','number')));
         }
+        if($s->enabled('calendar')){
+            $h.=V::panel('Tagesraster erstellen',V::form('slots_generate',V::select('type','Sprechstundentyp',$this->types()).V::select('advisor','Berater',$this->advisors()).V::field('date','Datum','','date').V::field('from','Beginn','09:00','time').V::field('to','Ende','17:00','time').'<label class="check"><input type="checkbox" name="skip" value="1"> Konflikte überspringen, statt komplett abzubrechen</label>'));
+            [$seriesScope,$seriesArgs]=$s->scope('x.advisor_id');
+            $series=$s->rows("SELECT x.id,x.start_date,x.end_date,x.interval_weeks,t.name,COALESCE(p.public_name,u.email) advisor,SUM(CASE WHEN sl.status='open' AND sl.starts_at>UTC_TIMESTAMP() THEN 1 ELSE 0 END) future_open,SUM(CASE WHEN sl.status='booked' AND sl.starts_at>UTC_TIMESTAMP() THEN 1 ELSE 0 END) future_booked FROM session_series x JOIN consultation_types t ON t.id=x.type_id JOIN users u ON u.id=x.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN series_slots ss ON ss.series_id=x.id LEFT JOIN consultation_slots sl ON sl.id=ss.slot_id AND sl.organization_id=x.organization_id WHERE x.organization_id=?".$seriesScope." GROUP BY x.id,x.start_date,x.end_date,x.interval_weeks,t.name,advisor ORDER BY x.start_date DESC LIMIT 200",[$s->org,...$seriesArgs]);
+            $h.=$this->list('Terminserien',['Typ','Berater','Von','Bis','Wochenintervall','Frei (zukünftig)','Gebucht (zukünftig)','Aktion'],array_map(fn($r)=>[V::e($r['name']),V::e($r['advisor']),V::e($r['start_date']),V::e($r['end_date']),V::e($r['interval_weeks']),V::e($r['future_open']),V::e($r['future_booked']),((int)$r['future_open']+(int)$r['future_booked'])?V::form('series_cancel',V::field('reason','Grund').'<label class="check"><input type="checkbox" name="include_booked" value="1"> Auch gebuchte Termine stornieren</label>','Zukünftige Serie stornieren',['id'=>$r['id']],true):'–'],$series));
+        }
         [$scope,$args]=$s->scope('s.advisor_id');
-        $rows=$s->rows("SELECT s.*,t.name type_name,COALESCE(p.public_name,u.email) advisor,c.display_name,c.email,bc.reason FROM consultation_slots s JOIN consultation_types t ON t.id=s.type_id JOIN users u ON u.id=s.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN bookings b ON b.slot_id=s.id LEFT JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id WHERE s.organization_id=?".$scope.' ORDER BY s.starts_at DESC LIMIT 500',[$s->org,...$args]);
+        $rows=$s->rows("SELECT s.*,t.name type_name,COALESCE(p.public_name,u.email) advisor,c.display_name,c.email,bc.reason,b.id booking_id FROM consultation_slots s JOIN consultation_types t ON t.id=s.type_id JOIN users u ON u.id=s.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN bookings b ON b.slot_id=s.id LEFT JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id WHERE s.organization_id=?".$scope.' ORDER BY s.starts_at DESC LIMIT 500',[$s->org,...$args]);
         $data=[];foreach($rows as $r){
-            $action=$r['status']!=='cancelled'?V::form('slot_cancel',V::field('reason','Grund'),'Stornieren',['id'=>$r['id']],true):V::e($r['reason']??'');
+            $future=strtotime($r['starts_at'].' UTC')>time();$action=$r['status']!=='cancelled'&&$future?V::form('slot_cancel',V::field('reason','Grund'),'Stornieren',['id'=>$r['id']],true):V::e($r['reason']??'');
             if($s->role('administrator')&&$s->enabled('calendar')&&$r['status']!=='cancelled'&&strtotime($r['starts_at'].' UTC')>time())$action.=V::form('slot_transfer',V::select('advisor','Vertretung',$this->advisors()),'Übertragen',['id'=>$r['id']]);
+            if($r['status']!=='cancelled'&&$future&&$s->enabled('calendar'))$action.=V::form('slot_reschedule',V::field('start','Neuer Beginn','','datetime-local'),'Termin verschieben',['id'=>$r['id']]);
+            if($r['booking_id'])$action.='<p><a href="?calendar_export='.(int)$r['id'].'">Kalenderdatei (.ics)</a></p>';
             if($r['status']==='open'&&$s->enabled('contacts')&&$s->enabled('calendar')&&strtotime($r['starts_at'].' UTC')>time())$action.=V::form('book_internal',V::field('name','Kontaktname').V::field('email','E-Mail','','email'),'Buchen',['id'=>$r['id'],'type'=>$r['type_id']]);
             $data[]=[V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['type_name']),V::e($r['advisor']),V::badge($r['status']),$s->enabled('contacts')?V::e($r['display_name']??'').' '.V::e($r['email']??''):'–',$action];}
-        return $h.$this->list('Termine und Buchungen',['Beginn','Ende','Typ','Berater','Status','Kontakt','Aktion'],$data);
+        $history=$s->rows('SELECT h.slot_id,h.change_kind,h.old_starts_at,h.new_starts_at,COALESCE(op.public_name,ou.email) old_advisor,COALESCE(np.public_name,nu.email) new_advisor,h.created_at FROM slot_revisions h JOIN consultation_slots s ON s.id=h.slot_id AND s.organization_id=h.organization_id JOIN users ou ON ou.id=h.old_advisor_id JOIN users nu ON nu.id=h.new_advisor_id LEFT JOIN advisor_profiles op ON op.user_id=ou.id LEFT JOIN advisor_profiles np ON np.user_id=nu.id WHERE h.organization_id=?'.$scope.' ORDER BY h.id DESC LIMIT 200',[$s->org,...$args]);
+        return $h.$this->list('Termine und Buchungen',['Beginn','Ende','Typ','Berater','Status','Kontakt','Aktion'],$data).$this->list('Terminänderungen',['Termin-ID','Änderung','Alter Beginn (UTC)','Neuer Beginn (UTC)','Bisheriger Berater','Neuer Berater','Geändert (UTC)'],array_map([self::class,'plain'],$history));
     }
     private function questions():string{
         $s=$this->s;[$scope,$args]=$s->scope('a.advisor_id');
@@ -157,10 +169,17 @@ final class PortalController {
         .$this->list('Kontakte',['Name','E-Mail','Aktion'],array_map(fn($r)=>[V::e($r['display_name']),V::e($r['email']),V::form('contact_rename',V::field('name','Name',$r['display_name']),'Speichern',['id'=>$r['id']])],$rows));
     }
     private function reminders():string{
-        $h=V::panel('Testwarteschlange','<p>Es werden keine Nachrichten versendet. Fällige Einträge werden ausschließlich als Test verarbeitet.</p>'.V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten'));
+        $h=V::panel('Testwarteschlange','<p>Es werden keine Nachrichten versendet. Fällige Einträge werden als Mail- und Kalenderentwurf gerendert. Kein Versand, begrenzte automatische Wiederholungen bei Renderfehlern.</p>'.V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten'));
         $subs=$this->s->rows('SELECT r.id,c.display_name,c.email,t.name,r.status,r.consent_at FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id JOIN consultation_types t ON t.id=r.type_id WHERE c.organization_id=? ORDER BY r.id DESC LIMIT 300',[$this->s->org]);
-        $h.=$this->list('Separate Terminankündigungs-Einwilligungen',['Kontakt','E-Mail','Typ','Status','Bestätigt (UTC)','Aktion'],array_map(fn($r)=>[V::e($r['display_name']),V::e($r['email']),V::e($r['name']),V::badge($r['status']),V::e($r['consent_at']),$r['status']!=='revoked'?V::form('subscription_revoke','','Widerrufen',['id'=>$r['id']],true):'–'],$subs));
-        return $h.$this->list('Jobs',['Buchung','Art','Fällig (UTC)','Status','Verarbeitet (UTC)'],array_map([self::class,'plain'],$this->s->rows('SELECT booking_id,kind,due_at,state,processed_at FROM delivery_jobs WHERE organization_id=? ORDER BY id DESC LIMIT 300',[$this->s->org])));
+        $h.=$this->list('Separate Terminankündigungs-Einwilligungen',['Kontakt','E-Mail','Typ','Status','Bestätigt (UTC)','Aktion'],array_map(fn($r)=>[V::e($r['display_name']),V::e($r['email']),V::e($r['name']),V::badge($r['status']),V::e($r['consent_at']),($r['status']!=='revoked'?V::form('subscription_revoke','','Widerrufen',['id'=>$r['id']],true):'–').(in_array($r['status'],['active','paused'],true)?V::form('subscription_pause','',$r['status']==='active'?'Pausieren':'Fortsetzen',['id'=>$r['id'],'paused'=>$r['status']==='active'?1:0]):'')],$subs));
+        $jobs=$this->s->rows('SELECT j.id,j.booking_id,j.kind,j.due_at,j.state,j.processed_at,a.attempts,a.result,a.next_attempt_at,a.error_code,a.rendered_bytes FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=? ORDER BY j.id DESC LIMIT 300',[$this->s->org]);
+        return $h.$this->list('Jobs',['Buchung','Art','Fällig (UTC)','Status','Versuche','Nächster Versuch (UTC)','Fehlercode','Größe','Aktion'],array_map(fn($r)=>[V::e($r['booking_id']),V::e($r['kind']),V::e($r['due_at']),V::badge($r['state']==='cancelled'?'cancelled':($r['result']??$r['state'])),V::e($r['attempts']??0),V::e($r['next_attempt_at']),V::e($r['error_code']),V::e($r['rendered_bytes']),'<a href="?mail_preview='.(int)$r['id'].'">Entwurf ansehen</a>'.($r['state']==='pending'&&$r['result']==='failed'?V::form('job_retry','','Wiederholen',['id'=>$r['id']]):'')],$jobs));
+    }
+    public function consentPage(string $purpose,string $result=''):string {
+        if(!in_array($purpose,['confirm','revoke'],true))throw new \InvalidArgumentException('Ungültiger Vorgang.');
+        $title=$purpose==='confirm'?'Terminankündigungen bestätigen':'Terminankündigungen abbestellen';
+        $body=$result!==''?'<p class="notice">'.V::e($result).'</p>':'<p>Der Link allein ändert noch keine Einstellung. Bitte bestätigen Sie den Vorgang.</p>'.V::form('consent_'.$purpose,V::field('token','Bestätigungscode','','password'),$purpose==='confirm'?'Einwilligung bestätigen':'Einwilligung widerrufen');
+        return V::shell($title,V::panel($title,$body),$this->s);
     }
     public function publicPage(int $type,bool $preview=false,string $message=''):string {
         $s=$this->s;
@@ -178,7 +197,7 @@ final class PortalController {
                 $h.=V::panel('Termin buchen',$options?V::form('public_book',V::select('slot','Verfügbare Termine ('.$s->organization()['timezone'].')',$options).$contact,'Verbindlich buchen',['type'=>$type]):'<p>Derzeit keine freien Termine.</p>');
             }
             if($s->enabled('reminders')){
-                $h.=V::panel('Künftige Terminankündigungen','<p>Freiwillig und unabhängig von Buchung oder Frage. Im Staging wird keine Bestätigungsmail versendet; eine Anfrage bleibt unbestätigt.</p>'.V::form('public_subscribe',$contact.'<label class="check"><input type="checkbox" name="consent" value="1" required> Ich möchte Terminankündigungen per E-Mail erhalten.</label>','Einwilligung anfragen',['type'=>$type]));
+                $h.=V::panel('Künftige Terminankündigungen','<p>Freiwillig und unabhängig von Buchung oder Frage. Im Staging wird keine Bestätigungsmail versendet; eine Anfrage bleibt unbestätigt. <a href="?consent=revoke">Einwilligung widerrufen</a>.</p>'.V::form('public_subscribe',$contact.'<label class="check"><input type="checkbox" name="consent" value="1" required> Ich möchte Terminankündigungen per E-Mail erhalten.</label>','Einwilligung anfragen',['type'=>$type]));
             }
             if($s->enabled('questions')){
                 $h.=V::panel('Frage stellen',V::form('public_question',$contact.V::field('subject','Betreff').V::area('body','Ihre Frage'),'Frage übermitteln',['type'=>$type]));
@@ -195,8 +214,8 @@ final class PortalController {
             'modules'=>'modules','organization','branding'=>'organization','user_create','user_active','user_role'=>'users',
             'type_create','type_update','type_active','topic_create','topic_active','topic_link','topic_unlink'=>'types',
             'landing_save','landing_unpublish'=>'landing','profile'=>'profiles',
-            'hours_add','hours_remove','block_add','block_remove'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','book_internal'=>'bookings',
-            'question'=>'questions','contact_create','contact_rename'=>'contacts','jobs_test','subscription_revoke'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
+            'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
+            'question'=>'questions','contact_create','contact_rename'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
         $this->guard($page);
         switch($action){
@@ -221,8 +240,12 @@ final class PortalController {
             case 'hours_remove':$s->removeHours($i('id'));break;
             case 'block_add':$s->addBlock($str('advisor')==='0'?null:$i('advisor'),$str('start'),$str('end'),$str('kind'),$str('label'));break;
             case 'block_remove':$s->removeBlock($i('id'));break;
+            case 'holidays_import':$s->importHolidays($str('holidays'));break;
             case 'slot_create':$s->createSlot($i('type'),$i('advisor'),$str('start'));break;
             case 'series_create':$s->series($i('type'),$i('advisor'),$str('start'),$str('until'),$i('weeks'));break;
+            case 'slots_generate':$s->generateDay($i('type'),$i('advisor'),$str('date'),$str('from'),$str('to'),$str('skip')==='1');break;
+            case 'series_cancel':$s->cancelSeries($i('id'),$str('reason'),$str('include_booked')==='1');break;
+            case 'slot_reschedule':$s->reschedule($i('id'),$str('start'));break;
             case 'slot_transfer':$s->transfer($i('id'),$i('advisor'));break;
             case 'slot_cancel':$s->cancelSlot($i('id'),$str('reason'));break;
             case 'book_internal':$s->book($i('type'),$i('id'),$str('email'),$str('name'),false);break;
@@ -230,10 +253,16 @@ final class PortalController {
             case 'contact_create':$s->transaction(function()use($s,$org,$str){$id=Contacts::createOrFind($s->db,$org,$str('email'),$str('name'));$s->audit('contact.saved','contact',$id);});break;
             case 'contact_rename':$s->transaction(function()use($s,$org,$i,$str){$id=$i('id');if(!Contacts::find($s->db,$org,$id))throw new \InvalidArgumentException('Kontakt fehlt.');Contacts::rename($s->db,$org,$id,$str('name'));$s->audit('contact.updated','contact',$id);});break;
             case 'subscription_revoke':(new ReminderConsent($s))->adminRevoke($i('id'));break;
+            case 'job_retry':(new DeliveryQueue($s))->retry($i('id'));break;
+            case 'subscription_pause':(new ReminderConsent($s))->setPaused($i('id'),$str('paused')==='1');break;
             case 'jobs_test':$s->processJobs();break;
             case 'password':if($str('new')!==$str('confirm'))throw new \InvalidArgumentException('Passwörter stimmen nicht überein.');PortalAuth::password($s->db,$s->actor(),$str('old'),$str('new'));$s->audit('password.changed','user',$s->actor());break;
         }
         return $page;
+    }
+    public function mailPreview(int $id):string {
+        $this->guard('reminders');$m=(new DeliveryQueue($this->s))->preview($id);
+        return V::shell('Nachrichtenentwurf',V::panel('Nur Vorschau – nicht versendet','<p><strong>Empfänger:</strong> '.V::e($m->to).'</p><p><strong>Betreff:</strong> '.V::e($m->subject).'</p><div class="prewrap">'.V::e($m->text).'</div>'.($m->calendar!==null?'<p><a href="?mail_ics='.$id.'">Kalenderanhang herunterladen</a></p>':'').'<p><a href="?page=reminders">Zurück zur Warteschlange</a></p>'),$this->s,$this->nav(),'reminders');
     }
     public function export():void{
         $this->guard('contacts');$s=$this->s;

@@ -43,6 +43,14 @@ final class ReminderConsent {
             $s->run('DELETE FROM subscription_tokens WHERE subscription_id=?',[$r['id']]);$s->audit('subscription.revoked','subscription',(int)$r['id']);
         });
     }
+    public function setPaused(int $id,bool $paused):void {
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');
+        $s->transaction(function()use($s,$id,$paused){
+            $r=$s->one('SELECT r.status,r.consent_at FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id WHERE r.id=? AND c.organization_id=?',[$id,$s->org])??throw new \InvalidArgumentException('Eintrag fehlt.');
+            if(!$r['consent_at']||!in_array($r['status'],['active','paused'],true))throw new \InvalidArgumentException('Nur bestätigte Einwilligungen können pausiert werden.');
+            $s->run('UPDATE reminder_subscriptions SET status=? WHERE id=?',[$paused?'paused':'active',$id]);$s->audit($paused?'subscription.paused':'subscription.resumed','subscription',$id);
+        });
+    }
     public function adminRevoke(int $id):void {
         $s=$this->s;$s->requireRole('administrator');
         $s->transaction(function()use($s,$id){
