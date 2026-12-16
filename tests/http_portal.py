@@ -23,7 +23,7 @@ def token(html): return re.search(r'name="csrf" value="([a-f0-9]{64})"', html).g
 def get(client, path=""): return request(client, path)
 def post(client, html, action, expected=200, **fields):
     status, page, _ = request(client, "", {"csrf":token(html), "action":action, **fields})
-    if status != expected: raise AssertionError(f"{action}: {status} expected {expected}; {page[:250]}")
+    if status != expected: raise AssertionError(f"{action}: {status} expected {expected}; {page[-800:]}")
     return page
 admin = browser()
 status, setup, headers = get(admin)
@@ -42,7 +42,7 @@ post(admin, login, "login", 401, email="webadmin@example.invalid", password="wro
 dashboard=post(admin,get(admin)[1],"login",email="webadmin@example.invalid",password=PASS)
 check("Dashboard" in dashboard and "CI Webspace" in dashboard, "Admin authenticated")
 page=get(admin,"?page=modules")[1]
-post(admin,page,"modules",modules=["consultations","appointments","contacts","questions","calendar","reminders","reports"])
+post(admin,page,"modules",**{"modules[]":["consultations","appointments","contacts","questions","calendar","reminders","reports"]})
 check(get(admin,"?page=integrations")[0]==403, "Disabled module direct GET denied")
 page=get(admin,"?page=users")[1]
 post(admin,page,"user_create",email="webadvisor@example.invalid",password=PASS,role="advisor")
@@ -100,7 +100,7 @@ page=get(admin,"?page=bookings")[1]
 post(admin,page,"slot_cancel",id=slot,reason="CI cancelled")
 check("Storniert" in get(admin,"?page=bookings")[1],"Booking cancelled")
 page=get(admin,"?page=modules")[1]
-post(admin,page,"modules",modules=["consultations","contacts"])
+post(admin,page,"modules",**{"modules[]":["consultations","contacts"]})
 check(get(admin,"?page=questions")[0]==403,"Module disabled on direct route")
 landing=get(guest,"?public="+type_id)[1]
 check("Frage übermitteln" not in landing,"Disabled public form hidden")

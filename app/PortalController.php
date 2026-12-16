@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/PortalStore.php';
 require_once __DIR__.'/PortalView.php';
+require_once __DIR__.'/PortalImages.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -74,7 +75,7 @@ final class PortalController {
     private function organization():string{
         $o=$this->s->organization();$b=Organization::settings($this->s->db,$this->s->org);
         return V::panel('Stammdaten',V::form('organization',V::field('name','Organisationsname',$o['name']).V::field('timezone','IANA-Zeitzone',$o['timezone'])))
-        .V::panel('Erscheinungsbild',V::form('branding',V::field('brand_name','Anzeigename',$b['brand_name']??$o['name']).V::field('primary_color','Primärfarbe',$b['primary_color']??'#1769d2','color').V::field('secondary_color','Sidebarfarbe',$b['secondary_color']??'#0b1f38','color').V::select('theme','Darstellung',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$b['theme']??'system').V::select('density','Dichte',['comfortable'=>'Komfortabel','compact'=>'Kompakt'],$b['density']??'comfortable')));
+        .V::panel('Organisationslogo',PortalImages::form($this->s,'organization_logo',$this->s->org,'Logo')).V::panel('Erscheinungsbild',V::form('branding',V::field('brand_name','Anzeigename',$b['brand_name']??$o['name']).V::field('primary_color','Primärfarbe',$b['primary_color']??'#1769d2','color').V::field('secondary_color','Sidebarfarbe',$b['secondary_color']??'#0b1f38','color').V::select('theme','Darstellung',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$b['theme']??'system').V::select('density','Dichte',['comfortable'=>'Komfortabel','compact'=>'Kompakt'],$b['density']??'comfortable')));
     }
     private function modules():string{
         $s=$this->s;$values=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');$f='';
@@ -113,7 +114,7 @@ final class PortalController {
     private function profiles():string{
         $h='';foreach($this->advisors() as $id=>$name){
             $p=$this->s->one('SELECT * FROM advisor_profiles WHERE user_id=?',[$id])??[];
-            $h.=V::panel($name,V::form('profile',V::field('name','Öffentlicher Name',$p['public_name']??'').V::field('email','Öffentliche Kontakt-E-Mail',$p['public_email']??'','email',false).V::field('phone','Öffentliches Telefon',$p['public_phone']??'','tel',false).V::area('bio','Beschreibung',$p['bio']??'').'<label class="check"><input type="checkbox" name="published" value="1"'.(!empty($p['published'])?' checked':'').'> Profil veröffentlichen</label>','Speichern',['id'=>$id]));
+            $h.=V::panel($name,V::form('profile',V::field('name','Öffentlicher Name',$p['public_name']??'').V::field('email','Öffentliche Kontakt-E-Mail',$p['public_email']??'','email',false).V::field('phone','Öffentliches Telefon',$p['public_phone']??'','tel',false).V::area('bio','Beschreibung',$p['bio']??'').'<label class="check"><input type="checkbox" name="published" value="1"'.(!empty($p['published'])?' checked':'').'> Profil veröffentlichen</label>','Speichern',['id'=>$id]).PortalImages::form($this->s,'internal_avatar',(int)$id,'Internes Profilbild').PortalImages::form($this->s,'public_avatar',(int)$id,'Öffentlicher Avatar'));
         }return $h?:V::panel('Profile','Keine Berater vorhanden.');
     }
     private function calendar():string{
@@ -138,6 +139,7 @@ final class PortalController {
         $rows=$s->rows("SELECT s.*,t.name type_name,COALESCE(p.public_name,u.email) advisor,c.display_name,c.email,bc.reason FROM consultation_slots s JOIN consultation_types t ON t.id=s.type_id JOIN users u ON u.id=s.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN bookings b ON b.slot_id=s.id LEFT JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id WHERE s.organization_id=?".$scope.' ORDER BY s.starts_at DESC LIMIT 500',[$s->org,...$args]);
         $data=[];foreach($rows as $r){
             $action=$r['status']!=='cancelled'?V::form('slot_cancel',V::field('reason','Grund'),'Stornieren',['id'=>$r['id']],true):V::e($r['reason']??'');
+            if($s->role('administrator')&&$s->enabled('calendar')&&$r['status']!=='cancelled'&&strtotime($r['starts_at'].' UTC')>time())$action.=V::form('slot_transfer',V::select('advisor','Vertretung',$this->advisors()),'Übertragen',['id'=>$r['id']]);
             if($r['status']==='open'&&$s->enabled('contacts')&&$s->enabled('calendar')&&strtotime($r['starts_at'].' UTC')>time())$action.=V::form('book_internal',V::field('name','Kontaktname').V::field('email','E-Mail','','email'),'Buchen',['id'=>$r['id'],'type'=>$r['type_id']]);
             $data[]=[V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['type_name']),V::e($r['advisor']),V::badge($r['status']),$s->enabled('contacts')?V::e($r['display_name']??'').' '.V::e($r['email']??''):'–',$action];}
         return $h.$this->list('Termine und Buchungen',['Beginn','Ende','Typ','Berater','Status','Kontakt','Aktion'],$data);
@@ -165,8 +167,8 @@ final class PortalController {
         $topics=$s->rows('SELECT c.name FROM consultation_topics c JOIN type_topics x ON x.topic_id=c.id WHERE c.organization_id=? AND c.active=1 AND x.type_id=? ORDER BY c.name',[$s->org,$type]);
         if($topics)$h.=V::panel('Beratungsthemen','<ul>'.implode('',array_map(fn($r)=>'<li>'.V::e($r['name']).'</li>',$topics)).'</ul>');
         if(!$preview){
-            $profiles=$s->rows("SELECT DISTINCT p.public_name,p.public_email,p.public_phone,p.bio FROM advisor_profiles p JOIN users u ON u.id=p.user_id AND u.active=1 JOIN consultation_slots s ON s.advisor_id=u.id AND s.organization_id=u.organization_id WHERE u.organization_id=? AND p.published=1 AND s.type_id=? AND s.status<>'cancelled' ORDER BY p.public_name",[$s->org,$type]);
-            foreach($profiles as $p)$h.=V::panel($p['public_name'],'<div class="prewrap">'.V::e($p['bio']).'</div><p>'.V::e($p['public_email']).' '.V::e($p['public_phone']).'</p>');
+            $profiles=$s->rows("SELECT DISTINCT p.user_id,p.public_name,p.public_email,p.public_phone,p.bio FROM advisor_profiles p JOIN users u ON u.id=p.user_id AND u.active=1 JOIN consultation_slots s ON s.advisor_id=u.id AND s.organization_id=u.organization_id WHERE u.organization_id=? AND p.published=1 AND s.type_id=? AND s.status<>'cancelled' ORDER BY p.public_name",[$s->org,$type]);
+            foreach($profiles as $p)$h.=V::panel($p['public_name'],(PortalImages::exists($s,'public_avatar',(int)$p['user_id'])?'<img class="preview-image" alt="Öffentlicher Avatar" src="?image=public_avatar&amp;owner='.(int)$p['user_id'].'">':'').'<div class="prewrap">'.V::e($p['bio']).'</div><p>'.V::e($p['public_email']).' '.V::e($p['public_phone']).'</p>');
             $contact=V::field('name','Name').V::field('email','E-Mail','','email').'<label class="check"><input type="checkbox" name="privacy" value="1" required> Datenschutzhinweise zur Kenntnis genommen.</label>';
             if($s->enabled('appointments')&&$s->enabled('calendar')&&$s->enabled('contacts')){
                 $options=[];foreach($s->publicSlots($type) as $r)$options[$r['id']]=$s->display($r['starts_at']).' – '.$r['advisor'];
@@ -187,7 +189,7 @@ final class PortalController {
             'modules'=>'modules','organization','branding'=>'organization','user_create','user_active','user_role'=>'users',
             'type_create','type_update','type_active','topic_create','topic_active','topic_link','topic_unlink'=>'types',
             'landing_save','landing_unpublish'=>'landing','profile'=>'profiles',
-            'hours_add','hours_remove','block_add','block_remove'=>'calendar','slot_create','series_create','slot_cancel','book_internal'=>'bookings',
+            'hours_add','hours_remove','block_add','block_remove'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','book_internal'=>'bookings',
             'question'=>'questions','contact_create','contact_rename'=>'contacts','jobs_test'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
         $this->guard($page);
@@ -215,6 +217,7 @@ final class PortalController {
             case 'block_remove':$s->removeBlock($i('id'));break;
             case 'slot_create':$s->createSlot($i('type'),$i('advisor'),$str('start'));break;
             case 'series_create':$s->series($i('type'),$i('advisor'),$str('start'),$str('until'),$i('weeks'));break;
+            case 'slot_transfer':$s->transfer($i('id'),$i('advisor'));break;
             case 'slot_cancel':$s->cancelSlot($i('id'),$str('reason'));break;
             case 'book_internal':$s->book($i('type'),$i('id'),$str('email'),$str('name'),false);break;
             case 'question':$s->question($i('id'),$str('status'),in_array($str('advisor'),['','0'],true)?null:$i('advisor'));break;

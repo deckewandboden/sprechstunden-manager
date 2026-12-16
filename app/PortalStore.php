@@ -201,6 +201,18 @@ final class PortalStore {
             $this->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$id]);$this->audit('slot.cancelled','slot',$id);
         });
     }
+    public function transfer(int $slot,int $target):void {
+        $this->requireRole('administrator');$this->requireModule('calendar');
+        $this->transaction(function()use($slot,$target){
+            $r=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND id=? AND status<>'cancelled' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$slot])??throw new \InvalidArgumentException('Termin nicht verfügbar.');
+            $this->advisor($target);
+            if((int)$r['advisor_id']===$target)throw new \InvalidArgumentException('Bereits diesem Berater zugeordnet.');
+            if(!$this->availability($target,self::fromUtc($r['starts_at']),self::fromUtc($r['ends_at'])))throw new \InvalidArgumentException('Vertretung nicht verfügbar.');
+            if($this->one("SELECT id FROM consultation_slots WHERE advisor_id=? AND status<>'cancelled' AND starts_at<? AND ends_at>? AND id<>? LIMIT 1",[$target,$r['ends_at'],$r['starts_at'],$slot]))throw new \InvalidArgumentException('Vertretung hat einen Terminkonflikt.');
+            $this->run('UPDATE consultation_slots SET advisor_id=? WHERE id=?',[$target,$slot]);
+            $this->audit('slot.transferred','slot',$slot);
+        });
+    }
     public function publicSlots(int $type):array {
         $this->publicLanding($type);$this->requireModule('appointments');$this->requireModule('calendar');
         $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND s.starts_at>UTC_TIMESTAMP() AND s.starts_at<DATE_ADD(UTC_TIMESTAMP(),INTERVAL 90 DAY) ORDER BY s.starts_at LIMIT 200",[$this->org,$type]);

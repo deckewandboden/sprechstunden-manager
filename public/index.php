@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -39,6 +39,23 @@ try {
     // Security::user clears anonymous sessions; preserve CSRF for subsequent anonymous form submissions.
     $s=new PortalStore($db,$org,$user);$controller=new PortalController($s);
     $action=$post?$input($_POST,'action'):'';
+    if(!$post&&isset($_GET['image'])){
+        $image=PortalImages::read($s,$input($_GET,'image'),PortalStore::positive($input($_GET,'owner')));
+        if(!$image){http_response_code(404);exit;}
+        header('Content-Type: '.$image['mime']);header('Content-Length: '.strlen($image['image_data']));echo $image['image_data'];exit;
+    }
+    if($post&&in_array($action,['image_upload','image_remove'],true)){
+        $kind=$input($_POST,'kind');$owner=PortalStore::positive($input($_POST,'owner'));
+        PortalImages::permitted($s,$kind,$owner);
+        if($action==='image_upload'){
+            $file=$_FILES['image']??null;
+            if(!$file||$file['error']!==UPLOAD_ERR_OK||$file['size']>3145728||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültiger Bild-Upload.');
+            $data=file_get_contents($file['tmp_name']);if($data===false)throw new \InvalidArgumentException('Bild nicht lesbar.');
+            PortalImages::save($s,$kind,$owner,$data);
+        }else PortalImages::remove($s,$kind,$owner);
+        $_SESSION['notice']='Bild aktualisiert.';$redirect('?page='.($kind==='organization_logo'?'organization':'profiles'));
+    }
+
     if($post&&$action==='login'){
         if(!PortalAuth::login($db,$input($_POST,'email'),$input($_POST,'password'),$_SERVER['REMOTE_ADDR']??'')){http_response_code(401);echo $login('Anmeldung fehlgeschlagen.');exit;}
         $redirect('?page=dashboard');

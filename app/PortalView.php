@@ -29,16 +29,16 @@ final class PortalView {
     public static function badge(string $s):string{return '<span class="badge">'.self::e(['open'=>'Offen','booked'=>'Gebucht','cancelled'=>'Storniert','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen','pending'=>'Ausstehend','test_processed'=>'Test verarbeitet'][$s]??$s).'</span>';}
     public static function shell(string $title,string $body,?PortalStore $s=null,array $nav=[],string $active='',string $message='',bool $error=false):string {
         $brand=$s?->organization()['name']??'SprechstundenManager';$settings=$s?Organization::settings($s->db,$s->org):[];
-        $name=$settings['brand_name']??$brand;$theme=$settings['theme']??'system';$density=$settings['density']??'comfortable';
+        $name=$settings['brand_name']??$brand;$logo=$s&&PortalImages::exists($s,'organization_logo',$s->org)?'<img class="brand-logo" alt="'.self::e($name).'" src="?image=organization_logo&amp;owner='.$s->org.'">':'';$theme=$settings['theme']??'system';$density=$settings['density']??'comfortable';
         if(!in_array($theme,['light','dark','system'],true))$theme='system';if(!in_array($density,['comfortable','compact'],true))$density='comfortable';
         $css='';foreach(['primary_color'=>'--primary','secondary_color'=>'--sidebar'] as $k=>$v)if(preg_match('/^#[a-f0-9]{6}$/iD',$settings[$k]??''))$css.=$v.':'.$settings[$k].';';
         $h='<!doctype html><html lang="de" data-theme="'.self::e($theme).'" data-density="'.self::e($density).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.self::e($title.' – '.$name).'</title><link rel="stylesheet" href="assets/portal.css"><script defer src="assets/portal.js"></script></head><body>';
         if($css)$h.='<div hidden id="brand-colors" data-colors="'.self::e($css).'"></div>';
         if($nav){
-            $h.='<div class="layout"><aside class="sidebar" id="sidebar"><a class="brand" href="?page=dashboard">'.self::e($name).'<small>SprechstundenManager</small></a><nav aria-label="Hauptnavigation">';
+            $h.='<div class="layout"><aside class="sidebar" id="sidebar"><a class="brand" href="?page=dashboard">'.($logo?:self::e($name)).'<small>SprechstundenManager</small></a><nav aria-label="Hauptnavigation">';
             foreach($nav as $group=>$items){$h.='<details open><summary>'.self::e($group).'</summary>';foreach($items as $key=>$label)$h.='<a class="nav-item'.($key===$active?' active':'').'"'.($key===$active?' aria-current="page"':'').' href="?page='.self::e($key).'">'.self::e($label).'</a>';$h.='</details>';}
             $h.='</nav></aside><div class="workspace"><header class="topbar"><button type="button" id="nav-toggle" aria-controls="sidebar" aria-expanded="false">☰ Menü</button><strong>'.self::e($title).'</strong><details class="user-menu"><summary>'.self::e($s?->user['email']??'').'</summary><a href="?page=account">Mein Konto</a>'.self::form('logout','','Abmelden').'</details></header><main id="main"><h1>'.self::e($title).'</h1>';
-        }else $h.='<header class="public-header"><a class="brand" href="./">'.self::e($name).'</a></header><main class="public"><h1>'.self::e($title).'</h1>';
+        }else $h.='<header class="public-header"><a class="brand" href="./">'.($logo?:self::e($name)).'</a></header><main class="public"><h1>'.self::e($title).'</h1>';
         if($message!=='')$h.='<div role="'.($error?'alert':'status').'" class="notice'.($error?' error':'').'">'.self::e($message).'</div>';
         $h.=$body.'</main><footer> SprechstundenManager · R08 · Staging / kein externer Versand</footer>';
         if($nav)$h.='</div></div>';
