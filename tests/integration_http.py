@@ -76,6 +76,8 @@ try:
     anon=client();h=ok(request(anon,'landing',{'slug':'ki-beratung','topic':1,'day':day.isoformat()}),'KI Beratung')
     assert 'advisor@example.invalid' not in h and 'admin@example.invalid' not in h
     assert 'https://example.invalid/privacy' in h
+    assert 'data-countdown=' in h and 'Termin speichern' in h
+    ics=ok(request(anon,'session-ics',{'slug':'ki-beratung'}),'BEGIN:VCALENDAR');assert 'BEGIN:VEVENT' in ics and 'teams.microsoft.com' not in ics
     assert '<option value="11:00"' not in h and '<option value="12:30"' not in h and '<option value="14:00"' in h
     passed('draft remains private; published legal links; login email masked; slot exclusion')
     save(a,'landing-config',{**cfg,'mode':'draft','intro':'Nur neuer Entwurf'},{'id':1})

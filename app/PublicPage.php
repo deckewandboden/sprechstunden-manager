@@ -21,7 +21,9 @@ function landingRender(PDO $p,int $type,array $cfg,bool $preview=false,string $m
                 echo '<section class="hero"><div><h1>'.e($cfg['title']).'</h1><p class="sm-description">'.e($cfg['intro']).'</p><strong>'.e($cfg['claim']).'</strong></div>'.($photo&&in_array('advisor',$cfg['modules'],true)?'<div class="sm-portrait">'.$photo.'</div>':'').'</section>';break;
             case 'appointment':
                 echo '<section class="block"><h2>Nächste Sprechstunde</h2>';
-                if($up){echo '<h3>'.e(localString($p,$up['starts_at'])).' – '.e((new DateTimeImmutable($up['ends_at'],utc()))->setTimezone(zone($p))->format('H:i')).' Uhr</h3>';
+                if($up){$local=(new DateTimeImmutable($up['starts_at'],utc()))->setTimezone(zone($p));$weekday=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][(int)$local->format('N')-1];
+                    echo '<h3>'.e($weekday.', '.$local->format('d.m.Y · H:i')).' – '.e((new DateTimeImmutable($up['ends_at'],utc()))->setTimezone(zone($p))->format('H:i')).' Uhr</h3>';
+                    if(!$preview){$start=(new DateTimeImmutable($up['starts_at'],utc()))->getTimestamp();$end=(new DateTimeImmutable($up['ends_at'],utc()))->getTimestamp();echo '<p class="sm-countdown" data-countdown="'.e($start).'" data-end="'.e($end).'"></p>'.linkBtn('Termin speichern','session-ics',['slug'=>$slug]);}
                     if($up['location'])echo '<p>Ort: '.e($up['location']).'</p>';
                     if(!$preview&&$up['join_url']&&$up['starts_at']<=gmdate('Y-m-d H:i:s')&&$up['ends_at']>gmdate('Y-m-d H:i:s'))echo '<a class="primary-button" target="_blank" rel="noopener noreferrer" href="'.e($up['join_url']).'">Jetzt teilnehmen</a>';
                     elseif($up['join_url']||!$up['location'])echo '<button disabled>Teilnahme noch nicht geöffnet</button>';
@@ -78,4 +80,26 @@ function publicSubmit(PDO $p,int $type,string $action,array $a): string {
         case 'public-reminder':publicReminder($p,$type,$a);return 'Ihre Vormerkung wurde erfasst. Es ist noch kein E-Mail-Versand aktiv.';
         default:throw new InputError('Formular nicht verfügbar.');
     }
+}
+
+function icsEscape(string $s): string {
+    return str_replace(["\\","\r\n","\r","\n",";",","],["\\\\","\\n","\\n","\\n","\\;","\\,"],$s);
+}
+function icsFold(string $line): string {
+    $out='';$remaining=$line;$limit=75;
+    while(strlen($remaining)>$limit){
+        $part=mb_strcut($remaining,0,$limit,'UTF-8');
+        $out.=$part."\r\n ";$remaining=substr($remaining,strlen($part));$limit=74;
+    }
+    return $out.$remaining;
+}
+function sessionIcs(PDO $p,int $type,array $cfg,string $slug): never {
+    if(!in_array('appointment',$cfg['modules'],true))throw new Denied('Termin nicht veröffentlicht.');
+    $up=nextSession($p,$type);if(!$up)throw new Denied('Kein aktueller Termin.');
+    $format=fn(string $d)=>(new DateTimeImmutable($d,utc()))->format('Ymd\\THis\\Z');
+    $lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SprechstundenManager//DE','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:'.hash('sha256',realpath(ROOT).':'.$up['id']).'@sprechstunden-manager','DTSTAMP:'.gmdate('Ymd\\THis\\Z'),'DTSTART:'.$format($up['starts_at']),'DTEND:'.$format($up['ends_at']),'SUMMARY:'.icsEscape($cfg['title']),'DESCRIPTION:'.icsEscape('Teilnahmelink zur Sprechstunde auf der veröffentlichten Landingpage öffnen.')];
+    if($up['location'])$lines[]='LOCATION:'.icsEscape($up['location']);
+    $lines[]='END:VEVENT';$lines[]='END:VCALENDAR';
+    header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="'.$slug.'.ics"');
+    echo implode("\r\n",array_map(__NAMESPACE__.'\\icsFold',$lines))."\r\n";exit;
 }

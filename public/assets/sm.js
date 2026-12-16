@@ -20,6 +20,14 @@ document.addEventListener('DOMContentLoaded',()=>{
     const next=f.querySelector('[data-next]'),first=f.querySelector('[data-question-text]'),details=f.querySelector('[data-details]');details.hidden=true;next.hidden=false;
     next.addEventListener('click',()=>{if(first.reportValidity()){details.hidden=false;next.hidden=true;details.querySelector('input').focus();}});
   }
+  for(const el of document.querySelectorAll('[data-countdown]')){
+    const update=()=>{const now=Math.floor(Date.now()/1000),start=Number(el.dataset.countdown),end=Number(el.dataset.end);
+      if(now>=end){el.textContent='Sprechstunde beendet. Bitte Seite aktualisieren.';return;}
+      if(now>=start){el.textContent='Die Sprechstunde läuft jetzt.';return;}
+      const minutes=Math.ceil((start-now)/60),days=Math.floor(minutes/1440),hours=Math.floor((minutes%1440)/60),mins=minutes%60;
+      el.textContent='Noch '+(days?days+(days===1?' Tag, ':' Tage, '):'')+(hours?hours+' Std. ':'')+mins+' Min.';
+    };update();setInterval(update,15000);
+  }
   function theme(){const mode=document.documentElement.dataset.themeMode;document.documentElement.dataset.theme=mode==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):mode;}
   theme();matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);
 });

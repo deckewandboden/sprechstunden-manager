@@ -37,6 +37,7 @@ try {
         $slug=text($_GET,'slug',120);$id=typeBySlug($p,$slug);$cfg=publishedPage($p,$id);if(!in_array('advisor',$cfg['modules'],true))throw new Denied('Kein öffentliches Bild.');
         $up=nextSession($p,$id);$t=one($p,'SELECT advisor_id FROM sm_types WHERE id=?',[$id]);$pr=publicProfile($p,(int)($up['advisor_id']??$t['advisor_id']));serveImage($pr['avatar']);
     }
+    if($route==='session-ics'){if(post())throw new Denied('Ungültige Anfrage.');$slug=text($_GET,'slug',120);$id=typeBySlug($p,$slug);sessionIcs($p,$id,publishedPage($p,$id),$slug);}
     if($route==='landing'){
         $slug=text($_GET,'slug',120);$publicType=typeBySlug($p,$slug);$publicConfig=publishedPage($p,$publicType);
         if(post()){$msg=publicSubmit($p,$publicType,text($_POST,'action',50),$_POST);flash($msg);redirect('landing',['slug'=>$slug]);}

@@ -4,6 +4,7 @@ namespace SM;
 require __DIR__.'/../app/Core.php';
 require __DIR__.'/../app/Schedule.php';
 require __DIR__.'/../app/Domain.php';
+require __DIR__.'/../app/PublicPage.php';
 $n=0;
 function test(string $label,callable $fn): void {global $n;if(!$fn())throw new \RuntimeException('FAIL '.$label);$n++;echo "PASS $label\n";}
 function rejects(callable $fn): bool {try{$fn();return false;}catch(InputError|Denied){return true;}}
@@ -27,4 +28,6 @@ test('short password',fn()=>rejects(fn()=>password(['password'=>'tiny'])));
 test('password not trimmed',fn()=>password(['password'=>' Long enough! '])===' Long enough! ');
 test('zero ID',fn()=>integer(['id'=>'0'],'id',0)===0);
 test('bad integer array',fn()=>rejects(fn()=>integer(['id'=>[]],'id')));
+test('calendar escaping',fn()=>icsEscape("A,B;C\nD")==='A\\,B\\;C\\nD');
+test('calendar folding',fn()=>max(array_map('strlen',explode("\r\n",icsFold(str_repeat('ü',90)))))<=75);
 echo "$n unit tests PASS\n";
