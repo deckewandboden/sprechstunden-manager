@@ -36,3 +36,4 @@ jobs:
           php tests/foundation.php
           php tests/installer.php
           php tests/config.php
+          php tests/security.php
