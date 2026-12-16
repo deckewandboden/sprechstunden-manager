@@ -39,3 +39,4 @@ jobs:
           php tests/security.php
           php tests/modules.php
           php tests/slots.php
+          php tests/bookings.php
