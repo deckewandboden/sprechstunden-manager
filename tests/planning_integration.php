@@ -67,4 +67,10 @@ $earlier=nextSession($p,1);verify($earlier!==null&&$earlier['status']==='schedul
 $h=germanHolidays(2027,'NW');verify($h['2027-03-26']==='Karfreitag'&&isset($h['2027-05-27'])&&!isset($h['2027-03-08']),'state holiday dates');
 $ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270610\r\nDTEND;VALUE=DATE:20270612\r\nSUMMARY:Testferien\r\nEND:VEVENT\r\nEND:VCALENDAR";
 verify(schoolIcs($ics)===[['2027-06-10','2027-06-11','Testferien']]&&mustReject(fn()=>schoolIcs(str_replace('SUMMARY:','RRULE:FREQ=YEARLY'."\r\n".'SUMMARY:',$ics))),'school ICS exclusive end and recurrence rejection');
+// Verify actual new calendar routes cannot fall back to local availability when the substitute has no token.
+run($p,"UPDATE sm_graph_config SET mode='read' WHERE id=1");
+verify(mustReject(fn()=>slots($p,$topic,$third)),'substitute calendar connection missing blocks availability');
+$beforeSeries=(int)scalar($p,'SELECT COUNT(*) FROM sm_series');
+verify(mustReject(fn()=>createSeries($p,$u,array_replace($series,['first_day'=>$third,'last_day'=>$third,'start'=>'15:00','end'=>'16:00'])))&&(int)scalar($p,'SELECT COUNT(*) FROM sm_series')===$beforeSeries,'Graph series preflight failure rolls back even if dates otherwise available');
+run($p,"UPDATE sm_graph_config SET mode='off' WHERE id=1");
 echo "$n planning integration groups PASS\n";

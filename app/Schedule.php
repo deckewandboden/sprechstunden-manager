@@ -77,7 +77,7 @@ function assertExistingSlots(PDO $p,int $id): void {
     foreach(rows($p,"SELECT id,starts_at,ends_at FROM sm_sessions WHERE advisor_id=? AND ends_at>UTC_TIMESTAMP() AND status='scheduled'",[$id]) as $s)
         if(!slotAvailable($p,$id,$s['starts_at'],$s['ends_at'],(int)$s['id']))throw new InputError('Bestehende Sprechstunde betroffen. Bitte zuerst umplanen oder absagen.');
     foreach(rows($p,"SELECT id,starts_at,ends_at FROM sm_bookings WHERE advisor_id=? AND ends_at>UTC_TIMESTAMP() AND status<>'cancelled'",[$id]) as $s)
-        if(!slotAvailable($p,$id,$s['starts_at'],$s['ends_at'],0,(int)$s['id']))throw new InputError('Bestehende Beratung betroffen. Bitte zuerst absagen.');
+        if(!slotAvailable($p,$id,$s['starts_at'],$s['ends_at'],0,(int)$s['id']))throw new InputError('Bestehende Beratung betroffen. Bitte zuerst umbuchen oder absagen.');
 }
 function deleteWorktime(PDO $p,array $u,array $a): void {
     needModule($p,'calendar');needWrite($u);$id=integer($a,'user_id');own($u,$id);$day=integer($a,'weekday',1,7);

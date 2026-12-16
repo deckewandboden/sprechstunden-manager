@@ -86,7 +86,7 @@ try:
     ok(form(anon,'landing',q,{'slug':'ki-beratung'}),'Ihre Frage wurde gespeichert')
     ok(request(b,'questions'),'Eine Frage zur KI');assert 'Eine Frage zur KI' not in ok(request(r,'questions'))
     passed('public question persistence and ownership')
-    data={'action':'public-booking','topic':1,'date':day.isoformat(),'time':'14:00','website_trap':'',**contact('visitor@example.invalid')}
+    data={'action':'public-booking','topic':1,'date':day.isoformat(),'time':'14:00','expected_advisor':2,'website_trap':'',**contact('visitor@example.invalid')}
     def book(mail):
         c=client();d={**data,'email':mail};return form(c,'landing',d,{'slug':'ki-beratung','topic':1,'day':day.isoformat()})
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -116,6 +116,31 @@ try:
     assert 'Änderung gespeichert.' not in denied
     save(a,'integrations',{**graph_cfg,'mode':'off','client_secret':''})
     passed('Graph config role restrictions, secret masked, write opt-in, callback state and fail-closed public booking')
+    # R10 HTTP control-path regression: post through real forms with role/CSRF checks.
+    work=dict(action='save-org-worktime',weekday=day.isoweekday(),starts='09:00',ends='18:00',pause_start='12:00',pause_end='13:00')
+    save(a,'worktime',work)
+    h=ok(request(a,'worktime',{'user_id':2}),'Wirksamer Wochenplan')
+    assert 'Organisationsweiter Wochenplan' in h
+    denied=ok(form(b,'worktime',work),'Nur für Administratoren')
+    assert 'Änderung gespeichert.' not in denied
+    save(a,'worktime',dict(action='worktime-mode',user_id=1,mode='organization'))
+    save(a,'worktime',dict(action='worktime-mode',user_id=1,mode='individual'))
+    passed('R10 organization hours, mode controls, role restrictions')
+    save(a,'closed',dict(action='save-region',region='NW'))
+    d=day+dt.timedelta(days=63)
+    save(a,'closed',dict(action='save-period',id=0,region='NW',kind='school',starts=d.isoformat(),ends=d.isoformat(),title='Testferien HTTP',source=''))
+    ok(request(a,'closed'),'Testferien HTTP')
+    assert request(b,'closed')[0]==403
+    h=save(a,'sessions',dict(action='create-series',type_id=1,advisor_id=2,first_day=d.isoformat(),last_day=(d+dt.timedelta(days=7)).isoformat(),every_weeks=1,start='11:00',end='12:00',location='Testserie HTTP'))
+    assert 'Seriendetails' in h and d.isoformat() in h and (d+dt.timedelta(days=7)).isoformat() in h
+    denied=ok(form(b,'sessions',dict(action='create-series',type_id=1,advisor_id=2,first_day=d.isoformat(),last_day=d.isoformat(),every_weeks=1,start='15:00',end='16:00',location='')),'Nur für Administratoren')
+    assert 'Änderung gespeichert.' not in denied
+    passed('R10 series UI, holiday region, information-only school days, admin-only mutation')
+    ok(request(a,'bookings',{'move':1}),'Beratungstermin umbuchen')
+    save(a,'bookings',dict(action='reschedule-booking',id=1,advisor_id=2,date=day.isoformat(),time='14:15'))
+    save(a,'bookings',dict(action='reschedule-booking',id=1,advisor_id=2,date=day.isoformat(),time='14:00'))
+    save(a,'bookings',dict(action='confirm-booking',id=1))
+    passed('R10 reschedule via HTTP preserves booking and requires reconfirmation')
     # Unpublish/open route must deny, not simply hide buttons.
     save(a,'landing-config',{**cfg,'mode':'unpublish'},{'id':1})
     assert request(anon,'landing',{'slug':'ki-beratung'})[0]==403

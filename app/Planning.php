@@ -24,7 +24,7 @@ function saveWorktimeMode(PDO $p,array $u,array $a): void {
     schedulingTx($p,function()use($p,$u,$who,$mode){
         counselor($p,$who);
         if($mode==='individual')initIndividual($p,$who);
-        else run($p,"INSERT INTO sm_worktime_modes(user_id,mode) VALUES(?,'organization') ON DUPLICATE KEY UPDATE mode='organization'",[$who]);
+        else run($p,"UPDATE sm_worktime_modes SET mode='organization' WHERE user_id=?",[$who]);
         assertExistingSlots($p,$who);audit($p,$u,'worktime',$who,'mode_changed',['mode'=>$mode]);
     });
 }
