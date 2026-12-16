@@ -51,6 +51,7 @@ jobs:
           php tests/graph_availability.php
           php tests/delivery_formats.php
           php tests/advanced_workflows.php
+          php tests/content_workflows.php
       - name: Webspace HTTP integration
         run: |
           printf '%s\n' 'ci-setup-unique-key-0123456789-abcdef' > private/setup.key

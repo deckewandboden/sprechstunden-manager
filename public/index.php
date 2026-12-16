@@ -79,7 +79,7 @@ try {
         if($input($_POST,'privacy')!=='1')throw new \InvalidArgumentException('Bitte Datenschutzhinweise bestätigen.');
         $type=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org,null,$graph);
         if($action==='public_book')$public->book($type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
-        elseif($action==='public_question')$public->intake($type,$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'subject'),$input($_POST,'body'));
+        elseif($action==='public_question')$public->intake($type,$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'subject'),$input($_POST,'body'),in_array($input($_POST,'topic'),['','0'],true)?null:PortalStore::positive($input($_POST,'topic')));
         else {
             if($input($_POST,'consent')!=='1')throw new \InvalidArgumentException('Einwilligung fehlt.');
             (new ReminderConsent($public))->request($type,$input($_POST,'email'),$input($_POST,'name'));
@@ -90,7 +90,7 @@ try {
     }
     if(!$post&&isset($_GET['public'])){$notice=$_SESSION['public_notice']??'';unset($_SESSION['public_notice']);echo $controller->publicPage(PortalStore::positive($input($_GET,'public')),false,$notice);exit;}
     if(!$user||(int)$user['organization_id']!==$org){
-        if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])){http_response_code(401);echo $login('Bitte anmelden.');}
+        if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])){http_response_code(401);echo $login('Bitte anmelden.');}
         else echo $login();exit;
     }
     if(!$post&&isset($_GET['mail_preview'])){echo $controller->mailPreview(PortalStore::positive($input($_GET,'mail_preview')));exit;}
@@ -102,7 +102,8 @@ try {
         $ics=(new CalendarWorkspace($s))->export(PortalStore::positive($input($_GET,'calendar_export')));
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="termin.ics"');echo $ics;exit;
     }
-    if($post){$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';$redirect('?page='.$page);}
+    if(!$post&&isset($_GET['question_detail'])){echo $controller->questionDetail(PortalStore::positive($input($_GET,'question_detail')));exit;}
+    if($post){$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));$redirect('?page='.$page);}
     if(isset($_GET['export'])){if($input($_GET,'export')!=='contacts')throw new PortalDenied('Export nicht verfügbar.');$controller->export();exit;}
     if(isset($_GET['preview'])){echo $controller->publicPage(PortalStore::positive($input($_GET,'preview')),true);exit;}
     $page=$input($_GET,'page')?:'dashboard';$message=$_SESSION['notice']??'';unset($_SESSION['notice']);

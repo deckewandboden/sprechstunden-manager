@@ -10,3 +10,13 @@ if(consentToken&&/^#[a-f0-9]{64}$/.test(location.hash)){
   consentToken.value=location.hash.slice(1);
   history.replaceState(null,'',location.pathname+location.search);
 }
+document.querySelectorAll('form:has(input[name="action"][value="public_question"])').forEach(form=>{
+  const first=form.querySelector('[data-step="1"]'),second=form.querySelector('[data-step="2"]'),next=form.querySelector('.step-next'),back=form.querySelector('.step-back'),submit=form.querySelector('.actions');
+  if(!first||!second||!next||!back||!submit)return;
+  const validateFirst=()=>[...first.querySelectorAll('input,select,textarea')].every(el=>el.reportValidity());
+  const show=step=>{first.hidden=step!==1;second.hidden=step!==2;submit.hidden=step!==2;};
+  next.hidden=false;back.hidden=false;show(1);
+  next.addEventListener('click',()=>{if(validateFirst()){show(2);second.querySelector('input,select,textarea')?.focus();}});
+  back.addEventListener('click',()=>{show(1);first.querySelector('input')?.focus();});
+  form.addEventListener('submit',e=>{if(second.hidden){e.preventDefault();if(validateFirst())show(2);}else if([...first.querySelectorAll('input,select,textarea')].some(el=>!el.checkValidity())){e.preventDefault();show(1);validateFirst();}});
+});

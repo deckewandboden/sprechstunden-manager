@@ -7,8 +7,8 @@ final class ReminderConsent {
     public function __construct(private PortalStore $s){}
     public function request(int $type,string $email,string $name):?string {
         $s=$this->s;return $s->transaction(function()use($s,$type,$email,$name){
-            $s->requireModule('reminders');$s->publicLanding($type);
-            $contact=Contacts::createOrFind($s->db,$s->org,$email,$name);
+            $s->requireModule('reminders');$s->publicSection($type,'reminders');
+            $contact=ContactLifecycle::findOrReactivate($s,$email,$name);
             $r=$s->one('SELECT id,status FROM reminder_subscriptions WHERE contact_id=? AND type_id=?',[$contact,$type]);
             // Repeated anonymous opt-in cannot cancel or alter an existing verified subscription.
             if($r&&in_array($r['status'],['active','paused'],true))return null;
@@ -26,7 +26,7 @@ final class ReminderConsent {
         return $s->transaction(function()use($s,$token){
             $s->requireModule('reminders');
             $r=$s->one("SELECT r.id,r.type_id FROM subscription_tokens k JOIN reminder_subscriptions r ON r.id=k.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=? AND k.token_hash=? AND k.purpose='confirm' AND k.expires_at>UTC_TIMESTAMP() AND r.status='pending' FOR UPDATE",[$s->org,hash('sha256',$token)])??throw new \InvalidArgumentException('Link ungültig oder abgelaufen.');
-            $s->publicLanding((int)$r['type_id']);
+            $s->publicSection((int)$r['type_id'],'reminders');
             $revoke=bin2hex(random_bytes(32));$hash=hash('sha256',$revoke);
             $s->run("UPDATE reminder_subscriptions SET status='active',consent_at=UTC_TIMESTAMP(),token_hash=? WHERE id=?",[$hash,$r['id']]);
             $s->run("UPDATE subscription_tokens SET purpose='revoke',token_hash=?,expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 YEAR) WHERE subscription_id=?",[$hash,$r['id']]);

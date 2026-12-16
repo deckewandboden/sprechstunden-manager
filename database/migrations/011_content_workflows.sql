@@ -1,0 +1,45 @@
+CREATE TABLE IF NOT EXISTS landing_versions (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ type_id BIGINT UNSIGNED NOT NULL,
+ organization_id BIGINT UNSIGNED NOT NULL,
+ actor_id BIGINT UNSIGNED NOT NULL,
+ published_json TEXT NOT NULL,
+ published_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(type_id) REFERENCES consultation_types(id),
+ FOREIGN KEY(organization_id) REFERENCES organizations(id),
+ FOREIGN KEY(actor_id) REFERENCES users(id),
+ INDEX ix_landing_version(type_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS question_topics (
+ question_id BIGINT UNSIGNED PRIMARY KEY,
+ topic_id BIGINT UNSIGNED NOT NULL,
+ FOREIGN KEY(question_id) REFERENCES questions(id),
+ FOREIGN KEY(topic_id) REFERENCES consultation_topics(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS question_notes (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ question_id BIGINT UNSIGNED NOT NULL,
+ actor_id BIGINT UNSIGNED NOT NULL,
+ note_body TEXT NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(question_id) REFERENCES questions(id),
+ FOREIGN KEY(actor_id) REFERENCES users(id),
+ INDEX ix_question_notes(question_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS question_answers (
+ question_id BIGINT UNSIGNED PRIMARY KEY,
+ actor_id BIGINT UNSIGNED NOT NULL,
+ draft_body TEXT NOT NULL,
+ state VARCHAR(16) NOT NULL DEFAULT 'draft',
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(question_id) REFERENCES questions(id),
+ FOREIGN KEY(actor_id) REFERENCES users(id),
+ CHECK(state IN ('draft','prepared'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS contact_archives (
+ contact_id BIGINT UNSIGNED PRIMARY KEY,
+ actor_id BIGINT UNSIGNED NOT NULL,
+ archived_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(contact_id) REFERENCES contacts(id),
+ FOREIGN KEY(actor_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

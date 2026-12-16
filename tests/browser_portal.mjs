@@ -61,8 +61,19 @@ try{
  check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2 && document.querySelectorAll('.calendar-day').length===7"),'responsive calendar layout');
  await shot('weekly-calendar-mobile');
  await resize(1366,900);await navigate('?page=reminders');
- check(await evaluate("document.querySelector('a[href^=\\\"?mail_preview=\\\"]')!==null"),'mail preview link');
+ check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?mail_preview='))"),'mail preview link');
  await shot('delivery-queue');
+ await navigate('?page=landing');
+ const publicLink=await evaluate("[...document.links].find(a=>a.getAttribute('href').startsWith('?public=')).getAttribute('href')");
+ await navigate(publicLink);
+ check(await evaluate("!document.querySelector('[data-step=\"1\"]').hidden && document.querySelector('[data-step=\"2\"]').hidden"),'question wizard starts at contact step');
+ await evaluate("document.querySelector('.step-next').click()");
+ check(await evaluate("document.querySelector('[data-step=\"2\"]').hidden"),'question wizard validates contact');
+ await evaluate("(()=>{const f=document.querySelector('.question-step');f.querySelector('input[name=name]').value='CI Browser';f.querySelector('input[name=email]').value='browser@example.invalid';f.querySelector('input[name=privacy]').checked=true;f.querySelector('.step-next').click()})()");
+ check(await evaluate("document.querySelector('[data-step=\"1\"]').hidden && !document.querySelector('[data-step=\"2\"]').hidden"),'question wizard proceeds');
+ await shot('question-step-two');
+ await evaluate("document.querySelector('.step-back').click()");
+ check(await evaluate("!document.querySelector('[data-step=\"1\"]').hidden && document.querySelector('.question-step input[name=name]').value==='CI Browser'"),'question wizard retains values on back');
  await navigate('?page=account');
  check(await evaluate("document.querySelector('input[name=old][type=password]')!==null"),'password form displayed');
  // 200% zoom approximated by a 683 CSS px viewport (responsive layout and accessibility).

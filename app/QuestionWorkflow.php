@@ -1,0 +1,30 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+/** Internal notes and prepared replies are deliberately not published/sent. */
+final class QuestionWorkflow {
+    public function __construct(private PortalStore $s){}
+    public function question(int $id):array{
+        $s=$this->s;$s->requireRole('administrator','advisor');$s->requireModule('questions');
+        $q=$s->one('SELECT q.*,a.advisor_id,c.display_name,c.email,t.name type_name,ct.name topic_name FROM questions q JOIN contacts c ON c.id=q.contact_id AND c.organization_id=q.organization_id JOIN consultation_types t ON t.id=q.type_id AND t.organization_id=q.organization_id LEFT JOIN question_assignments a ON a.question_id=q.id LEFT JOIN question_topics qt ON qt.question_id=q.id LEFT JOIN consultation_topics ct ON ct.id=qt.topic_id AND ct.organization_id=q.organization_id WHERE q.organization_id=? AND q.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Frage fehlt.');
+        if(!$s->role('administrator')&&(int)$q['advisor_id']!==$s->actor())throw new PortalDenied('Nur zugewiesene Fragen.');
+        return $q;
+    }
+    public function note(int $id,string $body):int {
+        $s=$this->s;$body=PortalStore::text($body,10000);
+        return $s->transaction(function()use($s,$id,$body){
+            $this->question($id);
+            $s->run('INSERT INTO question_notes(question_id,actor_id,note_body) VALUES(?,?,?)',[$id,$s->actor(),$body]);$note=$s->id();$s->audit('question.note_added','question',$id);return $note;
+        });
+    }
+    public function answer(int $id,string $body,bool $prepared):void {
+        $s=$this->s;$body=PortalStore::text($body,10000);
+        $s->transaction(function()use($s,$id,$body,$prepared){
+            $this->question($id);
+            $s->run('INSERT INTO question_answers(question_id,actor_id,draft_body,state) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE actor_id=VALUES(actor_id),draft_body=VALUES(draft_body),state=VALUES(state),updated_at=UTC_TIMESTAMP()',[$id,$s->actor(),$body,$prepared?'prepared':'draft']);
+            $s->audit($prepared?'question.answer_prepared':'question.answer_draft','question',$id);
+        });
+    }
+    public function notes(int $id):array{$this->question($id);return $this->s->rows('SELECT n.note_body,n.created_at,COALESCE(p.public_name,\'Team\') actor_name FROM question_notes n LEFT JOIN advisor_profiles p ON p.user_id=n.actor_id WHERE n.question_id=? ORDER BY n.id DESC LIMIT 200',[$id]);}
+    public function draft(int $id):?array{$this->question($id);return $this->s->one('SELECT draft_body,state,updated_at FROM question_answers WHERE question_id=?',[$id]);}
+}

@@ -94,6 +94,18 @@ check(get(viewer,"?page=reports")[0]==200,"Viewer report available")
 check(get(viewer,"?export=contacts")[0]==403,"Viewer CSV forbidden")
 post(viewer,get(viewer,"?page=reports")[1],"user_create",403,email="evil@example.invalid",password=PASS,role="administrator")
 check(True,"Viewer forged POST denied")
+detail_path="?question_detail="+qid
+status,detail,_=get(admin,detail_path)
+check(status==200 and "Interne Notizen" in detail,"Admin question detail")
+check(get(advisor,detail_path)[0]==200,"Assigned advisor detail")
+check(get(viewer,detail_path)[0]==403,"Viewer detail denied")
+check(get(guest,detail_path)[0]==401,"Anonymous detail denied")
+detail=post(advisor,get(advisor,detail_path)[1],"question_note",id=qid,note="Internal <CI> note")
+check("Internal &lt;CI&gt; note" in detail,"Advisor note persisted and escaped")
+detail=post(admin,get(admin,detail_path)[1],"question_answer",id=qid,answer="Internal answer draft",prepared="1")
+check("Internal answer draft" in detail and "Entwurf erzeugt" in detail,"Answer prepared in detail")
+check("Internal answer draft" not in get(guest,"?public="+type_id)[1],"Prepared answer not public")
+
 status,csv,headers=get(admin,"?export=contacts")
 check(status==200 and "webcontact@example.invalid" in csv and "attachment" in headers["Content-Disposition"],"Admin CSV download")
 status,ics,headers=get(admin,"?calendar_export="+slot)
@@ -104,7 +116,7 @@ page=get(admin,"?page=bookings")[1]
 post(admin,page,"slot_reschedule",id=slot,start=(start+dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"))
 status,after,_=get(admin,"?calendar_export="+slot)
 check(status==200 and "SEQUENCE:1" in after,"Calendar export revision after move")
-check(re.search(r"UID:([^\\r\\n]+)",ics).group(1)==re.search(r"UID:([^\\r\\n]+)",after).group(1),"Stable calendar UID")
+check(re.search(r"UID:([^\r\n]+)",ics).group(1)==re.search(r"UID:([^\r\n]+)",after).group(1),"Stable calendar UID")
 week=get(admin,"?page=calendar&week="+start.strftime("%Y-%m-%d")+"&advisor_filter="+advisor_id)[1]
 check("Wochenkalender" in week and "Web consultation" in week,"Filtered weekly calendar")
 check("webcontact@example.invalid" not in week,"Weekly calendar omits contact email")
@@ -119,7 +131,7 @@ post(admin,page,"slot_cancel",id=slot,reason="CI cancelled")
 status,canceled,_=get(admin,"?calendar_export="+slot)
 check(status==200 and "STATUS:CANCELLED" in canceled,"Cancelled calendar export")
 queue=get(admin,"?page=reminders")[1]
-job=re.search(r'href="\\?mail_preview=(\\d+)"',queue).group(1)
+job=re.search(r'href="\?mail_preview=(\d+)"',queue).group(1)
 status,preview,_=get(admin,"?mail_preview="+job)
 check(status==200 and "Nur Vorschau" in preview and "Terminabsage" in preview,"Mail preview generated")
 check(get(advisor,"?mail_preview="+job)[0]==403,"Advisor global mail preview denied")
@@ -127,6 +139,31 @@ check(get(guest,"?mail_preview="+job)[0]==401,"Anonymous mail preview denied")
 post(admin,queue,"jobs_test")
 check("Entwurf erzeugt" in get(admin,"?page=reminders")[1],"Queue renders cancellation")
 check("Storniert" in get(admin,"?page=bookings")[1],"Booking cancelled")
+qpage=get(admin,"?page=questions")[1]
+post(admin,qpage,"question",id=qid,status="closed",advisor=advisor_id)
+contacts=get(admin,"?page=contacts")[1]
+contact_id=re.search(r'name="action" value="contact_archive"><input type="hidden" name="id" value="(\d+)"',contacts).group(1)
+contacts=post(admin,contacts,"contact_archive",id=contact_id)
+check("Archivierte Kontakte" in contacts and 'value="contact_restore"' in contacts,"Contact archived in UI")
+check("webcontact@example.invalid" not in get(admin,"?export=contacts")[1],"Archived contact excluded from export")
+contacts=post(admin,contacts,"contact_restore",id=contact_id)
+check("webcontact@example.invalid" in get(admin,"?export=contacts")[1],"Restored contact available in export")
+check("Internal answer draft" in get(admin,detail_path)[1],"Question history retained")
+sections={"section_0":"bookings","section_1":"topics","section_2":"none","section_3":"none","section_4":"none"}
+page=get(admin,"?page=landing")[1]
+post(admin,page,"landing_save",**{**fields,**sections,"title":"Hidden question page"})
+hidden=get(guest,"?public="+type_id)[1]
+check("Hidden question page" in hidden and "Frage übermitteln" not in hidden,"Published section hidden")
+post(guest,question,"public_question",403,type=type_id,name="CI",email="webcontact@example.invalid",privacy="1",subject="Denied",body="Denied")
+check(True,"Hidden question direct POST forbidden")
+page=get(admin,"?page=landing")[1]
+versions=re.findall(r'name="action" value="landing_restore"><input type="hidden" name="id" value="\d+"><input type="hidden" name="version" value="(\d+)"',page)
+check(len(versions)>=2,"Landing versions shown")
+post(admin,page,"landing_restore",id=type_id,version=versions[-1])
+check("Hidden question page" in get(guest,"?public="+type_id)[1],"Restore not immediately public")
+check("Web public title" in get(admin,"?preview="+type_id)[1],"Restored preview")
+post(admin,get(admin,"?page=landing")[1],"landing_save",**fields)
+
 page=get(admin,"?page=modules")[1]
 post(admin,page,"modules",**{"modules[]":["consultations","contacts"]})
 check(get(admin,"?page=questions")[0]==403,"Module disabled on direct route")

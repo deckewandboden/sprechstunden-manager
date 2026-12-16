@@ -1,0 +1,31 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+require_once __DIR__.'/PortalStore.php';
+final class ContactLifecycle {
+    public function __construct(private PortalStore $s){}
+    /** The caller is already inside the organization transaction. Preserve identity and never restore consent. */
+    public static function findOrReactivate(PortalStore $s,string $email,string $name):int {
+        $id=Contacts::createOrFind($s->db,$s->org,$email,$name);
+        if($s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]))$s->audit('contact.returned','contact',$id);
+        return $id;
+    }
+    public function archive(int $id):void {
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
+        $s->transaction(function()use($s,$id){
+            if(!Contacts::find($s->db,$s->org,$id))throw new \InvalidArgumentException('Kontakt fehlt.');
+            if($s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Kontakt bereits archiviert.');
+            if($s->one("SELECT b.id FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE sl.organization_id=? AND b.contact_id=? AND sl.status='booked' AND sl.ends_at>UTC_TIMESTAMP() LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Kontakt besitzt einen zukünftigen gebuchten Termin.');
+            if($s->one("SELECT id FROM questions WHERE organization_id=? AND contact_id=? AND status<>'closed' LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Offene Fragen zuerst abschließen.');
+            if($s->one("SELECT id FROM reminder_subscriptions WHERE contact_id=? AND status<>'revoked' LIMIT 1",[$id]))throw new \InvalidArgumentException('Einwilligungen zuerst widerrufen.');
+            $s->run('INSERT INTO contact_archives(contact_id,actor_id) VALUES(?,?)',[$id,$s->actor()]);$s->audit('contact.archived','contact',$id);
+        });
+    }
+    public function restore(int $id):void {
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
+        $s->transaction(function()use($s,$id){
+            if(!Contacts::find($s->db,$s->org,$id)||!$s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Archivierter Kontakt fehlt.');
+            $s->audit('contact.restored','contact',$id);
+        });
+    }
+}

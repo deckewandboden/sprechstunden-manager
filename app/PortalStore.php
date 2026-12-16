@@ -3,6 +3,8 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/GraphAvailability.php';
 require_once __DIR__.'/DeliveryQueue.php';
+require_once __DIR__.'/LandingSections.php';
+require_once __DIR__.'/ContactLifecycle.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
 
 final class PortalStore {
@@ -88,13 +90,33 @@ final class PortalStore {
     }
     public function saveLanding(int $type,array $draft,bool $publish):void {
         $this->requireRole('administrator','editor');$this->requireModule('consultations');
-        $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000),'privacy'=>self::legalUrl((string)($draft['privacy']??'')),'imprint'=>self::legalUrl((string)($draft['imprint']??''))];
+        $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000),'privacy'=>self::legalUrl((string)($draft['privacy']??'')),'imprint'=>self::legalUrl((string)($draft['imprint']??'')),'sections'=>LandingSections::normalize($draft['sections']??LandingSections::DEFAULT)];
         $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         $this->transaction(function()use($type,$publish,$json){$this->type($type,true);
             $this->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json)',[$type,$json]);
-            if($publish)$this->run('UPDATE landing_pages SET published_json=draft_json,published_at=UTC_TIMESTAMP() WHERE type_id=?',[$type]);
+            if($publish){
+                $prior=$this->one('SELECT published_json,published_at FROM landing_pages WHERE type_id=?',[$type]);
+                $last=$this->one('SELECT published_json FROM landing_versions WHERE type_id=? AND organization_id=? ORDER BY id DESC LIMIT 1',[$type,$this->org]);
+                if(!$last&&!empty($prior['published_json'])&&$prior['published_json']!==$json){
+                    $this->run('INSERT INTO landing_versions(type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?)',[$type,$this->org,$this->actor(),$prior['published_json'],$prior['published_at']]);
+                }
+                $this->run('UPDATE landing_pages SET published_json=draft_json,published_at=UTC_TIMESTAMP() WHERE type_id=?',[$type]);
+                if(!$last||$last['published_json']!==$json)$this->run('INSERT INTO landing_versions(type_id,organization_id,actor_id,published_json) VALUES(?,?,?,?)',[$type,$this->org,$this->actor(),$json]);
+            }
             $this->audit($publish?'landing.published':'landing.saved','type',$type);
         });
+    }
+    public function restoreLanding(int $type,int $version):void {
+        $this->requireRole('administrator','editor');$this->requireModule('consultations');
+        $this->transaction(function()use($type,$version){
+            $this->type($type,true);
+            $v=$this->one('SELECT published_json FROM landing_versions WHERE id=? AND type_id=? AND organization_id=?',[$version,$type,$this->org])??throw new \InvalidArgumentException('Version fehlt.');
+            $this->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json)',[$type,$v['published_json']]);
+            $this->audit('landing.draft_restored','type',$type);
+        });
+    }
+    public function publicSection(int $type,string $section):array {
+        $d=$this->publicLanding($type);if(!in_array($section,LandingSections::get($d),true))throw new PortalDenied('Formular nicht verfügbar.');return $d;
     }
     public static function legalUrl(string $s):string {
         $s=trim($s);if(strlen($s)>2000||!filter_var($s,FILTER_VALIDATE_URL)||parse_url($s,PHP_URL_SCHEME)!=='https'||parse_url($s,PHP_URL_USER)!==null||parse_url($s,PHP_URL_PASS)!==null)throw new \InvalidArgumentException('Rechtslinks müssen gültige HTTPS-Adressen sein.');return $s;
@@ -297,7 +319,7 @@ final class PortalStore {
         });
     }
     public function publicSlots(int $type):array {
-        $this->publicLanding($type);$this->requireModule('appointments');$this->requireModule('calendar');
+        $this->publicSection($type,'bookings');$this->requireModule('appointments');$this->requireModule('calendar');
         $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND s.starts_at>UTC_TIMESTAMP() AND s.starts_at<DATE_ADD(UTC_TIMESTAMP(),INTERVAL 90 DAY) ORDER BY s.starts_at LIMIT 200",[$this->org,$type]);
         if($this->graph&&$this->enabled('integrations')){
             $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));$limit=$now->modify('+30 days');$failed=[];
@@ -310,7 +332,7 @@ final class PortalStore {
     public function book(int $type,int $slot,string $email,string $name,bool $public=true):int {
         return $this->transaction(function()use($type,$slot,$email,$name,$public){
             $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
-            if($public)$this->publicLanding($type);else $this->requireRole('administrator','advisor');
+            if($public)$this->publicSection($type,'bookings');else $this->requireRole('administrator','advisor');
             $this->type($type,true);
             $s=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND type_id=? AND id=? AND status='open' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$type,$slot])??throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
             $this->advisor((int)$s['advisor_id']);if(!$public)$this->advisorScope((int)$s['advisor_id']);
@@ -320,7 +342,7 @@ final class PortalStore {
             }
 
             if(!$this->availability((int)$s['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at'])))throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
-            $contact=Contacts::createOrFind($this->db,$this->org,$email,$name);
+            $contact=ContactLifecycle::findOrReactivate($this,$email,$name);
             $this->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$id=$this->id();
             $this->run("UPDATE consultation_slots SET status='booked' WHERE id=?",[$slot]);
             DeliveryQueue::identity($this,$id);
@@ -330,18 +352,20 @@ final class PortalStore {
             $this->audit('booking.created','booking',$id);return $id;
         });
     }
-    public function intake(int $type,string $email,string $name,string $subject,string $body):int {
-        return $this->transaction(function()use($type,$email,$name,$subject,$body){
-            $this->requireModule('questions');$this->publicLanding($type);
-            $contact=Contacts::createOrFind($this->db,$this->org,$email,$name);
-            $id=Questions::create($this->db,$this->org,$contact,$type,ContactInput::subject($subject),ContactInput::body($body));$this->audit('question.created','question',$id);return $id;
+    public function intake(int $type,string $email,string $name,string $subject,string $body,?int $topic=null):int {
+        return $this->transaction(function()use($type,$email,$name,$subject,$body,$topic){
+            $this->requireModule('questions');$this->publicSection($type,'questions');
+            if($topic!==null&&!$this->one('SELECT c.id FROM consultation_topics c JOIN type_topics x ON x.topic_id=c.id WHERE c.organization_id=? AND c.active=1 AND x.type_id=? AND c.id=?',[$this->org,$type,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');
+            $contact=ContactLifecycle::findOrReactivate($this,$email,$name);
+            $id=Questions::create($this->db,$this->org,$contact,$type,ContactInput::subject($subject),ContactInput::body($body));if($topic!==null)$this->run('INSERT INTO question_topics(question_id,topic_id) VALUES(?,?)',[$id,$topic]);$this->audit('question.created','question',$id);return $id;
         });
     }
     public function question(int $id,string $status,?int $advisor):void {
         $this->requireModule('questions');$this->requireRole('administrator','advisor');
         $this->transaction(function()use($id,$status,$advisor){
-            $q=$this->one('SELECT q.status,a.advisor_id FROM questions q LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND q.id=?',[$this->org,$id])??throw new \InvalidArgumentException('Frage fehlt.');
+            $q=$this->one('SELECT q.status,q.contact_id,a.advisor_id FROM questions q LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND q.id=?',[$this->org,$id])??throw new \InvalidArgumentException('Frage fehlt.');
             if(!$this->role('administrator')&&((int)$q['advisor_id']!==$this->actor()||$advisor!==null))throw new PortalDenied('Nur zugewiesene Fragen.');
+            if($status!=='closed'&&$this->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$q['contact_id']]))throw new \InvalidArgumentException('Kontakt zuerst reaktivieren.');
             if($advisor!==null){$this->advisor($advisor);$this->run('INSERT INTO question_assignments(question_id,advisor_id) VALUES(?,?) ON DUPLICATE KEY UPDATE advisor_id=VALUES(advisor_id)',[$id,$advisor]);}
             if($q['status']!==$status&&!QuestionStatus::change($this->db,$this->org,$id,$q['status'],$status))throw new \InvalidArgumentException('Statuskonflikt.');
             if(!in_array($status,['open','closed','in_progress'],true))throw new \InvalidArgumentException('Ungültiger Status.');
