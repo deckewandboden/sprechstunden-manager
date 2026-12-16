@@ -7,18 +7,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
-    services:
-      mariadb:
-        image: mariadb:11.4
-        env:
-          MARIADB_ROOT_PASSWORD: ci-root-only
-          MARIADB_DATABASE: sm_test
-          MARIADB_USER: sm_test
-          MARIADB_PASSWORD: ci-test-only
-        ports:
-          - 3306:3306
-        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -27,6 +16,12 @@ jobs:
           extensions: pdo_mysql, mbstring
       - name: Syntax
         run: find app public tests bin -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Initialize isolated MariaDB
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mariadb-server
+          sudo systemctl start mariadb
+          sudo mariadb -e "CREATE DATABASE sm_test CHARACTER SET utf8mb4; CREATE USER 'sm_test'@'127.0.0.1' IDENTIFIED BY 'ci-test-only'; GRANT ALL ON sm_test.* TO 'sm_test'@'127.0.0.1'; CREATE DATABASE sm_web_test CHARACTER SET utf8mb4; CREATE USER 'sm_web_test'@'127.0.0.1' IDENTIFIED BY 'ci-web-db-only'; GRANT ALL ON sm_web_test.* TO 'sm_web_test'@'127.0.0.1';"
       - name: Schema smoke test
         env:
           TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=sm_test;charset=utf8mb4
@@ -50,3 +45,12 @@ jobs:
           php tests/admin_view.php
           php tests/admin_controller.php
           php tests/portal.php
+      - name: Webspace HTTP integration
+        run: |
+          printf '%s\n' 'ci-setup-unique-key-0123456789-abcdef' > private/setup.key
+          SM_TEST_HTTP=1 php -S 127.0.0.1:8765 -t public > /tmp/portal-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -f private/setup.key private/config.json private/install.lock; cat /tmp/portal-http.log' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          python3 tests/http_portal.py
+          php bin/process-jobs.php

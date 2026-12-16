@@ -1,0 +1,29 @@
+# R08.22 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+
+## Erstinstallation
+1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
+2. ZIP lokal entpacken. Auf dem Webspace eine separate Installationswurzel (z.B. sprechstunden-staging) anlegen. Anwendungsordner app/, database/, private/, bin/ und public/ darin ablegen. Domain-Dokumentenwurzel ausschließlich auf public/ setzen. Niemals die gesamte Installation als Dokumentenwurzel verwenden.
+3. Mittels PowerShell lokal einen einmaligen Schlüssel erzeugen: 
+   ~~~powershell
+   $bytes=New-Object byte[] 32
+   $rng=[System.Security.Cryptography.RandomNumberGenerator]::Create()
+   $rng.GetBytes($bytes)
+   $rng.Dispose()
+   $key=([System.BitConverter]::ToString($bytes)).Replace('-','').ToLowerInvariant()
+   [System.IO.File]::WriteAllText("$PWD\setup.key",$key,[System.Text.UTF8Encoding]::new($false))
+   ~~~
+   Die Datei ausschließlich über SFTP nach private/setup.key hochladen; private/ muss für den PHP-Prozess schreibbar, aber nicht öffentlich zugänglich sein. Die Datei enthält ein Geheimnis, nicht ins Repository übernehmen.
+4. HTTPS-Testsubdomain öffnen. Schlüssel, DB-Parameter, Organisation und individuelles Adminpasswort (14–72 Byte) eingeben. Bei erfolgreicher Einrichtung wird der Schlüssel entfernt und die Installation gesperrt. Lokale setup.key löschen. Prüfen, dass weder /private/config.json noch /app/bootstrap.php über HTTP abrufbar sind.
+5. Als Administrator anmelden. Module aktivieren (Sprechstunden, Buchungen, Kontakte, Fragen, Kalender, Erinnerungen, Auswertungen nach Bedarf). Beraterkonto anlegen, Arbeitszeiten und Typen definieren, öffentliche Profile freigeben, Landingpage mit tatsächlichem Impressum und Datenschutz speichern und veröffentlichen. Ausschließlich synthetische Testdaten nutzen.
+6. Eine öffentliche Testbuchung und Frage erstellen; Buchung stornieren, Rollengrenzen und Modulabschaltung prüfen. Alle externen Übertragungen sind gesperrt. Erinnerungswarteschlange im Testmodus prüfen.
+7. Cron nur auf dem Testhost einrichten: beispielsweise alle 10 Minuten der vom Hoster dokumentierte PHP-CLI-Pfad plus absoluter Pfad /bin/process-jobs.php. Prozess schreibt ausschließlich Teststatus, keinen Versand. Hoster-spezifische Pfade und Einstellungen vor Nutzung verifizieren.
+
+## Updates und Wiederherstellung
+1. Wartungsfenster; Cron anhalten und HTTP-Zugriff über Hosting-Konfiguration deaktivieren. Vollständiges Datenbankbackup (Transaktionssnapshot), Installationsdateien und private Konfiguration separat sichern. Zugriff auf Backups beschränken.
+2. Sicherung auf einer isolierten Datenbank probeweise importieren, Tabellen/Datensätze prüfen; niemals Produktions-DB als Ziel auswählen.
+3. Neue Release-Dateien bereitstellen; bestehende private/config.json und ggf. private Uploads beibehalten, nicht überschreiben.
+4. Erst nach geprüfter Sicherung per SSH: PHP-CLI mit bin/update.php --backup-confirmed ausführen. Fehlercode beachten. Alte Migrationsdateien niemals verändern.
+5. Erneut CLI, Anmeldung, Rollen, Formulare, Buchung, Stornierung und Cron testen. Bei Fehlern Zugriff gesperrt halten; vorherigen Code und Datenbank-Snapshot gemeinsam in wiederhergestellte Umgebung zurückspielen.
+6. Erst nach Abnahme Staging öffnen. Keine automatische Produktivbereitstellung.
+
+Graph, SMTP, Outlook, Teams und echter Versand sind in diesem Stand nicht freigegeben. Kein Versprechen aktueller externer Verfügbarkeit.

@@ -2,7 +2,7 @@
 
 Modulare Plattform für Sprechstunden, Beratung, Terminbuchung und Kontaktmanagement.
 
-**Stand:** R07.1 Referenz / R08 vorbereitende Architektur. Noch keine webspacefähige PHP-Anwendung oder produktive Freigabe.
+**Stand:** R08.22 – PHP-Portal in Entwicklung. Staging-Abnahme und externe Integrationen stehen noch aus; keine Produktivfreigabe.
 
 Zielbetrieb: zunächst IONOS, anschließend eigenständige Neuinstallation auf regulärem Hetzner-Webspace. PHP, MariaDB/MySQL, SMTP und Cronjobs. Eigens konfigurierbare Installationen für Unternehmen und Vereine, gemeinsame Codebasis.
 
@@ -12,3 +12,6 @@ Zielbetrieb: zunächst IONOS, anschließend eigenständige Neuinstallation auf r
 - [Referenz R07.1](reference/r07.1/README.md)
 
 Der bisherige HTML/Python-Prototyp dient nur als Entwicklungsreferenz. Referenzdateien weder in ein öffentliches Webverzeichnis kopieren noch mit produktiven Zugangsdaten betreiben. Der PHP-/MariaDB-Build wird getrennt aufgebaut.
+
+- [Aktueller Funktionsumfang und Grenzen](docs/R08_22_PORTAL.md)
+- [Webspace-Installation und Update](docs/WEBSPACE_INSTALLATION.md)

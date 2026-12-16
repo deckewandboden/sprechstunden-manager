@@ -1,0 +1,112 @@
+"""HTTP end-to-end against the isolated CI webspace DB. No real network or recipients."""
+import datetime as dt
+import http.cookiejar
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+BASE = "http://127.0.0.1:8765/"
+PASS = "CI-web-only-password-123!"
+N = 0
+def check(ok, label):
+    global N
+    if not ok: raise AssertionError(label)
+    N += 1
+    print(f"PASS {N:02} {label}", flush=True)
+def browser(): return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def request(client, path="", data=None):
+    body = urllib.parse.urlencode(data, doseq=True).encode() if data is not None else None
+    try:
+        with client.open(BASE+path, body, timeout=10) as r: return r.status, r.read().decode("utf-8-sig"), r.headers
+    except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8-sig"), e.headers
+def token(html): return re.search(r'name="csrf" value="([a-f0-9]{64})"', html).group(1)
+def get(client, path=""): return request(client, path)
+def post(client, html, action, expected=200, **fields):
+    status, page, _ = request(client, "", {"csrf":token(html), "action":action, **fields})
+    if status != expected: raise AssertionError(f"{action}: {status} expected {expected}; {page[:250]}")
+    return page
+admin = browser()
+status, setup, headers = get(admin)
+check(status == 200 and "Installationsschlüssel" in setup, "Web installer visible with key")
+check("no-store" in headers["Cache-Control"], "No caching")
+check("frame-ancestors 'none'" in headers["Content-Security-Policy"], "Clickjacking protection")
+data = dict(setup_key="wrong",db_host="127.0.0.1",db_port="3306",db_name="sm_web_test",db_user="sm_web_test",db_password="ci-web-db-only",organization="CI Webspace",admin_email="webadmin@example.invalid",admin_password=PASS,confirm_password=PASS)
+post(admin, setup, "install", 422, **data)
+check(get(admin)[0]==200, "Invalid setup key rejected, retry possible")
+data["setup_key"] = "ci-setup-unique-key-0123456789-abcdef"
+login = post(admin, get(admin)[1], "install", **data)
+check("Anmelden" in login and "Installationsschlüssel" not in login, "Install complete and locked")
+check(get(admin, "?page=dashboard")[0]==401, "Anonymous dashboard denied")
+check(request(admin,"",{"action":"login","email":"webadmin@example.invalid","password":PASS})[0]==403, "POST without CSRF rejected")
+post(admin, login, "login", 401, email="webadmin@example.invalid", password="wrong")
+dashboard=post(admin,get(admin)[1],"login",email="webadmin@example.invalid",password=PASS)
+check("Dashboard" in dashboard and "CI Webspace" in dashboard, "Admin authenticated")
+page=get(admin,"?page=modules")[1]
+post(admin,page,"modules",modules=["consultations","appointments","contacts","questions","calendar","reminders","reports"])
+check(get(admin,"?page=integrations")[0]==403, "Disabled module direct GET denied")
+page=get(admin,"?page=users")[1]
+post(admin,page,"user_create",email="webadvisor@example.invalid",password=PASS,role="advisor")
+page=get(admin,"?page=users")[1]
+post(admin,page,"user_create",email="webviewer@example.invalid",password=PASS,role="viewer")
+check("webadvisor@example.invalid" in get(admin,"?page=users")[1], "Advisor created")
+page=get(admin,"?page=organization")[1]
+post(admin,page,"organization",name="CI Webspace",timezone="UTC")
+page=get(admin,"?page=types")[1]
+post(admin,page,"type_create",name="Web consultation",duration="30")
+page=get(admin,"?page=landing")[1]
+type_id=re.search(r'name="id" value="(\d+)"',page).group(1)
+check(get(browser(),"?public="+type_id)[0]==403,"Unpublished landing denied")
+fields=dict(id=type_id,title="Web public title",intro="CI introduction",privacy="https://example.invalid/privacy",imprint="https://example.invalid/imprint",publish="1")
+post(admin,page,"landing_save",**fields)
+guest=browser()
+status,landing,_=get(guest,"?public="+type_id)
+check(status==200 and "Web public title" in landing,"Public landing available")
+check("webadvisor@example.invalid" not in landing and "webadmin@example.invalid" not in landing, "Login emails not exposed")
+calendar=get(admin,"?page=calendar")[1]
+advisor_id=re.search(r'<select name="advisor" required><option value="(\d+)"',calendar).group(1)
+start=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(days=7)).replace(hour=10,minute=0,second=0,microsecond=0)
+post(admin,calendar,"hours_add",advisor=advisor_id,weekday=str(start.isoweekday()),start="09:00",end="17:00")
+page=get(admin,"?page=bookings")[1]
+post(admin,page,"slot_create",advisor=advisor_id,type=type_id,start=start.strftime("%Y-%m-%dT%H:%M"))
+status,landing,_=get(guest,"?public="+type_id)
+slot=re.search(r'<select name="slot" required><option value="(\d+)"',landing).group(1)
+check("Verbindlich buchen" in landing,"New slot public")
+booking=dict(type=type_id,slot=slot,name="Web test contact",email="webcontact@example.invalid",privacy="1")
+booked=post(guest,landing,"public_book",**booking)
+check("Termin wurde gespeichert" in booked,"Anonymous booking and redirect")
+check("Derzeit keine freien Termine" in booked,"Booked time hidden")
+post(guest,booked,"public_book",422,**booking)
+check(True,"Duplicate public booking rejected")
+landing=get(guest,"?public="+type_id)[1]
+question=post(guest,landing,"public_question",type=type_id,name="Web test contact",email="webcontact@example.invalid",privacy="1",subject="CI subject",body="<script>alert(1)</script>")
+check("Ihre Frage wurde gespeichert" in question,"Public question stored")
+qpage=get(admin,"?page=questions")[1]
+check("&lt;script&gt;alert(1)&lt;/script&gt;" in qpage and "<script>alert(1)</script>" not in qpage,"HTML escaping")
+qid=re.search(r'name="id" value="(\d+)"',qpage).group(1)
+post(admin,qpage,"question",id=qid,status="in_progress",advisor=advisor_id)
+advisor=browser()
+post(advisor,get(advisor)[1],"login",email="webadvisor@example.invalid",password=PASS)
+check(get(advisor,"?page=contacts")[0]==403,"Advisor denied contacts")
+check("CI subject" in get(advisor,"?page=questions")[1],"Advisor assigned question visible")
+viewer=browser()
+post(viewer,get(viewer)[1],"login",email="webviewer@example.invalid",password=PASS)
+check(get(viewer,"?page=reports")[0]==200,"Viewer report available")
+check(get(viewer,"?export=contacts")[0]==403,"Viewer CSV forbidden")
+post(viewer,get(viewer,"?page=reports")[1],"user_create",403,email="evil@example.invalid",password=PASS,role="administrator")
+check(True,"Viewer forged POST denied")
+status,csv,headers=get(admin,"?export=contacts")
+check(status==200 and "webcontact@example.invalid" in csv and "attachment" in headers["Content-Disposition"],"Admin CSV download")
+page=get(admin,"?page=bookings")[1]
+post(admin,page,"slot_cancel",id=slot,reason="CI cancelled")
+check("Storniert" in get(admin,"?page=bookings")[1],"Booking cancelled")
+page=get(admin,"?page=modules")[1]
+post(admin,page,"modules",modules=["consultations","contacts"])
+check(get(admin,"?page=questions")[0]==403,"Module disabled on direct route")
+landing=get(guest,"?public="+type_id)[1]
+check("Frage übermitteln" not in landing,"Disabled public form hidden")
+post(guest,landing,"public_question",403,type=type_id,name="Web test",email="webcontact@example.invalid",privacy="1",subject="Denied",body="Denied")
+check(True,"Disabled public form POST denied")
+page=get(admin,"?page=dashboard")[1]
+post(admin,page,"logout")
+check(get(admin,"?page=dashboard")[0]==401,"Logout invalidates session")
+print(f"HTTP integration {N} checks PASS")

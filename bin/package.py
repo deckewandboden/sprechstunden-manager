@@ -1,0 +1,26 @@
+"""Create deterministic webspace release ZIP from explicit allowlist; excludes runtime secrets."""
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+import hashlib
+import sys
+root=Path(__file__).resolve().parents[1]
+output=Path(sys.argv[1]) if len(sys.argv)>1 else root/"dist"/"SprechstundenManager_R08.22.zip"
+output.parent.mkdir(parents=True,exist_ok=True)
+files=[]
+for folder in ("app","database","public"):
+    for path in (root/folder).rglob("*"):
+        if path.is_file() and not path.is_symlink() and (path.suffix in (".php",".sql",".css",".js") or path.name==".htaccess"):
+            files.append(path)
+for relative in ("private/.htaccess","private/.gitignore","bin/install.php","bin/process-jobs.php","bin/update.php","docs/WEBSPACE_INSTALLATION.md","README.md"):
+    files.append(root/relative)
+with ZipFile(output,"w",compression=ZIP_DEFLATED) as z:
+    for p in sorted(files):
+        if not p.is_file(): raise RuntimeError(f"Missing package file: {p}")
+        info=ZipInfo(p.relative_to(root).as_posix(),(2026,12,16,0,0,0))
+        info.compress_type=ZIP_DEFLATED
+        z.writestr(info,p.read_bytes())
+with ZipFile(output) as z:
+    if z.testzip() is not None: raise RuntimeError("Archive corrupt")
+    assert "private/config.json" not in z.namelist()
+    assert "private/setup.key" not in z.namelist()
+print(str(output),hashlib.sha256(output.read_bytes()).hexdigest())
