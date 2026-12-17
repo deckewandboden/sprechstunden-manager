@@ -56,6 +56,7 @@ try {
         WebInstall::install($private,$_POST);$redirect('./');
     }
     $config=Config::load($configPath);$db=\SprechstundenManager\database($config['database']);
+    PortalImages::upgrade($db);
     $orgs=$db->query('SELECT id FROM organizations LIMIT 2')->fetchAll();
     if(count($orgs)!==1)throw new \RuntimeException('Expected exactly one organization');
     $org=(int)$orgs[0]['id'];$user=PortalAuth::user($db);
@@ -85,7 +86,7 @@ try {
     if(!$post&&isset($_GET['image'])){
         $image=PortalImages::read($s,$input($_GET,'image'),PortalStore::positive($input($_GET,'owner')));
         if(!$image){http_response_code(404);exit;}
-        header('Content-Type: '.$image['mime']);header('Content-Length: '.strlen($image['image_data']));echo $image['image_data'];exit;
+        header('Content-Type: '.$image['mime']);header('Content-Length: '.strlen($image['bytes']));echo $image['bytes'];exit;
     }
     if($post&&in_array($action,['image_upload','image_remove'],true)){
         $kind=$input($_POST,'kind');$owner=PortalStore::positive($input($_POST,'owner'));
@@ -204,7 +205,12 @@ try {
         $file=$_FILES['demo_file']??null;
         if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>\SprechstundenManager\OfferDemo::MAX_BYTES||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültige Demo-Datei.');
         $raw=file_get_contents($file['tmp_name']);if($raw===false)throw new \InvalidArgumentException('Demo-Datei nicht lesbar.');
-        $id=\SprechstundenManager\OfferDemo::import($s,$raw,PortalStore::positive($input($_POST,'host')),$input($_POST,'teams_link'),$input($_POST,'branding')==='1',$input($_POST,'publish')==='1');
+        $images=[];if($input($_POST,'branding')==='1')foreach(['demo_logo'=>'organization_logo','demo_profile'=>'internal_avatar','demo_avatar'=>'public_avatar'] as $field=>$kind){
+            $media=$_FILES[$field]??null;
+            if(!is_array($media)||($media['error']??null)!==UPLOAD_ERR_OK||!is_int($media['size']??null)||$media['size']>PortalImages::MAX_UPLOAD||!is_string($media['tmp_name']??null)||!is_uploaded_file($media['tmp_name']))throw new \InvalidArgumentException('Separate Bilddatei fehlt oder ist zu groß: '.$field);
+            $bytes=file_get_contents($media['tmp_name']);if($bytes===false)throw new \InvalidArgumentException('Bild nicht lesbar.');$images[$kind]=$bytes;
+        }
+        $id=\SprechstundenManager\OfferDemo::import($s,$raw,PortalStore::positive($input($_POST,'host')),$input($_POST,'teams_link'),$input($_POST,'branding')==='1',$input($_POST,'publish')==='1',$images);
         $_SESSION['notice']='Demodatensatz erfolgreich in der Datenbank angelegt.';$redirect('?page=theme&theme_type='.$id);
     }
     if($post&&in_array($action,['theme_save','theme_inherit','theme_template_delete','theme_template_import'],true)){

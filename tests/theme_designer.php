@@ -265,10 +265,12 @@ ck($L::clean(['avatar_offset_x'=>'','question_field_bg'=>''])===[],'empty person
 denied(fn()=>$L::clean(['question_field_bg'=>'red;display:none']),'personal color injection refused');
 // Fully persisted offer import, duplication and complete deletion with normal DB paths.
 $O=\SprechstundenManager\OfferDemo::class;
-$demo=['format'=>$O::FORMAT,'name'=>'CI complete demo','duration'=>60,'brand'=>'CI demo','profile'=>['name'=>'CI Demo Host','email'=>'demo@example.invalid','phone'=>'','bio'=>''],'landing'=>$openDraft,'design'=>['primary_color'=>'#014ba4'],'images'=>[]];
+$demo=['format'=>$O::FORMAT,'name'=>'CI complete demo','duration'=>60,'brand'=>'CI demo','profile'=>['name'=>'CI Demo Host','email'=>'demo@example.invalid','phone'=>'','bio'=>''],'landing'=>$openDraft,'design'=>['primary_color'=>'#014ba4']];
 $demo['landing']['title']='CI Demo Offer';
 $demoJson=json_encode($demo,JSON_THROW_ON_ERROR);
 denied(fn()=>$O::import($a,$demoJson,$a->actor(),'',false,true),'non-admin demo import refused');
+denied(fn()=>$O::import($s,json_encode($demo+['images'=>['logo'=>'data:image/png;base64,abc']],JSON_THROW_ON_ERROR),$s->actor(),'',false,true),'image payload in JSON rejected');
+denied(fn()=>$O::import($s,$demoJson,$s->actor(),'',true,true),'branding import requires separate images');
 $demoId=$O::import($s,$demoJson,$s->actor(),'',false,true);
 ck($s->type($demoId)['name']==='CI complete demo','demo normal type in database');
 ck($guest->publicLanding($demoId)['title']==='CI Demo Offer','demo actually publicly published');

@@ -32,18 +32,96 @@ final class PortalImages {
         ob_start();imagepng($target,null,6);$png=ob_get_clean();imagedestroy($source);imagedestroy($target);
         if(!is_string($png)||strlen($png)>4194304)throw new \InvalidArgumentException('Bild konnte nicht verarbeitet werden.');return $png;
     }
+    /** Files are stored outside the public webroot. Database contains relative paths only.
+     * Each upload receives a new immutable filename so successful saves never overwrite
+     * an older file before the database transaction has committed. */
+    private static function path(string $relative):string {
+        if(!preg_match('~^uploads/images/[1-9][0-9]*/[a-f0-9]{48}\.(?:png|jpg|webp)$~D',$relative))throw new \RuntimeException('Invalid image file path');
+        $root=dirname(__DIR__).'/private';
+        $current=$root;
+        foreach(explode('/',$relative) as $part){
+            $current.='/'.$part;
+            if(is_link($current))throw new \RuntimeException('Image symlink forbidden');
+        }
+        return $current;
+    }
+    private static function createFile(int $org,string $bytes,string $mime):array {
+        $ext=match($mime){'image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp',default=>throw new \RuntimeException('Invalid image MIME')};
+        if($org<1||strlen($bytes)<16||strlen($bytes)>self::MAX_UPLOAD||(@getimagesizefromstring($bytes)['mime']??null)!==$mime)throw new \RuntimeException('Invalid image content');
+        $relative='uploads/images/'.$org.'/'.bin2hex(random_bytes(24)).'.'.$ext;
+        $path=self::path($relative);$directory=dirname($path);
+        if(!is_dir($directory)&&!@mkdir($directory,0700,true)&&!is_dir($directory))throw new \RuntimeException('Image directory not writable');
+        $path=self::path($relative);
+        $fp=@fopen($path,'xb');if(!$fp)throw new \RuntimeException('Image file not writable');
+        try{
+            @chmod($path,0600);
+            if(fwrite($fp,$bytes)!==strlen($bytes)||!fflush($fp)||!hash_equals(hash('sha256',$bytes),(string)hash_file('sha256',$path)))throw new \RuntimeException('Image file write failed');
+        }catch(\Throwable $e){fclose($fp);@unlink($path);throw $e;}
+        fclose($fp);
+        return ['file_path'=>$relative,'byte_count'=>strlen($bytes),'sha256'=>hash('sha256',$bytes),'mime'=>$mime];
+    }
+    private static function discardUnreferenced(\PDO $db,array $paths):void {
+        foreach(array_unique($paths) as $relative)try{
+            $q=$db->prepare('SELECT 1 FROM portal_image_files WHERE file_path=?');$q->execute([$relative]);
+            if(!$q->fetchColumn()){@unlink(self::path($relative));}
+        }catch(\Throwable){/* Preserve a file if database state is uncertain. */}
+    }
+    /** The caller supplies file operations for an atomic database write; clean up only
+     * after commit/rollback. This also covers a multi-image offer import. */
+    public static function transaction(PortalStore $s,callable $work):mixed {
+        $files=[];
+        try{return $s->transaction(function()use($work,&$files){return $work($files);});}
+        finally{self::discardUnreferenced($s->db,$files);}
+    }
+    public static function saveLocked(PortalStore $s,string $kind,int $owner,string $png,array &$files):void {
+        self::permitted($s,$kind,$owner);
+        if(!$s->db->inTransaction())throw new \LogicException('Image write requires transaction');
+        $old=$s->one('SELECT file_path FROM portal_image_files WHERE organization_id=? AND kind=? AND owner_id=?',[$s->org,$kind,$owner]);
+        $file=self::createFile($s->org,$png,'image/png');$files[]=$file['file_path'];
+        if($old)$files[]=$old['file_path'];
+        $s->run("INSERT INTO portal_image_files(organization_id,owner_id,kind,mime,file_path,byte_count,sha256,updated_at) VALUES(?,?,?,?,?,?,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE file_path=VALUES(file_path),mime=VALUES(mime),byte_count=VALUES(byte_count),sha256=VALUES(sha256),updated_at=VALUES(updated_at)",[$s->org,$owner,$kind,$file['mime'],$file['file_path'],$file['byte_count'],$file['sha256']]);
+        $s->audit('image.saved',$kind,$owner);
+    }
     public static function save(PortalStore $s,string $kind,int $owner,string $bytes):void {
         self::permitted($s,$kind,$owner);$png=self::normalize($bytes,$kind==='internal_avatar'?768:2048);
-        $s->transaction(function()use($s,$kind,$owner,$png){
-            self::permitted($s,$kind,$owner);
-            $s->run("INSERT INTO portal_images(organization_id,owner_id,kind,mime,image_data,updated_at) VALUES(?,?,?,'image/png',?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE image_data=VALUES(image_data),mime=VALUES(mime),updated_at=VALUES(updated_at)",[$s->org,$owner,$kind,$png]);
-            $s->audit('image.saved',$kind,$owner);
-        });
+        self::transaction($s,function(array &$files)use($s,$kind,$owner,$png){self::saveLocked($s,$kind,$owner,$png,$files);});
     }
     public static function remove(PortalStore $s,string $kind,int $owner):void {
-        $s->transaction(function()use($s,$kind,$owner){self::permitted($s,$kind,$owner);$s->run('DELETE FROM portal_images WHERE organization_id=? AND owner_id=? AND kind=?',[$s->org,$owner,$kind]);$s->audit('image.removed',$kind,$owner);});
+        self::transaction($s,function(array &$files)use($s,$kind,$owner){
+            self::permitted($s,$kind,$owner);
+            $row=$s->one('SELECT file_path FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?',[$s->org,$owner,$kind]);
+            if($row)$files[]=$row['file_path'];
+            $s->run('DELETE FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?',[$s->org,$owner,$kind]);$s->audit('image.removed',$kind,$owner);
+        });
     }
-    public static function exists(PortalStore $s,string $kind,int $owner):bool {return (bool)$s->one('SELECT owner_id FROM portal_images WHERE organization_id=? AND kind=? AND owner_id=?',[$s->org,$kind,$owner]);}
+    /** Automatic, restartable transfer of pre-R08.43 binary records. Never remove a
+     * legacy record without a verified file and its committed path. */
+    public static function upgrade(\PDO $db):void {
+        require_once __DIR__.'/Migrator.php';
+        if(!$db->query("SELECT 1 FROM schema_migrations WHERE version='017_image_files.sql'")->fetchColumn())Migrator::apply($db);
+        if(!$db->query('SELECT 1 FROM portal_images LIMIT 1')->fetchColumn())return;
+        if((int)$db->query("SELECT GET_LOCK('sm_image_files',10)")->fetchColumn()!==1)throw new \RuntimeException('Image migration lock unavailable');
+        try{
+            while(true){
+                $files=[];$db->beginTransaction();
+                try{
+                    $row=$db->query('SELECT organization_id,owner_id,kind,mime,image_data,updated_at FROM portal_images ORDER BY organization_id,owner_id,kind LIMIT 1 FOR UPDATE')->fetch();
+                    if(!$row){$db->commit();break;}
+                    $key=[$row['organization_id'],$row['owner_id'],$row['kind']];
+                    $lock=$db->prepare('SELECT id FROM organizations WHERE id=? FOR UPDATE');$lock->execute([$row['organization_id']]);$lock->fetchColumn();
+                    $check=$db->prepare('SELECT file_path FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?');$check->execute($key);
+                    if(!$check->fetchColumn()){
+                        $file=self::createFile((int)$row['organization_id'],$row['image_data'],$row['mime']);$files[]=$file['file_path'];
+                        $db->prepare('INSERT INTO portal_image_files(organization_id,owner_id,kind,mime,file_path,byte_count,sha256,updated_at) VALUES(?,?,?,?,?,?,?,?)')->execute([...$key,$file['mime'],$file['file_path'],$file['byte_count'],$file['sha256'],$row['updated_at']]);
+                    }
+                    $db->prepare('DELETE FROM portal_images WHERE organization_id=? AND owner_id=? AND kind=?')->execute($key);
+                    $db->commit();
+                }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+                finally{self::discardUnreferenced($db,$files);}
+            }
+        }finally{$db->query("SELECT RELEASE_LOCK('sm_image_files')");}
+    }
+    public static function exists(PortalStore $s,string $kind,int $owner):bool {return (bool)$s->one('SELECT owner_id FROM portal_image_files WHERE organization_id=? AND kind=? AND owner_id=?',[$s->org,$kind,$owner]);}
     public static function read(PortalStore $s,string $kind,int $owner):?array {
         if($kind==='organization_logo'){if($owner!==$s->org)throw new PortalDenied('Bild nicht verfügbar.');}
         elseif($kind==='public_avatar'){
@@ -54,7 +132,14 @@ final class PortalImages {
             }
         }elseif($kind==='internal_avatar')self::permitted($s,$kind,$owner);
         else throw new PortalDenied('Bild nicht verfügbar.');
-        return $s->one('SELECT mime,image_data FROM portal_images WHERE organization_id=? AND kind=? AND owner_id=?',[$s->org,$kind,$owner]);
+        for($attempt=0;$attempt<2;$attempt++){
+            $row=$s->one('SELECT mime,file_path,byte_count,sha256 FROM portal_image_files WHERE organization_id=? AND kind=? AND owner_id=?',[$s->org,$kind,$owner]);
+            if(!$row)return null;
+            $file=self::path($row['file_path']);
+            $bytes=@file_get_contents($file);
+            if(is_string($bytes)&&strlen($bytes)===(int)$row['byte_count']&&hash_equals($row['sha256'],hash('sha256',$bytes)))return ['mime'=>$row['mime'],'bytes'=>$bytes];
+        }
+        return null;
     }
     public static function form(PortalStore $s,string $kind,int $owner,string $label,string $return=''):string {
         self::permitted($s,$kind,$owner);

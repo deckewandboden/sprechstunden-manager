@@ -94,3 +94,16 @@ Im Theme-Designer unter „Eigene Corporate-Schrift“ eine zur öffentlichen Nu
 ## R08.36 – Fehlerkorrekturen
 
 Keine zusätzliche Datenbankmigration. PHP-Dateien und Paket gemeinsam aktualisieren. Bestehende Sicherungs- und Staging-Abnahmevorgaben gelten unverändert. Bei ungültiger aktiver Graph-Konfiguration bleibt die Administration erreichbar; im Integrationsmodul werden Termine bis zur Korrektur sicher gesperrt.
+
+
+## R08.43 Bilddateien auf dem Webspace
+
+Vor dem Upload vollständiges Backup von Datenbank und Webspace anlegen und prüfen.
+Migration 017 wird beim ersten Aufruf nach dem Update automatisch eingespielt
+(kein SSH erforderlich). Alle bisherigen Logos und Avatare werden bytegetreu
+in den Ordner private/uploads/images/ übertragen. PHP benötigt dort Schreibrecht.
+Die Bildpfade sind relativ zum privaten Datenverzeichnis; kein Pfad enthält
+Servernamen oder eine Domain. Nur nach bestätigter Dateiübertragung wird der
+alte Datenbank-BLOB entfernt. Bei Fehler bleibt der alte Datensatz erhalten.
+Keine Dateien in private/uploads löschen oder per FTP überschreiben.
+Für ein Restore immer die zueinandergehörigen SQL- und Dateisicherungen nutzen.

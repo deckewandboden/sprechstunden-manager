@@ -112,7 +112,24 @@ $s->transfer($second,$advisor);
 check((int)$s->one('SELECT advisor_id FROM consultation_slots WHERE id=?',[$second])['advisor_id']===$advisor,'transfer reversible');
 $imgService=\SprechstundenManager\PortalImages::class;
 $img=imagecreatetruecolor(8,8);ob_start();imagepng($img);$bytes=ob_get_clean();imagedestroy($img);
+// Simulate prior release's stored BLOB and verify automatic, lossless upgrade.
+$s->run("INSERT INTO portal_images(organization_id,owner_id,kind,mime,image_data,updated_at) VALUES(?,?,?,'image/png',?,UTC_TIMESTAMP())",[$org,$org,'organization_logo',$bytes]);
+$imgService::upgrade($db);$imgService::upgrade($db);
+$legacy=$s->one('SELECT * FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?',[$org,$org,'organization_logo']);
+$legacyPath=dirname(__DIR__).'/private/'.$legacy['file_path'];
+check(is_file($legacyPath)&&file_get_contents($legacyPath)===$bytes,'legacy image migrated byte-exact to webspace');
+check(!$s->one('SELECT owner_id FROM portal_images WHERE organization_id=?',[$org]),'legacy BLOB record removed only after file verified');
+check(!array_key_exists('image_data',$legacy)&&$legacy['sha256']===hash('sha256',$bytes),'active image table holds metadata only');
+check($imgService::read($p,'organization_logo',$org)['bytes']===$bytes,'actual public image read from disk after migration');
 $imgService::save($s,'organization_logo',$org,$bytes);
+$stored=$s->one('SELECT * FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?',[$org,$org,'organization_logo']);
+$storedPath=dirname(__DIR__).'/private/'.$stored['file_path'];
+check(is_file($storedPath)&&!is_file($legacyPath),'replace writes new file and retires old path');
+check(hash_file('sha256',$storedPath)===$stored['sha256']&&filesize($storedPath)===(int)$stored['byte_count'],'file metadata accurate');
+$rolled='';
+try{$imgService::transaction($s,function(array &$files)use($imgService,$s,$org,$bytes,&$rolled){$imgService::saveLocked($s,'organization_logo',$org,$imgService::normalize($bytes),$files);$rolled=$files[0];throw new RuntimeException('fixture rollback');});}catch(RuntimeException $e){if($e->getMessage()!=='fixture rollback')throw $e;}
+check($rolled!==''&&!is_file(dirname(__DIR__).'/private/'.$rolled)&&is_file($storedPath),'rollback retains original and cleans new file');
+check($s->one('SELECT file_path FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?',[$org,$org,'organization_logo'])['file_path']===$stored['file_path'],'rollback preserves original stored path');
 check($imgService::read($p,'organization_logo',$org)['mime']==='image/png','logo stored and public');
 rejects(fn()=>$imgService::save($a,'organization_logo',$org,$bytes),'advisor cannot change organization logo');
 $imgService::save($a,'internal_avatar',$advisor,$bytes);
@@ -124,8 +141,11 @@ $ac->act('profile',['id'=>(string)$advisor,'name'=>'Public CI Advisor','email'=>
 check($imgService::read($p,'public_avatar',$advisor)['mime']==='image/png','published avatar accessible');
 rejects(fn()=>$imgService::save($a,'public_avatar',$other,$bytes),'foreign avatar write denied');
 rejects(fn()=>$imgService::normalize('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),'SVG upload rejected');
+$avatarFile=$s->one('SELECT file_path FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?',[$org,$advisor,'public_avatar'])['file_path'];
+check(is_file(dirname(__DIR__).'/private/'.$avatarFile),'public avatar is separate physical file');
 $imgService::remove($a,'public_avatar',$advisor);
 check(!$imgService::exists($a,'public_avatar',$advisor),'public avatar removed');
+check(!is_file(dirname(__DIR__).'/private/'.$avatarFile),'deleted avatar file removed from disk');
 check($imgService::exists($a,'internal_avatar',$advisor),'internal avatar unaffected');
 $consent=new \SprechstundenManager\ReminderConsent($p);
 $token=$consent->request($type,'consent-ci@example.invalid','Separate consent');

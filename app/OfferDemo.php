@@ -4,26 +4,26 @@ namespace SprechstundenManager;
 use SprechstundenManager\PortalView as V;
 /** Import explicit organization-owned sample data, never implicit installation defaults. */
 final class OfferDemo {
-    const FORMAT='sprechstunden-manager/offer-demo/v1', MAX_BYTES=8*1024*1024;
+    const FORMAT='sprechstunden-manager/offer-demo/v1', MAX_BYTES=64*1024;
     public static function form(PortalStore $s):string {
-        return V::panel('Vollständiges Angebot importieren','<form method="post" enctype="multipart/form-data" class="form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="offer_demo_import"><label>Demodatensatz (JSON aus dem Update)<input type="file" name="demo_file" accept=".json,application/json" required></label>'.V::select('host','Vorhandenes Benutzerkonto / Gastgeber',OpenConsultation::hosts($s),$s->actor()).V::field('teams_link','Echter Teams-Besprechungslink (optional)','','url',false).'<label class="check"><input type="checkbox" name="branding" value="1" checked> Organisationslogo/Markenname und Profilbilder aus dem Datensatz übernehmen (vorhandene ersetzen)</label><label class="check"><input type="checkbox" name="publish" value="1"> Öffentliche Landingpage und Gastgeberprofil sofort veröffentlichen</label><p class="muted">Legt Angebot, Designvorlage, Entwurf und öffentliches Gastgeberprofil als normale Datenbankeinträge an. Ein vorhandenes öffentliches Profil wird aktualisiert. Kein Passwort, kein Graph-Aufruf, kein Versand. Ohne Teams-Link bleibt die Teilnahme deaktiviert.</p><div class="actions"><button class="save" data-confirm="Demodatensatz und Gastgeberprofil wirklich anlegen?">Demodatensatz anlegen</button></div></form>');
+        return V::panel('Vollständiges Angebot importieren','<form method="post" enctype="multipart/form-data" class="form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="offer_demo_import"><label>Demodatensatz (JSON aus dem Update)<input type="file" name="demo_file" accept=".json,application/json" required></label>'.V::select('host','Vorhandenes Benutzerkonto / Gastgeber',OpenConsultation::hosts($s),$s->actor()).V::field('teams_link','Echter Teams-Besprechungslink (optional)','','url',false).'<label>Organisationslogo (Bilddatei)<input type="file" name="demo_logo" accept="image/png,image/jpeg,image/webp"></label><label>Internes Profilbild (Bilddatei)<input type="file" name="demo_profile" accept="image/png,image/jpeg,image/webp"></label><label>Öffentlicher Avatar (Bilddatei)<input type="file" name="demo_avatar" accept="image/png,image/jpeg,image/webp"></label><label class="check"><input type="checkbox" name="branding" value="1" checked> Markenname und alle drei separaten Bilddateien übernehmen (vorhandene ersetzen)</label><label class="check"><input type="checkbox" name="publish" value="1"> Öffentliche Landingpage und Gastgeberprofil sofort veröffentlichen</label><p class="muted">Legt Angebot, Designvorlage, Entwurf und öffentliches Gastgeberprofil als normale Datenbankeinträge an. Ein vorhandenes öffentliches Profil wird aktualisiert. Kein Passwort, kein Graph-Aufruf, kein Versand. Ohne Teams-Link bleibt die Teilnahme deaktiviert.</p><div class="actions"><button class="save" data-confirm="Demodatensatz und Gastgeberprofil wirklich anlegen?">Demodatensatz anlegen</button></div></form>');
     }
-    public static function import(PortalStore $s,string $raw,int $host,string $link,bool $branding,bool $publish):int {
+    public static function import(PortalStore $s,string $raw,int $host,string $link,bool $branding,bool $publish,array $imageFiles=[]):int {
         $s->requireRole('administrator');$s->requireModule('consultations');PortalController::profilePermit($s,$host);
         if(strlen($raw)>self::MAX_BYTES)throw new \InvalidArgumentException('Demo-Datei zu groß.');
         $doc=json_decode($raw,true,24,JSON_THROW_ON_ERROR);
-        if(!is_array($doc)||($doc['format']??null)!==self::FORMAT||array_diff(array_keys($doc),['format','name','duration','brand','profile','landing','design','images']))throw new \InvalidArgumentException('Ungültiger Demodatensatz.');
+        if(!is_array($doc)||($doc['format']??null)!==self::FORMAT||array_diff(array_keys($doc),['format','name','duration','brand','profile','landing','design']))throw new \InvalidArgumentException('Ungültiger Demodatensatz.');
         foreach(['name','brand'] as $k)if(!is_string($doc[$k]??null))throw new \InvalidArgumentException('Ungültiger Demo-Name.');
         $name=ContactInput::name($doc['name']);$brand=ContactInput::name($doc['brand']);$duration=$doc['duration']??null;
         if(!is_int($duration))throw new \InvalidArgumentException('Ungültige Dauer.');
         if(!is_array($doc['design']??null))throw new \InvalidArgumentException('Design fehlt.');$design=ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,$doc['design']));$profile=$doc['profile']??null;$landing=$doc['landing']??null;
-        if(!is_array($profile)||!is_array($landing)||!is_array($doc['images']??null)||array_diff(array_keys($profile),['name','email','phone','bio']))throw new \InvalidArgumentException('Ungültige Profildaten.');
+        if(!is_array($profile)||!is_array($landing)||array_diff(array_keys($profile),['name','email','phone','bio']))throw new \InvalidArgumentException('Ungültige Profildaten.');
         foreach(['name','email','phone','bio'] as $k)if(!is_string($profile[$k]??null))throw new \InvalidArgumentException('Ungültige Profildaten.');
         $profile=['name'=>ContactInput::name($profile['name']),'email'=>$profile['email']!==''?ContactInput::email($profile['email']):'','phone'=>PortalStore::text($profile['phone'],80,false),'bio'=>PortalStore::text($profile['bio'],5000,false)];
         $images=[];
         if($branding)foreach(['organization_logo','internal_avatar','public_avatar'] as $kind){
-            $encoded=$doc['images'][$kind]??null;
-            if(!is_string($encoded)||($bytes=base64_decode($encoded,true))===false)throw new \InvalidArgumentException('Bild fehlt oder ungültig.');
+            $bytes=$imageFiles[$kind]??null;
+            if(!is_string($bytes)||$bytes==='')throw new \InvalidArgumentException('Separate Bilddatei fehlt oder ist ungültig: '.$kind);
             $owner=$kind==='organization_logo'?$s->org:$host;PortalImages::permitted($s,$kind,$owner);
             $images[$kind]=['owner'=>$owner,'png'=>PortalImages::normalize($bytes,$kind==='internal_avatar'?768:2048)];
         }
@@ -37,7 +37,7 @@ final class OfferDemo {
             $a=new \DateTimeImmutable('next monday',$zone);$open['first']=$a->format('Y-m-d');$open['last']=$a->modify('+12 weeks')->format('Y-m-d');
         }
         $landing['open_settings']=$open;
-        return $s->transaction(function()use($s,$host,$name,$brand,$duration,$profile,$landing,$design,$images,$branding,$publish){
+        return PortalImages::transaction($s,function(array &$files)use($s,$host,$name,$brand,$duration,$profile,$landing,$design,$images,$branding,$publish){
             PortalController::profilePermit($s,$host);
             if($s->one('SELECT id FROM consultation_types WHERE organization_id=? AND name=?',[$s->org,$name]))throw new \InvalidArgumentException('Dieses Angebot existiert bereits. Bitte vorhandenes Angebot duplizieren oder umbenennen.');
             $templateName=$name.' – Design';
@@ -50,7 +50,7 @@ final class OfferDemo {
             $prefs=$pref?PersonalPortal::validate(json_decode($pref['setting_value'],true,16,JSON_THROW_ON_ERROR)):PersonalPortal::DEFAULT;
             if($prefs['name']===''){$prefs['name']=$profile['name'];$s->setting('personal_'.$host,json_encode($prefs,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));$s->audit('account.preferences','user',$host);}
 
-            if($branding){Organization::saveBranding($s->db,$s->org,['brand_name'=>$brand]);foreach($images as $kind=>$image){PortalImages::permitted($s,$kind,$image['owner']);$s->run("INSERT INTO portal_images(organization_id,owner_id,kind,mime,image_data,updated_at) VALUES(?,?,?,'image/png',?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE image_data=VALUES(image_data),mime=VALUES(mime),updated_at=VALUES(updated_at)",[$s->org,$image['owner'],$kind,$image['png']]);$s->audit('image.saved',$kind,$image['owner']);}}
+            if($branding){Organization::saveBranding($s->db,$s->org,['brand_name'=>$brand]);foreach($images as $kind=>$image)PortalImages::saveLocked($s,$kind,$image['owner'],$image['png'],$files);}
             $id=ConsultationTypes::create($s->db,$s->org,$name,$duration);$s->audit('type.created','type',$id);
             $s->saveLandingLocked($id,$landing,false);
             $row=$s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$id]);$draft=json_decode($row['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['design']=$design;
