@@ -14,6 +14,7 @@ const editor=document.getElementById('theme-editor');
 const preview=document.getElementById('theme-preview');
 if(editor&&preview){
   const mode=document.getElementById('theme-preview-mode'),width=document.getElementById('theme-preview-width'),frame=document.getElementById('theme-preview-frame');
+  document.getElementById('theme-preview-dialog')?.addEventListener('click',()=>{const dialog=frame.contentDocument?.getElementById('theme-contact-preview');if(dialog){if(dialog.open)dialog.close();else dialog.showModal();}});
   const fonts={system:'Inter, Segoe UI, Arial, sans-serif',humanist:'Segoe UI, Calibri, Arial, sans-serif',geometric:'Arial, Helvetica, sans-serif',serif:'Georgia, Times New Roman, serif',corporate:'SMCorporate, Inter, Segoe UI, Arial, sans-serif'};
   const get=key=>editor.elements.namedItem(key)?.value||'';
   const color=key=>/^#[a-f0-9]{6}$/i.test(get(key))?get(key):'#ffffff';
@@ -37,6 +38,19 @@ if(editor&&preview){
       const layoutKeys=Object.keys(root.dataset).filter(k=>['avatar','nameplate','heroContent','heroHeading','heroEyebrow','heroLead','heroIntro','heroClaim','heroAppointment','heroActions','questionLayout','questionHeading','headerBrand','headerContact','footerText','footerLinks'].some(prefix=>k.startsWith(prefix))).map(k=>k.replace(/[A-Z]/g,c=>'_'+c.toLowerCase()));
       const locked=new Set((root.dataset.userLayoutKeys||'').split(','));
       for(const key of layoutKeys)if(editor.elements.namedItem(key)&&!locked.has(key))root.setAttribute('data-'+key.replaceAll('_','-'),get(key));
+      const style=JSON.parse(editor.dataset.landingStyle||'{}');
+      const effective={};
+      const stored=JSON.parse(root.dataset.landingStyleValues||'{}');
+      for(const [k,def] of Object.entries(style.defaults||{})){
+        let v=locked.has(k)?(stored[k]??def):get(k);
+        if(style.modes.includes(k)){v=['original','custom'].includes(v)?v:def;root.setAttribute('data-'+k.replaceAll('_','-'),v);}
+        else if(style.ranges[k]){const n=Number(v),[lo,hi]=style.ranges[k];v=v!==''&&Number.isInteger(n)&&n>=lo&&n<=hi?String(n):def;props['--ls-'+k.replaceAll('_','-')]=k==='avatar_scale'?String(Number(v)/100):v+'px';}
+        else {v=/^#[a-f0-9]{6}$/i.test(v)?v:def;props['--ls-'+k.replaceAll('_','-')]=v;}
+        effective[k]=v;
+      }
+      for(const [ink,bg] of Object.entries(style.pairs||{}))props['--ls-'+ink.replaceAll('_','-')]=readable(effective[bg],effective[ink]);
+      for(const [bg,ink] of Object.entries(style.hovers||{}))props['--ls-'+bg.replaceAll('_','-')+'-ink']=readable(effective[bg],effective[ink]);
+
       const note=document.getElementById('layout-override-note');if(note)note.hidden=!root.dataset.userLayoutKeys;
       Object.assign(props,{'--hero-custom-start':heroColor(color('hero_color')),'--hero-custom-end':heroColor(color('hero_end_color')),'--hero-pattern-ink':color('hero_pattern_color'),'--portrait-custom-start':color('portrait_color'),'--portrait-custom-end':color('portrait_end_color'),'--portrait-pattern-ink':color('portrait_pattern_color'),'--portrait-custom-ink':readable(color('portrait_color'),'#0c3265')});
       for(const area of ['hero','portrait']){const raw=Number(get(area+'_pattern_scale'));props['--'+area+'-pattern-scale']=String(Number.isInteger(raw)&&raw>=25&&raw<=400?raw/100:1);}
@@ -129,6 +143,7 @@ document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addE
 }));
 
 document.querySelector('[data-r02-design]')?.addEventListener('click',()=>{
+  for(const [k,v] of Object.entries(JSON.parse(editor?.dataset.landingStyle||'{}').defaults||{})){const f=editor.elements.namedItem(k);if(f)f.value=v;}
   for(const key of ['avatar_position','avatar_vertical','avatar_mobile','nameplate_position','nameplate_vertical','hero_content_vertical','hero_heading_align','hero_eyebrow_align','hero_lead_align','hero_intro_align','hero_claim_align','hero_appointment_align','hero_actions_align','hero_appointment_position','question_layout','question_heading_align','header_brand_align','header_contact_align','footer_text_align','footer_links_align']){const field=editor?.elements.namedItem(key);if(field)field.value='original';}
   const values={hero_background:'original',hero_pattern:'none',hero_gradient_direction:'original',hero_pattern_scale:'100',hero_hotspot_palette:'original',portrait_background:'original',portrait_pattern:'none',portrait_gradient_direction:'original',portrait_pattern_scale:'100',portrait_hotspot_palette:'original',primary_color:'#014ba4',secondary_color:'#041b4a',button_color:'#014ba4',light_background:'#f5f7fa',light_panel:'#ffffff',light_text:'#081b35',theme:'light',font_family:'humanist',font_size:'16',heading_size:'27',corner_radius:'8',button_radius:'8',public_width:'850',header_layout:'split',header_surface:'panel',logo_mode:'logo',footer_layout:'split',footer_surface:'panel'};
   if(!confirm('Originalfarben R02 in die Bearbeitung laden? Noch nicht speichern.'))return;

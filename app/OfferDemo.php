@@ -1,0 +1,84 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+use SprechstundenManager\PortalView as V;
+/** Import explicit organization-owned sample data, never implicit installation defaults. */
+final class OfferDemo {
+    const FORMAT='sprechstunden-manager/offer-demo/v1', MAX_BYTES=8*1024*1024;
+    public static function form(PortalStore $s):string {
+        return V::panel('Vollständiges Angebot importieren','<form method="post" enctype="multipart/form-data" class="form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="offer_demo_import"><label>Demodatensatz (JSON aus dem Update)<input type="file" name="demo_file" accept=".json,application/json" required></label>'.V::select('host','Vorhandenes Benutzerkonto / Gastgeber',OpenConsultation::hosts($s),$s->actor()).V::field('teams_link','Echter Teams-Besprechungslink (optional)','','url',false).'<label class="check"><input type="checkbox" name="branding" value="1" checked> Organisationslogo/Markenname und Profilbilder aus dem Datensatz übernehmen (vorhandene ersetzen)</label><label class="check"><input type="checkbox" name="publish" value="1"> Öffentliche Landingpage und Gastgeberprofil sofort veröffentlichen</label><p class="muted">Legt Angebot, Designvorlage, Entwurf und öffentliches Gastgeberprofil als normale Datenbankeinträge an. Kein Passwort, kein Graph-Aufruf, kein Versand. Ohne Teams-Link bleibt die Teilnahme deaktiviert.</p><div class="actions"><button class="save" data-confirm="Demodatensatz und Gastgeberprofil wirklich anlegen?">Demodatensatz anlegen</button></div></form>');
+    }
+    public static function import(PortalStore $s,string $raw,int $host,string $link,bool $branding,bool $publish):int {
+        $s->requireRole('administrator');$s->requireModule('consultations');PortalController::profilePermit($s,$host);
+        if(strlen($raw)>self::MAX_BYTES)throw new \InvalidArgumentException('Demo-Datei zu groß.');
+        $doc=json_decode($raw,true,24,JSON_THROW_ON_ERROR);
+        if(!is_array($doc)||($doc['format']??null)!==self::FORMAT||array_diff(array_keys($doc),['format','name','duration','brand','profile','landing','design','images']))throw new \InvalidArgumentException('Ungültiger Demodatensatz.');
+        foreach(['name','brand'] as $k)if(!is_string($doc[$k]??null))throw new \InvalidArgumentException('Ungültiger Demo-Name.');
+        $name=ContactInput::name($doc['name']);$brand=ContactInput::name($doc['brand']);$duration=$doc['duration']??null;
+        if(!is_int($duration))throw new \InvalidArgumentException('Ungültige Dauer.');
+        if(!is_array($doc['design']??null))throw new \InvalidArgumentException('Design fehlt.');$design=ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,$doc['design']));$profile=$doc['profile']??null;$landing=$doc['landing']??null;
+        if(!is_array($profile)||!is_array($landing)||!is_array($doc['images']??null)||array_diff(array_keys($profile),['name','email','phone','bio']))throw new \InvalidArgumentException('Ungültige Profildaten.');
+        foreach(['name','email','phone','bio'] as $k)if(!is_string($profile[$k]??null))throw new \InvalidArgumentException('Ungültige Profildaten.');
+        $profile=['name'=>ContactInput::name($profile['name']),'email'=>$profile['email']!==''?ContactInput::email($profile['email']):'','phone'=>PortalStore::text($profile['phone'],80,false),'bio'=>PortalStore::text($profile['bio'],5000,false)];
+        $images=[];
+        if($branding)foreach(['organization_logo','internal_avatar','public_avatar'] as $kind){
+            $encoded=$doc['images'][$kind]??null;
+            if(!is_string($encoded)||($bytes=base64_decode($encoded,true))===false)throw new \InvalidArgumentException('Bild fehlt oder ungültig.');
+            $owner=$kind==='organization_logo'?$s->org:$host;PortalImages::permitted($s,$kind,$owner);
+            $images[$kind]=['owner'=>$owner,'png'=>PortalImages::normalize($bytes,$kind==='internal_avatar'?768:2048)];
+        }
+        $open=$landing['open_settings']??null;
+        if(!is_array($open))throw new \InvalidArgumentException('Offene Sprechstunde fehlt.');
+        $open['host']=(string)$host;$open['link']=OpenConsultation::url($link);
+        $zone=new \DateTimeZone($s->organization()['timezone']);
+        if(!is_string($open['first']??null)||!is_string($open['last']??null))throw new \InvalidArgumentException('Terminserie fehlt.');
+        $first=OpenConsultation::date($open['first']);$last=OpenConsultation::date($open['last']);
+        if($last<(new \DateTimeImmutable('today',$zone))->format('Y-m-d')){
+            $a=new \DateTimeImmutable('next monday',$zone);$open['first']=$a->format('Y-m-d');$open['last']=$a->modify('+12 weeks')->format('Y-m-d');
+        }
+        $landing['open_settings']=$open;
+        return $s->transaction(function()use($s,$host,$name,$brand,$duration,$profile,$landing,$design,$images,$branding,$publish){
+            PortalController::profilePermit($s,$host);
+            if($s->one('SELECT id FROM consultation_types WHERE organization_id=? AND name=?',[$s->org,$name]))throw new \InvalidArgumentException('Dieses Angebot existiert bereits. Bitte vorhandenes Angebot duplizieren oder umbenennen.');
+            $templateName=$name.' – Design';
+            if($s->one('SELECT id FROM theme_templates WHERE organization_id=? AND name=?',[$s->org,$templateName]))throw new \InvalidArgumentException('Gleichnamige Designvorlage vorhanden. Bitte zuerst umbenennen oder löschen.');
+            // Existing account stays intact: no credential or role write.
+            $old=$s->one('SELECT published FROM advisor_profiles WHERE user_id=?',[$host]);
+            $s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,public_phone,bio,published) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_name=VALUES(public_name),public_email=VALUES(public_email),public_phone=VALUES(public_phone),bio=VALUES(bio),published=VALUES(published)',[$host,$profile['name'],$profile['email'],$profile['phone'],$profile['bio'],(int)($publish||!empty($old['published']))]);
+            $s->audit('profile.updated','user',$host);
+            if($branding){Organization::saveBranding($s->db,$s->org,['brand_name'=>$brand]);foreach($images as $kind=>$image){PortalImages::permitted($s,$kind,$image['owner']);$s->run("INSERT INTO portal_images(organization_id,owner_id,kind,mime,image_data,updated_at) VALUES(?,?,?,'image/png',?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE image_data=VALUES(image_data),mime=VALUES(mime),updated_at=VALUES(updated_at)",[$s->org,$image['owner'],$kind,$image['png']]);$s->audit('image.saved',$kind,$image['owner']);}}
+            $id=ConsultationTypes::create($s->db,$s->org,$name,$duration);$s->audit('type.created','type',$id);
+            $s->saveLandingLocked($id,$landing,false);
+            $row=$s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$id]);$draft=json_decode($row['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['design']=$design;
+            $s->run('UPDATE landing_pages SET draft_json=? WHERE type_id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$id]);
+            ThemeDesigner::insertLocked($s,['format'=>ThemeDesign::FORMAT,'name'=>$templateName,'design'=>$design]);
+            if($publish)$s->saveLandingLocked($id,$landing,true);
+            $s->audit('offer.demo_imported','type',$id);return $id;
+        });
+    }
+    public static function duplicate(PortalStore $s,int $id,string $name):int{
+        $s->requireRole('administrator');$name=ContactInput::name($name);
+        return $s->transaction(function()use($s,$id,$name){
+            $r=$s->type($id);if($s->one('SELECT id FROM consultation_types WHERE organization_id=? AND name=?',[$s->org,$name]))throw new \InvalidArgumentException('Name existiert bereits.');
+            $new=ConsultationTypes::create($s->db,$s->org,$name,(int)$r['duration_minutes']);$s->audit('type.created','type',$new);
+            if($l=$s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$id])){
+                $d=json_decode($l['draft_json'],true,16,JSON_THROW_ON_ERROR);$d['title']=$name;if(isset($d['open']))$d['open']['link']='';
+                $s->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?)',[$new,json_encode($d,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
+            }
+            $s->run('INSERT INTO type_topics(type_id,topic_id) SELECT ?,topic_id FROM type_topics WHERE type_id=?',[$new,$id]);
+            $s->run('INSERT INTO type_booking_policies(type_id,lead_hours,horizon_days,buffer_minutes,reminder_hours) SELECT ?,lead_hours,horizon_days,buffer_minutes,reminder_hours FROM type_booking_policies WHERE type_id=?',[$new,$id]);
+            $s->audit('offer.duplicated','type',$new);return $new;
+        });
+    }
+    public static function delete(PortalStore $s,int $id):void{
+        $s->requireRole('administrator');
+        $s->transaction(function()use($s,$id){
+            $s->type($id);
+            foreach(['consultation_slots','questions','session_series','reminder_subscriptions'] as $table)if($s->one('SELECT type_id FROM '.$table.' WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Dieses Angebot hat Vorgänge. Bitte archivieren statt löschen.');
+            foreach(['landing_versions','landing_pages','type_topics','type_booking_policies'] as $table)$s->run('DELETE FROM '.$table.' WHERE type_id=?',[$id]);
+            // Delete only personal per-offer overrides for this organization, not global profiles.
+            $s->run("DELETE FROM organization_settings WHERE organization_id=? AND setting_key REGEXP ?",[$s->org,'^public_layout_[0-9]+_'.$id.'$']);
+            $s->run('DELETE FROM consultation_types WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('offer.deleted','type',$id);
+        });
+    }
+}

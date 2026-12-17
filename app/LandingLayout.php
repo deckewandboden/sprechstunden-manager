@@ -46,6 +46,7 @@ final class LandingLayout {
                 if($v!=='')$out[$k]=$v;
                 continue;
             }
+            if(isset(LandingStyle::DEFAULT[$k])){if($v===''||$v==='inherit')continue;$out[$k]=LandingStyle::clean($k,$v);continue;}
             if(!in_array($k,self::PERSONAL_KEYS,true)||!is_string($v)||($v!=='inherit'&&!isset(self::OPTIONS[$k][$v])))throw new \InvalidArgumentException('Ungültige persönliche Layoutauswahl.');
             if($v!=='inherit')$out[$k]=$v;
         }return $out;
@@ -89,7 +90,7 @@ final class LandingLayout {
             if(!in_array($mode,['default','individual'],true))throw new \InvalidArgumentException('Ungültiger Layoutmodus.');
             $values=[];
             if($mode==='individual'){
-                foreach(self::PERSONAL_KEYS as $k)$values[$k]=$f[$k]??'inherit';
+                foreach([...self::PERSONAL_KEYS,...array_keys(LandingStyle::DEFAULT)] as $k)$values[$k]=$f[$k]??'inherit';
                 $values['public_role_label']=$f['public_role_label']??'';
                 $values=self::clean($values);
             }
@@ -104,6 +105,7 @@ final class LandingLayout {
             $fields=V::select('layout_mode','Designmodus',['default'=>'Standard übernehmen','individual'=>'Individuell'],$values?'individual':'default')
                 .V::field('public_role_label','Öffentliche Funktion (z. B. Trainer, Coach, Berater)',$values['public_role_label']??'','text',false);
             foreach(self::PERSONAL_KEYS as $k)$fields.=V::select($k,self::LABELS[$k],['inherit'=>'Standard übernehmen']+self::OPTIONS[$k],$values[$k]??'inherit');
+            foreach(LandingStyle::GROUPS as $group=>$keys){$fields.='<details class="theme-fields form-wide"><summary>'.V::e($group).'</summary><div class="theme-field-grid">';foreach($keys as $k=>$label)$fields.=LandingStyle::field($k,$label,$values[$k]??'inherit',true);$fields.='</div></details>';}
             $h.='<details class="theme-fields"><summary>'.V::e($name).'</summary>'.V::form($return==='account'?'public_layout_self':'public_layout_admin',$fields,'Speichern',['id'=>$id,'offer'=>$type]).'</details>';
         }
         return $h.'</details>';

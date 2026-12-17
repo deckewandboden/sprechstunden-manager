@@ -199,6 +199,14 @@ try {
         }else $fonts->remove($weight);
         $_SESSION['notice']='Schriftdateien aktualisiert.';$redirect('?page=theme&theme_type='.$type);
     }
+    if($post&&$action==='offer_demo_import'){
+        $controller->guard('types');$s->requireRole('administrator');
+        $file=$_FILES['demo_file']??null;
+        if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>\SprechstundenManager\OfferDemo::MAX_BYTES||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültige Demo-Datei.');
+        $raw=file_get_contents($file['tmp_name']);if($raw===false)throw new \InvalidArgumentException('Demo-Datei nicht lesbar.');
+        $id=\SprechstundenManager\OfferDemo::import($s,$raw,PortalStore::positive($input($_POST,'host')),$input($_POST,'teams_link'),$input($_POST,'branding')==='1',$input($_POST,'publish')==='1');
+        $_SESSION['notice']='Demodatensatz erfolgreich in der Datenbank angelegt.';$redirect('?page=theme&theme_type='.$id);
+    }
     if($post&&in_array($action,['theme_save','theme_inherit','theme_template_delete','theme_template_import'],true)){
         $controller->guard('theme');$designer=new ThemeDesigner($s);
         if($action==='theme_template_import'){

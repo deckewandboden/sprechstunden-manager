@@ -15,6 +15,7 @@ require_once __DIR__.'/ThemeDesigner.php';
 require_once __DIR__.'/GraphSetup.php';
 require_once __DIR__.'/LandingReference.php';
 require_once __DIR__.'/PersonalPortal.php';
+require_once __DIR__.'/OfferDemo.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -107,7 +108,8 @@ final class PortalController {
     }
     private function typePage():string {
         $s=$this->s;$h=V::panel('Sprechstundentyp anlegen',V::form('type_create',V::field('name','Bezeichnung').V::field('duration','Dauer (Minuten)','30','number')));
-        $rows=[];foreach(ConsultationTypes::list($s->db,$s->org) as $r)$rows[]=[V::e($r['name']),V::e($r['duration_minutes']),V::badge($r['active']?'Aktiv':'Archiviert'),V::form('type_update',V::field('name','Name',$r['name']).V::field('duration','Minuten',(string)$r['duration_minutes'],'number'), 'Ändern',['id'=>$r['id']]).V::form('type_delete','','Löschen',['id'=>$r['id']],true).V::form('type_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$r['id'],'active'=>$r['active']?0:1],(bool)$r['active'])];
+        if($s->role('administrator'))$h.=OfferDemo::form($s);
+        $rows=[];foreach(ConsultationTypes::list($s->db,$s->org) as $r)$rows[]=[V::e($r['name']),V::e($r['duration_minutes']),V::badge($r['active']?'Aktiv':'Archiviert'),V::form('type_update',V::field('name','Name',$r['name']).V::field('duration','Minuten',(string)$r['duration_minutes'],'number'), 'Ändern',['id'=>$r['id']]).($s->role('administrator')?V::form('offer_duplicate',V::field('name','Name der Kopie',$r['name'].' – Kopie'),'Duplizieren',['id'=>$r['id']]).V::form('offer_delete','','Angebot löschen',['id'=>$r['id']],true):V::form('type_delete','','Löschen',['id'=>$r['id']],true)).V::form('type_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$r['id'],'active'=>$r['active']?0:1],(bool)$r['active'])];
         $h.=$this->list('Sprechstundentypen',['Name','Minuten','Status','Aktion'],$rows);
         $policy=new BookingPolicy($s);$policies='';
         foreach(ConsultationTypes::list($s->db,$s->org,true) as $t){
@@ -315,7 +317,7 @@ final class PortalController {
         $bool=static function(string $k)use($str):bool{$v=$str($k);if(!in_array($v,['0','1'],true))throw new \InvalidArgumentException('Ungültiger Status.');return $v==='1';};
         $page=match($action){
             'modules'=>'modules','organization','branding'=>'organization','user_create','user_active','user_role'=>'users',
-            'type_create','type_update','type_active','type_delete','type_policy','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'types',
+            'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'types',
             'landing_save','landing_unpublish','landing_restore'=>'landing','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences'=>'account',
             'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
             'question','question_note','question_answer'=>'questions','contact_create','contact_rename','contact_archive','contact_restore'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
@@ -332,6 +334,8 @@ final class PortalController {
             case 'user_create':$s->transaction(function()use($s,$org,$str){$id=Users::create($s->db,$org,$str('email'),$str('password'),$str('role'));$s->audit('user.created','user',$id);});break;
             case 'user_active':$s->setUser($i('id'),$bool('active'));break;
             case 'user_role':$s->changeRole($i('id'),$str('role'));break;
+            case 'offer_duplicate':OfferDemo::duplicate($s,$i('id'),$str('name'));break;
+            case 'offer_delete':OfferDemo::delete($s,$i('id'));break;
             case 'type_create':$s->transaction(function()use($s,$org,$str,$i){$id=ConsultationTypes::create($s->db,$org,$str('name'),$i('duration'));$s->audit('type.created','type',$id);});break;
             case 'type_update':case 'type_active':$s->transaction(function()use($s,$org,$str,$i,$action,$bool){$id=$i('id');$s->type($id);if($action==='type_update')ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));else ConsultationTypes::setActive($s->db,$org,$id,$bool('active'));$s->audit($action,'type',$id);});break;
             case 'type_delete':$s->transaction(function()use($s,$org,$i){

@@ -103,11 +103,15 @@ final class PortalStore {
         });
     }
     public function saveLanding(int $type,array $draft,bool $publish):void {
+        $this->transaction(fn()=>$this->saveLandingLocked($type,$draft,$publish));
+    }
+    public function saveLandingLocked(int $type,array $draft,bool $publish):void {
+        if(!$this->db->inTransaction())throw new \LogicException('Landingpage transaction required');
         $this->requireRole('administrator','editor');$this->requireModule('consultations');
         $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000),'privacy'=>self::legalUrl((string)($draft['privacy']??'')),'imprint'=>self::legalUrl((string)($draft['imprint']??'')),'sections'=>LandingSections::normalize($draft['sections']??LandingSections::DEFAULT)];
         foreach(['lead','claim'] as $field)if(array_key_exists($field,$draft))$clean[$field]=self::text((string)$draft[$field],300,false);
         $clean+=LandingReference::clean($draft);
-        $this->transaction(function()use($type,$publish,$clean,$draft){$this->requireModule('consultations');$this->type($type,true);
+$this->requireModule('consultations');$this->type($type,true);
             $existing=$this->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$type]);
             if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);if(isset($old['open']))$clean['open']=$old['open'];}
             if(array_key_exists('open_settings',$draft)){
@@ -128,7 +132,6 @@ final class PortalStore {
                 if(!$last||$last['published_json']!==$json)$this->run('INSERT INTO landing_versions(type_id,organization_id,actor_id,published_json) VALUES(?,?,?,?)',[$type,$this->org,$this->actor(),$json]);
             }
             $this->audit($publish?'landing.published':'landing.saved','type',$type);
-        });
     }
     public function restoreLanding(int $type,int $version):void {
         $this->requireRole('administrator','editor');$this->requireModule('consultations');

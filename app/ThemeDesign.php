@@ -3,10 +3,11 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/PortalPalette.php';
 require_once __DIR__.'/LandingLayout.php';
+require_once __DIR__.'/LandingStyle.php';
 /** Strict token model: no user CSS, external fonts, URLs, markup or scripts. */
 final class ThemeDesign {
     const BASE=['primary_color','secondary_color','theme','density'];
-    const EXTRA=['hero_gradient_direction'=>'original','portrait_gradient_direction'=>'original','hero_pattern_scale'=>'100','portrait_pattern_scale'=>'100','hero_hotspot_palette'=>'original','portrait_hotspot_palette'=>'original','hero_background'=>'original','hero_color'=>'#014ba4','hero_end_color'=>'#041b4a','hero_pattern'=>'none','hero_pattern_color'=>'#ffffff','portrait_background'=>'original','portrait_color'=>'#ffffff','portrait_end_color'=>'#f1f3f6','portrait_pattern'=>'none','portrait_pattern_color'=>'#c9d3e2'];
+    const EXTRA=[...LandingStyle::DEFAULT,'portal_font_size'=>'13','portal_heading_size'=>'24','portal_font_family'=>'system','hero_gradient_direction'=>'original','portrait_gradient_direction'=>'original','hero_pattern_scale'=>'100','portrait_pattern_scale'=>'100','hero_hotspot_palette'=>'original','portrait_hotspot_palette'=>'original','hero_background'=>'original','hero_color'=>'#014ba4','hero_end_color'=>'#041b4a','hero_pattern'=>'none','hero_pattern_color'=>'#ffffff','portrait_background'=>'original','portrait_color'=>'#ffffff','portrait_end_color'=>'#f1f3f6','portrait_pattern'=>'none','portrait_pattern_color'=>'#c9d3e2'];
     const DEFAULT=[...self::EXTRA,...PortalPalette::DEFAULT,...LandingLayout::DEFAULT,
         'primary_color'=>'#1769d2','secondary_color'=>'#0b1f38','theme'=>'system','density'=>'comfortable',
         'light_background'=>'#f5f8fc','light_panel'=>'#ffffff','light_text'=>'#172c45',
@@ -22,7 +23,10 @@ final class ThemeDesign {
     const DIRECTION_OPTIONS=['original'=>'Bisheriger Verlauf','right'=>'Links nach rechts','left'=>'Rechts nach links','bottom'=>'Oben nach unten','top'=>'Unten nach oben','radial'=>'Radial (Mitte nach außen)'];
     const HOTSPOT_PALETTE=['original'=>'Hotspot-Originalfarben','custom'=>'Eigene Farben'];
     const SCALE_FIELDS=['hero_pattern_scale','portrait_pattern_scale'];
-    const OPTIONS=[...LandingLayout::OPTIONS,
+    const OPTIONS=[
+        'portal_font_size'=>[11=>'11 px',12=>'12 px',13=>'13 px · Designmaster',14=>'14 px',15=>'15 px',16=>'16 px',17=>'17 px',18=>'18 px'],
+        'portal_heading_size'=>[20=>'20 px',22=>'22 px',24=>'24 px · Designmaster',27=>'27 px',30=>'30 px'],
+        'portal_font_family'=>['system'=>'Inter / Segoe UI · Designmaster','humanist'=>'Segoe UI','geometric'=>'Arial','serif'=>'Georgia','corporate'=>'Eigene Corporate-Schrift'],...LandingLayout::OPTIONS,
         'hero_background'=>self::BACKGROUND_OPTIONS,'portrait_background'=>self::BACKGROUND_OPTIONS,'hero_pattern'=>self::PATTERN_OPTIONS,'portrait_pattern'=>self::PATTERN_OPTIONS,'hero_gradient_direction'=>self::DIRECTION_OPTIONS,'portrait_gradient_direction'=>self::DIRECTION_OPTIONS,'hero_hotspot_palette'=>self::HOTSPOT_PALETTE,'portrait_hotspot_palette'=>self::HOTSPOT_PALETTE,'portal_palette'=>['legacy'=>'Bisheriges Design (unverändert)','custom'=>'Erweiterte Technikportal-Farbpalette'],
         'theme'=>['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],
         'density'=>['comfortable'=>'Komfortabel','compact'=>'Kompakt'],
@@ -45,7 +49,9 @@ final class ThemeDesign {
         $out=[];
         foreach(self::DEFAULT as $key=>$unused){
             $v=$raw[$key];if(!is_string($v)||!mb_check_encoding($v,'UTF-8'))throw new \InvalidArgumentException('Ungültiger Designwert.');
-            if(in_array($key,self::COLORS,true)){
+            if(isset(LandingStyle::DEFAULT[$key])){
+                $v=LandingStyle::clean($key,$v);
+            }elseif(in_array($key,self::COLORS,true)){
                 if(!preg_match('/^#[a-fA-F0-9]{6}$/D',$v))throw new \InvalidArgumentException('Designfarben müssen sechsstellige Hex-Farben sein.');
                 $v=strtolower($v);
             }elseif(in_array($key,self::SCALE_FIELDS,true)){
@@ -112,9 +118,10 @@ final class ThemeDesign {
             '--button-color'=>$d['button_color'],'--button-ink'=>self::ink($d['button_color'],'#ffffff'),
             '--header-bg'=>$header,'--header-ink'=>self::ink($header,'#ffffff'),
             '--footer-bg'=>$footer,'--footer-ink'=>self::ink($footer,$text),
+            '--portal-font'=>self::FONTS[$d['portal_font_family']],'--portal-base-size'=>$d['portal_font_size'].'px','--portal-heading-size'=>$d['portal_heading_size'].'px',
             '--theme-font'=>self::FONTS[$d['font_family']],'--base-size'=>$d['font_size'].'px','--heading-size'=>$d['heading_size'].'px',
             '--corner-radius'=>$d['corner_radius'].'px','--button-radius'=>$d['button_radius'].'px','--public-width'=>$d['public_width'].'px'
-        ];
+        ]+LandingStyle::variables($d);
     }
     public static function css(array $d):string {
         $rule=static function(string $selector,array $values):string{$s=$selector.'{';foreach($values as $key=>$value)$s.=$key.':'.$value.';';return $s.'}';};

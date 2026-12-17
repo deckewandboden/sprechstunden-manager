@@ -382,3 +382,58 @@ html[data-nameplate-position]:not([data-nameplate-position=original]):not([data-
 html[data-nameplate-vertical]:not([data-nameplate-vertical=original]) .landing-page .portrait-caption{background:var(--portrait-custom-start,#fff);color:var(--portrait-custom-ink,#0c3265);padding:8px 12px;border-radius:var(--corner-radius)}
 html[data-nameplate-position]:not([data-nameplate-position=original]):not([data-nameplate-position=off]) .landing-page .portrait-caption span,
 html[data-nameplate-vertical]:not([data-nameplate-vertical=original]) .landing-page .portrait-caption span{color:inherit}
+
+/* R08.43 opt-in component styling. Original/default variables are identity transforms. */
+.landing-page .portrait-image{--portrait-dx:var(--ls-avatar-offset-x,0px);--portrait-dy:var(--ls-avatar-offset-y,0px);translate:var(--portrait-dx) calc(var(--avatar-align-y,0%) + var(--portrait-dy));scale:var(--ls-avatar-scale,1)}
+html[data-avatar-vertical=center] .landing-page .portrait-image{--avatar-align-y:-50%;translate:var(--portrait-dx) calc(var(--avatar-align-y) + var(--portrait-dy))}
+html:is([data-avatar-vertical=top],[data-avatar-vertical=bottom]) .landing-page .portrait-image{translate:var(--portrait-dx) var(--portrait-dy)}
+.landing-page .portrait-caption{--caption-dx:var(--ls-nameplate-offset-x,0px);--caption-dy:var(--ls-nameplate-offset-y,0px);translate:calc(var(--name-x,0px) + var(--caption-dx)) calc(var(--name-y,0px) + var(--caption-dy))}
+html[data-avatar-position=off] .landing-page .portrait-caption,.landing-page .no-avatar .portrait-caption{translate:clamp(-12px,var(--caption-dx),12px) clamp(-12px,var(--caption-dy),12px)}
+.landing-page .hero-content{translate:clamp(-40px,var(--ls-hero-copy-x,0px),40px) var(--ls-hero-copy-y,0px)}
+.landing-page .appt{translate:clamp(-24px,var(--ls-appointment-x,0px),24px) var(--ls-appointment-y,0px)}
+.landing-page .hero .actions{translate:clamp(-24px,var(--ls-hero-buttons-x,0px),24px) var(--ls-hero-buttons-y,0px)}
+.landing-page .ask-inner>div:first-child{translate:clamp(-32px,var(--ls-question-copy-x,0px),32px) var(--ls-question-copy-y,0px)}
+.landing-page .ask-form{translate:clamp(-32px,var(--ls-question-form-x,0px),32px) var(--ls-question-form-y,0px)}
+.landing-page .ask-form .form-submit{translate:clamp(-20px,var(--ls-question-button-x,0px),20px) var(--ls-question-button-y,0px)}
+@media(max-width:760px){
+ .landing-page .portrait-image{--portrait-dx:var(--ls-avatar-mobile-x,0px);--portrait-dy:var(--ls-avatar-mobile-y,0px)}
+ .landing-page .portrait-caption{--caption-dx:var(--ls-nameplate-mobile-x,0px);--caption-dy:var(--ls-nameplate-mobile-y,0px)}
+ .landing-page .hero-content{translate:clamp(-12px,var(--ls-hero-copy-x,0px),12px) clamp(-20px,var(--ls-hero-copy-y,0px),20px)}
+ .landing-page .appt{translate:clamp(-6px,var(--ls-appointment-x,0px),6px) clamp(-10px,var(--ls-appointment-y,0px),10px)}
+ .landing-page .hero .actions{translate:clamp(-6px,var(--ls-hero-buttons-x,0px),6px) clamp(-10px,var(--ls-hero-buttons-y,0px),10px)}
+ .landing-page .ask-inner>div:first-child{translate:clamp(-8px,var(--ls-question-copy-x,0px),8px) clamp(-12px,var(--ls-question-copy-y,0px),12px)}
+ .landing-page .ask-form{translate:clamp(-8px,var(--ls-question-form-x,0px),8px) clamp(-12px,var(--ls-question-form-y,0px),12px)}
+ .landing-page .ask-form .form-submit{translate:clamp(-4px,var(--ls-question-button-x,0px),4px) clamp(-8px,var(--ls-question-button-y,0px),8px)}
+}
+html[data-question-section-style=custom] .landing-page .ask{background:var(--ls-question-bg);color:var(--ls-question-ink)}
+html[data-question-section-style=custom] .landing-page .ask-inner{padding-block:var(--ls-question-padding)}
+html[data-question-section-style=custom] .landing-page .ask h2{font-size:var(--ls-question-title-size);color:var(--ls-question-ink)}
+html[data-question-section-style=custom] .landing-page .ask p:not(.form-help){font-size:var(--ls-question-text-size);color:var(--ls-question-ink)}
+html[data-question-section-style=custom] .landing-page .ask :is(.form-help,.form-help a,.field label){color:var(--ls-question-ink)}
+html[data-question-field-style=custom] .landing-page :is(.ask-form,.contact-dialog) :is(textarea,input:not([type=hidden]):not([type=checkbox]),select){background-color:var(--ls-question-field-bg);color:var(--ls-question-field-ink);border-color:var(--ls-question-field-border);border-radius:var(--ls-question-field-radius);font-size:var(--ls-question-field-size)}
+html[data-question-field-style=custom] .landing-page .ask-form textarea{min-height:var(--ls-question-field-height)}
+html[data-question-field-style=custom] .landing-page :is(.ask-form,.contact-dialog) :is(textarea,input,select):focus{border-color:var(--ls-question-field-focus);outline:2px solid var(--ls-question-field-focus)}
+html[data-question-field-style=custom] .landing-page .ask-form textarea::placeholder{color:var(--ls-question-field-ink);opacity:.75}
+html[data-question-button-style=custom] .landing-page .ask-form .form-submit{background:var(--ls-question-button-bg);color:var(--ls-question-button-ink);border-radius:var(--ls-question-button-radius);font-size:var(--ls-question-button-size);min-height:var(--ls-question-button-height)}
+html[data-question-button-style=custom] .landing-page .ask-form .form-submit:hover:not(:disabled){background:var(--ls-question-button-hover);color:var(--ls-question-button-hover-ink)}
+html[data-hero-button-style=custom] .landing-page .hero :is(.btn-primary,.btn-secondary){border-radius:var(--ls-hero-button-radius);font-size:var(--ls-hero-button-size);min-height:var(--ls-hero-button-height)}
+html[data-hero-button-style=custom] .landing-page .hero .btn-primary:not(:disabled){background:var(--ls-join-bg);color:var(--ls-join-ink)}
+html[data-hero-button-style=custom] .landing-page .hero .btn-primary:hover:not(:disabled){background:var(--ls-join-hover);color:var(--ls-join-hover-ink)}
+html[data-hero-button-style=custom] .landing-page .hero .btn-secondary:not(:disabled){background:var(--ls-calendar-bg);color:var(--ls-calendar-ink)}
+html[data-hero-button-style=custom] .landing-page .hero .btn-secondary:hover:not(:disabled){background:var(--ls-calendar-hover);color:var(--ls-calendar-hover-ink)}
+/* In the disabled preview, show configured colors but preserve disabled semantics on the actual page. */
+html[data-hero-button-style=custom] .landing-page .hero .btn-primary:disabled{background:var(--ls-join-bg);color:var(--ls-join-ink);opacity:.65}
+html[data-hero-button-style=custom] .landing-page .hero .btn-secondary:disabled{background:var(--ls-calendar-bg);color:var(--ls-calendar-ink);opacity:.65}
+html[data-nameplate-style=custom] .landing-page .portrait-caption{background:var(--ls-nameplate-bg);color:var(--ls-nameplate-ink);border-radius:var(--ls-nameplate-radius);padding:var(--ls-nameplate-padding)}
+html[data-nameplate-style=custom] .landing-page .portrait-caption strong{font-size:var(--ls-nameplate-size)}
+html[data-nameplate-style=custom] .landing-page .portrait-caption span{color:inherit;font-size:var(--ls-nameplate-sub-size)}
+html[data-appointment-style=custom] .landing-page .appt{background:var(--ls-appointment-bg);color:var(--ls-appointment-ink);border-color:var(--ls-appointment-border);border-radius:var(--ls-appointment-radius);padding:var(--ls-appointment-padding)}
+html[data-appointment-style=custom] .landing-page .appt :is(.appt-label,.appt-time,.count-label,.count-detail,.calendar-icon){color:var(--ls-appointment-ink)}
+html[data-appointment-style=custom] .landing-page .appt-date{font-size:var(--ls-appointment-date-size)}
+html[data-dialog-style=custom] .landing-page .contact-dialog{background:var(--ls-dialog-bg);color:var(--ls-dialog-ink);border-radius:var(--ls-dialog-radius);max-width:var(--ls-dialog-width)}
+html[data-dialog-style=custom] .landing-page .contact-dialog :is(h2,p,label,a){color:var(--ls-dialog-ink)}
+html[data-dialog-style=custom] .landing-page .contact-dialog .btn-blue{background:var(--ls-dialog-button-bg);color:var(--ls-dialog-button-ink)}
+html[data-dialog-style=custom] .landing-page .contact-dialog .dialog-close{background:var(--ls-dialog-cancel-bg);color:var(--ls-dialog-cancel-ink)}
+html[data-dialog-style=custom] .landing-page .contact-dialog .btn.save{background:var(--ls-dialog-button-bg);color:var(--ls-dialog-button-ink)}
+html[data-dialog-style=custom] .landing-page .contact-dialog .btn.cancel{background:var(--ls-dialog-cancel-bg);color:var(--ls-dialog-cancel-ink)}
+#theme-contact-preview .step-back[hidden]{display:inline-flex!important}

@@ -244,6 +244,45 @@ ck($L::resolve($guest,$base,$a->actor(),$one)['design']['avatar_position']==='le
 $L::save($a,$a->actor(),0,['layout_mode'=>'default']);
 ck($L::resolve($guest,$base,$a->actor(),$one)['keys']===[],'person default resets completely');
 ck($L::resolve($guest,$base,$a->actor(),$one)['design']===$base,'person default follows offer exactly');
+// R08.43: source-based portal typography, fine positions and component design.
+$LS=\SprechstundenManager\LandingStyle::class;
+ck(ThemeDesign::DEFAULT['portal_font_size']==='13'&&ThemeDesign::DEFAULT['portal_heading_size']==='24','master desktop typography separate from R02');
+ck(ThemeDesign::DEFAULT['font_size']==='15','legacy landing font stays unchanged');
+ck(ThemeDesign::validated(array_diff_key(ThemeDesign::DEFAULT,$LS::DEFAULT))===ThemeDesign::DEFAULT,'old design gets original component styles');
+foreach($LS::RANGES as $k=>[$lo,$hi]){
+    foreach([$lo,$hi] as $n)ck($LS::clean($k,(string)$n)===(string)$n,'validated range '.$k.' '.$n);
+    denied(fn()=>$LS::clean($k,(string)($hi+1)),'range overflow '.$k);
+    denied(fn()=>$LS::clean($k,'0;display:none'),'CSS injection '.$k);
+}
+$componentUi=$theme->render([]);foreach($LS::DEFAULT as $k=>$v)ck(str_contains($componentUi,'name="'.$k.'"'),'component control '.$k);
+$cd=array_replace(ThemeDesign::DEFAULT,['question_section_style'=>'custom','question_bg'=>'#ffffff','question_ink'=>'#ffffff','avatar_offset_x'=>'-25','avatar_scale'=>'120','portal_font_size'=>'12']);
+$vars=ThemeDesign::palette($cd,'light');
+ck($vars['--ls-question-ink']==='#000000','component auto contrast');
+ck($vars['--ls-avatar-offset-x']==='-25px'&&$vars['--ls-avatar-scale']==='1.2','component server positioning tokens');
+ck($vars['--portal-base-size']==='12px'&&$vars['--base-size']==='15px','portal and landing typography independent');
+ck($L::merge($cd,['avatar_offset_x'=>'42','question_field_bg'=>'#112233'])['design']['avatar_offset_x']==='42','personal fine positioning');
+ck($L::clean(['avatar_offset_x'=>'','question_field_bg'=>''])===[],'empty personal controls inherit');
+denied(fn()=>$L::clean(['question_field_bg'=>'red;display:none']),'personal color injection refused');
+// Fully persisted offer import, duplication and complete deletion with normal DB paths.
+$O=\SprechstundenManager\OfferDemo::class;
+$demo=['format'=>$O::FORMAT,'name'=>'CI complete demo','duration'=>60,'brand'=>'CI demo','profile'=>['name'=>'CI Demo Host','email'=>'demo@example.invalid','phone'=>'','bio'=>''],'landing'=>$openDraft,'design'=>['primary_color'=>'#014ba4'],'images'=>[]];
+$demo['landing']['title']='CI Demo Offer';
+$demoJson=json_encode($demo,JSON_THROW_ON_ERROR);
+denied(fn()=>$O::import($a,$demoJson,$a->actor(),'',false,true),'non-admin demo import refused');
+$demoId=$O::import($s,$demoJson,$s->actor(),'',false,true);
+ck($s->type($demoId)['name']==='CI complete demo','demo normal type in database');
+ck($guest->publicLanding($demoId)['title']==='CI Demo Offer','demo actually publicly published');
+ck($guest->publicLanding($demoId)['open']['host']===$s->actor(),'import binds actual existing user');
+ck($guest->publicLanding($demoId)['open']['link']==='','no invented Teams link');
+ck($guest->publicLanding($demoId)['design']['primary_color']==='#014ba4','imported actual theme');
+ck((bool)$s->one('SELECT id FROM theme_templates WHERE organization_id=? AND name=?',[$s->org,'CI complete demo – Design']),'independent editable design template');
+denied(fn()=>$O::import($s,$demoJson,$s->actor(),'',false,true),'duplicate demo import prevented');
+$copied=$O::duplicate($s,$demoId,'CI copied offer');
+ck($s->type($copied)['name']==='CI copied offer','normal duplicate type');
+ck($s->one('SELECT published_json FROM landing_pages WHERE type_id=?',[$copied])['published_json']===null,'copy remains unpublished');
+$O::delete($s,$copied);ck(!$s->one('SELECT id FROM consultation_types WHERE id=?',[$copied]),'copy deleted with landing data');
+$O::delete($s,$demoId);ck(!$s->one('SELECT id FROM consultation_types WHERE id=?',[$demoId]),'unused original demo safely deleted');
+ck((bool)$s->one('SELECT id FROM users WHERE id=?',[$s->actor()]),'existing login survives demo deletion');
 session_destroy();
 foreach($checks as $i=>$label)echo 'PASS '.($i+1).' '.$label.PHP_EOL;
 echo 'Theme designer '.count($checks)." checks PASS\n";
