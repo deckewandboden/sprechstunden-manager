@@ -41,6 +41,14 @@ data = dict(setup_key="wrong",db_host="127.0.0.1",db_port="3306",db_name="sm_web
 post(admin, setup, "install", 422, **data)
 check(get(admin)[0]==200, "Invalid setup key rejected, retry possible")
 data["setup_key"] = "ci-setup-unique-key-0123456789-abcdef"
+for fields,label in [({"organization":" "},"Organisation:"),({"admin_email":"invalid"},"Administrator-E-Mail:"),({"admin_password":"short","confirm_password":"short"},"Administrator-Passwort:")]:
+    rejected=post(admin,get(admin)[1],"install",422,**{**data,**fields})
+    check(label in rejected,"Field-specific install error: "+label)
+    check(get(admin)[0]==200,"Installer remains retryable")
+bad=post(admin,get(admin)[1],"install",422,**{**data,"db_password":"invalid-ci-probe-password"})
+check("Installation fehlgeschlagen: Datenbankverbindung." in bad and "SQLSTATE" in bad,"Safe database diagnostic")
+check("invalid-ci-probe-password" not in bad and "ci-setup-unique-key" not in bad,"Diagnostic does not expose secrets")
+check(get(admin)[0]==200,"Database failure remains retryable")
 login = post(admin, get(admin)[1], "install", **data)
 check("Anmelden" in login and "Installationsschlüssel" not in login, "Install complete and locked")
 check(get(admin, "?page=dashboard")[0]==401, "Anonymous dashboard denied")
