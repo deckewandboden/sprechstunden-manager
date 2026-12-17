@@ -25,7 +25,7 @@ denied(fn()=>LandingSections::normalize(['topics','topics']),'duplicate rejected
 denied(fn()=>LandingSections::normalize(['invalid']),'unknown section rejected');
 denied(fn()=>LandingSections::normalize([['topics']]),'nested section rejected');
 denied(fn()=>LandingSections::normalize('topics'),'non-array rejected');
-denied(fn()=>LandingSections::normalize(array_fill(0,6,'none')),'too many positions rejected');
+denied(fn()=>LandingSections::normalize(array_fill(0,7,'none')),'too many positions rejected');
 $topic=fn($name,$active=1)=>($s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,?)',[$org,$name,$active])?$s->id():0);
 $assigned=$topic('Content assigned');$unassigned=$topic('Content unassigned');$disabled=$topic('Content disabled',0);
 foreach([$assigned,$disabled] as $t)$s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?)',[$type,$t]);
@@ -34,16 +34,16 @@ $first=(int)$s->one('SELECT id FROM landing_versions WHERE type_id=?',[$type])['
 ck($first>0,'first version saved');
 ck($p->publicLanding($type)['sections']===$draft['sections'],'ordered published sections');
 $page=$pc->publicPage($type);
-ck(strpos($page,'Frage stellen')<strpos($page,'Beratungsthemen')&&strpos($page,'Beratungsthemen')<strpos($page,'Termin buchen'),'public ordered sections');
+ck(strpos($page,'Haben Sie bereits eine konkrete Frage?')<strpos($page,'Beratungsthemen')&&strpos($page,'Beratungsthemen')<strpos($page,'Persönlichen Beratungstermin vereinbaren'),'public ordered sections');
 ck(str_contains($page,'Content assigned')&&!str_contains($page,'Content unassigned')&&!str_contains($page,'Content disabled'),'active assigned themes only');
-ck(!str_contains($page,'Künftige Terminankündigungen'),'hidden section absent');
+ck(!str_contains($page,'Erinnern Sie mich an die Sprechstunde'),'hidden section absent');
 ck(str_contains($page,'data-step="1"')&&str_contains($page,'data-step="2"'),'two step form rendered');
 denied(fn()=>(new ReminderConsent($p))->request($type,'hidden@example.invalid','CI'),'hidden consent direct POST denied');
 $next=array_replace($draft,['title'=>'Content changed','sections'=>['bookings','questions']]);
 $e->saveLanding($type,$next,false);
 ck($p->publicLanding($type)['title']===$base['title'],'draft isolated');
 $preview=(new PortalController($e))->publicPage($type,true);
-ck(str_contains($preview,'Content changed')&&strpos($preview,'Termin buchen')<strpos($preview,'Frage stellen'),'preview reflects draft order');
+ck(str_contains($preview,'Content changed')&&strpos($preview,'Persönlichen Beratungstermin vereinbaren')<strpos($preview,'Haben Sie bereits eine konkrete Frage?'),'preview reflects draft order');
 ck(!str_contains($preview,'value="public_question"')&&!str_contains($preview,'value="public_book"'),'preview cannot submit');
 $e->saveLanding($type,$next,true);
 ck($p->publicLanding($type)['title']==='Content changed','new version public');

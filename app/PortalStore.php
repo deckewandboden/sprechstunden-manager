@@ -5,6 +5,8 @@ require_once __DIR__.'/GraphAvailability.php';
 require_once __DIR__.'/Config.php';
 require_once __DIR__.'/DeliveryQueue.php';
 require_once __DIR__.'/LandingSections.php';
+require_once __DIR__.'/OpenConsultation.php';
+require_once __DIR__.'/LandingReference.php';
 require_once __DIR__.'/ThemeDesign.php';
 require_once __DIR__.'/BookingPolicy.php';
 require_once __DIR__.'/ContactLifecycle.php';
@@ -104,9 +106,16 @@ final class PortalStore {
         $this->requireRole('administrator','editor');$this->requireModule('consultations');
         $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000),'privacy'=>self::legalUrl((string)($draft['privacy']??'')),'imprint'=>self::legalUrl((string)($draft['imprint']??'')),'sections'=>LandingSections::normalize($draft['sections']??LandingSections::DEFAULT)];
         foreach(['lead','claim'] as $field)if(array_key_exists($field,$draft))$clean[$field]=self::text((string)$draft[$field],300,false);
-        $this->transaction(function()use($type,$publish,$clean){$this->requireModule('consultations');$this->type($type,true);
+        $clean+=LandingReference::clean($draft);
+        $this->transaction(function()use($type,$publish,$clean,$draft){$this->requireModule('consultations');$this->type($type,true);
             $existing=$this->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$type]);
-            if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);}
+            if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);if(isset($old['open']))$clean['open']=$old['open'];}
+            if(array_key_exists('open_settings',$draft)){
+                $this->requireRole('administrator');
+                $open=OpenConsultation::validated($this,$draft['open_settings']);
+                if($open!==null)$clean['open']=$open;else unset($clean['open']);
+            }
+            if(isset($clean['open'])&&$publish&&!OpenConsultation::host($this,(int)$clean['open']['host']))throw new \InvalidArgumentException('Bitte das öffentliche Profil des Gastgebers zuerst veröffentlichen.');
             $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             $this->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json)',[$type,$json]);
             if($publish){
@@ -129,11 +138,11 @@ final class PortalStore {
             $json=$v['published_json'];
             if(!$this->role('administrator')){
                 // Editorial restoration must not confer the administrator-only theme permission.
-                $restored=json_decode($json,true,16,JSON_THROW_ON_ERROR);unset($restored['design']);
+                $restored=json_decode($json,true,16,JSON_THROW_ON_ERROR);unset($restored['design'],$restored['open']);
                 $current=$this->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$type]);
                 if($current){
                     $draft=json_decode($current['draft_json'],true,16,JSON_THROW_ON_ERROR);
-                    if(isset($draft['design']))$restored['design']=ThemeDesign::validated($draft['design']);
+                    if(isset($draft['design']))$restored['design']=ThemeDesign::validated($draft['design']);if(isset($draft['open']))$restored['open']=$draft['open'];
                 }
                 $json=json_encode($restored,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             }

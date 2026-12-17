@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer,ThemeDesigner,ThemeDesign,ThemeFonts,GraphSetup};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer,ThemeDesigner,ThemeDesign,ThemeFonts,GraphSetup,OpenConsultation,CalendarInvitation,ContactInput};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -96,7 +96,8 @@ try {
             $data=file_get_contents($file['tmp_name']);if($data===false)throw new \InvalidArgumentException('Bild nicht lesbar.');
             PortalImages::save($s,$kind,$owner,$data);
         }else PortalImages::remove($s,$kind,$owner);
-        $_SESSION['notice']='Bild aktualisiert.';$redirect('?page='.($kind==='organization_logo'?'organization':'profiles'));
+        $_SESSION['notice']='Bild aktualisiert.';$return=$input($_POST,'return_page');
+        $redirect('?page='.($kind==='organization_logo'?'organization':($return==='account'&&$owner===$s->actor()?'account':($s->enabled('consultations')?'profiles':'account'))));
     }
 
     if($post&&$action==='login'){
@@ -126,6 +127,21 @@ try {
         PortalAuth::logout();$redirect('./');
     }
 
+    if(!$post&&isset($_GET['design_preview'])){
+        $s->requireRole('administrator');if(count($_GET)!==1)throw new PortalDenied('Ungültige Vorschau.');
+        $raw=$input($_GET,'design_preview');$type=$raw==='0'?0:PortalStore::positive($raw);
+        $html=$controller->publicPage($type,true,'',true);
+        header('X-Frame-Options: SAMEORIGIN');
+        header("Content-Security-Policy: default-src 'self'; script-src 'none'; style-src 'self' 'nonce-$styleNonce'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'");
+        echo $html;exit;
+    }
+    if(!$post&&isset($_GET['open_calendar'])){
+        $type=PortalStore::positive($input($_GET,'open_calendar'));$d=$s->publicSection($type,'appointment');
+        $event=OpenConsultation::event($s,$d);if(!$event)throw new PortalDenied('Kein bevorstehender Termin.');
+        $uid=hash('sha256',$s->org.':'.$type.':'.$event['start']->getTimestamp());
+        header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="sprechstunde.ics"');
+        echo CalendarInvitation::ics($uid,0,$d['title'],$event['start'],$event['end']);exit;
+    }
     if(!$post&&isset($_GET['consent'])){echo $controller->consentPage($input($_GET,'consent'));exit;}
     if($post&&in_array($action,['consent_confirm','consent_revoke'],true)){
         if(!PortalAuth::rate($db,'consent:'.($_SERVER['REMOTE_ADDR']??''),20,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
@@ -143,7 +159,16 @@ try {
         if($input($_POST,'privacy')!=='1')throw new \InvalidArgumentException('Bitte Datenschutzhinweise bestätigen.');
         $type=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org,null,$graph,$configPath);
         if($action==='public_book')$public->book($type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
-        elseif($action==='public_question')$public->intake($type,$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'subject'),$input($_POST,'body'),in_array($input($_POST,'topic'),['','0'],true)?null:PortalStore::positive($input($_POST,'topic')));
+        elseif($action==='public_question'){
+            $name=$input($_POST,'name');$body=$input($_POST,'body');
+            if(isset($_POST['first_name'])||isset($_POST['last_name'])){
+                $first=ContactInput::name($input($_POST,'first_name'));$last=ContactInput::name($input($_POST,'last_name'));
+                if(mb_strlen($first)>80||mb_strlen($last)>80||mb_strlen($body)>2000)throw new \InvalidArgumentException('Eingaben zu lang.');
+                $name=$first.' '.$last;$company=PortalStore::text($input($_POST,'company'),160,false);
+                $body=ContactInput::body($body);if($company!=='')$body="Unternehmen: ".$company."\n\n".$body;
+            }
+            $public->intake($type,$input($_POST,'email'),$name,$input($_POST,'subject'),$body,in_array($input($_POST,'topic'),['','0'],true)?null:PortalStore::positive($input($_POST,'topic')));
+        }
         else {
             if($input($_POST,'consent')!=='1')throw new \InvalidArgumentException('Einwilligung fehlt.');
             (new ReminderConsent($public))->request($type,$input($_POST,'email'),$input($_POST,'name'));

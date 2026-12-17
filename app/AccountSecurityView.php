@@ -30,6 +30,15 @@ final class AccountSecurityView {
         }elseif($p=self::enrollment($s)){
             $h.=V::panel('Authenticator einrichten','<p>Fügen Sie in Ihrer Authenticator-App ein zeitbasiertes Konto (TOTP, 6 Stellen, 30 Sekunden, SHA-1) mit diesem manuellen Schlüssel hinzu. Er ist fünf Minuten gültig. Geben Sie anschließend den erzeugten Code ein.</p><p class="secret-value"><code>'.V::e($p['secret']).'</code></p>'.V::form('mfa_enable',self::password().'<label>Authenticator-Code<input name="second" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>','Aktivieren').V::form('mfa_cancel','','Abbrechen',[],true));
         }else $h.=V::panel('Mehrfaktor-Anmeldung',(!empty($s->user['mfa_setup_required'])?'<p class="notice error">Für Administratoren ist die Einrichtung verpflichtend. Bis dahin bleibt der übrige Arbeitsbereich gesperrt.</p>':'').'<p>Zusätzlicher Schutz mit einer Authenticator-App. Wir empfehlen die Aktivierung insbesondere für Administratoren.</p>'.V::form('mfa_begin',self::password(),'Einrichten'));
+        if(empty($s->user['mfa_setup_required'])){
+            $images=PortalImages::form($s,'internal_avatar',$id,'Profilbild','account');
+            $profile='';
+            if($s->role('administrator','advisor')){
+                $images.=PortalImages::form($s,'public_avatar',$id,'Landingpage-Avatar','account');
+                $profile=V::panel('Öffentliches Profil',PortalController::profileFields($s,$id,'account'));
+            }
+            $h=V::panel('Profilbild & Avatar','<div class="image-grid">'.$images.'</div>').$profile.$h;
+        }
         return $h;
     }
     public static function challenge(string $message=''):string {

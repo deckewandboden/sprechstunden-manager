@@ -13,27 +13,39 @@ function readable(bg,preferred){return contrast(bg,preferred)>=4.5?preferred:con
 const editor=document.getElementById('theme-editor');
 const preview=document.getElementById('theme-preview');
 if(editor&&preview){
-  const mode=document.getElementById('theme-preview-mode'),width=document.getElementById('theme-preview-width');
+  const mode=document.getElementById('theme-preview-mode'),width=document.getElementById('theme-preview-width'),frame=document.getElementById('theme-preview-frame');
   const fonts={system:'Inter, Segoe UI, Arial, sans-serif',humanist:'Segoe UI, Calibri, Arial, sans-serif',geometric:'Arial, Helvetica, sans-serif',serif:'Georgia, Times New Roman, serif',corporate:'SMCorporate, Inter, Segoe UI, Arial, sans-serif'};
   const get=key=>editor.elements.namedItem(key)?.value||'';
   const color=key=>/^#[a-f0-9]{6}$/i.test(get(key))?get(key):'#ffffff';
+  const layout=()=>{
+    const virtualWidth=width.value==='mobile'?390:1366;
+    preview.dataset.width=width.value;
+    const scale=Math.min(1,preview.clientWidth/virtualWidth);
+    frame.style.width=virtualWidth+'px';frame.style.height='1450px';
+    frame.style.transform='scale('+scale+')';preview.style.height=Math.round(1450*scale)+'px';
+  };
   const render=()=>{
     const m=mode.value==='dark'?'dark':'light',bg=color(m+'_background'),panel=color(m+'_panel'),text=color(m+'_text'),primary=color('primary_color'),sidebar=color('secondary_color'),button=color('button_color');
     const header=get('header_surface')==='custom'?color('header_color'):get('header_surface')==='panel'?panel:sidebar;
     const footer=get('footer_surface')==='custom'?color('footer_color'):get('footer_surface')==='sidebar'?sidebar:panel;
     const px=(key,allowed,fallback)=>allowed.includes(get(key))?get(key)+'px':fallback+'px';
-    const props={'--preview-hero-end':heroColor(primary),'--preview-bg':bg,'--preview-panel':panel,'--preview-body-ink':readable(bg,text),'--preview-ink':readable(panel,text),'--preview-link':readable(panel,primary),'--preview-button':button,'--preview-button-ink':readable(button,'#ffffff'),'--preview-header':header,'--preview-header-ink':readable(header,'#ffffff'),'--preview-footer':footer,'--preview-footer-ink':readable(footer,text),'--preview-font':fonts[get('font_family')]||fonts.system,'--preview-size':px('font_size',['14','15','16','17','18'],15),'--preview-heading':px('heading_size',['24','27','30','34','38'],27),'--preview-radius':px('corner_radius',['0','4','8','12','16','24'],8),'--preview-button-radius':px('button_radius',['0','4','6','8','12','24','999'],6),'--preview-content':({640:'72%',850:'84%',1024:'92%',1200:'100%'})[get('public_width')]||'84%'};
-    for(const [key,value] of Object.entries(props))preview.style.setProperty(key,value);
-    preview.dataset.header=get('header_layout');preview.dataset.footer=get('footer_layout');preview.dataset.width=width.value;
-    const logo=preview.querySelector('.theme-preview-logo'),name=preview.querySelector('.theme-preview-brand strong');
-    if(logo)logo.hidden=get('logo_mode')==='text';name.hidden=!!logo&&get('logo_mode')==='logo';
-    preview.querySelector('.theme-preview-header-text').textContent=get('header_text');
-    preview.querySelector('.theme-preview-footer-text').textContent=get('footer_text');
+    const props={'--hero-end':heroColor(primary),'--background':bg,'--panel':panel,'--body-ink':readable(bg,text),'--text':readable(panel,text),'--primary':primary,'--primary-ink':readable(primary,'#ffffff'),'--sidebar':sidebar,'--sidebar-ink':readable(sidebar,'#ffffff'),'--link':readable(panel,primary),'--body-link':readable(bg,primary),'--button-color':button,'--button-ink':readable(button,'#ffffff'),'--header-bg':header,'--header-ink':readable(header,'#ffffff'),'--footer-bg':footer,'--footer-ink':readable(footer,text),'--theme-font':fonts[get('font_family')]||fonts.system,'--base-size':px('font_size',['14','15','16','17','18'],15),'--heading-size':px('heading_size',['24','27','30','34','38'],27),'--corner-radius':px('corner_radius',['0','4','8','12','16','24'],8),'--button-radius':px('button_radius',['0','4','6','8','12','24','999'],6),'--public-width':px('public_width',['640','850','1024','1200'],850),'--muted':readable(panel,m==='dark'?'#b3c2d6':'#52647a'),'--line':readable(panel,m==='dark'?'#304760':'#dce4ef')+'40'};
+    const doc=frame.contentDocument,root=doc?.documentElement;
+    if(root&&doc.querySelector('.landing-hero')){
+      root.dataset.theme=m;root.dataset.headerLayout=get('header_layout');root.dataset.footerLayout=get('footer_layout');
+      for(const [key,value] of Object.entries(props))root.style.setProperty(key,value);
+      const logo=doc.querySelector('.brand-logo'),name=doc.querySelector('.public-brand-name');
+      if(logo)logo.hidden=get('logo_mode')==='text';if(name)name.hidden=!!logo&&get('logo_mode')==='logo';
+      const ht=doc.querySelector('.header-text'),ft=doc.querySelector('.footer-text');
+      if(ht)ht.textContent=get('header_text');if(ft)ft.textContent=get('footer_text')||ft.dataset.default;
+    }
+    preview.style.backgroundColor=bg;layout();
     document.getElementById('theme-contrast-note').textContent=(contrast(bg,text)<4.5||contrast(panel,text)<4.5)?'Die gewählte Textfarbe hat zu wenig Kontrast. Lesbare Textfarbe wird automatisch eingesetzt.':'Textkontrast im gewählten Modus ausreichend. Button-, Link- und Headerfarben werden automatisch kontrastiert.';
   };
   const selectMode=()=>{mode.value=get('theme')==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):get('theme');};
   selectMode();editor.addEventListener('input',e=>{if(e.target.name==='theme')selectMode();render();});editor.addEventListener('change',render);
-  mode.addEventListener('change',render);width.addEventListener('change',render);render();
+  mode.addEventListener('change',render);width.addEventListener('change',render);frame.addEventListener('load',render);window.addEventListener('resize',layout);render();
+
 }
 document.getElementById('nav-toggle')?.addEventListener('click',e=>{const open=document.getElementById('sidebar').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',String(open));});
 document.querySelectorAll('form:has([data-confirm])').forEach(form=>form.addEventListener('submit',e=>{const button=e.submitter||([...form.querySelectorAll('button:not([type=button])')].every(b=>b.hasAttribute('data-confirm'))?form.querySelector('[data-confirm]'):null);if(button?.dataset.confirm&&!window.confirm(button.dataset.confirm))e.preventDefault();}));
@@ -50,7 +62,7 @@ if(consentToken&&/^#[a-f0-9]{64}$/.test(location.hash)){
   consentToken.value=location.hash.slice(1);
   history.replaceState(null,'',location.pathname+location.search);
 }
-document.querySelectorAll('form:has(input[name="action"][value="public_question"])').forEach(form=>{
+document.querySelectorAll('form:not(#reference-question-form):has(input[name="action"][value="public_question"])').forEach(form=>{
   const first=form.querySelector('[data-step="1"]'),second=form.querySelector('[data-step="2"]'),next=form.querySelector('.step-next'),back=form.querySelector('.step-back'),submit=form.querySelector('.actions');
   if(!first||!second||!next||!back||!submit)return;
   const validate=step=>[...step.querySelectorAll('input,select,textarea')].every(el=>el.reportValidity());
@@ -66,3 +78,44 @@ document.querySelectorAll('form:has(input[name="action"][value="public_question"
 });
 // Cancel never submits changes; close the row editor after resetting its fields.
 document.querySelectorAll('.row-actions form').forEach(form=>form.addEventListener('reset',()=>{form.closest('.row-actions').open=false;}));
+
+// Verified R02 landing: question first, contact modal second; the server remains the source of truth.
+const questionForm=document.getElementById('reference-question-form');
+if(questionForm){
+  const first=questionForm.querySelector('[data-step="1"]'),second=questionForm.querySelector('[data-step="2"]'),next=questionForm.querySelector('.step-next'),back=questionForm.querySelector('.step-back');
+  if(typeof HTMLDialogElement!=='undefined'&&typeof HTMLDialogElement.prototype.showModal==='function'){
+    const dialog=document.createElement('dialog');dialog.className='contact-dialog';dialog.setAttribute('aria-label','Wie können wir Sie erreichen?');second.before(dialog);dialog.append(second);
+    next.hidden=false;back.hidden=false;questionForm.noValidate=true;
+    const valid=part=>[...part.querySelectorAll('input,textarea,select')].every(el=>el.reportValidity());
+    const open=()=>{if(valid(first)&&!dialog.open)dialog.showModal();};
+    next.addEventListener('click',open);back.addEventListener('click',()=>dialog.close());
+    questionForm.addEventListener('submit',e=>{if(!dialog.open){e.preventDefault();open();}else if(!valid(second)){e.preventDefault();}else if([...first.querySelectorAll('input,textarea,select')].some(el=>!el.checkValidity())){e.preventDefault();dialog.close();valid(first);}});
+  }
+}
+for(const timer of document.querySelectorAll('.count[data-start][data-end]')){
+  const start=Number(timer.dataset.start)*1000,end=Number(timer.dataset.end)*1000;
+  let previous=timer.dataset.live==='1'?'live':'before';
+  const tick=()=>{
+    const now=Date.now(),state=now>=end?'ended':now>=start?'live':'before';
+    if(previous!==state&&timer.dataset.preview!=='1'&&(!sessionStorage.getItem('r02-reload-'+start+'-'+state)||Date.now()-Number(sessionStorage.getItem('r02-reload-'+start+'-'+state))>60000)){
+      sessionStorage.setItem('r02-reload-'+start+'-'+state,String(Date.now()));location.reload();return;
+    }
+    previous=state;const label=timer.querySelector('.count-label'),value=timer.querySelector('.count-value'),detail=timer.querySelector('.count-detail');
+    if(state==='live'){label.textContent='Jetzt';value.textContent='Live';value.classList.add('live');detail.textContent='Sprechstunde läuft';}
+    else if(state==='ended'){label.textContent='Termin';value.textContent='Beendet';value.classList.remove('live');detail.textContent='Sprechstunde beendet';}
+    else{const secs=Math.max(0,Math.floor((start-now)/1000)),days=Math.floor(secs/86400),hours=Math.floor(secs%86400/3600),mins=Math.floor(secs%3600/60);label.textContent='Noch';value.textContent=days?days+' T. '+hours+' Std.':hours?hours+' Std. '+mins+' Min.':mins+' Min. '+secs%60+' Sek.';detail.textContent='bis zum Start';}
+  };tick();setInterval(tick,1000);
+}
+document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addEventListener('click',()=>{
+  if(!confirm('Originaltexte und Modul-Auswahl R02 in diesen Entwurf übernehmen? Bestehende Eingaben in diesen Feldern werden ersetzt.'))return;
+  const form=button.closest('form'),values={
+    title:'Offene KI-Sprechstunde',lead:'Sie haben Fragen zu KI? Wir nehmen uns Zeit für Sie.',
+    intro:'Stellen Sie Ihre Fragen rund um künstliche Intelligenz – von den ersten Schritten über den Einsatz im Unternehmen bis hin zur Automatisierung von Prozessen. Auch Unsicherheiten und Bedenken haben hier ihren Platz.',
+    claim:'Kostenlos, unverbindlich und ohne Anmeldung.',privacy:'https://www.netstyle.de/datenschutzerklaerung/',imprint:'https://www.netstyle.de/impressum/',
+    logo_tint:'primary',host_caption:'digital.navigator · netstyle',header_phone:'+49 2732 59 28 0',header_email:'info@netstyle.de',header_site:'https://www.netstyle.de/',
+    footer_address:'netstyle Informationstechnik GmbH · Am Bühl 2 · 57223 Kreuztal',question_title:'Haben Sie bereits eine konkrete Frage?',
+    question_intro:'Schicken Sie uns Ihr Anliegen gerne vorab. So können wir in der Sprechstunde direkt auf Ihre Fragen eingehen.',question_label:'Was möchten Sie über KI wissen?',join_label:'Zur KI-Sprechstunde',
+    section_0:'appointment',section_1:'advisors',section_2:'questions',section_3:'none',section_4:'none',section_5:'none'
+  };for(const [k,v] of Object.entries(values)){const input=form.elements.namedItem(k);if(input)input.value=v;}
+  const publish=form.elements.namedItem('publish');if(publish)publish.checked=false;
+}));

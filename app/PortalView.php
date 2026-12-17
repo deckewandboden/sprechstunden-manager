@@ -35,29 +35,48 @@ final class PortalView {
             }
             $h.='<td class="'.$class.'" data-label="'.self::e($headers[$i]??'').'"><div class="cell-content">'.$content.'</div></td>';
         }$h.='</tr>';}
-        return $h.'</tbody></table>'.(!$rows?'<p class="empty">Keine Einträge vorhanden.</p>':'').'</div>';
+        return $h.'</tbody></table>'.(!$rows?'<p class="empty table-empty">Keine Einträge vorhanden.</p>':'').'</div>';
     }
     public static function badge(string $s):string{return '<span class="badge">'.self::e(['open'=>'Offen','booked'=>'Gebucht','cancelled'=>'Storniert','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen','pending'=>'Ausstehend','test_processed'=>'Test verarbeitet','draft'=>'Entwurf','prepared'=>'Entwurf erzeugt','retry'=>'Wiederholung geplant','failed'=>'Fehlgeschlagen','active'=>'Aktiv','paused'=>'Pausiert','revoked'=>'Widerrufen'][$s]??$s).'</span>';}
-    public static function shell(string $title,string $body,?PortalStore $s=null,array $nav=[],string $active='',string $message='',bool $error=false,?array $design=null,array $legal=[],string $publicHome='./',string $hero=''):string {
+    public static function shell(string $title,string $body,?PortalStore $s=null,array $nav=[],string $active='',string $message='',bool $error=false,?array $design=null,array $legal=[],string $publicHome='./',string $hero='',array|string $publicContact='',bool $frame=false):string {
         $brand=$s?->organization()['name']??'SprechstundenManager';$settings=$s?Organization::settings($s->db,$s->org):[];
         $name=$settings['brand_name']??$brand;
         $logo=$s&&PortalImages::exists($s,'organization_logo',$s->org)?'<img class="brand-logo" alt="'.self::e($name).'" src="?image=organization_logo&amp;owner='.$s->org.'">':'';
         $d=$design===null?ThemeDesign::fromSettings($settings):ThemeDesign::validated($design);
         $nonce=self::$styleNonce!==''?' nonce="'.self::e(self::$styleNonce).'"':'';
-        $h='<!doctype html><html lang="de" data-theme="'.self::e($d['theme']).'" data-density="'.self::e($d['density']).'" data-header-layout="'.self::e($d['header_layout']).'" data-footer-layout="'.self::e($d['footer_layout']).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.self::e($title.' – '.$name).'</title><link rel="stylesheet" href="assets/portal.css"><style'.$nonce.'>'.ThemeDesign::css($d).ThemeFonts::css($s).'</style><script defer src="assets/portal.js"></script></head><body'.($hero!==''?' class="landing-page"':'').'>';
+        $mask=$hero!==''&&$logo!==''&&is_array($publicContact)&&($publicContact['logo_tint']??'')==='primary';
+        if($mask)$logo='<span class="brand-logo brand-mask" role="img" aria-label="'.self::e($name).'"></span>';
+        $maskCss=$mask?'.brand-mask{mask:url("?image=organization_logo&owner='.$s->org.'") center/contain no-repeat;-webkit-mask:url("?image=organization_logo&owner='.$s->org.'") center/contain no-repeat;}':'';
+
+        $h='<!doctype html><html lang="de" data-theme="'.self::e($d['theme']).'" data-density="'.self::e($d['density']).'" data-header-layout="'.self::e($d['header_layout']).'" data-footer-layout="'.self::e($d['footer_layout']).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.self::e($title.' – '.$name).'</title><link rel="stylesheet" href="assets/portal.css">'.($hero!==''?'<link rel="stylesheet" href="assets/landing-r02.css">':'').'<style'.$nonce.'>'.ThemeDesign::css($d).ThemeFonts::css($s).$maskCss.'</style>'.($frame?'':'<script defer src="assets/portal.js"></script>').'</head><body'.($hero!==''?' class="landing-page"':'').'>';
         if($nav){
             $h.='<div class="layout"><aside class="sidebar" id="sidebar"><a class="brand" href="?page=dashboard">'.($logo?:self::e($name)).'<small>SprechstundenManager</small></a><nav aria-label="Hauptnavigation">';
             foreach($nav as $group=>$items){$h.='<details open><summary>'.self::e($group).'</summary>';foreach($items as $key=>$label)$h.='<a class="nav-item'.($key===$active?' active':'').'"'.($key===$active?' aria-current="page"':'').' href="?page='.self::e($key).'">'.self::e($label).'</a>';$h.='</details>';}
-            $h.='</nav></aside><div class="workspace"><header class="topbar"><button type="button" id="nav-toggle" aria-controls="sidebar" aria-expanded="false">☰ Menü</button><strong>'.self::e($title).'</strong><details class="user-menu"><summary>'.self::e($s?->user['email']??'').'</summary><a href="?page=account">Mein Konto</a>'.self::form('logout','','Abmelden').'</details></header><main id="main"><h1>'.self::e($title).'</h1>';
+            $email=$s?->user['email']??'';
+            $profile=$s&&$s->actor()?$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$s->actor()]):null;
+            $display=$profile['public_name']??$email;
+            $parts=preg_split('/[\s.@_\-]+/u',$display,-1,PREG_SPLIT_NO_EMPTY);$initials=mb_strtoupper(mb_substr($parts[0]??'?',0,1).mb_substr($parts[1]??'',0,1));
+            $role=$s?->user['roles'][0]??'';$roleLabel=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Leser'][$role]??'';
+            $userPhoto=$s&&$s->actor()&&empty($s->user['mfa_setup_required'])&&PortalImages::exists($s,'internal_avatar',$s->actor())?'<img class="account-avatar" alt="" src="?image=internal_avatar&amp;owner='.$s->actor().'">':'<span class="avatar account-avatar" aria-hidden="true">'.self::e($initials).'</span>';
+            $h.='</nav><div class="sidebar-footer"><span>'.self::e($name).'</span><small>SprechstundenManager</small></div></aside><div class="workspace"><header class="topbar"><button type="button" id="nav-toggle" aria-controls="sidebar" aria-expanded="false">☰ Menü</button><strong class="topbar-page">'.self::e($title).'</strong><details class="user-menu"><summary class="user-menu-trigger">'.$userPhoto.'<span class="user-data"><strong>'.self::e($display).'</strong><span>'.self::e($roleLabel).'</span></span><span class="user-menu-chevron" aria-hidden="true">⌄</span></summary><div class="user-menu-dropdown"><div class="user-menu-heading"><strong>'.self::e($display).'</strong><span>Persönlicher Bereich</span></div><a href="?page=account">Meine Einstellungen</a>'.($s&&$s->role('administrator','advisor')&&$s->enabled('appointments')?'<a href="?page=bookings">Meine Beratungstermine</a>':'').self::form('logout','','Abmelden').'</div></details></header><main id="main"><h1>'.self::e($title).'</h1>';
         }else {
-            $publicBrand=match($d['logo_mode']){'text'=>self::e($name),'logo'=>$logo?:self::e($name),default=>$logo.'<span>'.self::e($name).'</span>'};
-            $h.='<header class="public-header"><div class="public-header-inner"><a class="brand" href="'.self::e($publicHome).'">'.$publicBrand.'</a>'.($d['header_text']!==''?'<span class="header-text">'.self::e($d['header_text']).'</span>':'').'</div></header>'.$hero.'<main class="public">'.($hero===''?'<h1>'.self::e($title).'</h1>':'');
+            $publicBrand=($logo&&$d['logo_mode']==='text'?str_replace(['<img ','<span '],['<img hidden ','<span hidden '],$logo):$logo).'<span class="public-brand-name"'.($logo&&$d['logo_mode']==='logo'?' hidden':'').'>'.self::e($name).'</span>';
+            if($hero!==''&&is_array($publicContact)){
+                $contact='<span class="header-text">'.self::e($d['header_text']).'</span>';
+                if(!empty($publicContact['phone']))$contact.='<a href="tel:'.self::e(preg_replace('/[^+0-9]/','',$publicContact['phone'])).'">'.self::e($publicContact['phone']).'</a>';
+                if(!empty($publicContact['email']))$contact.='<a href="mailto:'.self::e($publicContact['email']).'">'.self::e($publicContact['email']).'</a>';
+                if(!empty($publicContact['site']))$contact.='<a class="website" href="'.self::e($publicContact['site']).'">'.self::e(parse_url($publicContact['site'],PHP_URL_HOST)).' ↗</a>';
+                $h.='<header class="header public-header"><div class="wrap header-inner public-header-inner"><a class="brand" href="'.self::e($publicHome).'">'.$publicBrand.'</a><div class="header-contact">'.$contact.'</div></div></header>'.$hero.'<main class="public">';
+            }else $h.='<header class="public-header"><div class="public-header-inner"><a class="brand" href="'.self::e($publicHome).'">'.$publicBrand.'</a><div class="public-contact"><span class="header-text">'.self::e($d['header_text']).'</span>'.($publicContact!==''?'<span>'.self::e($publicContact).'</span>':'').'</div></div></header>'.$hero.'<main class="public">'.($hero===''?'<h1>'.self::e($title).'</h1>':'');
         }
         if($message!=='')$h.='<div role="'.($error?'alert':'status').'" class="notice'.($error?' error':'').'">'.self::e($message).'</div>';
         $h.=$body.'</main>';
         $links='';
-        if($legal)$links='<nav class="public-legal" aria-label="Rechtliche Hinweise"><a href="'.self::e($legal['privacy']).'">Datenschutz</a><a href="'.self::e($legal['imprint']).'">Impressum</a></nav>';
-        $h.=$nav?'<footer>SprechstundenManager · R08 · Staging / kein externer Versand</footer>':'<footer class="public-footer"><div class="public-footer-inner">'.($d['footer_text']!==''?'<span>'.self::e($d['footer_text']).'</span>':'').$links.'<small>SprechstundenManager · R08 · Staging / kein externer Versand</small></div></footer>';
+        if($legal)$links='<nav class="public-legal" aria-label="Rechtliche Hinweise">'.($legal['imprint']!==''?'<a href="'.self::e($legal['imprint']).'">Impressum</a>':'<span>Impressum</span>').($legal['privacy']!==''?'<a href="'.self::e($legal['privacy']).'">Datenschutz</a>':'<span>Datenschutz</span>').'</nav>';
+        if($hero!==''&&is_array($publicContact)){
+            $address=$publicContact['address']??'';$ft=$d['footer_text']!==''?$d['footer_text']:($address?:$name);
+            $h.='<footer class="footer public-footer"><div class="wrap footer-inner public-footer-inner"><span class="footer-text" data-default="'.self::e($address?:$name).'">'.self::e($ft).'</span>'.$links.'</div></footer>';
+        }else $h.=$nav?'<footer>SprechstundenManager · R08 · Staging / kein externer Versand</footer>':'<footer class="public-footer"><div class="public-footer-inner">'.'<span class="footer-text" data-default="'.self::e($name).'">'.self::e($d['footer_text']!==''?$d['footer_text']:($hero!==''?$name:'')).'</span>'.$links.'<small>SprechstundenManager · R08 · Staging / kein externer Versand</small></div></footer>';
         if($nav)$h.='</div></div>';
         return $h.'</body></html>';
     }

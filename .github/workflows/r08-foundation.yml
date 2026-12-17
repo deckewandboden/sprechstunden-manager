@@ -60,6 +60,7 @@ jobs:
           php tests/code_audit.php
           php tests/theme_designer.php
           php tests/theme_fonts.php
+          php tests/open_consultation.php
       - name: Package integrity
         run: |
           python3 bin/package.py

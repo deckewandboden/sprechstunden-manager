@@ -21,10 +21,10 @@ final class ConfigurationTransfer {
     private static function sequence(mixed $v,int $max):array{if(!is_array($v)||!array_is_list($v)||count($v)>$max)throw new \InvalidArgumentException('Ungültige oder zu umfangreiche Konfigurationsliste.');return $v;}
     private static function object(mixed $v):array {if(!is_array($v)||array_is_list($v))throw new \InvalidArgumentException('Ungültiges Konfigurationsobjekt.');return $v;}
     private static function landing(mixed $v,bool $legacy=false):?array {
-        if($v===null)return null;$d=self::object($v);$hasDesign=array_key_exists('design',$d);self::fields($d,['title','intro','privacy','imprint','sections',...array_keys(array_intersect_key($d,array_flip(['lead','claim']))),...(!$legacy&&$hasDesign?['design']:[])]);
-        $out=['title'=>PortalStore::text(self::text($d['title']),190),'intro'=>PortalStore::text(self::text($d['intro']),5000),'privacy'=>PortalStore::legalUrl(self::text($d['privacy'])),'imprint'=>PortalStore::legalUrl(self::text($d['imprint'])),'sections'=>LandingSections::normalize(self::sequence($d['sections'],5))];
+        if($v===null)return null;$d=self::object($v);$hasDesign=array_key_exists('design',$d);self::fields($d,['title','intro','privacy','imprint','sections',...array_keys(array_intersect_key($d,array_flip(['lead','claim',...array_keys(LandingReference::FIELDS)]))),...(!$legacy&&$hasDesign?['design']:[])]);
+        $out=['title'=>PortalStore::text(self::text($d['title']),190),'intro'=>PortalStore::text(self::text($d['intro']),5000),'privacy'=>PortalStore::legalUrl(self::text($d['privacy'])),'imprint'=>PortalStore::legalUrl(self::text($d['imprint'])),'sections'=>LandingSections::normalize(self::sequence($d['sections'],count(LandingSections::LABELS)))];
         foreach(['lead','claim'] as $field)if(array_key_exists($field,$d))$out[$field]=PortalStore::text(self::text($d[$field]),300,false);
-        if($hasDesign)$out['design']=ThemeDesign::validated($d['design']);return $out;
+        $out+=LandingReference::clean($d);if($hasDesign)$out['design']=ThemeDesign::validated($d['design']);return $out;
     }
     private static function branding(mixed $v):array {
         if(!is_array($v))throw new \InvalidArgumentException('Ungültige Erscheinungsbild-Konfiguration.');self::fields($v,self::BRANDING);
@@ -93,7 +93,7 @@ final class ConfigurationTransfer {
             $types=[];foreach(ConsultationTypes::list($s->db,$s->org) as $t){
                 $id=(int)$t['id'];$links=array_map(fn($r)=>'topic-'.$r['topic_id'],$s->rows('SELECT x.topic_id FROM type_topics x JOIN consultation_topics c ON c.id=x.topic_id WHERE x.type_id=? AND c.organization_id=? ORDER BY x.topic_id',[$id,$s->org]));
                 $r=$s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$id]);$landing=$r?json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR):null;
-                if($landing!==null)$landing['sections']=LandingSections::get($landing);
+                if($landing!==null){$landing['sections']=LandingSections::get($landing);unset($landing['open']);}
                 $types[]=['name'=>$t['name'],'duration'=>(int)$t['duration_minutes'],'active'=>(bool)$t['active'],'policy'=>(new BookingPolicy($s))->get($id),'topic_refs'=>$links,'landing'=>$landing];
             }
             $templates=array_map(fn($r)=>['format'=>ThemeDesign::FORMAT,'name'=>$r['name'],'design'=>json_decode($r['design_json'],true,16,JSON_THROW_ON_ERROR)],(new ThemeDesigner($s))->templates());

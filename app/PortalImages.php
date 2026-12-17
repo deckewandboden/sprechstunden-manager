@@ -5,7 +5,11 @@ require_once __DIR__.'/PortalStore.php';
 final class PortalImages {
     public static function permitted(PortalStore $s,string $kind,int $owner):void {
         if($kind==='organization_logo'){$s->requireRole('administrator');if($owner!==$s->org)throw new PortalDenied('Unbekannte Organisation.');}
-        elseif(in_array($kind,['public_avatar','internal_avatar'],true)){$s->requireModule('consultations');$s->advisorScope($owner);}
+        elseif(in_array($kind,['public_avatar','internal_avatar'],true)){
+            if(!$s->actor()||!empty($s->user['mfa_setup_required'])||(!$s->role('administrator')&&$s->actor()!==$owner))throw new PortalDenied('Nur eigene Bilder oder Administration.');
+            if(!($u=$s->one('SELECT id FROM users WHERE organization_id=? AND id=? AND active=1',[$s->org,$owner])))throw new PortalDenied('Benutzer nicht verfügbar.');
+            if($kind==='public_avatar'&&!array_intersect(['administrator','advisor'],PortalAuth::roles($s->db,$owner)))throw new PortalDenied('Öffentlicher Avatar nur für Berater oder Administratoren.');
+        }
         else throw new \InvalidArgumentException('Ungültiger Bildtyp.');
     }
     public static function normalize(string $data):string {
@@ -36,20 +40,28 @@ final class PortalImages {
     public static function read(PortalStore $s,string $kind,int $owner):?array {
         if($kind==='organization_logo'){if($owner!==$s->org)throw new PortalDenied('Bild nicht verfügbar.');}
         elseif($kind==='public_avatar'){
-            $s->requireModule('consultations');
-            if(!$s->role('administrator')&&$s->actor()!==$owner){
-                if(!$s->one("SELECT p.user_id FROM advisor_profiles p JOIN users u ON u.id=p.user_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' WHERE u.organization_id=? AND p.user_id=? AND p.published=1",[$s->org,$owner]))throw new PortalDenied('Bild nicht verfügbar.');
+            if($s->role('administrator')||$s->actor()===$owner)self::permitted($s,$kind,$owner);
+            else{
+                $s->requireModule('consultations');
+                if(!$s->one("SELECT p.user_id FROM advisor_profiles p JOIN users u ON u.id=p.user_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code IN ('advisor','administrator') WHERE u.organization_id=? AND p.user_id=? AND p.published=1",[$s->org,$owner]))throw new PortalDenied('Bild nicht verfügbar.');
             }
         }elseif($kind==='internal_avatar')self::permitted($s,$kind,$owner);
         else throw new PortalDenied('Bild nicht verfügbar.');
         return $s->one('SELECT mime,image_data FROM portal_images WHERE organization_id=? AND kind=? AND owner_id=?',[$s->org,$kind,$owner]);
     }
-    public static function form(PortalStore $s,string $kind,int $owner,string $label):string {
+    public static function form(PortalStore $s,string $kind,int $owner,string $label,string $return=''):string {
+        self::permitted($s,$kind,$owner);
         $exists=self::exists($s,$kind,$owner);$h='<div class="image-control"><h3>'.PortalView::e($label).'</h3>';
-        if($exists)$h.='<img class="preview-image" alt="'.PortalView::e($label).'" src="?image='.PortalView::e($kind).'&amp;owner='.$owner.'">';
-        if(extension_loaded('gd'))$h.='<form class="form" method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'.PortalView::e(Security::csrf()).'"><input type="hidden" name="action" value="image_upload"><input type="hidden" name="kind" value="'.PortalView::e($kind).'"><input type="hidden" name="owner" value="'.$owner.'"><label>PNG, JPEG oder WebP (max. 3 MB)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required></label><button class="save">Bild speichern</button></form>';
-        else $h.='<p>Bild-Upload benötigt die PHP-Erweiterung GD.</p>';
-        if($exists)$h.=PortalView::form('image_remove','','Bild entfernen',['kind'=>$kind,'owner'=>$owner],true);
+        $detail=match($kind){'internal_avatar'=>'Nur im Portal und in der Benutzerverwaltung.','public_avatar'=>'Für die Landingpage. Freigestelltes PNG oder WebP empfohlen.',default=>'Original-Logo der Organisation.'};
+        $h.='<p class="muted">'.PortalView::e($detail).'</p><div class="image-preview-stage'.($kind==='organization_logo'?' logo-stage':'').'">';
+        $h.=$exists?'<img class="preview-image" alt="'.PortalView::e($label).'" src="?image='.PortalView::e($kind).'&amp;owner='.$owner.'">':'<span class="muted">Kein Bild hinterlegt</span>';
+        $h.='</div>';
+        $hidden=['kind'=>$kind,'owner'=>$owner,'return_page'=>$return];
+        if(extension_loaded('gd')){
+            $h.='<form class="form image-upload-form" method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'.PortalView::e(Security::csrf()).'"><input type="hidden" name="action" value="image_upload">';
+            foreach($hidden as $k=>$v)$h.='<input type="hidden" name="'.$k.'" value="'.PortalView::e($v).'">';
+            $h.='<label>PNG, JPEG oder WebP (max. 3 MB)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required></label><div class="actions"><button class="save">Bild speichern</button><button type="reset" class="cancel">Abbrechen</button>'.($exists?'<button class="danger" type="submit" name="action" value="image_remove" formnovalidate data-confirm="Wirklich löschen?">Bild entfernen</button>':'').'</div></form>';
+        }else {$h.='<p>Bild-Upload benötigt die PHP-Erweiterung GD.</p>';if($exists)$h.=PortalView::form('image_remove','','Bild entfernen',$hidden,true);}
         return $h.'</div>';
     }
 }

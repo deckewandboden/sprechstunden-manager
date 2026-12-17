@@ -1,0 +1,63 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalImages,PortalDenied,OpenConsultation,Users,ConsultationTypes,LandingSections,ConfigurationTransfer};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+$n=0;function ck($v,$label){global $n;if(!$v)throw new RuntimeException('FAIL '.$label);echo 'PASS '.(++$n).' '.$label.PHP_EOL;}
+function deny(callable $f,string $label):void{try{$f();}catch(InvalidArgumentException|PortalDenied){ck(true,$label);return;}throw new RuntimeException('FAIL accepted '.$label);}
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Open CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
+$a=Users::create($db,$org,'open-ci-admin@example.invalid','CI-open-only-password-123!','administrator');
+$v=Users::create($db,$org,'open-ci-viewer@example.invalid','CI-open-only-password-123!','viewer');
+$make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'test@example.invalid','roles'=>PortalAuth::roles($db,$id),'session_version'=>PortalAuth::version($db,$id)]);
+$s=$make($a);$viewer=$make($v);$guest=new PortalStore($db,$org);$c=new PortalController($s);$pc=new PortalController($guest);
+$im=imagecreatetruecolor(8,8);ob_start();imagepng($im);$bytes=ob_get_clean();imagedestroy($im);
+ck(str_contains($c->page('account'),'Landingpage-Avatar'),'admin self avatar with modules off');
+PortalImages::save($s,'internal_avatar',$a,$bytes);PortalImages::save($s,'public_avatar',$a,$bytes);
+ck(PortalImages::exists($s,'internal_avatar',$a)&&PortalImages::exists($s,'public_avatar',$a),'independent admin image uploads');
+deny(fn()=>PortalImages::read($guest,'internal_avatar',$a),'private image not public');
+deny(fn()=>PortalImages::read($guest,'public_avatar',$a),'unpublished and module-disabled avatar not public');
+deny(fn()=>PortalImages::save($viewer,'internal_avatar',$a,$bytes),'foreign internal avatar write forbidden');
+deny(fn()=>PortalImages::save($viewer,'public_avatar',$v,$bytes),'viewer public image forbidden');
+PortalImages::save($viewer,'internal_avatar',$v,$bytes);
+ck(str_contains((new PortalController($viewer))->page('account'),'Profilbild'),'viewer own private profile');
+$c->act('profile_self',['id'=>(string)$a,'name'=>'Open CI host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$s->setModules(PortalStore::MODULES);
+ck(PortalImages::read($guest,'public_avatar',$a)['mime']==='image/png','admin published avatar accessible');
+$type=ConsultationTypes::create($db,$org,'Open CI type',60);
+$fields=['enabled'=>'1','host'=>(string)$a,'first'=>'2027-01-04','last'=>'2027-02-01','start'=>'11:00','end'=>'12:00','repeat'=>'weekly','format'=>'online','place'=>'','link'=>'https://teams.microsoft.com/l/meetup-join/test-cI-hidden','exceptions'=>'2027-01-11'];
+$cfg=OpenConsultation::validated($s,$fields);$zone='Europe/Berlin';
+$now=fn($d)=>new DateTimeImmutable($d,new DateTimeZone($zone));
+ck(OpenConsultation::next($cfg,$zone,$now('2027-01-04 10:59'))['join']===false,'before start closed');
+ck(OpenConsultation::next($cfg,$zone,$now('2027-01-04 11:00'))['join']===true,'start inclusive');
+ck(OpenConsultation::next($cfg,$zone,$now('2027-01-04 11:59'))['join']===true,'during open');
+ck(OpenConsultation::next($cfg,$zone,$now('2027-01-04 12:00'))['start']->format('Y-m-d')==='2027-01-18','end exclusive and exception skipped');
+ck(OpenConsultation::next($cfg,$zone,$now('2027-02-02'))===null,'past series no next');
+ck(OpenConsultation::validated($s,['enabled'=>'0'])===null,'explicit disable');
+foreach([
+ ['first'=>'2027-02-30'],['last'=>'2027-01-01'],['last'=>'2028-01-01'],['end'=>'10:00'],['host'=>(string)$v],['link'=>'https://teams.microsoft.com.evil.invalid/'],['link'=>'https://user@teams.microsoft.com/'],['link'=>'http://teams.microsoft.com/'],['exceptions'=>'2028-01-01'],['repeat'=>'once'],['format'=>'onsite','place'=>'']
+] as $i=>$bad)deny(fn()=>OpenConsultation::validated($s,array_replace($fields,$bad)),'invalid schedule '.$i);
+$single=OpenConsultation::validated($s,array_replace($fields,['last'=>$fields['first'],'repeat'=>'once','exceptions'=>'']));
+ck(OpenConsultation::next($single,$zone,$now('2027-01-05'))===null,'one-time not recurrent');
+$base=['title'=>'Original open page','intro'=>'Reference copy','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment','advisors']];
+$s->saveLanding($type,$base+['open_settings'=>$fields],false);
+deny(fn()=>$pc->publicPage($type),'draft not public');
+$preview=$c->publicPage($type,true);
+ck(str_contains($preview,'Nächste Sprechstunde')&&str_contains($preview,'landing-portrait')&&str_contains($preview,'Open CI host'),'original preview contains schedule and host portrait');
+ck(!str_contains($preview,$cfg['link']),'preview never emits meeting link');
+$s->saveLanding($type,$base+['open_settings'=>$fields],true);
+ck(str_contains($pc->publicPage($type),'Nächste Sprechstunde')&&!str_contains($pc->publicPage($type),'test@example.invalid'),'public page uses explicit profile, not login');
+ck(!str_contains((new ConfigurationTransfer($s))->export(),$cfg['link']),'transfer excludes meeting URL');
+$s->saveLanding($type,$base+['open_settings'=>['enabled'=>'0']],false);
+ck(isset($guest->publicLanding($type)['open']),'unpublished disable does not alter live schedule');
+$s->saveLanding($type,$base+['open_settings'=>['enabled'=>'0']],true);
+ck(!isset($guest->publicLanding($type)['open']),'published disable removes open schedule');
+ck((int)$s->one('SELECT COUNT(*) n FROM consultation_slots WHERE organization_id=?',[$org])['n']===0,'open session never creates individual slots');
+ck(str_contains($c->page('landing'),'netstyle-Entwurf R02 in die Felder laden'),'R02 preset editor');
+ck(str_contains($c->publicPage(0,true,'',true),'assets/landing-r02.css'),'real R02 CSS in designer');
+ck(str_contains($c->publicPage(0,true,'',true),'reference-question'),'reference preview question-first');
+ck(\SprechstundenManager\LandingReference::clean(['header_phone'=>'+49 2732 59 28 0'])['header_phone']==='+49 2732 59 28 0','public header telephone');
+deny(fn()=>\SprechstundenManager\LandingReference::clean(['header_site'=>'javascript:alert(1)']),'unsafe header link denied');
+deny(fn()=>\SprechstundenManager\LandingReference::clean(['logo_tint'=>'invalid']),'unknown logo tint denied');
+echo "Open consultation and profile: $n checks PASS\n";

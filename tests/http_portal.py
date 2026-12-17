@@ -56,6 +56,12 @@ check(request(admin,"",{"action":"login","email":"webadmin@example.invalid","pas
 post(admin, login, "login", 401, email="webadmin@example.invalid", password="wrong")
 dashboard=post(admin,get(admin)[1],"login",email="webadmin@example.invalid",password=PASS)
 check("Dashboard" in dashboard and "CI Webspace" in dashboard, "Admin authenticated")
+account=get(admin,"?page=account")[1]
+check('"internal_avatar"' in account and '"public_avatar"' in account and 'Profilbild &amp; Avatar' in account,"Own images available with consultations disabled")
+status,frame,headers=get(admin,"?design_preview=0")
+check(status==200 and "Nächste Sprechstunde" in frame and "landing-hero" in frame,"Original reference preview before any configuration")
+check("frame-ancestors 'self'" in headers["Content-Security-Policy"] and "form-action 'none'" in headers["Content-Security-Policy"],"Only authenticated preview allows same-origin framing, no submit")
+check(get(browser(),"?design_preview=0")[0]==403,"Anonymous theme frame denied")
 page=get(admin,"?page=modules")[1]
 post(admin,page,"modules",**{"modules[]":["consultations","appointments","contacts","questions","calendar","reminders","reports"]})
 check(get(admin,"?page=integrations")[0]==403, "Disabled module direct GET denied")
@@ -83,7 +89,7 @@ post(admin,page,"landing_save",**fields)
 guest=browser()
 status,landing,_=get(guest,"?public="+type_id)
 check(status==200 and "Web public title" in landing,"Public landing available")
-check('class="landing-hero"' in landing and "CI subtitle" in landing and "CI claim" in landing,"Original hero structure and editable text rendered")
+check('class="landing-hero hero' in landing and "CI subtitle" in landing and "CI claim" in landing,"Original hero structure and editable text rendered")
 check("webadvisor@example.invalid" not in landing and "webadmin@example.invalid" not in landing, "Login emails not exposed")
 calendar=get(admin,"?page=calendar")[1]
 advisor_id=re.search(r'<select name="advisor" required><option value="(\d+)"',calendar).group(1)
