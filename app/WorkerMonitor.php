@@ -36,12 +36,21 @@ final class WorkerMonitor {
         $counts=$s->one("SELECT COUNT(*) all_jobs,COALESCE(SUM(j.state='pending' AND a.result IS NULL AND j.due_at<=UTC_TIMESTAMP()),0) due_now,COALESCE(SUM(j.state='pending' AND a.result='retry'),0) retrying,COALESCE(SUM(j.state='pending' AND a.result='failed'),0) failed,COALESCE(SUM(j.state='test_processed'),0) prepared,COALESCE(SUM(j.state='cancelled'),0) cancelled FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=?",[$s->org]);
         return ['runs'=>$rows,'last_cron'=>$cron,'last_completed'=>$success,'queue'=>array_map('intval',$counts)];
     }
+    public static function cronIssue(?array $cron,int $now):?string {
+        if(!$cron)return 'Noch kein Cron-Aufruf beobachtet. Cron-Einrichtung prüfen.';
+        if($cron['status']==='failed')return 'Der letzte Cron-Testlauf ist fehlgeschlagen. Cron-Prozess prüfen.';
+        if($cron['status']==='running')return PortalStore::fromUtc($cron['started_at'])->getTimestamp()<$now-900?'Ein Lauf ist seit mehr als 15 Minuten nicht abgeschlossen. Cron-Prozess prüfen.':null;
+        $finished=$cron['finished_at']??$cron['started_at'];
+        if(PortalStore::fromUtc($finished)->getTimestamp()<$now-900)return 'Seit mehr als 15 Minuten kein abgeschlossener Cron-Aufruf. Cron-Prozess prüfen.';
+        if($cron['status']==='disabled')return 'Beim letzten Cron-Aufruf war das Modul deaktiviert.';
+        return null;
+    }
     public function render():string {
         $d=$this->data();$s=$this->s;$c=$d['last_cron'];$q=$d['queue'];
         $labels=['running'=>'Läuft','completed'=>'Testlauf abgeschlossen','disabled'=>'Modul deaktiviert','failed'=>'Fehlgeschlagen'];
-        $stale=$c&&$c['status']==='running'&&PortalStore::fromUtc($c['started_at'])->getTimestamp()<time()-900;
+        $issue=self::cronIssue($c,time());
         $h='<p><strong>Letzter Cron-Aufruf:</strong> '.($c?V::e($s->display($c['started_at']).' · '.$labels[$c['status']]):'Noch nicht beobachtet').'</p><p><strong>Letzter abgeschlossener Cron-Testlauf:</strong> '.($d['last_completed']?V::e($s->display($d['last_completed']['finished_at'])):'Noch nicht beobachtet').'</p>';
-        if($stale)$h.='<p class="notice error">Ein Lauf ist seit mehr als 15 Minuten nicht abgeschlossen. Cron-Prozess prüfen.</p>';
+        if($issue!==null)$h.='<p class="notice error" role="status">'.V::e($issue).'</p>';
         $h.='<div class="grid">';foreach(['due_now'=>'Neue fällige Jobs','retrying'=>'Wiederholung geplant','failed'=>'Fehlgeschlagen','prepared'=>'Entwürfe erzeugt','cancelled'=>'Storniert'] as $key=>$label)$h.=V::panel($label,'<div class="metric">'.V::e($q[$key]).'</div>');$h.='</div>';
         $h.=V::table(['Quelle','Beginn (lokal)','Ende (lokal)','Status','Entwürfe','Fehlercode'],array_map(fn($r)=>[V::e($r['source']==='cron'?'Cron':'Manuell'),V::e($s->display($r['started_at'])),V::e($r['finished_at']?$s->display($r['finished_at']):'–'),V::e($labels[$r['status']]),V::e($r['prepared_count']),V::e($r['error_code'])],$d['runs']));
         return V::panel('Betriebsmonitor (kein Versand)',$h);

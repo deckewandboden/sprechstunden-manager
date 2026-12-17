@@ -25,6 +25,27 @@ $input=static function(array $a,string $k):string{if(!is_string($a[$k]??''))thro
 $redirect=static function(string $dest):never{header('Location: '.$dest,true,303);exit;};
 $s=null;
 $login=static function(string $msg='')use(&$s):string{return PortalView::shell('Anmelden',PortalView::panel('Zugang zum SprechstundenManager',PortalView::form('login',PortalView::field('email','E-Mail','','email').AccountSecurityView::password('password','Passwort'),'Anmelden').'<p><a href="?recover=1">Passwort vergessen?</a></p>'),$s,[],'',$msg,true);};
+
+/** Error paths retain the published public theme and a direct, validated return link.
+ *  Never expose a draft, private provider data or a submitted URL; fall back if DB/design is unavailable. */
+$failure=static function(string $title,string $message)use(&$s):string {
+    if(!headers_sent()){header('Content-Type: text/html; charset=UTF-8');header_remove('Content-Disposition');}
+    $back='./';$design=null;$legal=[];
+    if($s){
+        try{
+            $publicActions=['public_book','public_question','public_subscribe'];
+            $raw=($_SERVER['REQUEST_METHOD']==='POST'&&in_array($_POST['action']??null,$publicActions,true))?($_POST['type']??null):($_SERVER['REQUEST_METHOD']!=='POST'?($_GET['public']??null):null);
+            if(is_string($raw)){
+                $id=PortalStore::positive($raw);$d=$s->publicLanding($id);
+                $design=ThemeDesigner::effective($d,ThemeDesigner::global($s));
+                $legal=['privacy'=>PortalStore::legalUrl($d['privacy']),'imprint'=>PortalStore::legalUrl($d['imprint'])];$back='?public='.$id;
+            }
+        }catch(\Throwable){$back='./';$design=null;$legal=[];}
+    }
+    $body='<p>'.PortalView::e($message).'</p><p><a class="button" href="'.PortalView::e($back).'">Zurück</a></p>';
+    if($s)try{return PortalView::shell($title,$body,$s,[],'','',false,$design,$legal,$back);}catch(\Throwable){}
+    return PortalView::shell($title,$body);
+};
 try {
     if(!in_array($_SERVER['REQUEST_METHOD'],['GET','HEAD','POST'],true)){http_response_code(405);header('Allow: GET, HEAD, POST');exit;}
     if($post&&!Security::verifyCsrf($input($_POST,'csrf')))throw new PortalDenied('Sicherheitsprüfung fehlgeschlagen. Seite neu laden.');
@@ -42,7 +63,7 @@ try {
         $user['mfa_required_policy']=true;$user['mfa_setup_required']=!AccountSecurity::enabled($db,(int)$user['id']);
     }
     // Security::user clears anonymous sessions; preserve CSRF for subsequent anonymous form submissions.
-    $graph=GraphAvailability::configured($config);
+    $graph=GraphAvailability::forPortal($config);
     $s=new PortalStore($db,$org,$user,$graph);$controller=new PortalController($s);
     $action=$post?$input($_POST,'action'):'';
     // When the operator requires admin MFA, password-only admins may only enroll, change their password, or log out.
@@ -225,11 +246,11 @@ try {
     if(isset($_GET['preview'])){echo $controller->publicPage(PortalStore::positive($input($_GET,'preview')),true);exit;}
     $page=$input($_GET,'page')?:'dashboard';$message=$_SESSION['notice']??'';unset($_SESSION['notice']);
     echo $controller->page($page,$message,false,$_GET);
-}catch(PortalDenied $e){http_response_code(403);echo PortalView::shell('Zugriff nicht möglich', '<p>'.PortalView::e($e->getMessage()).'</p><p><a href="./">Zurück</a></p>');}
-catch(\InvalidArgumentException $e){http_response_code(422);echo PortalView::shell('Eingaben prüfen','<p>'.PortalView::e($e->getMessage()).'</p><p><a href="./">Zurück</a></p>');}
+}catch(PortalDenied $e){http_response_code(403);echo $failure('Zugriff nicht möglich',$e->getMessage());}
+catch(\InvalidArgumentException $e){http_response_code(422);echo $failure('Eingaben prüfen',$e->getMessage());}
 catch(\Throwable $e){
     // No credentials, personal data or SQL error details in public response or error logging.
     error_log('SprechstundenManager request failed: '.get_class($e));
     http_response_code($e instanceof \PDOException&&$e->getCode()==='23000'?409:503);
-    echo PortalView::shell('Vorgang nicht abgeschlossen','<p>Der Vorgang konnte nicht gespeichert werden. Prüfen Sie Eingaben und Systemzustand.</p><p><a href="./">Zurück</a></p>');
+    echo $failure('Vorgang nicht abgeschlossen','Der Vorgang konnte nicht gespeichert werden. Prüfen Sie Eingaben und Systemzustand.');
 }

@@ -25,4 +25,20 @@ ck(count($requests)===2,'read cache scoped to request');
 ck(count(G::parse($response,$mail))===3,'only blocked intervals retained');
 $bad=new G($config,fn()=>throw new RuntimeException('fixture outage'));
 ck(!$bad->free(2,$when('10:00:00'),$when('10:30:00')),'transport failure blocks');
+ck(G::forPortal([])===null,'portal disconnected by default');
+ck(G::forPortal(['graph'=>['readonly_enabled'=>false,'tenant_id'=>[]]])===null,'explicit disabled ignores malformed credentials');
+foreach([['graph'=>['readonly_enabled'=>'true']],['graph'=>['readonly_enabled'=>true,'tenant_id'=>[]]],['graph'=>array_replace($config,['readonly_enabled'=>true,'mailboxes'=>[0=>$mail]])]] as $invalid){
+ $unavailable=G::forPortal($invalid);
+ ck($unavailable!==null&&$unavailable->configurationError(),'invalid portal config fails closed');
+ ck($unavailable->mapped(3)&&$unavailable->mappingCount()===0,'unknown mappings safely blocked');
+ ck(!$unavailable->free(3,$when('10:00:00'),$when('10:30:00')),'configuration fault blocks availability');
+ try{$unavailable->warm(3,$when('10:00:00'),$when('10:30:00'));throw new LogicException('invalid config warmed');}catch(RuntimeException){ck(true,'invalid config cannot warm');}
+}
+$parse=fn($start,$end,$status='busy')=>G::parse(['value'=>[['scheduleId'=>$mail,'scheduleItems'=>[$item($start,$end,$status)]]]],$mail);
+$micro=$parse('10:00:00.9000000','10:00:00.9000001');
+ck($micro[0][0]==$when('10:00:00')&&$micro[0][1]==$when('10:00:01'),'100 ns busy window rounded outward');
+foreach([['10:00:00.9','10:00:00.8'],['10:00:00.1','10:00:00.1000000'],['10:00:01.1','10:00:00.9']] as [$start,$end]){
+ try{$parse($start,$end);throw new LogicException('invalid fraction accepted');}catch(RuntimeException){ck(true,'reversed or empty precise interval rejected');}
+}
+ck($parse('10:00:00.1','10:00:00.2','free')===[],'free fractional interval ignored');
 echo "Graph fixture $n checks PASS\n";

@@ -90,8 +90,9 @@ booking=dict(type=type_id,slot=slot,name="Web test contact",email="webcontact@ex
 booked=post(guest,landing,"public_book",**booking)
 check("Termin wurde gespeichert" in booked,"Anonymous booking and redirect")
 check("Derzeit keine freien Termine" in booked,"Booked time hidden")
-post(guest,booked,"public_book",422,**booking)
-check(True,"Duplicate public booking rejected")
+error_page=post(guest,booked,"public_book",422,**booking)
+check("Termin nicht mehr verfügbar" in error_page,"Duplicate public booking rejected")
+check('href="?public='+type_id+'"' in error_page and 'href="https://example.invalid/privacy"' in error_page and 'href="https://example.invalid/imprint"' in error_page,"Public validation error retains landing return link and legal links")
 landing=get(guest,"?public="+type_id)[1]
 question=post(guest,landing,"public_question",type=type_id,name="Web test contact",email="webcontact@example.invalid",privacy="1",subject="CI subject",body="<script>alert(1)</script>")
 check("Ihre Frage wurde gespeichert" in question,"Public question stored")
@@ -119,6 +120,7 @@ detail=post(advisor,get(advisor,detail_path)[1],"question_note",id=qid,note="Int
 check("Internal &lt;CI&gt; note" in detail,"Advisor note persisted and escaped")
 detail=post(admin,get(admin,detail_path)[1],"question_answer",id=qid,answer="Internal answer draft",prepared="1")
 check("Internal answer draft" in detail and "Entwurf erzeugt" in detail,"Answer prepared in detail")
+check('name="prepared" value="1" checked' not in detail,"Editing a prepared answer requires a new explicit confirmation")
 check("Internal answer draft" not in get(guest,"?public="+type_id)[1],"Prepared answer not public")
 
 status,csv,headers=get(admin,"?export=contacts")

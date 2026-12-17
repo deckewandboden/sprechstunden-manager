@@ -89,6 +89,15 @@ ck(!str_contains($public->publicPage($one),'New global header'),'published overr
 $theme->inherit($one);
 ck($theme->get($one)===$changed,'inheritance restored in draft');
 ck(str_contains($public->publicPage($one),'Individual draft header'),'inherit change waits for publication');
+$ed->restoreLanding($one,$version);
+ck($theme->get($one)===$changed,'editor restore preserves inherited draft design');
+$restored=json_decode($s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$one])['draft_json'],true,16,JSON_THROW_ON_ERROR);
+ck(!isset($restored['design'])&&$restored['intro']==='Published by editor','editor can restore historical content without historical design');
+$current=array_replace($individual,['header_text'=>'Current administrator draft']);
+$theme->save($one,$current);
+$ed->restoreLanding($one,$version);
+ck($theme->get($one)===$current,'editor restore preserves administrator custom draft');
+ck(str_contains($public->publicPage($one),'Individual draft header'),'editor restore never changes published design');
 $s->restoreLanding($one,$version);
 ck($theme->get($one)===$individual,'historical version restores design along with content');
 $theme->inherit($one);$s->saveLanding($one,$landing,true);

@@ -112,6 +112,50 @@ ck(!PortalAuth::login($db,'not-an-email',$pass,'ci-audit-invalid'),'invalid emai
 ck(!$s->one('SELECT bucket FROM login_limits WHERE bucket=?',[hash('sha256','login-account:not-an-email')]),'invalid email does not allocate account bucket');
 try{Installer::initialize($db,'Second installation','audit-second@example.invalid',$pass);throw new LogicException('reinstall accepted');}catch(RuntimeException $e){ck($e->getMessage()==='Installation already initialized','initialized database rejected before migrations');}
 ck(!$s->one('SELECT id FROM users WHERE email=?',['audit-second@example.invalid']),'reinstall did not create account');
+// Public pagination must count genuinely bookable slots rather than only the first candidates.
+$bulkType=ConsultationTypes::create($db,$org,'Audit paging',5);
+$s->saveLanding($bulkType,$landing,true);
+$bulkDate=(new DateTimeImmutable('today',new DateTimeZone('UTC')))->modify('+8 days');
+$s->addHours($advisor,(int)$bulkDate->format('N'),'00:00','23:59');
+$base=$bulkDate->setTime(1,0);$ids=[];
+for($j=0;$j<201;$j++){
+ $from=$base->modify('+'.($j*5).' minutes');$to=$from->modify('+5 minutes');
+ $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at) VALUES(?,?,?,?,?)",[$org,$bulkType,$advisor,PortalStore::utc($from),PortalStore::utc($to)]);
+ $ids[]=$s->id();
+}
+$localSlots=$guest->publicSlots($bulkType);
+ck(count($localSlots)===200,'local public availability remains capped at 200');
+ck((int)$localSlots[0]['id']===$ids[0]&&(int)$localSlots[199]['id']===$ids[199],'public slot ordering stable');
+$requests=0;
+$bulkResponse=['value'=>[['scheduleId'=>$mail,'scheduleItems'=>[['start'=>['dateTime'=>$base->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'],'end'=>['dateTime'=>$base->modify('+1000 minutes')->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'],'status'=>'busy']]]]];
+$bulkGraph=new GraphAvailability($graphConfig,function($url,$headers,$body)use(&$requests,$bulkResponse){$requests++;return str_contains($url,'login.microsoftonline.com')?['access_token'=>'fixture.test.token']:$bulkResponse;});
+$graphGuest=new PortalStore($db,$org,null,$bulkGraph);
+$available=$graphGuest->publicSlots($bulkType);
+ck(count($available)===1&&(int)$available[0]['id']===$ids[200],'free slot after 200 external busy slots remains visible');
+ck($requests===2,'pagination reuses one OAuth request and one schedule read');
+denied(fn()=>$graphGuest->book($bulkType,$ids[0],'audit-busy@example.invalid','Busy fixture'),'direct booking of external busy slot denied');
+$badConfig=GraphAvailability::forPortal(['graph'=>['readonly_enabled'=>true]]);
+$badGuest=new PortalStore($db,$org,null,$badConfig);
+ck($badGuest->publicSlots($bulkType)===[],'broken external config never reports free bookings');
+denied(fn()=>$badGuest->book($bulkType,$ids[200],'audit-busy@example.invalid','Busy fixture'),'direct booking with broken configuration denied');
+ck(str_contains((new PortalController(new PortalStore($db,$org,$s->user,$badConfig)))->page('integrations'),'Graph-Konfiguration ungültig'),'administrators can diagnose misconfiguration');
+$s->setModules(array_values(array_diff(PortalStore::MODULES,['integrations'])));
+ck(count($badGuest->publicSlots($bulkType))===200,'disabled module allows local availability despite broken private config');
+$s->setModules(PortalStore::MODULES);
+ck(!$s->one('SELECT id FROM bookings WHERE slot_id IN (?,?)',[$ids[0],$ids[200]]),'denied bookings never create records');
+$former=Users::create($db,$org,'audit-former@example.invalid',$pass,'advisor');
+$formerHours=$s->addHours($former,(int)$bulkDate->format('N'),'08:00','10:00');
+$calendar=new \SprechstundenManager\CalendarWorkspace($s);
+$hourAdvisors=function()use($calendar,$bulkDate){$ids=[];foreach($calendar->week($bulkDate->format('Y-m-d'))['days'] as $d)foreach($d['hours'] as $h)$ids[]=(int)$h['advisor_id'];return $ids;};
+ck(in_array($former,$hourAdvisors(),true),'active advisor hours visible');
+$s->changeRole($former,'viewer');
+ck((bool)$s->one('SELECT id FROM working_hours WHERE id=?',[$formerHours]),'old hours retained after role change');
+ck(!in_array($former,$hourAdvisors(),true),'former advisor hours excluded from week view');
+denied(fn()=>$calendar->week($bulkDate->format('Y-m-d'),$former),'former advisor calendar filter denied');
+$s->changeRole($former,'advisor');
+ck(in_array($former,$hourAdvisors(),true),'restored advisor role restores hours');
+$s->setUser($former,false);
+ck(!in_array($former,$hourAdvisors(),true),'inactive advisor hours excluded');
 session_destroy();
 foreach($checks as $i=>$label)echo 'PASS '.($i+1).' '.$label.PHP_EOL;
 echo 'Code audit '.count($checks)." checks PASS\n";

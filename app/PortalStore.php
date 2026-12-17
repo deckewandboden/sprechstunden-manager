@@ -122,7 +122,18 @@ final class PortalStore {
         $this->transaction(function()use($type,$version){
             $this->requireModule('consultations');$this->type($type,true);
             $v=$this->one('SELECT published_json FROM landing_versions WHERE id=? AND type_id=? AND organization_id=?',[$version,$type,$this->org])??throw new \InvalidArgumentException('Version fehlt.');
-            $this->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json)',[$type,$v['published_json']]);
+            $json=$v['published_json'];
+            if(!$this->role('administrator')){
+                // Editorial restoration must not confer the administrator-only theme permission.
+                $restored=json_decode($json,true,16,JSON_THROW_ON_ERROR);unset($restored['design']);
+                $current=$this->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$type]);
+                if($current){
+                    $draft=json_decode($current['draft_json'],true,16,JSON_THROW_ON_ERROR);
+                    if(isset($draft['design']))$restored['design']=ThemeDesign::validated($draft['design']);
+                }
+                $json=json_encode($restored,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+            }
+            $this->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json)',[$type,$json]);
             $this->audit('landing.draft_restored','type',$type);
         });
     }
@@ -348,14 +359,28 @@ final class PortalStore {
     public function publicSlots(int $type):array {
         $this->publicSection($type,'bookings');$this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
         $policy=new BookingPolicy($this);$p=$policy->get($type);$stamp=time();
-        $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(bf.minutes,0) buffer,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND s.starts_at>=? AND DATE_ADD(s.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)<=? ORDER BY s.starts_at LIMIT 200",[$this->org,$type,gmdate('Y-m-d H:i:s',max($stamp+1,$stamp+$p['lead_hours']*3600)),gmdate('Y-m-d H:i:s',$stamp+$p['horizon_days']*86400)]);
-        if($this->graph&&$this->enabled('integrations')){
-            $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));$limit=$now->modify('+30 days');$failed=[];
-            $list=array_values(array_filter($list,fn($r)=>!$this->graph->mapped((int)$r['advisor_id'])||BookingPolicy::bufferedEnd(self::fromUtc($r['ends_at']),(int)$r['buffer'])<=$limit));
-            foreach(array_unique(array_column($list,'advisor_id')) as $id)if($this->graph->mapped((int)$id))try{$this->graph->warm((int)$id,$now,$limit);}catch(\Throwable){$failed[]=(int)$id;}
-            $list=array_values(array_filter($list,fn($r)=>!in_array((int)$r['advisor_id'],$failed,true)));
-        }
-        return array_values(array_filter($list,fn($s)=>$policy->available((int)$s['advisor_id'],self::fromUtc($s['starts_at']),self::fromUtc($s['ends_at']),(int)$s['buffer'],(int)$s['id'])));
+        $result=[];$cursorTime=gmdate('Y-m-d H:i:s',max($stamp+1,$stamp+$p['lead_hours']*3600));$cursorId=0;
+        $horizon=gmdate('Y-m-d H:i:s',$stamp+$p['horizon_days']*86400);
+        $graphEnabled=$this->graph&&$this->enabled('integrations');$warmed=[];$failed=[];
+        $now=new \DateTimeImmutable('@'.$stamp);$graphLimit=$now->modify('+30 days');
+        // Keyset paging: an externally busy first batch must not hide a later free appointment.
+        do{
+            $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(bf.minutes,0) buffer,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND (s.starts_at>? OR (s.starts_at=? AND s.id>?)) AND DATE_ADD(s.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)<=? ORDER BY s.starts_at,s.id LIMIT 200",[$this->org,$type,$cursorTime,$cursorTime,$cursorId,$horizon]);
+            foreach($list as $row){
+                $cursorTime=$row['starts_at'];$cursorId=(int)$row['id'];$advisor=(int)$row['advisor_id'];
+                $start=self::fromUtc($row['starts_at']);$end=self::fromUtc($row['ends_at']);$buffer=(int)$row['buffer'];
+                if($graphEnabled&&$this->graph->mapped($advisor)){
+                    if(isset($failed[$advisor])||BookingPolicy::bufferedEnd($end,$buffer)>$graphLimit)continue;
+                    if(!isset($warmed[$advisor])){
+                        $warmed[$advisor]=true;
+                        try{$this->graph->warm($advisor,$now,$graphLimit);}catch(\Throwable){$failed[$advisor]=true;continue;}
+                    }
+                }
+                if($policy->available($advisor,$start,$end,$buffer,$cursorId))$result[]=$row;
+                if(count($result)===200)return $result;
+            }
+        }while(count($list)===200);
+        return $result;
     }
     public function book(int $type,int $slot,string $email,string $name,bool $public=true):int {
         return $this->transaction(function()use($type,$slot,$email,$name,$public){

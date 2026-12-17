@@ -71,7 +71,7 @@ final class PortalController {
             'questions'=>$this->questions(),
             'contacts'=>$this->contacts(),
             'reminders'=>$this->reminders(),
-            'integrations'=>V::panel('Microsoft Graph / SMTP',($s->graph?'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>':'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>'),
+            'integrations'=>V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>'),
             'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
             'account'=>AccountSecurityView::account($s),
         };
@@ -139,7 +139,7 @@ final class PortalController {
                 if($s->role('administrator'))$links.='<p><a href="?page=theme&amp;theme_type='.$t['id'].'">Landingpage-Design bearbeiten</a> · '.(isset($d['design'])?'Individuelles Design':'Organisationsdesign').'</p>';
             }
             $versions=$s->rows('SELECT id,published_at FROM landing_versions WHERE organization_id=? AND type_id=? ORDER BY id DESC LIMIT 20',[$s->org,$t['id']]);
-            if($versions)$links.='<details><summary>Veröffentlichte Versionen</summary>'.V::table(['Version','Veröffentlicht (UTC)','Aktion'],array_map(fn($v)=>[V::e($v['id']),V::e($v['published_at']),V::form('landing_restore','','Als Entwurf übernehmen',['id'=>$t['id'],'version'=>$v['id']])],$versions)).'</details>';
+            if($versions)$links.='<details><summary>Veröffentlichte Versionen</summary>'.(!$s->role('administrator')?'<p>Redaktion stellt Inhalte wieder her; das aktuelle Design bleibt unverändert.</p>':'').V::table(['Version','Veröffentlicht (UTC)','Aktion'],array_map(fn($v)=>[V::e($v['id']),V::e($v['published_at']),V::form('landing_restore','','Als Entwurf übernehmen',['id'=>$t['id'],'version'=>$v['id']])],$versions)).'</details>';
             $h.=V::panel($t['name'],$links.V::form('landing_save',$fields,'Speichern',['id'=>$t['id']]));
         }
         return $h?:V::panel('Landingpages','<p>Keine aktiven Sprechstundentypen.</p>');
@@ -318,7 +318,7 @@ final class PortalController {
         $this->guard('questions');$w=new QuestionWorkflow($this->s);$q=$w->question($id);$draft=$w->draft($id);
         $h=V::panel($q['subject'],'<p>'.V::e($q['display_name']).' · '.V::e($q['email']).'</p><p>'.V::e($q['type_name']).' · '.V::e($q['topic_name']??'Ohne Thema').' '.V::badge($q['status']).'</p><div class="prewrap">'.V::e($q['body']).'</div>');
         $h.=V::panel('Interne Notizen',V::form('question_note',V::area('note','Notiz'),'Notiz hinzufügen',['id'=>$id]).V::table(['Zeit (UTC)','Bearbeiter','Notiz'],array_map(fn($r)=>[V::e($r['created_at']),V::e($r['actor_name']),'<div class="prewrap">'.V::e($r['note_body']).'</div>'],$w->notes($id))));
-        $h.=V::panel('Antwort vorbereiten','<p>Interner Entwurf. Kein E-Mail-Versand und keine Veröffentlichung. '.V::badge($draft['state']??'draft').'</p>'.V::form('question_answer',V::area('answer','Antworttext',$draft['draft_body']??'').'<label class="check"><input type="checkbox" name="prepared" value="1"'.(($draft['state']??'')==='prepared'?' checked':'').'> Antwort zur späteren Zustellung vorbereiten</label>','Speichern',['id'=>$id]));
+        $h.=V::panel('Antwort vorbereiten','<p>Interner Entwurf. Kein E-Mail-Versand und keine Veröffentlichung. '.V::badge($draft['state']??'draft').'</p>'.V::form('question_answer',V::area('answer','Antworttext',$draft['draft_body']??'').'<label class="check"><input type="checkbox" name="prepared" value="1"> Antwort bei diesem Speichervorgang zur späteren Zustellung vorbereiten</label>','Speichern',['id'=>$id]));
         return V::shell('Frage bearbeiten',$h.'<p><a href="?page=questions">Zurück zu Fragen</a></p>',$this->s,$this->nav(),'questions');
     }
     public function mailPreview(int $id):string {

@@ -3,18 +3,34 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 /** Read-only Microsoft Graph getSchedule adapter. No calendar creation or invitation API. */
 final class GraphAvailability {
+    private bool $configurationError=false;
     private ?string $token=null;
     private array $cache=[];
     private \Closure $transport;
     public function __construct(private array $config,?callable $transport=null) {
-        foreach(['tenant_id','client_id'] as $k)if(!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD',(string)($config[$k]??'')))throw new \InvalidArgumentException('Graph configuration invalid');
+        foreach(['tenant_id','client_id'] as $k)if(!is_string($config[$k]??null)||!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD',$config[$k]))throw new \InvalidArgumentException('Graph configuration invalid');
         if(!is_string($config['client_secret']??null)||$config['client_secret']===''||!is_array($config['mailboxes']??null))throw new \InvalidArgumentException('Graph configuration invalid');
-        foreach($config['mailboxes'] as $id=>$email)if(!ctype_digit((string)$id)||!is_string($email)||!filter_var($email,FILTER_VALIDATE_EMAIL))throw new \InvalidArgumentException('Graph mailbox invalid');
+        foreach($config['mailboxes'] as $id=>$email)if(!preg_match('/^[1-9][0-9]*$/D',(string)$id)||!is_string($email)||!filter_var($email,FILTER_VALIDATE_EMAIL))throw new \InvalidArgumentException('Graph mailbox invalid');
         if($transport===null&&!extension_loaded('curl'))throw new \RuntimeException('Graph requires cURL');
         $this->transport=$transport!==null?\Closure::fromCallable($transport):self::http(...);
     }
     public static function configured(array $config):?self {return ($config['graph']['readonly_enabled']??false)===true?new self($config['graph']):null;}
-    public function mapped(int $advisor):bool{return isset($this->config['mailboxes'][$advisor]);}
+    /** Malformed private configuration blocks availability when integrations are enabled, not administration.
+     *  Construct even before a module toggle; the store rechecks the module under its mutation lock. No network here. */
+    public static function forPortal(array $config):?self {
+        if(!array_key_exists('graph',$config))return null;
+        $raw=$config['graph'];
+        if(is_array($raw)&&(!array_key_exists('readonly_enabled',$raw)||$raw['readonly_enabled']===false))return null;
+        try{
+            if(!is_array($raw)||($raw['readonly_enabled']??null)!==true)throw new \InvalidArgumentException('Graph configuration invalid');
+            return self::configured($config);
+        }catch(\InvalidArgumentException|\RuntimeException){
+            $unavailable=new self(['tenant_id'=>'00000000-0000-0000-0000-000000000000','client_id'=>'00000000-0000-0000-0000-000000000000','client_secret'=>'unavailable','mailboxes'=>[]],static fn()=>throw new \RuntimeException('Graph configuration unavailable'));
+            $unavailable->configurationError=true;return $unavailable;
+        }
+    }
+    public function configurationError():bool{return $this->configurationError;}
+    public function mapped(int $advisor):bool{return $this->configurationError||isset($this->config['mailboxes'][$advisor]);}
     public function mappingCount():int{return count($this->config['mailboxes']);}
     private static function http(string $url,array $headers,string $body):array {
         $curl=curl_init($url);$response='';
@@ -43,8 +59,11 @@ final class GraphAvailability {
         foreach($rows[0]['scheduleItems'] as $item){
             if(!is_array($item)||!is_array($item['start']??null)||!is_array($item['end']??null))throw new \RuntimeException('Graph schedule invalid');
             $start=self::scheduleTime($item['start']);$end=self::scheduleTime($item['end']);
-            if(preg_match('/\.\d*[1-9]\d*Z?$/D',$item['end']['dateTime']))$end=$end->modify('+1 second');
-            if($end<=$start)throw new \RuntimeException('Graph interval invalid');
+            // Compare the original 100 ns precision before rounding conservatively to seconds.
+            $fraction=static function(string $value):int{preg_match('/\.(\d{1,7})Z?$/D',$value,$m);return isset($m[1])?(int)str_pad($m[1],7,'0'):0;};
+            $startFraction=$fraction($item['start']['dateTime']);$endFraction=$fraction($item['end']['dateTime']);
+            if($end<$start||($end==$start&&$endFraction<=$startFraction))throw new \RuntimeException('Graph interval invalid');
+            if($endFraction>0)$end=$end->modify('+1 second');
             if(($item['status']??'unknown')!=='free')$busy[]=[$start,$end];
         }
         // Subjects, locations and all other Graph metadata are discarded.
@@ -52,6 +71,7 @@ final class GraphAvailability {
     }
     public function warm(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):void {
         if($start>=$end||$end->getTimestamp()-$start->getTimestamp()>31*86400)throw new \InvalidArgumentException('Graph interval must be at most 31 days');
+        if($this->configurationError)throw new \RuntimeException('Graph configuration unavailable');
         if(!$this->mapped($advisor))return;
         $mailbox=$this->config['mailboxes'][$advisor];$utc=new \DateTimeZone('UTC');
         $format=static fn(\DateTimeImmutable $v)=>['dateTime'=>$v->setTimezone($utc)->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];

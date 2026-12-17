@@ -1,4 +1,4 @@
-# R08.35 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.36 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
@@ -84,3 +84,7 @@ mode muss staging sein. Nur die vom Anbieter tatsächlich unterstützten TLS-Por
 
 ## R08.35 – Eigene Corporate-Schrift
 Im Theme-Designer unter „Eigene Corporate-Schrift“ eine zur öffentlichen Nutzung lizenzierte WOFF2-Datei (regulärer Schnitt 400, max. 1 MB) hochladen und Nutzungsberechtigung bestätigen. Optional einen fetten Schnitt 700 ergänzen. Danach unter Typografie „Eigene Corporate-Schrift (WOFF2)“ auswählen und das Design speichern. Die Dateien werden auf demselben Host als öffentliche Font-Ressourcen bereitgestellt. Ohne hochgeladenen Schnitt greift die lokale Ersatzschrift. Bei Umzug Schriftdateien wie Logos separat übertragen; die Konfiguration enthält ausschließlich die Designauswahl. Datenbank-Backups beinhalten die hochgeladenen Schriften.
+
+## R08.36 – Fehlerkorrekturen
+
+Keine zusätzliche Datenbankmigration. PHP-Dateien und Paket gemeinsam aktualisieren. Bestehende Sicherungs- und Staging-Abnahmevorgaben gelten unverändert. Bei ungültiger aktiver Graph-Konfiguration bleibt die Administration erreichbar; im Integrationsmodul werden Termine bis zur Korrektur sicher gesperrt.
