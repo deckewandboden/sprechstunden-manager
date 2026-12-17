@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer,ThemeDesigner,ThemeDesign};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer,ThemeDesigner,ThemeDesign,ThemeFonts};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -51,7 +51,15 @@ try {
         $accountGet=!$post&&count($_GET)===1&&($_GET['page']??null)==='account';
         $accountPost=$post&&in_array($action,['mfa_begin','mfa_enable','mfa_cancel','password','logout'],true);
         $logoGet=!$post&&count($_GET)===2&&($_GET['image']??null)==='organization_logo'&&($_GET['owner']??null)===(string)$org;
-        if(!$accountGet&&!$accountPost&&!$logoGet)throw new PortalDenied('Administrator: Mehrfaktor-Anmeldung zuerst einrichten.');
+        $fontGet=!$post&&count($_GET)===1&&in_array($_GET['font']??null,['400','700'],true);
+        if(!$accountGet&&!$accountPost&&!$logoGet&&!$fontGet)throw new PortalDenied('Administrator: Mehrfaktor-Anmeldung zuerst einrichten.');
+    }
+    if(!$post&&isset($_GET['font'])){
+        if(count($_GET)!==1)throw new PortalDenied('Schrift nicht verfügbar.');
+        $font=ThemeFonts::read($s,ThemeFonts::weight($input($_GET,'font')));
+        if(!$font){http_response_code(404);exit;}
+        if(strlen($font['font_data'])!==(int)$font['byte_count']||!hash_equals($font['sha256'],hash('sha256',$font['font_data'])))throw new \RuntimeException('Font integrity failure');
+        header('Content-Type: font/woff2');header('Content-Length: '.strlen($font['font_data']));echo $font['font_data'];exit;
     }
     if(!$post&&isset($_GET['image'])){
         $image=PortalImages::read($s,$input($_GET,'image'),PortalStore::positive($input($_GET,'owner')));
@@ -127,6 +135,17 @@ try {
     if(!$user||(int)$user['organization_id']!==$org){
         if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])||isset($_GET['reset_user'])){http_response_code(401);echo $login('Bitte anmelden.');}
         else{if(PortalAuth::pending($db))$redirect('?mfa=1');echo $login();}exit;
+    }
+    if($post&&in_array($action,['theme_font_upload','theme_font_remove'],true)){
+        $controller->guard('theme');$designer=new ThemeDesigner($s);$type=$input($_POST,'theme_type');$type=$type==='0'?0:PortalStore::positive($type);$designer->get($type);
+        $fonts=new ThemeFonts($s);$weight=ThemeFonts::weight($input($_POST,'font_weight'));
+        if($action==='theme_font_upload'){
+            $file=$_FILES['font_file']??null;
+            if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>ThemeFonts::MAX_BYTES||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültiger Schrift-Upload.');
+            $raw=file_get_contents($file['tmp_name']);if($raw===false)throw new \InvalidArgumentException('Schriftdatei nicht lesbar.');
+            $fonts->save($weight,$raw,$input($_POST,'font_approved')==='1');
+        }else $fonts->remove($weight);
+        $_SESSION['notice']='Schriftdateien aktualisiert.';$redirect('?page=theme&theme_type='.$type);
     }
     if($post&&in_array($action,['theme_save','theme_inherit','theme_template_delete','theme_template_import'],true)){
         $controller->guard('theme');$designer=new ThemeDesigner($s);

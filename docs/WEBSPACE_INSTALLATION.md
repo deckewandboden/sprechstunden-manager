@@ -1,4 +1,4 @@
-# R08.34 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.35 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
@@ -81,3 +81,6 @@ mode muss staging sein. Nur die vom Anbieter tatsächlich unterstützten TLS-Por
 4. Eine Landingpage zunächst als Entwurf speichern. Unter Theme-Designer den Landingpage-Typ wählen, „Designentwurf speichern“ und „Gespeicherten Entwurf ansehen“. Anschließend unter Landingpages ausdrücklich veröffentlichen.
 5. „Organisationsdesign übernehmen“ entfernt die individuelle Gestaltung aus dem Entwurf; die veröffentlichte Seite bleibt bis zur erneuten Veröffentlichung unverändert.
 6. Ein Design unter eigenem Namen als Vorlage speichern, laden, aktualisieren oder als JSON exportieren. JSON-Import erstellt eine Vorlage, aktiviert sie aber nicht automatisch. Die ganze Konfiguration (Format v2) umfasst die Vorlagen und alle Designentwürfe; v1 bleibt importierbar. Logos separat hochladen.
+
+## R08.35 – Eigene Corporate-Schrift
+Im Theme-Designer unter „Eigene Corporate-Schrift“ eine zur öffentlichen Nutzung lizenzierte WOFF2-Datei (regulärer Schnitt 400, max. 1 MB) hochladen und Nutzungsberechtigung bestätigen. Optional einen fetten Schnitt 700 ergänzen. Danach unter Typografie „Eigene Corporate-Schrift (WOFF2)“ auswählen und das Design speichern. Die Dateien werden auf demselben Host als öffentliche Font-Ressourcen bereitgestellt. Ohne hochgeladenen Schnitt greift die lokale Ersatzschrift. Bei Umzug Schriftdateien wie Logos separat übertragen; die Konfiguration enthält ausschließlich die Designauswahl. Datenbank-Backups beinhalten die hochgeladenen Schriften.

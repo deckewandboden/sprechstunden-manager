@@ -12,10 +12,10 @@ $db = SprechstundenManager\database([
 require dirname(__DIR__) . '/app/Migrator.php';
 SprechstundenManager\Migrator::apply($db);
 SprechstundenManager\Migrator::apply($db);
-if ((int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn() !== 15) {
+if ((int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn() !== 16) {
     throw new RuntimeException('Unexpected migration count');
 }
-foreach (['organizations','users','roles','user_roles','audit_events','organization_modules','organization_settings','consultation_types','consultation_slots','contacts','bookings','questions','booking_cancellations','user_security','login_limits','advisor_profiles','working_hours','calendar_blocks','consultation_topics','type_topics','landing_pages','session_series','series_slots','question_assignments','reminder_subscriptions','delivery_jobs','portal_images','subscription_tokens','slot_revisions','booking_calendar_identity','delivery_attempts','landing_versions','question_topics','question_notes','question_answers','contact_archives','type_booking_policies','slot_buffers','user_mfa','user_recovery_codes','password_reset_tokens','worker_runs','theme_templates'] as $table) {
+foreach (['organizations','users','roles','user_roles','audit_events','organization_modules','organization_settings','consultation_types','consultation_slots','contacts','bookings','questions','booking_cancellations','user_security','login_limits','advisor_profiles','working_hours','calendar_blocks','consultation_topics','type_topics','landing_pages','session_series','series_slots','question_assignments','reminder_subscriptions','delivery_jobs','portal_images','subscription_tokens','slot_revisions','booking_calendar_identity','delivery_attempts','landing_versions','question_topics','question_notes','question_answers','contact_archives','type_booking_policies','slot_buffers','user_mfa','user_recovery_codes','password_reset_tokens','worker_runs','theme_templates','organization_fonts'] as $table) {
     $db->query('SELECT * FROM ' . $table . ' LIMIT 0');
 }
 echo "Foundation schema smoke test PASS\n";

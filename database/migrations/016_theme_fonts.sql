@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS organization_fonts (
+ organization_id BIGINT UNSIGNED NOT NULL,
+ font_weight SMALLINT UNSIGNED NOT NULL,
+ font_data MEDIUMBLOB NOT NULL,
+ byte_count INT UNSIGNED NOT NULL,
+ sha256 CHAR(64) NOT NULL,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY (organization_id,font_weight),
+ FOREIGN KEY (organization_id) REFERENCES organizations(id),
+ CHECK (font_weight IN (400,700)),
+ CHECK (byte_count BETWEEN 48 AND 1048576)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

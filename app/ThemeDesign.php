@@ -17,7 +17,7 @@ final class ThemeDesign {
     const OPTIONS=[
         'theme'=>['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],
         'density'=>['comfortable'=>'Komfortabel','compact'=>'Kompakt'],
-        'font_family'=>['system'=>'Modern · System Sans','humanist'=>'Humanistisch · Segoe UI','geometric'=>'Klar · Arial','serif'=>'Klassisch · Georgia'],
+        'font_family'=>['system'=>'Modern · System Sans','humanist'=>'Humanistisch · Segoe UI','geometric'=>'Klar · Arial','serif'=>'Klassisch · Georgia','corporate'=>'Eigene Corporate-Schrift (WOFF2)'],
         'font_size'=>[14=>'14 px',15=>'15 px',16=>'16 px',17=>'17 px',18=>'18 px'],
         'heading_size'=>[24=>'24 px',27=>'27 px',30=>'30 px',34=>'34 px',38=>'38 px'],
         'corner_radius'=>[0=>'Rechteckig',4=>'4 px',8=>'8 px',12=>'12 px',16=>'16 px',24=>'24 px'],
@@ -29,7 +29,7 @@ final class ThemeDesign {
         'footer_layout'=>['left'=>'Links','center'=>'Zentriert','split'=>'Text und Hinweise getrennt'],
         'footer_surface'=>['panel'=>'Kartenfarbe','sidebar'=>'Navigation / Sidebar','custom'=>'Eigene Farbe']
     ];
-    const FONTS=['system'=>'Inter, Segoe UI, Arial, sans-serif','humanist'=>'Segoe UI, Calibri, Arial, sans-serif','geometric'=>'Arial, Helvetica, sans-serif','serif'=>'Georgia, Times New Roman, serif'];
+    const FONTS=['system'=>'Inter, Segoe UI, Arial, sans-serif','humanist'=>'Segoe UI, Calibri, Arial, sans-serif','geometric'=>'Arial, Helvetica, sans-serif','serif'=>'Georgia, Times New Roman, serif','corporate'=>'SMCorporate, Inter, Segoe UI, Arial, sans-serif'];
     public static function validated(mixed $raw):array {
         if(!is_array($raw)||array_diff(array_keys($raw),array_keys(self::DEFAULT))||array_diff(array_keys(self::DEFAULT),array_keys($raw)))throw new \InvalidArgumentException('Design: fehlende oder unbekannte Einstellung.');
         $out=[];
@@ -95,7 +95,7 @@ final class ThemeDesign {
     public static function css(array $d):string {
         $rule=static function(string $selector,array $values):string{$s=$selector.'{';foreach($values as $key=>$value)$s.=$key.':'.$value.';';return $s.'}';};
         $light=self::palette($d,'light');$dark=self::palette($d,'dark');
-        return $rule('html',$light).$rule('html[data-theme=dark]',$dark).'@media(prefers-color-scheme:dark){'.$rule('html[data-theme=system]',$dark).'}';
+        return $rule(':root',$light).$rule('html[data-theme=dark]',$dark).'@media(prefers-color-scheme:dark){'.$rule('html[data-theme=system]',$dark).'}';
     }
     /** Portable named design, deliberately separate from organization identity and content. */
     const FORMAT='sprechstunden-manager/theme/v1';

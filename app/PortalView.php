@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/ThemeDesign.php';
+require_once __DIR__.'/ThemeFonts.php';
 final class PortalView {
     private static string $styleNonce='';
     public static function styleNonce(string $nonce):void{self::$styleNonce=$nonce;}
@@ -36,7 +37,7 @@ final class PortalView {
         $logo=$s&&PortalImages::exists($s,'organization_logo',$s->org)?'<img class="brand-logo" alt="'.self::e($name).'" src="?image=organization_logo&amp;owner='.$s->org.'">':'';
         $d=$design===null?ThemeDesign::fromSettings($settings):ThemeDesign::validated($design);
         $nonce=self::$styleNonce!==''?' nonce="'.self::e(self::$styleNonce).'"':'';
-        $h='<!doctype html><html lang="de" data-theme="'.self::e($d['theme']).'" data-density="'.self::e($d['density']).'" data-header-layout="'.self::e($d['header_layout']).'" data-footer-layout="'.self::e($d['footer_layout']).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.self::e($title.' – '.$name).'</title><link rel="stylesheet" href="assets/portal.css"><style'.$nonce.'>'.ThemeDesign::css($d).'</style><script defer src="assets/portal.js"></script></head><body>';
+        $h='<!doctype html><html lang="de" data-theme="'.self::e($d['theme']).'" data-density="'.self::e($d['density']).'" data-header-layout="'.self::e($d['header_layout']).'" data-footer-layout="'.self::e($d['footer_layout']).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.self::e($title.' – '.$name).'</title><link rel="stylesheet" href="assets/portal.css"><style'.$nonce.'>'.ThemeDesign::css($d).ThemeFonts::css($s).'</style><script defer src="assets/portal.js"></script></head><body>';
         if($nav){
             $h.='<div class="layout"><aside class="sidebar" id="sidebar"><a class="brand" href="?page=dashboard">'.($logo?:self::e($name)).'<small>SprechstundenManager</small></a><nav aria-label="Hauptnavigation">';
             foreach($nav as $group=>$items){$h.='<details open><summary>'.self::e($group).'</summary>';foreach($items as $key=>$label)$h.='<a class="nav-item'.($key===$active?' active':'').'"'.($key===$active?' aria-current="page"':'').' href="?page='.self::e($key).'">'.self::e($label).'</a>';$h.='</details>';}

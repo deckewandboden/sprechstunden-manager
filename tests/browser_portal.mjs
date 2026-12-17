@@ -117,6 +117,16 @@ try{
  await navigate('?page=users');
  check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?reset_user='))"),'admin reset action visible');
 
+ // Actual browser-loadable corporate font fixture was installed by the HTTP tests.
+ await resize(1366,900);await navigate('?page=theme');
+ check(await evaluate("document.querySelector('input[name=font_file][type=file]')!==null"),'custom WOFF2 upload control');
+ const originalFamily=await evaluate("document.querySelector('#theme-editor select[name=font_family]').value");
+ await evaluate("(()=>{const f=document.querySelector('#theme-editor');f.elements.namedItem('font_family').value='corporate';f.requestSubmit(f.querySelector('button[value=save]'));})()");
+ await wait("getComputedStyle(document.documentElement).fontFamily.includes('SMCorporate')");
+ check(await evaluate("document.fonts.load('16px SMCorporate','ABC').then(faces=>faces.length>0&&faces.every(f=>f.status==='loaded'))"),'actual self-hosted WOFF2 loads in Chromium');
+ await evaluate("(()=>{const f=document.querySelector('#theme-editor');f.elements.namedItem('font_family').value="+JSON.stringify(originalFamily)+";f.requestSubmit(f.querySelector('button[value=save]'));})()");
+ await wait("!getComputedStyle(document.documentElement).fontFamily.includes('SMCorporate')");
+ check(true,'corporate font choice restored');
  // Theme designer: real controls, live preview, mobile widths, separate draft and published output.
  await resize(1366,900);await navigate('?page=theme');
  check(await evaluate("document.querySelector('#theme-editor')!==null && document.querySelector('#theme-preview')!==null"),'designer and live preview available');

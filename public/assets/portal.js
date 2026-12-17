@@ -9,7 +9,7 @@ const editor=document.getElementById('theme-editor');
 const preview=document.getElementById('theme-preview');
 if(editor&&preview){
   const mode=document.getElementById('theme-preview-mode'),width=document.getElementById('theme-preview-width');
-  const fonts={system:'Inter, Segoe UI, Arial, sans-serif',humanist:'Segoe UI, Calibri, Arial, sans-serif',geometric:'Arial, Helvetica, sans-serif',serif:'Georgia, Times New Roman, serif'};
+  const fonts={system:'Inter, Segoe UI, Arial, sans-serif',humanist:'Segoe UI, Calibri, Arial, sans-serif',geometric:'Arial, Helvetica, sans-serif',serif:'Georgia, Times New Roman, serif',corporate:'SMCorporate, Inter, Segoe UI, Arial, sans-serif'};
   const get=key=>editor.elements.namedItem(key)?.value||'';
   const color=key=>/^#[a-f0-9]{6}$/i.test(get(key))?get(key):'#ffffff';
   const render=()=>{

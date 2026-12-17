@@ -337,6 +337,35 @@ post(admin,get(admin,"?page=landing")[1],"landing_save",**fields)
 check("CI organization header" in get(guest,"?public="+type_id)[1] and "CI individual draft" not in get(guest,"?public="+type_id)[1],"Inheritance published")
 post(admin,get(admin,"?page=theme")[1],"theme_save",theme_type="0",**base_design["design"])
 check(json.loads(get(admin,"?export=theme")[1])["design"]==base_design["design"],"Original fixture design restored")
+# Corporate WOFF2 upload: original synthetic five-glyph fixture, no real brand assets.
+font_fixture=base64.b64decode((Path(__file__).parent/"theme_font_fixture.b64").read_text())
+def upload_font(client,page,weight,approved,contents):
+    boundary="CIFontBoundary0123456789"
+    lines=[]
+    for key,value in {"csrf":token(page),"action":"theme_font_upload","theme_type":"0","font_weight":weight,"font_approved":approved}.items():
+        lines.extend(["--"+boundary,f'Content-Disposition: form-data; name="{key}"',"",value])
+    lines.extend(["--"+boundary,'Content-Disposition: form-data; name="font_file"; filename="synthetic.woff2"','Content-Type: font/woff2',"",""])
+    payload="\r\n".join(lines).encode()+contents+("\r\n--"+boundary+"--\r\n").encode()
+    try:
+        with client.open(urllib.request.Request(BASE,data=payload,headers={"Content-Type":f"multipart/form-data; boundary={boundary}"}),timeout=10) as response:
+            return response.status,response.read().decode()
+    except urllib.error.HTTPError as error:
+        return error.code,error.read().decode()
+check(get(guest,"?font=400")[0]==404,"Unconfigured font unavailable")
+check(upload_font(viewer,get(viewer,"?page=reports")[1],"400","1",font_fixture)[0]==403,"Viewer WOFF2 upload denied")
+check(upload_font(admin,get(admin,"?page=theme")[1],"400","0",font_fixture)[0]==422,"Explicit public font rights required")
+check(upload_font(admin,get(admin,"?page=theme")[1],"400","1",b"not a font")[0]==422,"Invalid font rejected")
+status,font_page=upload_font(admin,get(admin,"?page=theme")[1],"400","1",font_fixture)
+check(status==200 and "Schriftdateien aktualisiert" in font_page,"Valid self-hosted WOFF2 uploaded")
+with guest.open(BASE+"?font=400",timeout=10) as response:
+    check(response.status==200 and response.headers["Content-Type"]=="font/woff2" and response.read()==font_fixture,"Public self-hosted font exact bytes and MIME")
+check(get(guest,"?font=700")[0]==404,"Missing bold font unavailable")
+check(get(guest,"?font=800")[0]==422,"Unsupported font weight denied")
+status,font_page=upload_font(admin,get(admin,"?page=theme")[1],"700","1",font_fixture)
+check(status==200 and "font-weight:700" in font_page,"Bold WOFF2 uploaded")
+post(admin,font_page,"theme_font_remove",422,theme_type="0",font_weight="400")
+post(admin,get(admin,"?page=theme")[1],"theme_font_remove",theme_type="0",font_weight="700")
+check(get(guest,"?font=700")[0]==404,"Bold deletion reflected in public asset")
 # Portable configuration: route, allowlist, preview upload and existing-instance protection.
 status,portable,headers=get(admin,"?export=configuration")
 transfer=json.loads(portable)
