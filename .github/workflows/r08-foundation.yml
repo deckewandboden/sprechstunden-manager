@@ -60,14 +60,43 @@ jobs:
           php tests/code_audit.php
           php tests/theme_designer.php
           php tests/theme_fonts.php
-      - name: Webspace HTTP integration
+      - name: Package integrity
         run: |
+          python3 bin/package.py
+          unzip -t dist/*.zip
+      - name: Webspace HTTP integration from release ZIP
+        run: |
+          # Verify the exact distributable, not the source checkout. Test scripts alone
+          # are copied into a fresh extraction and are never included in the release.
+          release_dir=$(mktemp -d)
+          unzip -q dist/*.zip -d "$release_dir"
+          test -f "$release_dir/public/index.php"
+          test -f "$release_dir/private/.htaccess"
+          test -f "$release_dir/app/GraphSetup.php"
+          test ! -e "$release_dir/private/config.json"
+          test ! -e "$release_dir/private/setup.key"
+          test ! -e "$release_dir/private/mfa.key"
+          test ! -e "$release_dir/tests"
+          cp -a tests "$release_dir/tests"
+          cd "$release_dir"
+          echo "Fresh release ZIP extracted; private runtime files absent"
           printf '%s\n' 'ci-setup-unique-key-0123456789-abcdef' > private/setup.key
           SM_TEST_HTTP=1 php -S 127.0.0.1:8765 -t public > /tmp/portal-http.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; rm -f private/setup.key private/config.json private/install.lock private/mfa.key; cat /tmp/portal-http.log' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          for path in private/config.json private/setup.key app/PortalStore.php database/migrations/001_core.sql bin/update.php; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8765/$path")
+            test "$status" = 404
+          done
           python3 tests/http_portal.py
+          test -f private/config.json
+          test -f private/mfa.key
+          for path in private/config.json private/mfa.key; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8765/$path")
+            test "$status" = 404
+          done
+          echo "Release private files not exposed by public webroot PASS"
           php bin/process-jobs.php
           sudo mariadb-dump --single-transaction sm_web_test > /tmp/sm-ci-backup.sql
           sudo mariadb -e "CREATE DATABASE sm_restore_test CHARACTER SET utf8mb4; GRANT ALL ON sm_restore_test.* TO 'sm_web_test'@'127.0.0.1';"
@@ -86,14 +115,11 @@ jobs:
           php bin/update.php --backup-confirmed
           echo "CI backup/restore and migration rerun PASS"
           chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
-          "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --user-data-dir=/tmp/sm-chrome about:blank > /tmp/portal-chrome.log 2>&1 &
+          chrome_profile=$(mktemp -d)
+          "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --user-data-dir="$chrome_profile" about:blank > /tmp/portal-chrome.log 2>&1 &
           browser=$!
           trap 'kill "$browser" "$server" 2>/dev/null || true; rm -f private/setup.key private/config.json private/install.lock private/mfa.key; cat /tmp/portal-http.log' EXIT
-          node tests/browser_portal.mjs
-      - name: Package integrity
-        run: |
-          python3 bin/package.py
-          unzip -t dist/*.zip
+          node tests/browser_portal.mjs || { cat /tmp/portal-chrome.log; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
