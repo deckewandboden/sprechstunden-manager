@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/GraphAvailability.php';
+require_once __DIR__.'/Config.php';
 require_once __DIR__.'/DeliveryQueue.php';
 require_once __DIR__.'/LandingSections.php';
 require_once __DIR__.'/ThemeDesign.php';
@@ -13,7 +14,7 @@ final class PortalStore {
     private ?string $mutationModule=null;
     public function mutationModule(?string $module):void{$this->mutationModule=$module;}
     public const MODULES=['consultations','appointments','contacts','questions','calendar','reminders','integrations','reports'];
-    public function __construct(public \PDO $db,public int $org,public ?array $user=null,public ?GraphAvailability $graph=null){}
+    public function __construct(public \PDO $db,public int $org,public ?array $user=null,public ?GraphAvailability $graph=null,private ?string $graphConfigPath=null){}
     public function rows(string $sql,array $args=[]):array {$q=$this->db->prepare($sql);$q->execute($args);return $q->fetchAll();}
     public function one(string $sql,array $args=[]):?array {return $this->rows($sql,$args)[0]??null;}
     public function run(string $sql,array $args=[]):int {$q=$this->db->prepare($sql);$q->execute($args);return $q->rowCount();}
@@ -33,6 +34,8 @@ final class PortalStore {
                 $u=$this->one('SELECT active FROM users WHERE id=? AND organization_id=? FOR UPDATE',[$this->actor(),$this->org]);
                 if(!$u||!$u['active']||PortalAuth::roles($this->db,$this->actor())!==$this->user['roles']||(isset($this->user['session_version'])&&$this->user['session_version']!==PortalAuth::version($this->db,$this->actor())))throw new PortalDenied('Sitzung nicht mehr gültig.');
             }
+            // Reload the private Graph settings under the same lock as bookings and activation.
+            if($this->graphConfigPath!==null)$this->graph=GraphAvailability::forPortal(Config::load($this->graphConfigPath));
             if($this->mutationModule!==null)$this->requireModule($this->mutationModule);
             $result=$fn();$this->db->commit();return $result;
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}

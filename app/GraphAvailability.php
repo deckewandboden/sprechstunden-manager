@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace SprechstundenManager;
+/** Only fixed, localized diagnostics may escape to the administrator. */
+final class GraphConnectionError extends \RuntimeException {}
 /** Read-only Microsoft Graph getSchedule adapter. No calendar creation or invitation API. */
 final class GraphAvailability {
     private bool $configurationError=false;
@@ -11,8 +13,14 @@ final class GraphAvailability {
         foreach(['tenant_id','client_id'] as $k)if(!is_string($config[$k]??null)||!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD',$config[$k]))throw new \InvalidArgumentException('Graph configuration invalid');
         if(!is_string($config['client_secret']??null)||$config['client_secret']===''||!is_array($config['mailboxes']??null))throw new \InvalidArgumentException('Graph configuration invalid');
         foreach($config['mailboxes'] as $id=>$email)if(!preg_match('/^[1-9][0-9]*$/D',(string)$id)||!is_string($email)||!filter_var($email,FILTER_VALIDATE_EMAIL))throw new \InvalidArgumentException('Graph mailbox invalid');
+        $users=$config['mailbox_users']??[];
+        if(!is_array($users))throw new \InvalidArgumentException('Graph mailbox user invalid');
+        foreach($users as $id=>$user)if(!isset($config['mailboxes'][$id])||!is_string($user)||!self::validUser($user))throw new \InvalidArgumentException('Graph mailbox user invalid');
         if($transport===null&&!extension_loaded('curl'))throw new \RuntimeException('Graph requires cURL');
         $this->transport=$transport!==null?\Closure::fromCallable($transport):self::http(...);
+    }
+    public static function validUser(string $user):bool {
+        return strlen($user)<=254&&(filter_var($user,FILTER_VALIDATE_EMAIL)!==false||preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD',$user)===1);
     }
     public static function configured(array $config):?self {return ($config['graph']['readonly_enabled']??false)===true?new self($config['graph']):null;}
     /** Malformed private configuration blocks availability when integrations are enabled, not administration.
@@ -32,18 +40,57 @@ final class GraphAvailability {
     public function configurationError():bool{return $this->configurationError;}
     public function mapped(int $advisor):bool{return $this->configurationError||isset($this->config['mailboxes'][$advisor]);}
     public function mappingCount():int{return count($this->config['mailboxes']);}
+    /** Classify only known codes; never return Microsoft error_description, response bodies or credentials. */
+    public static function httpFailure(bool $oauth,int $status,array $payload):GraphConnectionError {
+        if($oauth){
+            $codes=is_array($payload['error_codes']??null)?$payload['error_codes']:[];
+            if(in_array(7000222,$codes,true))return new GraphConnectionError('Client Secret abgelaufen. Einen neuen geheimen Clientschlüssel erstellen.');
+            if(in_array(7000215,$codes,true)||in_array(7000218,$codes,true))return new GraphConnectionError('Client Secret ungültig. Den Wert des Schlüssels verwenden, nicht die Secret-ID.');
+            if(in_array(700016,$codes,true))return new GraphConnectionError('App nicht gefunden. Client-ID und Tenant-ID prüfen.');
+            if(in_array(90002,$codes,true))return new GraphConnectionError('Tenant nicht gefunden. Verzeichnis-ID prüfen.');
+            if(in_array(65001,$codes,true))return new GraphConnectionError('Administratorzustimmung fehlt. Anwendungsberechtigungen in Entra prüfen.');
+            if(($payload['error']??null)==='invalid_client')return new GraphConnectionError('Entra lehnt die App-Anmeldung ab. Tenant-ID, Client-ID und Client Secret prüfen.');
+        }
+        return new GraphConnectionError(match($status){
+            400=>'Microsoft weist die Anfrage zurück. App- und Postfachdaten prüfen (HTTP 400).',
+            401=>'Microsoft akzeptiert die Anmeldung nicht (HTTP 401).',
+            403=>'Kalenderzugriff verweigert (HTTP 403). Anwendungsberechtigungen, Administratorzustimmung und Exchange-Postfachfreigabe prüfen.',
+            404=>'Postfach oder Benutzer nicht gefunden (HTTP 404). Primäre SMTP-Adresse und UPN bzw. Objekt-ID prüfen.',
+            429=>'Microsoft begrenzt derzeit die Anfragen (HTTP 429). Bitte später erneut testen.',
+            500,502,503,504=>'Microsoft-Dienst vorübergehend nicht verfügbar (HTTP '.$status.').',
+            default=>'Microsoft-Anfrage fehlgeschlagen (HTTP '.$status.').'
+        });
+    }
     private static function http(string $url,array $headers,string $body):array {
         $curl=curl_init($url);$response='';
         curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,CURLOPT_HTTPHEADER=>$headers,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>10,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_WRITEFUNCTION=>static function($ch,string $chunk)use(&$response){if(strlen($response)+strlen($chunk)>2000000)return 0;$response.=$chunk;return strlen($chunk);}]);
-        try{if(curl_exec($curl)===false||curl_getinfo($curl,CURLINFO_RESPONSE_CODE)!==200)throw new \RuntimeException('Graph read request failed');}
-        finally{curl_close($curl);}
-        return json_decode($response,true,64,JSON_THROW_ON_ERROR);
+        try{
+            if(curl_exec($curl)===false){
+                $errno=curl_errno($curl);
+                throw new GraphConnectionError(match($errno){
+                    6=>'Microsoft-Host nicht auflösbar. DNS prüfen.',
+                    7=>'Microsoft nicht erreichbar. Ausgehendes HTTPS prüfen.',
+                    28=>'Zeitüberschreitung. Netzwerk oder Microsoft-Dienst prüfen.',
+                    35,51,60,77=>'TLS-Zertifikatsprüfung fehlgeschlagen. CA-Zertifikate und Serverzeit prüfen.',
+                    default=>'HTTPS-Verbindung zu Microsoft fehlgeschlagen.'
+                });
+            }
+            $status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
+        }finally{curl_close($curl);}
+        $payload=json_decode($response,true,64);
+        if($status!==200)throw self::httpFailure(str_starts_with($url,'https://login.microsoftonline.com/'),$status,is_array($payload)?$payload:[]);
+        if(!is_array($payload))throw new GraphConnectionError('Microsoft hat keine gültige JSON-Antwort geliefert.');
+        return $payload;
     }
     private function accessToken():string {
         if($this->token!==null)return $this->token;
         $r=($this->transport)('https://login.microsoftonline.com/'.$this->config['tenant_id'].'/oauth2/v2.0/token',['Content-Type: application/x-www-form-urlencoded'],http_build_query(['grant_type'=>'client_credentials','client_id'=>$this->config['client_id'],'client_secret'=>$this->config['client_secret'],'scope'=>'https://graph.microsoft.com/.default']));
-        if(!is_string($r['access_token']??null)||!preg_match('/^[A-Za-z0-9._~+\/=-]+$/D',$r['access_token'])||strlen($r['access_token'])>20000)throw new \RuntimeException('Graph token unavailable');
+        if(!is_string($r['access_token']??null)||!preg_match('/^[A-Za-z0-9._~+\/=-]+$/D',$r['access_token'])||strlen($r['access_token'])>20000)throw new GraphConnectionError('Entra hat kein gültiges Zugriffstoken geliefert.');
         return $this->token=$r['access_token'];
+    }
+    public function authenticate():void {
+        if($this->configurationError)throw new GraphConnectionError('Graph-Konfiguration ungültig.');
+        $this->accessToken();
     }
     public static function scheduleTime(array $v):\DateTimeImmutable {
         if(($v['timeZone']??null)!=='UTC'||!is_string($v['dateTime']??null)||!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,7})?Z?$/D',$v['dateTime']))throw new \RuntimeException('Graph time invalid');
@@ -54,6 +101,15 @@ final class GraphAvailability {
     }
     public static function parse(array $response,string $mailbox):array {
         $rows=$response['value']??null;
+        if(is_array($rows)&&isset($rows[0]['error'])&&is_array($rows[0]['error'])){
+            $code=$rows[0]['error']['responseCode']??null;
+            throw new GraphConnectionError(match($code){
+                '5006',5006=>'Der Kalender enthält zu viele Einträge. Einen kleineren Zeitraum bzw. ein Testpostfach verwenden.',
+                'ErrorMailRecipientNotFound','ErrorInvalidUser','ErrorMailboxNotEnabledForRESTAPI'=>'Postfach nicht gefunden oder nicht für Exchange Online verfügbar.',
+                'ErrorAccessDenied'=>'Postfachzugriff verweigert. Exchange-Freigabe prüfen.',
+                default=>'Microsoft konnte die Frei/Gebucht-Informationen für das Postfach nicht liefern.'
+            });
+        }
         if(!is_array($rows)||!array_is_list($rows)||count($rows)!==1||!is_array($rows[0])||isset($rows[0]['error'])||!is_string($rows[0]['scheduleId']??null)||strcasecmp($rows[0]['scheduleId'],$mailbox)!==0||!is_array($rows[0]['scheduleItems']??null)||!array_is_list($rows[0]['scheduleItems']))throw new \RuntimeException('Graph schedule unavailable');
         $busy=[];
         foreach($rows[0]['scheduleItems'] as $item){
@@ -73,9 +129,9 @@ final class GraphAvailability {
         if($start>=$end||$end->getTimestamp()-$start->getTimestamp()>31*86400)throw new \InvalidArgumentException('Graph interval must be at most 31 days');
         if($this->configurationError)throw new \RuntimeException('Graph configuration unavailable');
         if(!$this->mapped($advisor))return;
-        $mailbox=$this->config['mailboxes'][$advisor];$utc=new \DateTimeZone('UTC');
+        $mailbox=$this->config['mailboxes'][$advisor];$user=$this->config['mailbox_users'][$advisor]??$mailbox;$utc=new \DateTimeZone('UTC');
         $format=static fn(\DateTimeImmutable $v)=>['dateTime'=>$v->setTimezone($utc)->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
-        $response=($this->transport)('https://graph.microsoft.com/v1.0/users/'.rawurlencode($mailbox).'/calendar/getSchedule',['Authorization: Bearer '.$this->accessToken(),'Content-Type: application/json','Prefer: outlook.timezone="UTC"'],json_encode(['schedules'=>[$mailbox],'startTime'=>$format($start),'endTime'=>$format($end),'availabilityViewInterval'=>5],JSON_THROW_ON_ERROR));
+        $response=($this->transport)('https://graph.microsoft.com/v1.0/users/'.rawurlencode($user).'/calendar/getSchedule',['Authorization: Bearer '.$this->accessToken(),'Content-Type: application/json','Prefer: outlook.timezone="UTC"'],json_encode(['schedules'=>[$mailbox],'startTime'=>$format($start),'endTime'=>$format($end),'availabilityViewInterval'=>5],JSON_THROW_ON_ERROR));
         $this->cache[$advisor]=[$start,$end,self::parse($response,$mailbox)];
     }
     public function free(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {

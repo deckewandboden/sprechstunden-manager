@@ -1,4 +1,4 @@
-# R08.36 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.37 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
@@ -28,15 +28,21 @@
 
 Graph, SMTP, Outlook, Teams und echter Versand sind in diesem Stand nicht freigegeben. Kein Versprechen aktueller externer Verfügbarkeit.
 
-## Optionale Microsoft-Graph-Leseprüfung
-Nur nach Freigabe und zunächst mit einem dedizierten Testpostfach. PHP-cURL ist erforderlich. Microsoft Entra App mit minimalen Kalender-Leserechten und auf das Testpostfach begrenztem Zugriff einrichten. In der privaten, nie öffentlich erreichbaren config.json auf oberster Ebene einen graph-Abschnitt ergänzen:
- 
-~~~json
-{"readonly_enabled":false,"tenant_id":"00000000-0000-0000-0000-000000000000","client_id":"00000000-0000-0000-0000-000000000000","client_secret":"NUR_PRIVAT_EINTRAGEN","mailboxes":{"2":"test@example.invalid"}}
-~~~
- 
-Die IDs durch tatsächliche Test-App-IDs ersetzen; Schlüssel in mailboxes sind interne Berater-IDs, keine Kontakt-IDs. Erst nach Freigabe readonly_enabled auf true setzen und Integrationsmodul aktivieren. Für zugeordnete Berater werden Terminfenster per getSchedule geprüft; bei Graph-Fehlern werden diese Fenster nicht als verfügbar angeboten. Unzugeordnete Berater bleiben bei rein lokalen Regeln. Betreff, Ort und sonstige Kalenderdetails werden nicht gespeichert oder ausgegeben. Graph-Buchung/Outlook-Schreibzugriff und SMTP bleiben deaktiviert. Eine atomare Reservierung in Outlook ist damit nicht realisiert.
-Dokumentation: https://learn.microsoft.com/en-us/graph/api/calendar-getschedule?view=graph-rest-1.0 sowie https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow.
+## Microsoft 365 / Graph einrichten (R08.37)
+
+Nur Staging und ausdrücklich freigegebene Postfächer. Die Einrichtung erfolgt jetzt im Portal unter **Organisation / Stammdaten → Module → Integrationen** und anschließend **Integrationen**. Eine Bearbeitung der privaten config.json ist nicht erforderlich.
+
+1. In Microsoft Entra eine eigene App im passenden Tenant registrieren (Single-Tenant empfohlen).
+2. Verzeichnis-ID und Anwendungs-ID notieren. Unter Zertifikate und Geheimnisse einen Client Secret erstellen und **dessen Wert**, nicht ID, sicher erfassen.
+3. Microsoft Graph → Anwendungsberechtigungen → Calendars.ReadBasic.All (siehe [Berechtigungsreferenz](https://learn.microsoft.com/graph/permissions-reference#calendarsreadbasicall)) bzw. passenden, eng begrenzten Kalender-Lesezugriff konfigurieren und die notwendige Administratorzustimmung erteilen. Zugriff in Exchange Online auf freigegebene Postfächer begrenzen und die wirksame Beschränkung prüfen. Unbeschränkte, parallel erteilte Rechte dürfen die Beschränkung nicht aushebeln; siehe [Exchange Application RBAC](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac).
+4. Aktiven Berater im Portal anlegen, Tenant-ID, Client-ID und Secret eingeben. Primäre SMTP-Adresse zuordnen. Bei abweichendem UPN zusätzlich UPN oder Entra-Benutzerobjekt-ID hinterlegen.
+5. Betroffene Testpostfächer ausdrücklich freigeben, **Verbindung prüfen und aktivieren**. Der Portalserver prüft per HTTPS zuerst die Entra-Client-Credentials-Anmeldung und danach den 30-Tage-Kalenderbereich jedes zugeordneten Postfachs über getSchedule. Erst wenn alle Prüfungen erfolgreich sind, werden Daten atomar in der vorhandenen privaten config.json gespeichert und der Lesezugriff aktiviert.
+6. Ein synthetisches belegtes Zeitfenster im freigegebenen Outlook-Testkalender erfassen. Im Portal ein entsprechendes lokales Terminfenster anlegen (vor der Aktivierung bzw. mit einem separaten Testaufbau), prüfen, dass belegte Termine nicht öffentlich angeboten werden und direkte Buchungsversuche abgewiesen werden. Anschließend freie Zeiten kontrollieren.
+7. **Gespeicherte Verbindung prüfen** für einen neuen Live-Test nutzen. Bei Secret-Rotation neuen Wert eingeben und erneut prüfen. Fehlschläge verändern die bestehende Konfiguration nicht. Deaktivieren lässt nur lokale Regeln gelten; Zugangsdaten entfernen löscht den Graph-Abschnitt bis auf Status und Revision.
+
+PHP-cURL und ausgehendes TCP 443 zu login.microsoftonline.com und graph.microsoft.com sind erforderlich; Zertifikatsprüfung bleibt aktiv. Das private Verzeichnis muss für den PHP-Prozess schreibbar sein; config.json bleibt außerhalb des Webroots mit Dateimodus 0600. Private Konfigurationsdateien und Backups sind besonders zu schützen. Kein Secret in Git, E-Mail, Chat, Export oder Protokoll ablegen. Bis zu 20 zugeordnete Postfächer pro Installation in der Oberfläche. Unzugeordnete Berater verwenden ausschließlich lokale Regeln. Für zugeordnete Berater sperrt ein Graph-Ausfall Termine anstatt freie Verfügbarkeit vorzutäuschen.
+
+Die Einrichtung unterstützt ausschließlich Lesezugriffe; Outlook-Schreibzugriff, Teams-Besprechungserstellung und SMTP bleiben bis zur gesonderten Freigabe gesperrt. Keine atomare Reservierung in Outlook. Der reale Tenant muss im Staging erfolgreich getestet werden; CI verwendet ausschließlich synthetische Antworten.
 
 ## R08.27 – SMTP-Testadapter, ohne produktiven Versand
 Der normale Cronjob rendert ausschließlich lokale Nachrichtenentwürfe; er besitzt keinen Aufruf eines SMTP-Transports. Ein eigener CLI-Testadapter kann nach ausdrücklicher Freigabe mit einem dedizierten, vom Betreiber kontrollierten **Testpostfach** eine synthetische Nachricht senden. Kein Kontakt aus der Datenbank wird übernommen. Den folgenden Abschnitt nur in der privaten Konfiguration ergänzen, nicht in Git:

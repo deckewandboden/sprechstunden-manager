@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer,ThemeDesigner,ThemeDesign,ThemeFonts};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer,ThemeDesigner,ThemeDesign,ThemeFonts,GraphSetup};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -64,7 +64,7 @@ try {
     }
     // Security::user clears anonymous sessions; preserve CSRF for subsequent anonymous form submissions.
     $graph=GraphAvailability::forPortal($config);
-    $s=new PortalStore($db,$org,$user,$graph);$controller=new PortalController($s);
+    $s=new PortalStore($db,$org,$user,$graph,$configPath);$controller=new PortalController($s,$configPath);
     $action=$post?$input($_POST,'action'):'';
     // When the operator requires admin MFA, password-only admins may only enroll, change their password, or log out.
     if(!empty($user['mfa_setup_required'])){
@@ -129,7 +129,7 @@ try {
     if(!$post&&isset($_GET['consent'])){echo $controller->consentPage($input($_GET,'consent'));exit;}
     if($post&&in_array($action,['consent_confirm','consent_revoke'],true)){
         if(!PortalAuth::rate($db,'consent:'.($_SERVER['REMOTE_ADDR']??''),20,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
-        $consent=new ReminderConsent(new PortalStore($db,$org,null,$graph));
+        $consent=new ReminderConsent(new PortalStore($db,$org,null,$graph,$configPath));
         if($action==='consent_confirm'){
             $revoke=$consent->confirm($input($_POST,'token'));
             // Only the holder of a valid one-use token receives the withdrawal link. Fragment avoids server logs.
@@ -141,7 +141,7 @@ try {
     if($post&&in_array($action,['public_book','public_question','public_subscribe'],true)){
         if(!PortalAuth::rate($db,'public:'.($_SERVER['REMOTE_ADDR']??''),20,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
         if($input($_POST,'privacy')!=='1')throw new \InvalidArgumentException('Bitte Datenschutzhinweise bestätigen.');
-        $type=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org,null,$graph);
+        $type=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org,null,$graph,$configPath);
         if($action==='public_book')$public->book($type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
         elseif($action==='public_question')$public->intake($type,$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'subject'),$input($_POST,'body'),in_array($input($_POST,'topic'),['','0'],true)?null:PortalStore::positive($input($_POST,'topic')));
         else {
@@ -156,6 +156,12 @@ try {
     if(!$user||(int)$user['organization_id']!==$org){
         if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])||isset($_GET['reset_user'])){http_response_code(401);echo $login('Bitte anmelden.');}
         else{if(PortalAuth::pending($db))$redirect('?mfa=1');echo $login();}exit;
+    }
+    if($post&&in_array($action,['graph_save','graph_test','graph_disable','graph_remove'],true)){
+        $controller->guard('integrations');
+        try{$_SESSION['notice']=(new GraphSetup($s,$configPath))->process($action,$_POST);}
+        catch(\InvalidArgumentException $e){http_response_code(422);echo $controller->page('integrations',$e->getMessage(),true,$action==='graph_save'?['graph_draft'=>array_intersect_key($_POST,array_flip(['tenant_id','client_id','mailboxes','mailbox_users']))]:[]);exit;}
+        $redirect('?page=integrations');
     }
     if($post&&in_array($action,['theme_font_upload','theme_font_remove'],true)){
         $controller->guard('theme');$designer=new ThemeDesigner($s);$type=$input($_POST,'theme_type');$type=$type==='0'?0:PortalStore::positive($type);$designer->get($type);

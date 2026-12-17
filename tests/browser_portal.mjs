@@ -162,6 +162,19 @@ try{
  await shot('theme-landing-mobile');
  await navigate('?public='+publicId);
  check(await evaluate("!document.body.innerText.includes('Browser draft only')"),'unpublished theme isolated from public page');
+ // Verify the live setup form in real Chromium without sending Microsoft requests.
+ await resize(1366,900);await navigate('?page=modules');
+ await evaluate("document.querySelector('input[name=\"modules[]\"][value=integrations]').checked=true;document.querySelector('input[name=\"modules[]\"][value=integrations]').closest('form').requestSubmit()");
+ await wait("document.body.innerText.includes('Änderungen gespeichert')");
+ for(const w of [320,390,768,1366,1920]){
+   await resize(w,900);await navigate('?page=integrations');
+   check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2 && document.querySelector('input[name=client_secret]').type==='password'"),'Graph setup responsive '+w);
+   if(w===390||w===1366)await shot('graph-setup-'+w);
+ }
+ check(await evaluate("document.querySelector('input[name=client_secret]').value==='' && document.querySelector('input[name=tenant_id]')!==null && document.querySelector('input[name=client_id]')!==null"),'Graph credential form blank secret');
+ await navigate('?page=modules');
+ await evaluate("document.querySelector('input[name=\"modules[]\"][value=integrations]').checked=false;document.querySelector('input[name=\"modules[]\"][value=integrations]').closest('form').requestSubmit()");
+ await wait("document.body.innerText.includes('Änderungen gespeichert')");
  // 200% zoom approximated by a 683 CSS px viewport (responsive layout and accessibility).
  await resize(683,450);await navigate('?page=bookings');
  check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2"),'200 percent equivalent CSS viewport');

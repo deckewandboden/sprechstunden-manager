@@ -12,6 +12,7 @@ require_once __DIR__.'/Reporting.php';
 require_once __DIR__.'/WorkerMonitor.php';
 require_once __DIR__.'/ConfigurationTransfer.php';
 require_once __DIR__.'/ThemeDesigner.php';
+require_once __DIR__.'/GraphSetup.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -34,7 +35,7 @@ final class PortalController {
         'audit'=>['Änderungsprotokoll','',['administrator']],
         'account'=>['Mein Konto','',['administrator','advisor','editor','viewer']]
     ];
-    public function __construct(private PortalStore $s){}
+    public function __construct(private PortalStore $s,private ?string $graphPath=null){}
     public function allowed(string $page):bool {if(!empty($this->s->user['mfa_setup_required'])&&$page!=='account')return false;if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
     public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
     public function nav():array {
@@ -71,7 +72,7 @@ final class PortalController {
             'questions'=>$this->questions(),
             'contacts'=>$this->contacts(),
             'reminders'=>$this->reminders(),
-            'integrations'=>V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>'),
+            'integrations'=>$this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[]):V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>'),
             'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
             'account'=>AccountSecurityView::account($s),
         };
@@ -89,7 +90,7 @@ final class PortalController {
     }
     private function modules():string{
         $s=$this->s;$values=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');$f='';
-        $names=['consultations'=>'Sprechstunden','appointments'=>'Buchungen','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen (Testmodus)','integrations'=>'Integrationen (noch ohne Live-Anbindung)','reports'=>'Auswertungen'];
+        $names=['consultations'=>'Sprechstunden','appointments'=>'Buchungen','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen (Testmodus)','integrations'=>'Integrationen (Graph-Lesezugriff)','reports'=>'Auswertungen'];
         foreach(PortalStore::MODULES as $m)$f.='<label class="check"><input type="checkbox" name="modules[]" value="'.V::e($m).'"'.(!empty($values[$m])?' checked':'').'>'.V::e($names[$m]).' · '.($s->enabled($m)?'aktiv':'inaktiv / Abhängigkeit fehlt').'</label>';
         return V::panel('Module konfigurieren','<p>Deaktivierung erhält bestehende Daten. Abhängige Module bleiben bis zur Aktivierung der Voraussetzungen gesperrt.</p>'.V::form('modules',$f));
     }

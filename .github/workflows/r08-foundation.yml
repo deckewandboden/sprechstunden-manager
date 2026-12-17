@@ -49,6 +49,7 @@ jobs:
           php tests/admin_controller.php
           php tests/portal.php
           php tests/graph_availability.php
+          php tests/graph_setup.php
           php tests/delivery_formats.php
           php tests/advanced_workflows.php
           php tests/content_workflows.php

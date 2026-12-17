@@ -110,6 +110,44 @@ check(get(viewer,"?page=reports")[0]==200,"Viewer report available")
 check(get(viewer,"?export=contacts")[0]==403,"Viewer CSV forbidden")
 post(viewer,get(viewer,"?page=reports")[1],"user_create",403,email="evil@example.invalid",password=PASS,role="administrator")
 check(True,"Viewer forged POST denied")
+# Graph setup HTTP routes: all fixtures use local configuration validation, not real Microsoft requests.
+graph_cfg=Path(__file__).resolve().parents[1]/"private/config.json"
+graph_original=graph_cfg.read_text()
+if "dbname=sm_web_test" not in json.loads(graph_original)["database"]["dsn"]: raise RuntimeError("Not isolated")
+graph_fields=dict(tenant_id="not-guid",client_id="00000000-0000-0000-0000-000000000002",client_secret="GRAPH-HTTP-SECRET-FIXTURE",confirm="1",revision="legacy",**{f"mailboxes[{advisor_id}]":"calendar@example.invalid",f"mailbox_users[{advisor_id}]":"login@example.invalid"})
+post(admin,get(admin,"?page=dashboard")[1],"graph_save",403,**graph_fields)
+check(True,"Disabled Graph module rejects forged POST")
+post(admin,get(admin,"?page=modules")[1],"modules",**{"modules[]":["consultations","appointments","contacts","questions","calendar","reminders","integrations","reports"]})
+graph_page=get(admin,"?page=integrations")[1]
+check("Verbindung prüfen und aktivieren" in graph_page and f'name="mailboxes[{advisor_id}]"' in graph_page,"Graph setup includes advisor mailbox fields")
+check('name="client_secret" type="password" value=""' in graph_page,"Secret input masked and blank")
+check(get(viewer,"?page=integrations")[0]==403 and get(advisor,"?page=integrations")[0]==403,"Graph settings admin only")
+post(viewer,get(viewer,"?page=reports")[1],"graph_save",403,**graph_fields)
+check(True,"Non-admin Graph mutation denied")
+post(guest,landing,"graph_save",401,**graph_fields)
+check(True,"Anonymous Graph mutation denied")
+check(request(admin,"",{"action":"graph_save",**graph_fields})[0]==403,"Graph CSRF enforced")
+error_graph=post(admin,graph_page,"graph_save",422,**graph_fields)
+check("gültige GUIDs" in error_graph and "GRAPH-HTTP-SECRET-FIXTURE" not in error_graph,"Safe Graph validation message")
+check("calendar@example.invalid" in error_graph and "not-guid" in error_graph,"Non-secret draft preserved on error")
+check(graph_cfg.read_text()==graph_original,"Failed setup does not overwrite private configuration")
+try:
+    corrupted=json.loads(graph_original)
+    corrupted["graph"]={"readonly_enabled":True,"client_secret":"GRAPH-HTTP-SECRET-FIXTURE"}
+    graph_cfg.write_text(json.dumps(corrupted))
+    graph_page=get(admin,"?page=integrations")[1]
+    check("Graph-Konfiguration ungültig" in graph_page and "GRAPH-HTTP-SECRET-FIXTURE" not in graph_page,"Invalid config diagnosable without secret")
+    check(get(admin,"?page=dashboard")[0]==200,"Invalid Graph config does not block admin")
+    post(admin,graph_page,"graph_disable",422,revision="legacy",confirm="0")
+    disabled=post(admin,graph_page,"graph_disable",revision="legacy",confirm="1")
+    check("Graph deaktiviert" in disabled and json.loads(graph_cfg.read_text())["graph"]["readonly_enabled"] is False,"Graph disable persisted via HTTP")
+    revision=json.loads(graph_cfg.read_text())["graph"]["revision"]
+    remove=post(admin,disabled,"graph_remove",revision=revision,confirm="1")
+    check("Graph-Zugangsdaten entfernt" in remove and "client_secret" not in json.loads(graph_cfg.read_text())["graph"],"Graph removal persisted via HTTP")
+finally:
+    graph_cfg.write_text(graph_original)
+# Restore prior fixture module selection; browser checks enable Graph separately.
+post(admin,get(admin,"?page=modules")[1],"modules",**{"modules[]":["consultations","appointments","contacts","questions","calendar","reminders","reports"]})
 detail_path="?question_detail="+qid
 status,detail,_=get(admin,detail_path)
 check(status==200 and "Interne Notizen" in detail,"Admin question detail")

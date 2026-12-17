@@ -1,0 +1,106 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{GraphAvailability,GraphConnectionError,GraphSetup,Config,PortalStore,PortalAuth,PortalController,PortalDenied,Security,Users,ConfigurationTransfer};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+$n=0;function ck(bool $b,string $label):void{global $n;if(!$b)throw new RuntimeException('FAIL '.$label);echo 'PASS '.(++$n).' '.$label.PHP_EOL;}
+function denied(callable $f,string $label,string $contains=''):void{try{$f();}catch(InvalidArgumentException|PortalDenied $e){ck($contains===''||str_contains($e->getMessage(),$contains),$label);return;}throw new RuntimeException('FAIL accepted '.$label);}
+Security::start(false);
+$org=(int)$db->query('SELECT id FROM organizations ORDER BY id LIMIT 1')->fetchColumn();
+$pass='CI-graph-only-password-123!';
+$admin=Users::create($db,$org,'graph-admin@example.invalid',$pass,'administrator');
+$viewer=Users::create($db,$org,'graph-viewer@example.invalid',$pass,'viewer');
+$a=Users::create($db,$org,'graph-a@example.invalid',$pass,'advisor');
+$b=Users::create($db,$org,'graph-b@example.invalid',$pass,'advisor');
+$make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'ci@example.invalid','roles'=>PortalAuth::roles($db,$id),'session_version'=>PortalAuth::version($db,$id)]);
+$s=$make($admin);$s->setModules(PortalStore::MODULES);
+$dir=sys_get_temp_dir().'/graph-setup-'.bin2hex(random_bytes(8));mkdir($dir,0700);$path=$dir.'/config.json';
+$base=['database'=>['dsn'=>'mysql:test','username'=>'fixture','password'=>'db-private-only'],'smtp'=>['password'=>'smtp-private-only'],'security'=>['require_admin_mfa'=>false]];
+Config::create($path,$base);
+$secret='client-fixture+VALUE/!%';$token='fixture.access.token';$mail='calendar@example.invalid';$upn='login@example.invalid';
+$fields=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>$secret,'mailboxes'=>[$a=>$mail,$b=>'calendar2@example.invalid'],'mailbox_users'=>[$a=>$upn,$b=>''],'confirm'=>'1','revision'=>'legacy'];
+$requests=[];$fail=false;$failCalendar=false;
+$transport=function($url,$headers,$body)use(&$requests,&$fail,&$failCalendar,$token){
+    $requests[]=[$url,$headers,$body];
+    if(str_contains($url,'login.microsoftonline.com')){
+        if($fail)throw GraphAvailability::httpFailure(true,400,['error_codes'=>[7000215],'error_description'=>'DO-NOT-LEAK']);
+        return ['access_token'=>$token];
+    }
+    if($failCalendar)throw GraphAvailability::httpFailure(false,403,['error'=>['message'=>'DO-NOT-LEAK']]);
+    $d=json_decode($body,true,16,JSON_THROW_ON_ERROR);
+    return ['value'=>[['scheduleId'=>$d['schedules'][0],'scheduleItems'=>[]]]];
+};
+try{
+    $setup=new GraphSetup($s,$path,$transport);
+    ck(str_contains($setup->render(),'Verbindung prüfen und aktivieren'),'setup rendered');
+    ck(!str_contains($setup->render(),'db-private-only')&&!str_contains($setup->render(),'smtp-private-only'),'unrelated secrets not rendered');
+    $candidate=GraphSetup::candidate($fields,null,[$a,$b]);
+    ck($candidate['readonly_enabled']&&count($candidate['mailboxes'])===2,'validated multiple mappings');
+    ck($candidate['mailbox_users']===[$a=>$upn],'separate UPN supported');
+    ck(GraphSetup::candidate(array_replace($fields,['client_secret'=>'']),$candidate,[$a,$b])['client_secret']===$secret,'blank secret retains same app credential');
+    foreach([
+        ['tenant_id'=>'bad'],['client_id'=>[]],['client_secret'=>''],['client_secret'=>"bad\nsecret"],
+        ['mailboxes'=>[]],['mailboxes'=>[$a=>'not-mail']],['mailboxes'=>[$a=>[]]],['mailboxes'=>[99999999=>$mail]],
+        ['mailbox_users'=>[$a=>'bad']],['mailbox_users'=>[$a=>[]]],['mailboxes'=>[$a=>''],'mailbox_users'=>[$a=>$upn]],
+        ['mailboxes'=>[$a=>$mail],'mailbox_users'=>[$b=>$upn]]
+    ] as $i=>$bad)denied(fn()=>GraphSetup::candidate(array_replace($fields,$bad),null,[$a,$b]),'invalid input '.$i);
+    denied(fn()=>GraphSetup::candidate(array_replace($fields,['client_id'=>'00000000-0000-0000-0000-000000000003','client_secret'=>'']),$candidate,[$a,$b]),'different app requires new secret');
+    ck(GraphAvailability::validUser('00000000-0000-0000-0000-000000000003'),'Entra object ID accepted');
+    denied(fn()=>(new GraphSetup($make($viewer),$path,$transport))->render(),'viewer cannot read settings');
+    denied(fn()=>(new GraphSetup($make($a),$path,$transport))->process('graph_save',$fields),'advisor cannot save settings');
+    denied(fn()=>(new GraphSetup(new PortalStore($db,$org),$path,$transport))->process('graph_save',$fields),'guest cannot save settings');
+    denied(fn()=>$setup->process('graph_save',array_replace($fields,['confirm'=>'0'])),'explicit consent required');
+    ck(!$requests&&Config::load($path)===$base,'unauthorized and invalid actions perform no network or writes');
+    $fail=true;denied(fn()=>$setup->process('graph_save',$fields),'wrong secret diagnostic','Client Secret ungültig');
+    ck(Config::load($path)===$base,'OAuth failure leaves original configuration intact');
+    $fail=false;$failCalendar=true;denied(fn()=>$setup->process('graph_save',$fields),'calendar permission failure','HTTP 403');
+    ck(Config::load($path)===$base,'calendar failure does not activate');
+    $failCalendar=false;$requests=[];$message=$setup->process('graph_save',$fields);
+    ck(str_contains($message,'2 Postfachprüfung(en) erfolgreich'),'both mailbox probes passed');
+    ck(count($requests)===3,'one token request plus two calendar requests');
+    parse_str($requests[0][2],$oauth);
+    ck($oauth['client_secret']===$secret&&$oauth['scope']==='https://graph.microsoft.com/.default'&&$oauth['grant_type']==='client_credentials','OAuth form encoded without credential corruption');
+    ck(str_contains($requests[1][0],rawurlencode($upn))&&str_contains($requests[2][0],rawurlencode('calendar2@example.invalid')),'correct user principal paths');
+    $schedule=json_decode($requests[1][2],true);
+    ck($schedule['schedules']===[$mail]&&in_array('Authorization: Bearer '.$token,$requests[1][1],true),'correct SMTP address and access token');
+    ck(strtotime($schedule['endTime']['dateTime'].'Z')-strtotime($schedule['startTime']['dateTime'].'Z')===30*86400,'actual 30 day booking range tested');
+    $stored=Config::load($path);$old=$stored['graph'];
+    ck($old['readonly_enabled']&&$old['client_secret']===$secret&&isset($old['verified_at']),'successful connection stored');
+    ck($stored['database']===$base['database']&&$stored['smtp']===$base['smtp']&&$stored['security']===$base['security'],'unrelated settings preserved');
+    clearstatcache(true,$path);ck((fileperms($path)&0777)===0600,'private file mode');
+    $html=$setup->render();ck(!str_contains($html,$secret)&&!str_contains($html,$token)&&str_contains($html,'type="password" value=""'),'secret and token never echoed');
+    ck(str_contains($html,'Letzte erfolgreiche Prüfung')&&str_contains($html,'Gespeicherte Verbindung prüfen'),'last successful status and retest shown');
+    ck(!str_contains((new ConfigurationTransfer($s))->export(),$secret),'portable configuration excludes credentials');
+    ck((bool)$s->one("SELECT id FROM audit_events WHERE actor_id=? AND event_code='graph.save'",[$admin]),'activation audit event');
+    denied(fn()=>$setup->process('graph_save',$fields),'stale form rejected');
+    $failCalendar=true;
+    denied(fn()=>$setup->process('graph_test',['revision'=>$old['revision']]),'retest reports failure','HTTP 403');
+    ck(Config::load($path)['graph']===$old,'failed retest leaves previous verified configuration intact');
+    $failCalendar=false;$setup->process('graph_test',['revision'=>$old['revision']]);$current=Config::load($path)['graph'];
+    ck($current['revision']!==$old['revision'],'successful retest creates revision');
+    denied(fn()=>$setup->process('graph_disable',['revision'=>$current['revision'],'confirm'=>'0']),'disable requires consent');
+    $setup->process('graph_disable',['revision'=>$current['revision'],'confirm'=>'1']);$disabled=Config::load($path)['graph'];
+    ck(!$disabled['readonly_enabled']&&$disabled['client_secret']===$secret,'disable preserves credentials');
+    ck(GraphAvailability::forPortal(Config::load($path))===null,'disabled config uses local calendar');
+    $setup->process('graph_remove',['revision'=>$disabled['revision'],'confirm'=>'1']);$removed=Config::load($path)['graph'];
+    ck(!$removed['readonly_enabled']&&!isset($removed['client_secret']),'remove deletes secret');
+    ck(!str_contains(file_get_contents($path),$secret),'secret absent from private configuration after removal');
+    denied(fn()=>Config::replaceGraph($path,$old,$candidate),'stale atomic update rejected');
+    $race=new PortalStore($db,$org,null,null,$path);
+    Config::replaceGraph($path,$removed,['readonly_enabled'=>true]);
+    ck($race->transaction(fn()=>$race->graph?->configurationError())===true,'booking mutation reloads Graph settings under lock');
+    ck(count(glob($dir.'/.config-*')?:[])===0,'no private temporary files left');
+    foreach([[7000222,'abgelaufen'],[7000215,'ungültig'],[700016,'App nicht gefunden'],[90002,'Tenant nicht gefunden'],[65001,'Administratorzustimmung']] as [$code,$label]){
+        $e=GraphAvailability::httpFailure(true,400,['error_codes'=>[$code],'error_description'=>'DO-NOT-LEAK']);
+        ck(str_contains($e->getMessage(),$label)&&!str_contains($e->getMessage(),'DO-NOT-LEAK'),'sanitized Entra code '.$code);
+    }
+    foreach([400,401,403,404,429,503] as $status)ck(str_contains(GraphAvailability::httpFailure(false,$status,['error'=>['message'=>'DO-NOT-LEAK']])->getMessage(),(string)$status),'safe HTTP diagnosis '.$status);
+    $s->setModules(array_values(array_diff(PortalStore::MODULES,['integrations'])));
+    denied(fn()=>$setup->render(),'disabled module setup blocked');
+    $s->setModules(PortalStore::MODULES);
+}finally{
+    unlink($path);rmdir($dir);session_destroy();
+}
+echo "Graph setup $n checks PASS\n";
