@@ -287,12 +287,63 @@ account=post(secure,get(secure,"?page=account")[1],"mfa_begin",password=replacem
 secret=re.search(r'class="secret-value"><code>([A-Z2-7]{32})</code>',account).group(1)
 post(secure,account,"mfa_enable",password=replacement,second=authenticator(secret))
 check(get(secure,"?page=dashboard")[0]==401,"MFA backup fixture enrolled")
+# White-label designer: real routes, CSRF, per-landing publication, portable templates, CSP.
+theme_status,theme_page,theme_headers=get(admin,"?page=theme")
+check(theme_status==200 and 'id="theme-editor"' in theme_page and 'id="theme-preview"' in theme_page,"Theme designer rendered")
+nonce=re.search(r'<style nonce="([^"]+)">',theme_page).group(1)
+check(f"'nonce-{nonce}'" in theme_headers["Content-Security-Policy"],"Server-rendered theme CSS authorized by request nonce")
+check(get(viewer,"?page=theme")[0]==403 and get(advisor,"?page=theme")[0]==403,"Designer denied to non-admin roles")
+check(get(guest,"?page=theme")[0]==401,"Anonymous designer denied")
+status,exported,headers=get(admin,"?export=theme")
+base_design=json.loads(exported)
+check(status==200 and base_design["format"]=="sprechstunden-manager/theme/v1" and "attachment" in headers["Content-Disposition"],"Named theme export")
+check(get(viewer,"?export=theme")[0]==403 and get(guest,"?export=theme")[0]==401,"Theme export authorization")
+custom={**base_design["design"],"header_text":"CI organization header","footer_text":"CI organization footer","header_layout":"center","footer_layout":"split","button_color":"#c0ffee","font_family":"humanist","font_size":"16","light_background":"#e7e7e7","light_panel":"#ffffff","public_width":"1024"}
+post(viewer,get(viewer,"?page=reports")[1],"theme_save",403,theme_type="0",**custom)
+check(True,"Forged viewer design mutation denied")
+post(admin,theme_page,"theme_save",422,theme_type="0",**{**custom,"light_panel":"red;}</style>"})
+check("CI organization header" not in get(guest,"?public="+type_id)[1],"Invalid design leaves publication unchanged")
+theme_page=post(admin,get(admin,"?page=theme")[1],"theme_save",theme_type="0",**custom)
+public_html=get(guest,"?public="+type_id)[1]
+check("CI organization header" in public_html and "CI organization footer" in public_html,"Inherited public design applied")
+check('data-header-layout="center"' in public_html and 'data-footer-layout="split"' in public_html and '--public-width:1024px' in public_html,"Header footer and width applied server-side")
+check('href="https://example.invalid/privacy"' in public_html and 'href="https://example.invalid/imprint"' in public_html,"Mandatory legal links preserved")
+individual={**custom,"header_text":"CI individual draft","footer_text":"CI individual footer","button_color":"#aabbcc","theme":"dark"}
+post(admin,get(admin,"?page=theme&theme_type="+type_id)[1],"theme_save",theme_type=type_id,**individual)
+check("CI individual draft" not in get(guest,"?public="+type_id)[1],"Theme draft not public")
+check("CI individual draft" in get(admin,"?preview="+type_id)[1],"Saved design visible in real draft preview")
+post(admin,get(admin,"?page=landing")[1],"landing_save",**fields)
+check("CI individual draft" in get(guest,"?public="+type_id)[1],"Explicit publication applies landing design")
+template_page=post(admin,get(admin,"?page=theme&theme_type="+type_id)[1],"theme_save",theme_type=type_id,theme_operation="template_new",template_name="CI Web Design",**individual)
+template_id=re.search(r'href="[?]export=theme&amp;theme_template=([0-9]+)"',template_page).group(1)
+status,template_json,_=get(admin,"?export=theme&theme_template="+template_id)
+check(status==200 and json.loads(template_json)["design"]==individual,"Template exported with exact design")
+loaded=get(admin,"?page=theme&theme_type=0&theme_template="+template_id)[1]
+check("Erst Speichern übernimmt das Design" in loaded and json.loads(get(admin,"?export=theme")[1])["design"]==custom,"Template loading has no side effects")
+doc=json.loads(template_json);doc["name"]="CI imported design"
+boundary="CIThemeBoundary0123456789"
+lines=[]
+for key,value in {"csrf":token(loaded),"action":"theme_template_import","theme_type":"0"}.items():
+    lines.extend(["--"+boundary,f'Content-Disposition: form-data; name="{key}"',"",value])
+lines.extend(["--"+boundary,'Content-Disposition: form-data; name="theme_file"; filename="theme.json"','Content-Type: application/json',"",json.dumps(doc),"--"+boundary+"--",""])
+payload="\r\n".join(lines).encode()
+with admin.open(urllib.request.Request(BASE,data=payload,headers={"Content-Type":f"multipart/form-data; boundary={boundary}"}),timeout=10) as response:
+    imported=response.read().decode()
+check("CI imported design" in imported and "Designvorlage importiert" in imported,"Actual multipart named theme import")
+check(json.loads(get(admin,"?export=theme")[1])["design"]==custom,"Import never applies active design")
+post(admin,get(admin,"?page=theme&theme_type="+type_id)[1],"theme_inherit",theme_type=type_id)
+check("CI individual draft" in get(guest,"?public="+type_id)[1] and "CI organization header" in get(admin,"?preview="+type_id)[1],"Inheritance changes only draft")
+post(admin,get(admin,"?page=landing")[1],"landing_save",**fields)
+check("CI organization header" in get(guest,"?public="+type_id)[1] and "CI individual draft" not in get(guest,"?public="+type_id)[1],"Inheritance published")
+post(admin,get(admin,"?page=theme")[1],"theme_save",theme_type="0",**base_design["design"])
+check(json.loads(get(admin,"?export=theme")[1])["design"]==base_design["design"],"Original fixture design restored")
 # Portable configuration: route, allowlist, preview upload and existing-instance protection.
 status,portable,headers=get(admin,"?export=configuration")
 transfer=json.loads(portable)
-check(status==200 and transfer["format"]=="sprechstunden-manager/configuration/v1" and "attachment" in headers["Content-Disposition"],"Configuration export route")
+check(status==200 and transfer["format"]=="sprechstunden-manager/configuration/v2" and "attachment" in headers["Content-Disposition"],"Configuration export route")
 check("webcontact@example.invalid" not in portable and "webadmin@example.invalid" not in portable and "password_hash" not in portable,"Portable configuration excludes private data")
 check("integrations" not in transfer["modules"],"Configuration excludes integrations")
+check(len(transfer["templates"])==2 and transfer["theme"]==base_design["design"],"Full configuration includes design library")
 check(get(viewer,"?export=configuration")[0]==403,"Viewer configuration export denied")
 check(get(guest,"?export=configuration")[0]==401,"Anonymous configuration export denied")
 transfer_page=get(admin,"?page=configuration")[1]

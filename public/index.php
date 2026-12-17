@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer,ThemeDesigner,ThemeDesign};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -10,7 +10,8 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
-header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+$styleNonce=base64_encode(random_bytes(24));PortalView::styleNonce($styleNonce);
+header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'nonce-$styleNonce'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
 ini_set('display_errors','0');
 $localTest=PHP_SAPI==='cli-server'&&getenv('SM_TEST_HTTP')==='1'&&in_array($_SERVER['REMOTE_ADDR']??'',['127.0.0.1','::1'],true);
 $tls=!empty($_SERVER['HTTPS'])&&strtolower((string)$_SERVER['HTTPS'])!=='off';
@@ -22,7 +23,8 @@ $private=dirname(__DIR__).'/private';$configPath=$private.'/config.json';
 $post=$_SERVER['REQUEST_METHOD']==='POST';
 $input=static function(array $a,string $k):string{if(!is_string($a[$k]??''))throw new \InvalidArgumentException('Ungültige Eingabe.');return $a[$k]??'';};
 $redirect=static function(string $dest):never{header('Location: '.$dest,true,303);exit;};
-$login=static fn(string $msg='')=>PortalView::shell('Anmelden',PortalView::panel('Zugang zum SprechstundenManager',PortalView::form('login',PortalView::field('email','E-Mail','','email').AccountSecurityView::password('password','Passwort'),'Anmelden').'<p><a href="?recover=1">Passwort vergessen?</a></p>'),null,[],'',$msg,true);
+$s=null;
+$login=static function(string $msg='')use(&$s):string{return PortalView::shell('Anmelden',PortalView::panel('Zugang zum SprechstundenManager',PortalView::form('login',PortalView::field('email','E-Mail','','email').AccountSecurityView::password('password','Passwort'),'Anmelden').'<p><a href="?recover=1">Passwort vergessen?</a></p>'),$s,[],'',$msg,true);};
 try {
     if(!in_array($_SERVER['REQUEST_METHOD'],['GET','HEAD','POST'],true)){http_response_code(405);header('Allow: GET, HEAD, POST');exit;}
     if($post&&!Security::verifyCsrf($input($_POST,'csrf')))throw new PortalDenied('Sicherheitsprüfung fehlgeschlagen. Seite neu laden.');
@@ -126,6 +128,17 @@ try {
         if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])||isset($_GET['reset_user'])){http_response_code(401);echo $login('Bitte anmelden.');}
         else{if(PortalAuth::pending($db))$redirect('?mfa=1');echo $login();}exit;
     }
+    if($post&&in_array($action,['theme_save','theme_inherit','theme_template_delete','theme_template_import'],true)){
+        $controller->guard('theme');$designer=new ThemeDesigner($s);
+        if($action==='theme_template_import'){
+            $file=$_FILES['theme_file']??null;
+            if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>ThemeDesign::MAX_BYTES||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültige Vorlagendatei.');
+            $raw=file_get_contents($file['tmp_name']);if($raw===false)throw new \InvalidArgumentException('Vorlagendatei nicht lesbar.');
+            $type=$input($_POST,'theme_type');$type=$type==='0'?0:PortalStore::positive($type);
+            $designer->get($type);$id=$designer->import($raw);$_SESSION['notice']='Designvorlage importiert. Das aktive Design bleibt unverändert.';$redirect('?page=theme&theme_type='.$type.'&theme_template='.$id);
+        }
+        $dest=$designer->act($action,$_POST);$_SESSION['notice']='Designänderungen gespeichert.';$redirect($dest);
+    }
     if($post&&in_array($action,['configuration_preview','configuration_import','configuration_cancel'],true)){
         $controller->guard('configuration');$transfer=new ConfigurationTransfer($s);
         if($action==='configuration_cancel'){unset($_SESSION['config_import_preview']);$redirect('?page=configuration');}
@@ -174,6 +187,11 @@ try {
     if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));$redirect('?page='.$page);}
     if(isset($_GET['export'])){
         $export=$input($_GET,'export');
+        if($export==='theme'){
+            $controller->guard('theme');$t=$input($_GET,'theme_template');$p=$input($_GET,'theme_type');
+            $json=(new ThemeDesigner($s))->export($t===''||$t==='0'?0:PortalStore::positive($t),$p===''||$p==='0'?0:PortalStore::positive($p));
+            header('Content-Type: application/json; charset=UTF-8');header('Content-Disposition: attachment; filename="sprechstunden-design.json"');echo $json;exit;
+        }
         if($export==='configuration'){
             $json=(new ConfigurationTransfer($s))->export();
             header('Content-Type: application/json; charset=UTF-8');header('Content-Disposition: attachment; filename="sprechstunden-konfiguration.json"');echo $json;exit;

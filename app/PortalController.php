@@ -11,6 +11,7 @@ require_once __DIR__.'/AccountSecurityView.php';
 require_once __DIR__.'/Reporting.php';
 require_once __DIR__.'/WorkerMonitor.php';
 require_once __DIR__.'/ConfigurationTransfer.php';
+require_once __DIR__.'/ThemeDesigner.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -24,6 +25,7 @@ final class PortalController {
         'calendar'=>['Arbeitszeiten & Kalender','calendar',['administrator','advisor']],
         'profiles'=>['Beraterprofile','consultations',['administrator','advisor']],
         'organization'=>['Organisation & Branding','',['administrator']],
+        'theme'=>['Theme-Designer','',['administrator']],
         'configuration'=>['Konfiguration übertragen','',['administrator']],
         'users'=>['Benutzer & Rollen','',['administrator']],
         'modules'=>['Module','',['administrator']],
@@ -36,7 +38,7 @@ final class PortalController {
     public function allowed(string $page):bool {if(!empty($this->s->user['mfa_setup_required'])&&$page!=='account')return false;if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
     public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
     public function nav():array {
-        $groups=['Arbeitsbereich'=>['dashboard','bookings','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','landing','calendar','profiles','organization','configuration','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
+        $groups=['Arbeitsbereich'=>['dashboard','bookings','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','landing','calendar','profiles','organization','theme','configuration','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
         $out=[];foreach($groups as $g=>$pages)foreach($pages as $p)if($this->allowed($p))$out[$g][$p]=self::PAGES[$p][0];return $out;
     }
     private static function plain(array $r):array{return array_map([V::class,'e'],array_values($r));}
@@ -57,6 +59,7 @@ final class PortalController {
             'dashboard'=>$this->dashboard($p),
             'reports'=>(new Reporting($s))->render($filters),
             'organization'=>$this->organization(),
+            'theme'=>(new ThemeDesigner($s))->render($filters),
             'configuration'=>(new ConfigurationTransfer($s))->render(),
             'modules'=>$this->modules(),
             'users'=>$this->users(),
@@ -81,7 +84,7 @@ final class PortalController {
     }
     private function organization():string{
         $o=$this->s->organization();$b=Organization::settings($this->s->db,$this->s->org);
-        return V::panel('Stammdaten',V::form('organization',V::field('name','Organisationsname',$o['name']).V::field('timezone','IANA-Zeitzone',$o['timezone'])))
+        return V::panel('Corporate Design','<p>Farben, Typografie, Header, Footer und Designvorlagen zentral konfigurieren.</p><a class="button" href="?page=theme">Theme-Designer öffnen</a>').V::panel('Stammdaten',V::form('organization',V::field('name','Organisationsname',$o['name']).V::field('timezone','IANA-Zeitzone',$o['timezone'])))
         .V::panel('Organisationslogo',PortalImages::form($this->s,'organization_logo',$this->s->org,'Logo')).V::panel('Erscheinungsbild',V::form('branding',V::field('brand_name','Anzeigename',$b['brand_name']??$o['name']).V::field('primary_color','Primärfarbe',$b['primary_color']??'#1769d2','color').V::field('secondary_color','Sidebarfarbe',$b['secondary_color']??'#0b1f38','color').V::select('theme','Darstellung',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$b['theme']??'system').V::select('density','Dichte',['comfortable'=>'Komfortabel','compact'=>'Kompakt'],$b['density']??'comfortable')));
     }
     private function modules():string{
@@ -131,7 +134,10 @@ final class PortalController {
             for($i=0;$i<count(LandingSections::DEFAULT);$i++)$fields.=V::select('section_'.$i,'Position '.($i+1),['none'=>'Ausblenden']+LandingSections::LABELS,$ordered[$i]??'none');
             $fields.='<label class="check"><input type="checkbox" name="publish" value="1"> Entwurf jetzt veröffentlichen</label>';
             $links=$r&&$r['published_json']?'<p>Veröffentlicht: '.V::e($r['published_at']).' UTC · <a href="?public='.$t['id'].'">Öffentliche Seite</a></p>'.V::form('landing_unpublish','','Veröffentlichung zurücknehmen',['id'=>$t['id']],true):'<p>Entwurf / nicht veröffentlicht</p>';
-            if($r)$links.='<p><a href="?preview='.$t['id'].'">Entwurf ansehen</a></p>';
+            if($r){
+                $links.='<p><a href="?preview='.$t['id'].'">Entwurf ansehen</a></p>';
+                if($s->role('administrator'))$links.='<p><a href="?page=theme&amp;theme_type='.$t['id'].'">Landingpage-Design bearbeiten</a> · '.(isset($d['design'])?'Individuelles Design':'Organisationsdesign').'</p>';
+            }
             $versions=$s->rows('SELECT id,published_at FROM landing_versions WHERE organization_id=? AND type_id=? ORDER BY id DESC LIMIT 20',[$s->org,$t['id']]);
             if($versions)$links.='<details><summary>Veröffentlichte Versionen</summary>'.V::table(['Version','Veröffentlicht (UTC)','Aktion'],array_map(fn($v)=>[V::e($v['id']),V::e($v['published_at']),V::form('landing_restore','','Als Entwurf übernehmen',['id'=>$t['id'],'version'=>$v['id']])],$versions)).'</details>';
             $h.=V::panel($t['name'],$links.V::form('landing_save',$fields,'Speichern',['id'=>$t['id']]));
@@ -244,8 +250,7 @@ final class PortalController {
                 $h.=V::panel('Frage stellen',V::form('public_question',$fields,'Frage übermitteln',['type'=>$type]));
             }elseif($preview)$h.=V::panel(LandingSections::LABELS[$section],'<p>Organisationsmodul deaktiviert.</p>');
         }
-        $h.='<p class="links"><a href="'.V::e($d['privacy']).'">Datenschutz</a><a href="'.V::e($d['imprint']).'">Impressum</a></p>';
-        return V::shell($d['title'],$h,$s,[],'',$message);
+        return V::shell($d['title'],$h,$s,[],'',$message,false,ThemeDesigner::effective($d,ThemeDesigner::global($s)),['privacy'=>$d['privacy'],'imprint'=>$d['imprint']],($preview?'?preview=':'?public=').$type);
     }
     public function act(string $action,array $f):string {
         $s=$this->s;$org=$s->org;

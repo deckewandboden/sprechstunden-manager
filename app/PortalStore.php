@@ -4,6 +4,7 @@ namespace SprechstundenManager;
 require_once __DIR__.'/GraphAvailability.php';
 require_once __DIR__.'/DeliveryQueue.php';
 require_once __DIR__.'/LandingSections.php';
+require_once __DIR__.'/ThemeDesign.php';
 require_once __DIR__.'/BookingPolicy.php';
 require_once __DIR__.'/ContactLifecycle.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
@@ -99,8 +100,10 @@ final class PortalStore {
     public function saveLanding(int $type,array $draft,bool $publish):void {
         $this->requireRole('administrator','editor');$this->requireModule('consultations');
         $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000),'privacy'=>self::legalUrl((string)($draft['privacy']??'')),'imprint'=>self::legalUrl((string)($draft['imprint']??'')),'sections'=>LandingSections::normalize($draft['sections']??LandingSections::DEFAULT)];
-        $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
-        $this->transaction(function()use($type,$publish,$json){$this->requireModule('consultations');$this->type($type,true);
+        $this->transaction(function()use($type,$publish,$clean){$this->requireModule('consultations');$this->type($type,true);
+            $existing=$this->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$type]);
+            if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);}
+            $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             $this->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json)',[$type,$json]);
             if($publish){
                 $prior=$this->one('SELECT published_json,published_at FROM landing_pages WHERE type_id=?',[$type]);

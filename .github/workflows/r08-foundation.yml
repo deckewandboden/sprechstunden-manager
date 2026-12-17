@@ -57,6 +57,7 @@ jobs:
           php tests/reporting_monitor.php
           php tests/configuration_transfer.php
           php tests/code_audit.php
+          php tests/theme_designer.php
       - name: Webspace HTTP integration
         run: |
           printf '%s\n' 'ci-setup-unique-key-0123456789-abcdef' > private/setup.key
@@ -71,7 +72,7 @@ jobs:
           sudo mariadb sm_restore_test < /tmp/sm-ci-backup.sql
           test "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_web_test.bookings')" = "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_restore_test.bookings')"
           test "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_web_test.schema_migrations')" = "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_restore_test.schema_migrations')"
-          for table in landing_versions question_notes question_answers type_booking_policies slot_buffers user_mfa user_recovery_codes worker_runs; do
+          for table in landing_versions question_notes question_answers type_booking_policies slot_buffers user_mfa user_recovery_codes worker_runs theme_templates; do
             test "$(sudo mariadb -Nse "SELECT COUNT(*) FROM sm_web_test.$table")" = "$(sudo mariadb -Nse "SELECT COUNT(*) FROM sm_restore_test.$table")"
           done
           keycopy=$(mktemp)

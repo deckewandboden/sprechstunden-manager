@@ -1,4 +1,4 @@
-# R08.33 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# R08.34 – IONOS / Hetzner Staging (keine Produktivfreigabe)
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
@@ -73,3 +73,11 @@ mode muss staging sein. Nur die vom Anbieter tatsächlich unterstützten TLS-Por
 - Auf der Ausgangsinstallation als Administrator „Konfiguration übertragen“ öffnen und JSON herunterladen. Das Paket enthält nur freigegebene Konfiguration und den aktuellen redaktionellen Landingpage-Entwurf, keine Bestandsdaten, Benutzer, Kennwörter, OAuth-/SMTP-Konfiguration, Einwilligungen, Kalender, privaten Bilder oder MFA.
 - Eine neue separate Installation (z. B. Hetzner) mit eigener DB und individuellem Erstadministrator einrichten. Vor dem Anlegen weiterer Konten, Typen, Kontakte oder Termine JSON hochladen, Vorschau kontrollieren und Import ausdrücklich bestätigen. Organisation, Branding, Typen, Themen, Zuordnungen und Buchungsregeln werden transaktional übernommen. IDs werden neu zugeordnet; externe Integrationen bleiben deaktiviert. Alle Landingpages bleiben Entwürfe.
 - Danach tatsächliche Rechtslinks und Inhalte prüfen, Logo manuell aus freigegebener Originaldatei hochladen, Beraterkonten/Arbeitszeiten/Integrationen individuell konfigurieren. Erst nach Staging-Abnahme die gewünschten Landingpages veröffentlichen. Keine produktiven Daten durch diesen Transfer migrieren.
+
+## R08.34 – White-Label-Theme-Designer
+1. Im Administrationsbereich **Organisation / Stammdaten → Theme-Designer** öffnen.
+2. Bereich „Organisation (Standard)“ auswählen, Farben, Schriftfamilie, Größen, Komponentenradien, Hintergrund, Header und Footer einstellen. Helle und dunkle Farben sind unabhängig; der Systemmodus nutzt die Geräteeinstellung.
+3. Live-Vorschau in Hell/Dunkel und Desktop/Mobil prüfen. Speichern übernimmt das Organisationsdesign sofort. Logo und Organisations-/Anzeigename bleiben in Organisation & Branding.
+4. Eine Landingpage zunächst als Entwurf speichern. Unter Theme-Designer den Landingpage-Typ wählen, „Designentwurf speichern“ und „Gespeicherten Entwurf ansehen“. Anschließend unter Landingpages ausdrücklich veröffentlichen.
+5. „Organisationsdesign übernehmen“ entfernt die individuelle Gestaltung aus dem Entwurf; die veröffentlichte Seite bleibt bis zur erneuten Veröffentlichung unverändert.
+6. Ein Design unter eigenem Namen als Vorlage speichern, laden, aktualisieren oder als JSON exportieren. JSON-Import erstellt eine Vorlage, aktiviert sie aber nicht automatisch. Die ganze Konfiguration (Format v2) umfasst die Vorlagen und alle Designentwürfe; v1 bleibt importierbar. Logos separat hochladen.

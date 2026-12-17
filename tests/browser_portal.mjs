@@ -58,12 +58,12 @@ try{
  await navigate('?page=organization');
  const savedColors=await evaluate("[document.querySelector('input[name=primary_color]').value,document.querySelector('input[name=secondary_color]').value]");
  await evaluate("document.querySelector('input[name=primary_color]').value='#ffffff';document.querySelector('input[name=secondary_color]').value='#ffffff';document.querySelector('input[name=primary_color]').closest('form').requestSubmit()");
- await wait("document.documentElement.style.getPropertyValue('--primary')==='#ffffff'");
+ await wait("getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()==='#ffffff'");
  check(await evaluate("getComputedStyle(document.querySelector('.sidebar')).color==='rgb(0, 0, 0)'"),'light corporate sidebar uses dark foreground');
- check(await evaluate("document.documentElement.style.getPropertyValue('--primary-ink')==='#000000'"),'light corporate button uses dark foreground');
+ check(await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--primary-ink').trim()==='#000000'"),'light corporate button uses dark foreground');
  check(await evaluate("getComputedStyle(document.querySelector('.save')).color==='rgb(255, 255, 255)'"),'semantic save retains white foreground');
  await evaluate("document.querySelector('input[name=primary_color]').value="+JSON.stringify(savedColors[0])+";document.querySelector('input[name=secondary_color]').value="+JSON.stringify(savedColors[1])+";document.querySelector('input[name=primary_color]').closest('form').requestSubmit()");
- await wait("document.documentElement.style.getPropertyValue('--primary')==="+JSON.stringify(savedColors[0]));
+ await wait("getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()==="+JSON.stringify(savedColors[0]));
  await navigate('?page=bookings');
  await evaluate("(()=>{const t=[...document.querySelectorAll('table')].find(t=>t.tHead.rows[0].cells[0].textContent.includes('Beginn'));const b=t.tBodies[0];b.replaceChildren();for(const date of ['31.12.2026 10:00','01.01.2027 08:00','01.12.2026 12:00']){const r=b.insertRow();for(let i=0;i<t.tHead.rows[0].cells.length;i++)r.insertCell().textContent=i===0?date:'';}t.querySelector('th button.sort').click();})()");
  check(await evaluate("[...document.querySelectorAll('table')].find(t=>t.tHead.rows[0].cells[0].textContent.includes('Beginn')).tBodies[0].rows[0].cells[0].textContent==='01.12.2026 12:00'"),'German date column ascending chronological order');
@@ -117,6 +117,41 @@ try{
  await navigate('?page=users');
  check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?reset_user='))"),'admin reset action visible');
 
+ // Theme designer: real controls, live preview, mobile widths, separate draft and published output.
+ await resize(1366,900);await navigate('?page=theme');
+ check(await evaluate("document.querySelector('#theme-editor')!==null && document.querySelector('#theme-preview')!==null"),'designer and live preview available');
+ await evaluate("(()=>{const f=document.querySelector('#theme-editor');f.elements.namedItem('light_background').value='#ffeecc';f.elements.namedItem('light_panel').value='#112233';f.elements.namedItem('font_family').value='serif';f.elements.namedItem('header_text').value='Live preview only';f.elements.namedItem('button_color').value='#ffee00';f.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ await evaluate("document.querySelector('#theme-preview-mode').value='light';document.querySelector('#theme-preview-mode').dispatchEvent(new Event('change'))");
+ check(await evaluate("getComputedStyle(document.querySelector('#theme-preview')).backgroundColor==='rgb(255, 238, 204)'"),'live changing page background');
+ check(await evaluate("getComputedStyle(document.querySelector('.theme-preview-card')).backgroundColor==='rgb(17, 34, 51)'"),'live changing card color');
+ check(await evaluate("getComputedStyle(document.querySelector('.theme-preview-cta')).backgroundColor==='rgb(255, 238, 0)' && getComputedStyle(document.querySelector('.theme-preview-cta')).color==='rgb(0, 0, 0)'"),'preview CTA color and contrast');
+ check(await evaluate("document.querySelector('.theme-preview-header-text').textContent==='Live preview only' && getComputedStyle(document.querySelector('#theme-preview')).fontFamily.includes('Georgia')"),'live header and font');
+ await evaluate("document.querySelector('#theme-preview-mode').value='dark';document.querySelector('#theme-preview-mode').dispatchEvent(new Event('change'));document.querySelector('#theme-preview-width').value='mobile';document.querySelector('#theme-preview-width').dispatchEvent(new Event('change'))");
+ check(await evaluate("document.querySelector('#theme-preview').getBoundingClientRect().width<=291 && document.querySelector('#theme-preview').dataset.width==='mobile'"),'mobile preview mode');
+ await shot('theme-designer-dark-preview');
+ await navigate('?page=theme');
+ check(await evaluate("document.querySelector('#theme-editor input[name=header_text]').value!=='Live preview only'"),'unsaved preview does not persist');
+ for(const w of [320,390,768,1366,1920]){
+   await resize(w,900);await navigate('?page=theme');
+   check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2 && document.querySelector('#theme-editor')!==null"),'theme designer no overflow '+w);
+   if(w===390||w===1366)await shot('theme-designer-'+w);
+ }
+ await navigate('?page=landing');
+ const themeLink=await evaluate("[...document.links].find(a=>a.getAttribute('href').startsWith('?page=theme&theme_type=')).getAttribute('href')");
+ const publicId=themeLink.split('theme_type=')[1];
+ await navigate(themeLink);
+ await evaluate("(()=>{const f=document.querySelector('#theme-editor');f.elements.namedItem('header_text').value='Browser draft only';f.elements.namedItem('footer_text').value='Browser footer';f.elements.namedItem('header_layout').value='center';f.elements.namedItem('footer_layout').value='split';f.elements.namedItem('public_width').value='640';f.elements.namedItem('button_color').value='#ffee00';f.elements.namedItem('font_family').value='serif';f.requestSubmit(f.querySelector('button[value=save]'));})()");
+ await wait("document.querySelector('#theme-editor input[name=header_text]')?.value==='Browser draft only' && document.body.innerText.includes('Designänderungen gespeichert')");
+ await navigate('?preview='+publicId);
+ check(await evaluate("document.querySelector('.header-text').textContent==='Browser draft only' && document.documentElement.dataset.headerLayout==='center'"),'actual preview header design saved');
+ check(await evaluate("getComputedStyle(document.querySelector('main.public')).maxWidth==='640px' && getComputedStyle(document.documentElement).fontFamily.includes('Georgia')"),'actual preview width and font');
+ check(await evaluate("document.querySelector('.public-footer').textContent.includes('Browser footer') && document.querySelector('.public-legal').textContent.includes('Impressum')"),'custom footer preserves legal links');
+ await shot('theme-landing-desktop');
+ await resize(390,844);
+ check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2"),'custom landing responsive');
+ await shot('theme-landing-mobile');
+ await navigate('?public='+publicId);
+ check(await evaluate("!document.body.innerText.includes('Browser draft only')"),'unpublished theme isolated from public page');
  // 200% zoom approximated by a 683 CSS px viewport (responsive layout and accessibility).
  await resize(683,450);await navigate('?page=bookings');
  check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2"),'200 percent equivalent CSS viewport');
