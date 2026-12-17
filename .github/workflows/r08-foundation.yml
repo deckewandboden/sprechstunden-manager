@@ -21,8 +21,8 @@ jobs:
         run: find app public tests bin -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Initialize isolated MariaDB
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y mariadb-server
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y mariadb-server
           sudo systemctl start mariadb
           sudo mariadb -e "CREATE DATABASE sm_test CHARACTER SET utf8mb4; CREATE USER 'sm_test'@'127.0.0.1' IDENTIFIED BY 'ci-test-only'; GRANT ALL ON sm_test.* TO 'sm_test'@'127.0.0.1'; CREATE DATABASE sm_web_test CHARACTER SET utf8mb4; CREATE USER 'sm_web_test'@'127.0.0.1' IDENTIFIED BY 'ci-web-db-only'; GRANT ALL ON sm_web_test.* TO 'sm_web_test'@'127.0.0.1';"
       - name: Schema smoke test
@@ -121,6 +121,32 @@ jobs:
           browser=$!
           trap 'kill "$browser" "$server" 2>/dev/null || true; rm -f private/setup.key private/config.json private/install.lock private/mfa.key; cat /tmp/portal-http.log' EXIT
           node tests/browser_portal.mjs || { cat /tmp/portal-chrome.log; exit 1; }
+          # Validate an actual image backup/restore after the browser has imported separate media.
+          test "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_web_test.portal_images')" = 0
+          test "$(sudo mariadb -Nse 'SELECT COUNT(*) FROM sm_web_test.portal_image_files')" -ge 3
+          filebackup=$(mktemp -d)
+          cp -a private/uploads "$filebackup/"
+          sudo mariadb-dump --single-transaction sm_web_test portal_image_files > "$filebackup/image-paths.sql"
+          sudo mariadb sm_restore_test < "$filebackup/image-paths.sql"
+          sudo mariadb -Nse "SELECT file_path, byte_count, sha256 FROM sm_restore_test.portal_image_files ORDER BY file_path" > "$filebackup/metadata.tsv"
+          while IFS=
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portal-staging-evidence
+          path: |
+            /tmp/sm-browser/*.png
+            dist/*.zip
+          if-no-files-found: warn
+\t' read -r path size sha; do
+            test "$(stat -c '%s' "private/$path")" = "$size"
+            test "$(stat -c '%s' "$filebackup/$path")" = "$size"
+            test "$(sha256sum "private/$path" | cut -d' ' -f1)" = "$sha"
+            test "$(sha256sum "$filebackup/$path" | cut -d' ' -f1)" = "$sha"
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8765/private/$path")" = 404
+          done < "$filebackup/metadata.tsv"
+          rm -rf "$filebackup"
+          echo "Separate image files, SQL metadata backup/restore, byte integrity and private webroot PASS"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
