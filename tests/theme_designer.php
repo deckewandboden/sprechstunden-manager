@@ -174,6 +174,33 @@ ck($targetTheme->get($targetType)===$individual,'landing design transferred');
 ck($target->one('SELECT published_json FROM landing_pages WHERE type_id=?',[$targetType])['published_json']===null,'configuration transfer never publishes');
 $busy=$create('Existing template target','theme-busy@example.invalid');(new ThemeDesigner($busy))->saveTemplate('Existing',$design);
 ck(!(new ConfigurationTransfer($busy))->ready(),'configuration import protects existing design templates');
+// Source-exact Hotspot Studio designs, all prior designs and independent scale/direction.
+foreach(['hotspot_circles','hotspot_halo','hotspot_lines','hotspot_diagonal','hotspot_triangles','hotspot_grid','hotspot_dots'] as $pattern){
+    $variant=ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['hero_pattern'=>$pattern,'portrait_pattern'=>$pattern]));
+    ck($variant['hero_pattern']===$pattern&&$variant['portrait_pattern']===$pattern,'original Hotspot motif '.$pattern);
+}
+foreach(['hotspot_outer','hotspot_stage','hotspot_contact','hotspot_details'] as $background){
+    $variant=ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['hero_background'=>$background,'portrait_background'=>$background]));
+    ck($variant['hero_background']===$background&&$variant['portrait_background']===$background,'original Hotspot surface '.$background);
+}
+foreach(['right','left','bottom','top','radial','original'] as $direction){
+    $variant=ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['hero_gradient_direction'=>$direction,'portrait_gradient_direction'=>$direction]));
+    ck($variant['hero_gradient_direction']===$direction&&$variant['portrait_gradient_direction']===$direction,'gradient direction '.$direction);
+}
+foreach(['25','100','175','400'] as $scale){
+    $variant=ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['hero_pattern_scale'=>$scale]));
+    ck((float)ThemeDesign::palette($variant,'light')['--hero-pattern-scale']===(float)((int)$scale/100),'validated pattern scale '.$scale);
+    ck(ThemeDesign::palette($variant,'light')['--portrait-pattern-scale']==='1','portrait scale independent '.$scale);
+}
+foreach(['24','401','-5','100.1','100px','1e2','100; color:red','0100'] as $badScale)denied(fn()=>ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['hero_pattern_scale'=>$badScale])),'invalid scale rejected '.$badScale);
+$custom=array_replace(ThemeDesign::DEFAULT,['hero_pattern'=>'hotspot_circles','portrait_pattern'=>'hotspot_halo','hero_pattern_scale'=>'200','portrait_pattern_scale'=>'75','hero_gradient_direction'=>'right','portrait_gradient_direction'=>'top','hero_background'=>'gradient','portrait_background'=>'hotspot_stage','portrait_hotspot_palette'=>'custom']);
+$theme->save($one,$custom);ck($theme->get($one)===$custom,'Hotspot independent settings saved');
+ck(str_contains($c->publicPage($one,true),'data-hero-pattern="hotspot_circles"'),'actual Hotspot draft pattern');
+ck(!str_contains($public->publicPage($one),'data-hero-pattern="hotspot_circles"'),'Hotspot draft separated from public');
+$s->saveLanding($one,$landing,true);
+ck(str_contains($public->publicPage($one),'data-hero-gradient-direction="right"')&&str_contains($public->publicPage($one),'--portrait-pattern-scale:0.75'),'published geometry and scale from saved design');
+ck($theme->get($two)===$changed,'new settings do not leak to other offer');
+ck(ThemeDesign::decode($theme->export(0,$one))['design']===$custom,'Hotspot portable design roundtrip');
 session_destroy();
 foreach($checks as $i=>$label)echo 'PASS '.($i+1).' '.$label.PHP_EOL;
 echo 'Theme designer '.count($checks)." checks PASS\n";

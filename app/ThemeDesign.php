@@ -5,7 +5,7 @@ require_once __DIR__.'/PortalPalette.php';
 /** Strict token model: no user CSS, external fonts, URLs, markup or scripts. */
 final class ThemeDesign {
     const BASE=['primary_color','secondary_color','theme','density'];
-    const EXTRA=['hero_background'=>'original','hero_color'=>'#014ba4','hero_end_color'=>'#041b4a','hero_pattern'=>'none','hero_pattern_color'=>'#ffffff','portrait_background'=>'original','portrait_color'=>'#ffffff','portrait_end_color'=>'#f1f3f6','portrait_pattern'=>'none','portrait_pattern_color'=>'#c9d3e2'];
+    const EXTRA=['hero_gradient_direction'=>'original','portrait_gradient_direction'=>'original','hero_pattern_scale'=>'100','portrait_pattern_scale'=>'100','hero_hotspot_palette'=>'original','portrait_hotspot_palette'=>'original','hero_background'=>'original','hero_color'=>'#014ba4','hero_end_color'=>'#041b4a','hero_pattern'=>'none','hero_pattern_color'=>'#ffffff','portrait_background'=>'original','portrait_color'=>'#ffffff','portrait_end_color'=>'#f1f3f6','portrait_pattern'=>'none','portrait_pattern_color'=>'#c9d3e2'];
     const DEFAULT=[...self::EXTRA,...PortalPalette::DEFAULT,
         'primary_color'=>'#1769d2','secondary_color'=>'#0b1f38','theme'=>'system','density'=>'comfortable',
         'light_background'=>'#f5f8fc','light_panel'=>'#ffffff','light_text'=>'#172c45',
@@ -16,8 +16,13 @@ final class ThemeDesign {
         'header_text'=>'','footer_layout'=>'left','footer_surface'=>'panel','footer_color'=>'#0b1f38','footer_text'=>''
     ];
     const COLORS=['hero_color','hero_end_color','hero_pattern_color','portrait_color','portrait_end_color','portrait_pattern_color','portal_light_primary','portal_light_accent','portal_light_link','portal_light_nav_bg','portal_light_nav_text','portal_light_nav_active_bg','portal_light_nav_active_text','portal_light_button_primary_bg','portal_light_button_primary_text','portal_light_button_primary_hover','portal_light_button_secondary_bg','portal_light_button_secondary_text','portal_light_button_secondary_border','portal_light_heading','portal_light_text','portal_light_text_secondary','portal_light_surface_page','portal_light_surface_card','portal_light_surface_raised','portal_light_border','portal_light_focus','portal_dark_primary','portal_dark_accent','portal_dark_link','portal_dark_nav_bg','portal_dark_nav_text','portal_dark_nav_active_bg','portal_dark_nav_active_text','portal_dark_button_primary_bg','portal_dark_button_primary_text','portal_dark_button_primary_hover','portal_dark_button_secondary_bg','portal_dark_button_secondary_text','portal_dark_button_secondary_border','portal_dark_heading','portal_dark_text','portal_dark_text_secondary','portal_dark_surface_page','portal_dark_surface_card','portal_dark_surface_raised','portal_dark_border','portal_dark_focus','primary_color','secondary_color','light_background','light_panel','light_text','dark_background','dark_panel','dark_text','button_color','header_color','footer_color'];
+    const PATTERN_OPTIONS=['none'=>'Ohne Muster','circles'=>'Bisherig · Kleine Ringkacheln','lines'=>'Bisherig · Querlinien','diagonal'=>'Bisherig · Diagonalen','triangles'=>'Bisherig · Dreiecke','grid'=>'Bisherig · Raster','dots'=>'Bisherig · Punkte','hotspot_circles'=>'Hotspot Studio · Konzentrische Kreise (Außenhintergrund)','hotspot_halo'=>'Hotspot Studio · Leuchtkreis (3D-Kachel)','hotspot_lines'=>'Hotspot Studio · Querlinien','hotspot_diagonal'=>'Hotspot Studio · Diagonalen','hotspot_triangles'=>'Hotspot Studio · Dreiecke','hotspot_grid'=>'Hotspot Studio · Raster','hotspot_dots'=>'Hotspot Studio · Punkte'];
+    const BACKGROUND_OPTIONS=['original'=>'Original R02','solid'=>'Einfarbig','gradient'=>'Farbverlauf','hotspot_outer'=>'Hotspot Studio · Außenhintergrund','hotspot_stage'=>'Hotspot Studio · 3D-Kachel','hotspot_contact'=>'Hotspot Studio · Kontaktfläche','hotspot_details'=>'Hotspot Studio · Detailfläche'];
+    const DIRECTION_OPTIONS=['original'=>'Bisheriger Verlauf','right'=>'Links nach rechts','left'=>'Rechts nach links','bottom'=>'Oben nach unten','top'=>'Unten nach oben','radial'=>'Radial (Mitte nach außen)'];
+    const HOTSPOT_PALETTE=['original'=>'Hotspot-Originalfarben','custom'=>'Eigene Farben'];
+    const SCALE_FIELDS=['hero_pattern_scale','portrait_pattern_scale'];
     const OPTIONS=[
-        'hero_background'=>['original'=>'Original R02 (Theme-Farben)','solid'=>'Einfarbig','gradient'=>'Farbverlauf'],'portrait_background'=>['original'=>'Original R02','solid'=>'Einfarbig','gradient'=>'Farbverlauf'],'hero_pattern'=>['none'=>'Ohne Muster','circles'=>'Kreise','lines'=>'Querlinien','diagonal'=>'Diagonalen','triangles'=>'Dreiecke','grid'=>'Raster','dots'=>'Punkte'],'portrait_pattern'=>['none'=>'Ohne Muster','circles'=>'Kreise','lines'=>'Querlinien','diagonal'=>'Diagonalen','triangles'=>'Dreiecke','grid'=>'Raster','dots'=>'Punkte'],'portal_palette'=>['legacy'=>'Bisheriges Design (unverändert)','custom'=>'Erweiterte Technikportal-Farbpalette'],
+        'hero_background'=>self::BACKGROUND_OPTIONS,'portrait_background'=>self::BACKGROUND_OPTIONS,'hero_pattern'=>self::PATTERN_OPTIONS,'portrait_pattern'=>self::PATTERN_OPTIONS,'hero_gradient_direction'=>self::DIRECTION_OPTIONS,'portrait_gradient_direction'=>self::DIRECTION_OPTIONS,'hero_hotspot_palette'=>self::HOTSPOT_PALETTE,'portrait_hotspot_palette'=>self::HOTSPOT_PALETTE,'portal_palette'=>['legacy'=>'Bisheriges Design (unverändert)','custom'=>'Erweiterte Technikportal-Farbpalette'],
         'theme'=>['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],
         'density'=>['comfortable'=>'Komfortabel','compact'=>'Kompakt'],
         'font_family'=>['system'=>'Modern · System Sans','humanist'=>'Humanistisch · Segoe UI','geometric'=>'Klar · Arial','serif'=>'Klassisch · Georgia','corporate'=>'Eigene Corporate-Schrift (WOFF2)'],
@@ -42,6 +47,8 @@ final class ThemeDesign {
             if(in_array($key,self::COLORS,true)){
                 if(!preg_match('/^#[a-fA-F0-9]{6}$/D',$v))throw new \InvalidArgumentException('Designfarben müssen sechsstellige Hex-Farben sein.');
                 $v=strtolower($v);
+            }elseif(in_array($key,self::SCALE_FIELDS,true)){
+                if(!preg_match('/^[1-9][0-9]{1,2}$/D',$v)||(int)$v<25||(int)$v>400)throw new \InvalidArgumentException('Mustergröße: 25 bis 400 Prozent.');
             }elseif(isset(self::OPTIONS[$key])){
                 if(!in_array($v,array_map('strval',array_keys(self::OPTIONS[$key])),true))throw new \InvalidArgumentException('Designauswahl ungültig.');
             }else{
@@ -94,6 +101,7 @@ final class ThemeDesign {
             '--hero-custom-start'=>self::heroColor($d['hero_color']),'--hero-custom-end'=>self::heroColor($d['hero_end_color']),'--hero-pattern-ink'=>$d['hero_pattern_color'],
             '--portrait-custom-start'=>$d['portrait_color'],'--portrait-custom-end'=>$d['portrait_end_color'],'--portrait-pattern-ink'=>$d['portrait_pattern_color'],
             '--portrait-custom-ink'=>self::ink($d['portrait_color'],'#0c3265'),
+            '--hero-pattern-scale'=>(string)((int)$d['hero_pattern_scale']/100),'--portrait-pattern-scale'=>(string)((int)$d['portrait_pattern_scale']/100),
             '--primary'=>$d['primary_color'],'--primary-ink'=>self::ink($d['primary_color'],'#ffffff'),
             '--sidebar'=>$d['secondary_color'],'--sidebar-ink'=>$sideInk,'--sidebar-hover'=>$sideInk==='#ffffff'?'#ffffff24':'#00000014',
             '--background'=>$bg,'--panel'=>$panel,'--text'=>self::ink($panel,$text),'--body-ink'=>self::ink($bg,$text),

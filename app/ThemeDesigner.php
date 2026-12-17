@@ -108,6 +108,7 @@ final class ThemeDesigner {
         return '?page=theme&theme_type='.$type;
     }
     private static function field(array $d,string $key,string $label):string {
+        if(in_array($key,ThemeDesign::SCALE_FIELDS,true))return '<label class="theme-pattern-scale" for="'.V::e($key).'">'.V::e($label).'<span class="pattern-size-slider"><input type="range" name="'.V::e($key).'" id="'.V::e($key).'" min="25" max="400" step="1" value="'.V::e($d[$key]).'"><output for="'.V::e($key).'">'.V::e($d[$key]).' %</output></span><small>25–400 %, 100 % = Originalgröße</small></label>';
         if(in_array($key,ThemeDesign::COLORS,true))return V::field($key,$label,$d[$key],'color');
         if(isset(ThemeDesign::OPTIONS[$key]))return V::select($key,$label,ThemeDesign::OPTIONS[$key],$d[$key]);
         return V::field($key,$label,$d[$key],'text',false);
@@ -134,8 +135,8 @@ final class ThemeDesigner {
             .self::group($d,'Typografie und Layout',['font_family'=>'Schriftfamilie','font_size'=>'Grundschrift','heading_size'=>'Überschrift','corner_radius'=>'Kartenradius','button_radius'=>'Buttonradius','public_width'=>'Landingpage-Breite'])
             .self::group($d,'Header',['header_layout'=>'Ausrichtung','header_surface'=>'Hintergrundtyp','header_color'=>'Eigene Headerfarbe','logo_mode'=>'Logo / Name','header_text'=>'Zusatztext'])
             .self::group($d,'Footer',['footer_layout'=>'Ausrichtung','footer_surface'=>'Hintergrundtyp','footer_color'=>'Eigene Footerfarbe','footer_text'=>'Eigener Footertext'])
-            .self::group($d,'Hintergründe & Muster – Hauptbereich',['hero_background'=>'Hintergrunddesign','hero_color'=>'Erste Farbe','hero_end_color'=>'Zweite Farbe','hero_pattern'=>'Muster','hero_pattern_color'=>'Musterfarbe'])
-            .self::group($d,'Hintergründe & Muster – Avatar',['portrait_background'=>'Hintergrunddesign','portrait_color'=>'Erste Farbe','portrait_end_color'=>'Zweite Farbe','portrait_pattern'=>'Muster','portrait_pattern_color'=>'Musterfarbe']);
+            .'<p class="muted">Hotspot Studio: Originalfarben oder eigene Farben (Erste Farbe und Musterfarbe). Verlaufsrichtung gilt für den frei einstellbaren Farbverlauf; Hotspot-Verläufe behalten die Original-Geometrie. Mustergröße ist für beide Bereiche separat einstellbar.</p>'.self::group($d,'Hintergründe & Muster – Hauptbereich',['hero_background'=>'Hintergrunddesign','hero_gradient_direction'=>'Verlaufsrichtung (Farbverlauf)','hero_color'=>'Erste Farbe','hero_end_color'=>'Zweite Farbe','hero_pattern'=>'Muster','hero_pattern_scale'=>'Mustergröße','hero_pattern_color'=>'Musterfarbe','hero_hotspot_palette'=>'Hotspot-Studio-Farben'])
+            .self::group($d,'Hintergründe & Muster – Avatar',['portrait_background'=>'Hintergrunddesign','portrait_gradient_direction'=>'Verlaufsrichtung (Farbverlauf)','portrait_color'=>'Erste Farbe','portrait_end_color'=>'Zweite Farbe','portrait_pattern'=>'Muster','portrait_pattern_scale'=>'Mustergröße','portrait_pattern_color'=>'Musterfarbe','portrait_hotspot_palette'=>'Hotspot-Studio-Farben']);
         $profileOptions=[];foreach(PortalPalette::PROFILES as $id=>$p)$profileOptions[$id]=$p['label'];
         $profileButtons='';foreach(PortalPalette::PROFILES as $id=>$p)$profileButtons.='<button type="button" class="palette-preset" data-portal-preset="'.V::e(json_encode($p['values'],JSON_THROW_ON_ERROR)).'">'.V::e($p['label']).'</button>';
         $fields.='<details class="theme-fields"'.($d['portal_palette']==='custom'?' open':'').'><summary>Technikportal: Unternehmensfarbprofile und 42 Farbfelder (nur internes Portal)</summary><div class="theme-field-grid">'.self::field($d,'portal_palette','Farbprofil aktivieren').'</div><div class="theme-actions">'.$profileButtons.'</div>';

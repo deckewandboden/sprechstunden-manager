@@ -33,14 +33,16 @@ if(editor&&preview){
     const doc=frame.contentDocument,root=doc?.documentElement;
     if(root&&doc.querySelector('.landing-hero')){
       root.dataset.r02Palette=primary==='#014ba4'&&sidebar==='#041b4a'?'original':'custom';root.dataset.theme=m;root.dataset.headerLayout=get('header_layout');root.dataset.footerLayout=get('footer_layout');
-      for(const key of ['hero_background','hero_pattern','portrait_background','portrait_pattern'])root.setAttribute('data-'+key.replaceAll('_','-'),get(key));
+      for(const key of ['hero_background','hero_pattern','portrait_background','portrait_pattern','hero_gradient_direction','portrait_gradient_direction','hero_hotspot_palette','portrait_hotspot_palette'])root.setAttribute('data-'+key.replaceAll('_','-'),get(key));
       Object.assign(props,{'--hero-custom-start':heroColor(color('hero_color')),'--hero-custom-end':heroColor(color('hero_end_color')),'--hero-pattern-ink':color('hero_pattern_color'),'--portrait-custom-start':color('portrait_color'),'--portrait-custom-end':color('portrait_end_color'),'--portrait-pattern-ink':color('portrait_pattern_color'),'--portrait-custom-ink':readable(color('portrait_color'),'#0c3265')});
+      for(const area of ['hero','portrait']){const raw=Number(get(area+'_pattern_scale'));props['--'+area+'-pattern-scale']=String(Number.isInteger(raw)&&raw>=25&&raw<=400?raw/100:1);}
       for(const [key,value] of Object.entries(props))root.style.setProperty(key,value);
       const logo=doc.querySelector('.brand-logo'),name=doc.querySelector('.public-brand-name');
       if(logo)logo.hidden=get('logo_mode')==='text';if(name)name.hidden=!!logo&&get('logo_mode')==='logo';
       const ht=doc.querySelector('.header-text'),ft=doc.querySelector('.footer-text');
       if(ht)ht.textContent=get('header_text');if(ft)ft.textContent=get('footer_text')||ft.dataset.default;
     }
+    for(const input of editor.querySelectorAll('.theme-pattern-scale input[type=range]')){const output=input.parentElement.querySelector('output');if(output)output.value=input.value+' %';}
     preview.style.backgroundColor=bg;layout();
     document.getElementById('theme-contrast-note').textContent=(contrast(bg,text)<4.5||contrast(panel,text)<4.5)?'Die gewählte Textfarbe hat zu wenig Kontrast. Lesbare Textfarbe wird automatisch eingesetzt.':'Textkontrast im gewählten Modus ausreichend. Button-, Link- und Headerfarben werden automatisch kontrastiert.';
   };
@@ -123,7 +125,7 @@ document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addE
 }));
 
 document.querySelector('[data-r02-design]')?.addEventListener('click',()=>{
-  const values={hero_background:'original',hero_pattern:'none',portrait_background:'original',portrait_pattern:'none',primary_color:'#014ba4',secondary_color:'#041b4a',button_color:'#014ba4',light_background:'#f5f7fa',light_panel:'#ffffff',light_text:'#081b35',theme:'light',font_family:'humanist',font_size:'16',heading_size:'27',corner_radius:'8',button_radius:'8',public_width:'850',header_layout:'split',header_surface:'panel',logo_mode:'logo',footer_layout:'split',footer_surface:'panel'};
+  const values={hero_background:'original',hero_pattern:'none',hero_gradient_direction:'original',hero_pattern_scale:'100',hero_hotspot_palette:'original',portrait_background:'original',portrait_pattern:'none',portrait_gradient_direction:'original',portrait_pattern_scale:'100',portrait_hotspot_palette:'original',primary_color:'#014ba4',secondary_color:'#041b4a',button_color:'#014ba4',light_background:'#f5f7fa',light_panel:'#ffffff',light_text:'#081b35',theme:'light',font_family:'humanist',font_size:'16',heading_size:'27',corner_radius:'8',button_radius:'8',public_width:'850',header_layout:'split',header_surface:'panel',logo_mode:'logo',footer_layout:'split',footer_surface:'panel'};
   if(!confirm('Originalfarben R02 in die Bearbeitung laden? Noch nicht speichern.'))return;
   for(const [k,v] of Object.entries(values)){const input=editor.elements.namedItem(k);if(input)input.value=v;}
   editor.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('theme-preview-mode').value='light';document.getElementById('theme-preview-mode').dispatchEvent(new Event('change'));
