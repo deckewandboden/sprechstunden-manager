@@ -24,7 +24,7 @@ tr[hidden]{display:none!important}
 
 /* Corporate theme tokens apply server-side, including with JavaScript disabled.
    UI actions retain their semantic green/red; customer-facing CTAs use the configured color. */
-html{font-family:var(--theme-font,Inter,Segoe UI,Arial,sans-serif);font-size:var(--base-size,15px)}
+:root{font-family:var(--theme-font,Inter,Segoe UI,Arial,sans-serif);font-size:var(--base-size,15px)}
 body{color:var(--body-ink,var(--text))}
 main h1{font-size:var(--heading-size,27px);overflow-wrap:anywhere}
 .panel,.user-menu[open],.topbar,.calendar-day{color:var(--text)}
@@ -53,7 +53,7 @@ html[data-footer-layout=split] .public-footer-inner{flex-direction:row;align-ite
 .theme-field-grid label:has(input[type=color]) input{min-height:39px;padding:4px}
 .theme-preview-panel{min-width:0;position:sticky;top:82px;padding:14px;border:1px solid var(--line);border-radius:var(--corner-radius,8px)}
 .theme-preview-panel h3{margin-top:0}
-.theme-preview-switch{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.theme-preview-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
 .theme-preview{background:var(--preview-bg,#f5f8fc);color:var(--preview-body-ink,#172c45);font-family:var(--preview-font,Arial,sans-serif);font-size:var(--preview-size,15px);border:1px solid var(--line);border-radius:8px;overflow:hidden;overflow-wrap:anywhere;max-width:100%;margin:auto}
 .theme-preview[data-width=mobile]{max-width:290px}
 .theme-preview-header,.theme-preview-footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px;background:var(--preview-header,#0b1f38);color:var(--preview-header-ink,#fff)}
@@ -77,3 +77,5 @@ html[data-footer-layout=split] .public-footer-inner{flex-direction:row;align-ite
 @media(max-width:520px){.theme-field-grid{grid-template-columns:minmax(0,1fr)}.theme-preview-panel{padding:9px}.theme-fields{padding:9px}.theme-preview-main{width:100%;padding:12px 9px}.public-header .brand{gap:6px}.public-header .brand-logo{max-height:44px}}
 .public-footer .public-legal{display:flex;flex-wrap:wrap;gap:12px}
 .public-footer .public-legal a{color:inherit;text-decoration:underline}
+
+.theme-actions button,.theme-links .button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
