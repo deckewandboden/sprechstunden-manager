@@ -269,3 +269,116 @@ html[data-hero-background="hotspot_details"][data-hero-hotspot-palette="custom"]
 html[data-portrait-background="hotspot_details"] .landing-page .portrait-panel{background:linear-gradient(0deg,#061b36f5 16%,#092a4be8 80%,transparent),#0c2949}
 html[data-portrait-background="hotspot_details"][data-portrait-hotspot-palette="custom"] .landing-page .portrait-panel{background:linear-gradient(0deg,color-mix(in srgb,var(--hotspot-base) 96.078431%,transparent) 16%,color-mix(in srgb,var(--hotspot-base) 90.980392%,transparent) 80%,transparent),var(--hotspot-base)}
 html[data-portrait-background^="hotspot_"][data-portrait-hotspot-palette="original"] .landing-page .portrait-caption{background:#0c2949;color:#fff}
+
+/* R08.42: scoped modular positions. All tokens "original" preserve R02. */
+.landing-page .hero-appointment{display:contents}
+@media(min-width:761px){
+ html[data-avatar-position=left] .landing-page .has-portrait .hero-inner{grid-template-columns:43% 57%}
+ html[data-avatar-position=left] .landing-page .has-portrait .hero-content{grid-column:2;padding-left:28px;padding-right:0}
+ html[data-avatar-position=left] .landing-page .portrait-panel{inset:0 60% 0 0;clip-path:polygon(0 0,85% 0,100% 100%,0 100%)}
+ html[data-avatar-position=left] .landing-page .portrait-image{left:50%;transform:translateX(-50%);max-width:100%}
+ html[data-avatar-position=left][data-nameplate-position=original] .landing-page .portrait-caption{text-align:left;left:16px;right:auto;max-width:80%}
+ html[data-avatar-position=center] .landing-page .has-portrait .hero-inner,
+ html[data-avatar-position=off] .landing-page .has-portrait .hero-inner,
+ .landing-page .has-portrait:has(.no-avatar) .hero-inner{grid-template-columns:1fr}
+ html[data-avatar-position=center] .landing-page .has-portrait .hero-content,
+ html[data-avatar-position=off] .landing-page .has-portrait .hero-content,
+ .landing-page .has-portrait:has(.no-avatar) .hero-content{grid-column:1;max-width:100%;padding-right:0;padding-left:0}
+ html[data-avatar-position=center] .landing-page .hero-inner,
+ html[data-avatar-position=off] .landing-page .hero-inner,
+ .landing-page .has-portrait:has(.no-avatar) .hero-inner{min-height:0}
+ html[data-avatar-position=center] .landing-page .portrait-panel{position:relative;inset:auto;clip-path:none;height:clamp(360px,35vw,500px)}
+ html[data-avatar-position=center] .landing-page .portrait-image{left:50%;transform:translateX(-50%);max-width:100%}
+}
+html[data-avatar-position=off] .landing-page .portrait-image{display:none}
+html[data-avatar-position=off] .landing-page .portrait-panel,.landing-page .portrait-panel.no-avatar{position:relative;inset:auto;clip-path:none;height:auto;min-height:0;padding:16px 24px}
+html[data-avatar-position=off] .landing-page .portrait-panel::before,html[data-avatar-position=off] .landing-page .portrait-panel::after,.landing-page .no-avatar::before,.landing-page .no-avatar::after{display:none}
+html[data-nameplate-position=off] .landing-page .portrait-caption,
+html[data-avatar-position=off][data-nameplate-position=off] .landing-page .portrait-panel,
+html[data-nameplate-position=off] .landing-page .portrait-panel.no-avatar{display:none}
+html[data-avatar-vertical=top] .landing-page .portrait-image{top:0;bottom:auto;translate:0 0}
+html[data-avatar-vertical=center] .landing-page .portrait-image{top:50%;bottom:auto;translate:0 -50%}
+html[data-avatar-vertical=bottom] .landing-page .portrait-image{top:auto;bottom:0;translate:0 0}
+html[data-nameplate-position=left] .landing-page .portrait-caption{left:16px;right:auto;text-align:left;width:max-content;max-width:calc(100% - 32px);--name-x:0}
+html[data-nameplate-position=center] .landing-page .portrait-caption{left:50%;right:auto;text-align:center;width:max-content;max-width:calc(100% - 32px);--name-x:-50%}
+html[data-nameplate-position=right] .landing-page .portrait-caption{right:16px;left:auto;text-align:right;width:max-content;max-width:calc(100% - 32px);--name-x:0}
+html[data-nameplate-vertical=top] .landing-page .portrait-caption{top:16px;bottom:auto;--name-y:0}
+html[data-nameplate-vertical=center] .landing-page .portrait-caption{top:50%;bottom:auto;--name-y:-50%}
+html[data-nameplate-vertical=bottom] .landing-page .portrait-caption{top:auto;bottom:16px;--name-y:0}
+.landing-page .portrait-caption{translate:var(--name-x,0) var(--name-y,0);overflow-wrap:anywhere}
+html[data-avatar-position=off] .landing-page .portrait-caption,.landing-page .no-avatar .portrait-caption{position:relative;inset:auto;translate:none;width:100%;max-width:100%;padding:0;text-align:center}
+html[data-nameplate-position=left][data-avatar-position=off] .landing-page .portrait-caption,html[data-nameplate-position=left] .landing-page .no-avatar .portrait-caption{text-align:left}
+html[data-nameplate-position=right][data-avatar-position=off] .landing-page .portrait-caption,html[data-nameplate-position=right] .landing-page .no-avatar .portrait-caption{text-align:right}
+html[data-hero-content-vertical=top] .landing-page .hero-inner{align-items:start}
+html[data-hero-content-vertical=center] .landing-page .hero-inner{align-items:center}
+html[data-hero-content-vertical=bottom] .landing-page .hero-inner{align-items:end}
+html[data-hero-eyebrow-align=off] .landing-page .eyebrow,html[data-hero-lead-align=off] .landing-page .lead,html[data-hero-intro-align=off] .landing-page .hero-intro-text,html[data-hero-claim-align=off] .landing-page .hero-claim{display:none}
+html[data-hero-intro-align=off][data-hero-claim-align=off] .landing-page .desc{display:none}
+html[data-hero-appointment-position=top] .landing-page .hero-content{display:flex;flex-direction:column}
+html[data-hero-appointment-position=top] .landing-page .hero-appointment{display:block;order:0}
+html[data-hero-appointment-position=top] .landing-page .hero-content>.desc{order:1}
+html[data-hero-appointment-position=bottom] .landing-page .hero-appointment{display:block}
+html[data-question-layout=form-left] .landing-page .ask-inner{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}
+html[data-question-layout=form-left] .landing-page .ask-form{grid-column:1;grid-row:1;margin:0}
+html[data-question-layout=form-left] .landing-page .ask-inner>div:first-child{grid-column:2;grid-row:1}
+html[data-question-layout=form-top] .landing-page .ask-inner,html[data-question-layout=form-bottom] .landing-page .ask-inner{display:flex;flex-direction:column;align-items:stretch;gap:17px}
+html[data-question-layout=form-top] .landing-page .ask-form{order:-1}
+html[data-question-layout=form-right] .landing-page .ask-inner{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+html[data-header-contact-align=off] .landing-page .header-contact{display:none}
+
+html[data-hero-heading-align=left] .landing-page .hero-content h1,html[data-hero-lead-align=left] .landing-page .lead{text-align:left}
+html[data-hero-eyebrow-align=left] .landing-page .eyebrow{justify-content:flex-start;text-align:left}
+html[data-hero-intro-align=left] .landing-page .desc{text-align:left;margin-inline:0 auto}
+html[data-hero-claim-align=left] .landing-page .hero-claim{display:block;text-align:left}
+html[data-hero-appointment-align=left] .landing-page .appt{margin-inline:0 auto}
+html[data-hero-actions-align=left] .landing-page .hero .actions{justify-content:flex-start}
+html[data-question-heading-align=left] .landing-page .ask-inner>div:first-child{text-align:left}
+html[data-question-heading-align=left] .landing-page .ask-inner>div:first-child p{margin-inline:0 auto}
+html[data-header-brand-align=left] .landing-page .header-inner>.brand{align-self:center;justify-self:start;margin:0 auto 0 0}
+html[data-header-contact-align=left] .landing-page .header-contact{justify-content:flex-start;text-align:left;margin:0 auto 0 0;flex-wrap:wrap}
+html[data-footer-text-align=left] .landing-page .footer-inner>.footer-text{text-align:left;margin:0 auto 0 0}
+html[data-footer-links-align=left] .landing-page .footer-inner nav{justify-content:flex-start;margin:0 auto 0 0}
+
+html[data-hero-heading-align=center] .landing-page .hero-content h1,html[data-hero-lead-align=center] .landing-page .lead{text-align:center}
+html[data-hero-eyebrow-align=center] .landing-page .eyebrow{justify-content:center;text-align:center}
+html[data-hero-intro-align=center] .landing-page .desc{text-align:center;margin-inline:auto}
+html[data-hero-claim-align=center] .landing-page .hero-claim{display:block;text-align:center}
+html[data-hero-appointment-align=center] .landing-page .appt{margin-inline:auto}
+html[data-hero-actions-align=center] .landing-page .hero .actions{justify-content:center}
+html[data-question-heading-align=center] .landing-page .ask-inner>div:first-child{text-align:center}
+html[data-question-heading-align=center] .landing-page .ask-inner>div:first-child p{margin-inline:auto}
+html[data-header-brand-align=center] .landing-page .header-inner>.brand{align-self:center;justify-self:center;margin:0 auto}
+html[data-header-contact-align=center] .landing-page .header-contact{justify-content:center;text-align:center;margin:0 auto;flex-wrap:wrap}
+html[data-footer-text-align=center] .landing-page .footer-inner>.footer-text{text-align:center;margin:0 auto}
+html[data-footer-links-align=center] .landing-page .footer-inner nav{justify-content:center;margin:0 auto}
+
+html[data-hero-heading-align=right] .landing-page .hero-content h1,html[data-hero-lead-align=right] .landing-page .lead{text-align:right}
+html[data-hero-eyebrow-align=right] .landing-page .eyebrow{justify-content:flex-end;text-align:right}
+html[data-hero-intro-align=right] .landing-page .desc{text-align:right;margin-inline:auto 0}
+html[data-hero-claim-align=right] .landing-page .hero-claim{display:block;text-align:right}
+html[data-hero-appointment-align=right] .landing-page .appt{margin-inline:auto 0}
+html[data-hero-actions-align=right] .landing-page .hero .actions{justify-content:flex-end}
+html[data-question-heading-align=right] .landing-page .ask-inner>div:first-child{text-align:right}
+html[data-question-heading-align=right] .landing-page .ask-inner>div:first-child p{margin-inline:auto 0}
+html[data-header-brand-align=right] .landing-page .header-inner>.brand{align-self:center;justify-self:end;margin:0 0 0 auto}
+html[data-header-contact-align=right] .landing-page .header-contact{justify-content:flex-end;text-align:right;margin:0 0 0 auto;flex-wrap:wrap}
+html[data-footer-text-align=right] .landing-page .footer-inner>.footer-text{text-align:right;margin:0 0 0 auto}
+html[data-footer-links-align=right] .landing-page .footer-inner nav{justify-content:flex-end;margin:0 0 0 auto}
+
+/* Independent header/footer coordinates use separate rows to avoid collisions. */
+html[data-header-brand-align]:not([data-header-brand-align=original]) .landing-page .header-inner,
+html[data-header-contact-align]:not([data-header-contact-align=original]) .landing-page .header-inner{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding-block:12px}
+html[data-footer-text-align]:not([data-footer-text-align=original]) .landing-page .footer-inner,
+html[data-footer-links-align]:not([data-footer-links-align=original]) .landing-page .footer-inner{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding-block:12px}
+@media(max-width:760px){
+ html[data-avatar-mobile=top] .landing-page .landing-hero{display:flex;flex-direction:column}
+ html[data-avatar-mobile=top] .landing-page .portrait-panel{order:-1}
+ html[data-avatar-position=left] .landing-page .portrait-image,html[data-avatar-position=center] .landing-page .portrait-image,html[data-avatar-position=right] .landing-page .portrait-image{left:50%;transform:translateX(-50%);max-width:100%}
+ html[data-question-layout=form-left] .landing-page .ask-inner,html[data-question-layout=form-right] .landing-page .ask-inner{display:flex;flex-direction:column;align-items:stretch;gap:17px}
+ html[data-question-layout=form-left] .landing-page .ask-form{order:-1}
+}
+html[data-nameplate-position=original] .landing-page .portrait-panel.no-avatar{display:none}
+html[data-nameplate-position]:not([data-nameplate-position=original]):not([data-nameplate-position=off]) .landing-page .portrait-caption,
+html[data-nameplate-vertical]:not([data-nameplate-vertical=original]) .landing-page .portrait-caption{background:var(--portrait-custom-start,#fff);color:var(--portrait-custom-ink,#0c3265);padding:8px 12px;border-radius:var(--corner-radius)}
+html[data-nameplate-position]:not([data-nameplate-position=original]):not([data-nameplate-position=off]) .landing-page .portrait-caption span,
+html[data-nameplate-vertical]:not([data-nameplate-vertical=original]) .landing-page .portrait-caption span{color:inherit}

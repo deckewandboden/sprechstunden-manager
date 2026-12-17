@@ -34,6 +34,10 @@ if(editor&&preview){
     if(root&&doc.querySelector('.landing-hero')){
       root.dataset.r02Palette=primary==='#014ba4'&&sidebar==='#041b4a'?'original':'custom';root.dataset.theme=m;root.dataset.headerLayout=get('header_layout');root.dataset.footerLayout=get('footer_layout');
       for(const key of ['hero_background','hero_pattern','portrait_background','portrait_pattern','hero_gradient_direction','portrait_gradient_direction','hero_hotspot_palette','portrait_hotspot_palette'])root.setAttribute('data-'+key.replaceAll('_','-'),get(key));
+      const layoutKeys=Object.keys(root.dataset).filter(k=>['avatar','nameplate','heroContent','heroHeading','heroEyebrow','heroLead','heroIntro','heroClaim','heroAppointment','heroActions','questionLayout','questionHeading','headerBrand','headerContact','footerText','footerLinks'].some(prefix=>k.startsWith(prefix))).map(k=>k.replace(/[A-Z]/g,c=>'_'+c.toLowerCase()));
+      const locked=new Set((root.dataset.userLayoutKeys||'').split(','));
+      for(const key of layoutKeys)if(editor.elements.namedItem(key)&&!locked.has(key))root.setAttribute('data-'+key.replaceAll('_','-'),get(key));
+      const note=document.getElementById('layout-override-note');if(note)note.hidden=!root.dataset.userLayoutKeys;
       Object.assign(props,{'--hero-custom-start':heroColor(color('hero_color')),'--hero-custom-end':heroColor(color('hero_end_color')),'--hero-pattern-ink':color('hero_pattern_color'),'--portrait-custom-start':color('portrait_color'),'--portrait-custom-end':color('portrait_end_color'),'--portrait-pattern-ink':color('portrait_pattern_color'),'--portrait-custom-ink':readable(color('portrait_color'),'#0c3265')});
       for(const area of ['hero','portrait']){const raw=Number(get(area+'_pattern_scale'));props['--'+area+'-pattern-scale']=String(Number.isInteger(raw)&&raw>=25&&raw<=400?raw/100:1);}
       for(const [key,value] of Object.entries(props))root.style.setProperty(key,value);
@@ -125,6 +129,7 @@ document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addE
 }));
 
 document.querySelector('[data-r02-design]')?.addEventListener('click',()=>{
+  for(const key of ['avatar_position','avatar_vertical','avatar_mobile','nameplate_position','nameplate_vertical','hero_content_vertical','hero_heading_align','hero_eyebrow_align','hero_lead_align','hero_intro_align','hero_claim_align','hero_appointment_align','hero_actions_align','hero_appointment_position','question_layout','question_heading_align','header_brand_align','header_contact_align','footer_text_align','footer_links_align']){const field=editor?.elements.namedItem(key);if(field)field.value='original';}
   const values={hero_background:'original',hero_pattern:'none',hero_gradient_direction:'original',hero_pattern_scale:'100',hero_hotspot_palette:'original',portrait_background:'original',portrait_pattern:'none',portrait_gradient_direction:'original',portrait_pattern_scale:'100',portrait_hotspot_palette:'original',primary_color:'#014ba4',secondary_color:'#041b4a',button_color:'#014ba4',light_background:'#f5f7fa',light_panel:'#ffffff',light_text:'#081b35',theme:'light',font_family:'humanist',font_size:'16',heading_size:'27',corner_radius:'8',button_radius:'8',public_width:'850',header_layout:'split',header_surface:'panel',logo_mode:'logo',footer_layout:'split',footer_surface:'panel'};
   if(!confirm('Originalfarben R02 in die Bearbeitung laden? Noch nicht speichern.'))return;
   for(const [k,v] of Object.entries(values)){const input=editor.elements.namedItem(k);if(input)input.value=v;}

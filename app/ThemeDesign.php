@@ -2,11 +2,12 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/PortalPalette.php';
+require_once __DIR__.'/LandingLayout.php';
 /** Strict token model: no user CSS, external fonts, URLs, markup or scripts. */
 final class ThemeDesign {
     const BASE=['primary_color','secondary_color','theme','density'];
     const EXTRA=['hero_gradient_direction'=>'original','portrait_gradient_direction'=>'original','hero_pattern_scale'=>'100','portrait_pattern_scale'=>'100','hero_hotspot_palette'=>'original','portrait_hotspot_palette'=>'original','hero_background'=>'original','hero_color'=>'#014ba4','hero_end_color'=>'#041b4a','hero_pattern'=>'none','hero_pattern_color'=>'#ffffff','portrait_background'=>'original','portrait_color'=>'#ffffff','portrait_end_color'=>'#f1f3f6','portrait_pattern'=>'none','portrait_pattern_color'=>'#c9d3e2'];
-    const DEFAULT=[...self::EXTRA,...PortalPalette::DEFAULT,
+    const DEFAULT=[...self::EXTRA,...PortalPalette::DEFAULT,...LandingLayout::DEFAULT,
         'primary_color'=>'#1769d2','secondary_color'=>'#0b1f38','theme'=>'system','density'=>'comfortable',
         'light_background'=>'#f5f8fc','light_panel'=>'#ffffff','light_text'=>'#172c45',
         'dark_background'=>'#07111f','dark_panel'=>'#102238','dark_text'=>'#f0f5ff',
@@ -21,7 +22,7 @@ final class ThemeDesign {
     const DIRECTION_OPTIONS=['original'=>'Bisheriger Verlauf','right'=>'Links nach rechts','left'=>'Rechts nach links','bottom'=>'Oben nach unten','top'=>'Unten nach oben','radial'=>'Radial (Mitte nach außen)'];
     const HOTSPOT_PALETTE=['original'=>'Hotspot-Originalfarben','custom'=>'Eigene Farben'];
     const SCALE_FIELDS=['hero_pattern_scale','portrait_pattern_scale'];
-    const OPTIONS=[
+    const OPTIONS=[...LandingLayout::OPTIONS,
         'hero_background'=>self::BACKGROUND_OPTIONS,'portrait_background'=>self::BACKGROUND_OPTIONS,'hero_pattern'=>self::PATTERN_OPTIONS,'portrait_pattern'=>self::PATTERN_OPTIONS,'hero_gradient_direction'=>self::DIRECTION_OPTIONS,'portrait_gradient_direction'=>self::DIRECTION_OPTIONS,'hero_hotspot_palette'=>self::HOTSPOT_PALETTE,'portrait_hotspot_palette'=>self::HOTSPOT_PALETTE,'portal_palette'=>['legacy'=>'Bisheriges Design (unverändert)','custom'=>'Erweiterte Technikportal-Farbpalette'],
         'theme'=>['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],
         'density'=>['comfortable'=>'Komfortabel','compact'=>'Kompakt'],
@@ -39,7 +40,7 @@ final class ThemeDesign {
     ];
     const FONTS=['system'=>'Inter, Segoe UI, Arial, sans-serif','humanist'=>'Segoe UI, Calibri, Arial, sans-serif','geometric'=>'Arial, Helvetica, sans-serif','serif'=>'Georgia, Times New Roman, serif','corporate'=>'SMCorporate, Inter, Segoe UI, Arial, sans-serif'];
     public static function validated(mixed $raw):array {
-        if(is_array($raw))$raw+=self::EXTRA+PortalPalette::DEFAULT;
+        if(is_array($raw))$raw+=self::EXTRA+PortalPalette::DEFAULT+LandingLayout::DEFAULT;
         if(!is_array($raw)||array_diff(array_keys($raw),array_keys(self::DEFAULT))||array_diff(array_keys(self::DEFAULT),array_keys($raw)))throw new \InvalidArgumentException('Design: fehlende oder unbekannte Einstellung.');
         $out=[];
         foreach(self::DEFAULT as $key=>$unused){
