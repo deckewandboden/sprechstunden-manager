@@ -234,7 +234,8 @@ post(admin,page,"modules",**{"modules[]":["consultations","appointments","contac
 page=get(admin,"?page=users")[1]
 post(admin,page,"user_create",email="websecure@example.invalid",password=PASS,role="viewer")
 page=get(admin,"?page=users")[1]
-secure_id=re.search(r'<tr><td>websecure@example.invalid</td>.*?href="\?reset_user=(\d+)"',page,re.S).group(1)
+secure_row=next(row for row in re.findall(r'<tr>.*?</tr>',page,re.S) if 'websecure@example.invalid' in row)
+secure_id=re.search(r'href="\?reset_user=(\d+)"',secure_row).group(1)
 secure=browser()
 post(secure,get(secure)[1],"login",email="websecure@example.invalid",password=PASS)
 account=get(secure,"?page=account")[1]
