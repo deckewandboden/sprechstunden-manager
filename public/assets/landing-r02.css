@@ -299,12 +299,12 @@ html[data-nameplate-position=off] .landing-page .portrait-panel.no-avatar{displa
 html[data-avatar-vertical=top] .landing-page .portrait-image{top:0;bottom:auto;translate:0 0}
 html[data-avatar-vertical=center] .landing-page .portrait-image{top:50%;bottom:auto;translate:0 -50%}
 html[data-avatar-vertical=bottom] .landing-page .portrait-image{top:auto;bottom:0;translate:0 0}
-html[data-nameplate-position=left] .landing-page .portrait-caption{left:16px;right:auto;text-align:left;width:max-content;max-width:calc(100% - 32px);--name-x:0}
+html[data-nameplate-position=left] .landing-page .portrait-caption{left:16px;right:auto;text-align:left;width:max-content;max-width:calc(100% - 32px);--name-x:0px}
 html[data-nameplate-position=center] .landing-page .portrait-caption{left:50%;right:auto;text-align:center;width:max-content;max-width:calc(100% - 32px);--name-x:-50%}
-html[data-nameplate-position=right] .landing-page .portrait-caption{right:16px;left:auto;text-align:right;width:max-content;max-width:calc(100% - 32px);--name-x:0}
-html[data-nameplate-vertical=top] .landing-page .portrait-caption{top:16px;bottom:auto;--name-y:0}
+html[data-nameplate-position=right] .landing-page .portrait-caption{right:16px;left:auto;text-align:right;width:max-content;max-width:calc(100% - 32px);--name-x:0px}
+html[data-nameplate-vertical=top] .landing-page .portrait-caption{top:16px;bottom:auto;--name-y:0px}
 html[data-nameplate-vertical=center] .landing-page .portrait-caption{top:50%;bottom:auto;--name-y:-50%}
-html[data-nameplate-vertical=bottom] .landing-page .portrait-caption{top:auto;bottom:16px;--name-y:0}
+html[data-nameplate-vertical=bottom] .landing-page .portrait-caption{top:auto;bottom:16px;--name-y:0px}
 .landing-page .portrait-caption{translate:var(--name-x,0) var(--name-y,0);overflow-wrap:anywhere}
 html[data-avatar-position=off] .landing-page .portrait-caption,.landing-page .no-avatar .portrait-caption{position:relative;inset:auto;translate:none;width:100%;max-width:100%;padding:0;text-align:center}
 html[data-nameplate-position=left][data-avatar-position=off] .landing-page .portrait-caption,html[data-nameplate-position=left] .landing-page .no-avatar .portrait-caption{text-align:left}
