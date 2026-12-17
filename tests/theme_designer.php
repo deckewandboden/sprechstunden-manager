@@ -21,6 +21,26 @@ $v=$make('viewer');$ed=$make('editor');$a=$make('advisor');$guest=new PortalStor
 ck($theme->get()===ThemeDesign::DEFAULT,'neutral defaults');
 Organization::saveBranding($db,$org,['primary_color'=>'#123456','secondary_color'=>'#654321','theme'=>'dark','density'=>'compact']);
 $old=$theme->get();
+$legacy=array_diff_key(ThemeDesign::DEFAULT,ThemeDesign::EXTRA,\SprechstundenManager\PortalPalette::DEFAULT);
+ck(ThemeDesign::validated($legacy)===ThemeDesign::DEFAULT,'R08.39 theme automatically receives unchanged R02 background defaults');
+ck(count(\SprechstundenManager\PortalPalette::PROFILES)===6,'six original Technikportal presets');
+ck(count(\SprechstundenManager\PortalPalette::LABELS)===21,'21 individual tokens for each display mode');
+foreach(\SprechstundenManager\PortalPalette::PROFILES as $id=>$preset){
+    $configured=ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,$preset['values']));
+    ck(count($preset['values'])===43,'complete two mode palette '.$id);
+    ck(str_contains(\SprechstundenManager\PortalPalette::css($configured),'--tp-nav-active-bg:'),'actual authenticated CSS '.$id);
+    ck($configured['primary_color']===ThemeDesign::DEFAULT['primary_color'],'portal profile does not change public colors '.$id);
+}
+foreach(['none','circles','lines','diagonal','triangles','grid','dots'] as $pattern){
+    $variant=ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['hero_pattern'=>$pattern,'portrait_pattern'=>$pattern,'hero_background'=>'gradient','portrait_background'=>'solid']));
+    ck($variant['hero_pattern']===$pattern&&$variant['portrait_pattern']===$pattern,'independent allowed patterns '.$pattern);
+}
+$portalCSS=\SprechstundenManager\PortalPalette::css(ThemeDesign::DEFAULT);
+ck(str_contains($portalCSS,'--tp-nav-active-bg:#ffd400')&&str_contains($portalCSS,'data-personal-colors="contrast"'),'original high contrast actual tokens');
+ck(str_contains($portalCSS,'data-personal-colors="monochrome"'),'personal monochrome separate from organization');
+ck(\SprechstundenManager\PortalImages::MAX_UPLOAD===10*1024*1024,'image input hard limit 10 MiB');
+ck(\SprechstundenManager\PortalImages::uploadLimit()<=\SprechstundenManager\PortalImages::MAX_UPLOAD,'effective image upload respects application limit');
+
 ck($old['primary_color']==='#123456'&&$old['button_color']==='#123456'&&$old['theme']==='dark','legacy branding carried forward');
 ck(ThemeDesign::validated($old)===$old,'canonical model');
 foreach(ThemeDesign::COLORS as $key){

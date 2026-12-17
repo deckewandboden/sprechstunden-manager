@@ -206,3 +206,23 @@ dialog p{margin:0 0 18px;color:var(--muted)}
 .landing-page .ask-form .field select{background-color:var(--panel)}
 @media(max-width:760px){.landing-page .has-portrait .hero-inner{display:block}.landing-page .portrait-panel{position:relative;inset:auto;clip-path:none}.landing-page .portrait-image{top:auto;bottom:-146px;left:50%;transform:translateX(-50%)}}
 html[data-r02-palette=original] .landing-page .landing-hero{background:radial-gradient(ellipse at 56% 38%,#0765bf 0%,#064b9b 34%,#042961 65%,#04183f 100%)}
+
+/* R08.40: opt-in backgrounds inspired by Hotspot Studio. No change to R02 defaults. */
+html[data-hero-background="solid"] .landing-page .landing-hero{background:var(--hero-custom-start)}
+html[data-hero-background="gradient"] .landing-page .landing-hero{background:radial-gradient(ellipse at 56% 38%,var(--hero-custom-start),var(--hero-custom-end))}
+html[data-portrait-background="solid"] .landing-page .portrait-panel{background:var(--portrait-custom-start)}
+html[data-portrait-background="gradient"] .landing-page .portrait-panel{background:linear-gradient(150deg,var(--portrait-custom-start),var(--portrait-custom-end))}
+html:not([data-portrait-background="original"]) .landing-page .portrait-panel::before,html:not([data-portrait-background="original"]) .landing-page .portrait-panel::after{display:none}
+html:not([data-portrait-background="original"]) .landing-page .portrait-image{mix-blend-mode:normal}
+html:not([data-portrait-background="original"]) .landing-page .portrait-caption{background:var(--portrait-custom-start);color:var(--portrait-custom-ink);padding:6px 9px;border-radius:var(--corner-radius)}
+html:not([data-portrait-background="original"]) .landing-page .portrait-caption span{color:inherit}
+html[data-hero-pattern]:not([data-hero-pattern="none"]) .landing-page .landing-hero::before,html[data-portrait-pattern]:not([data-portrait-pattern="none"]) .landing-page .portrait-panel::before{content:"";position:absolute;inset:0;display:block;width:auto;height:auto;transform:none;z-index:0;pointer-events:none;background-color:transparent;background-image:var(--pattern-image);background-size:var(--pattern-size,40px 40px);opacity:.09}
+.landing-hero{--pattern-ink:var(--hero-pattern-ink)}.portrait-panel{--pattern-ink:var(--portrait-pattern-ink)}
+html[data-portrait-pattern]:not([data-portrait-pattern="none"]) .landing-page .portrait-panel::before{opacity:.26}
+html[data-portrait-pattern]:not([data-portrait-pattern="none"]) .landing-page .portrait-panel::after{display:none}
+html[data-hero-pattern="circles"] .landing-hero,html[data-portrait-pattern="circles"] .portrait-panel{--pattern-image:radial-gradient(circle,transparent 11px,var(--pattern-ink) 12px,transparent 13px);--pattern-size:45px 45px}
+html[data-hero-pattern="lines"] .landing-hero,html[data-portrait-pattern="lines"] .portrait-panel{--pattern-image:repeating-linear-gradient(0deg,transparent 0 17px,var(--pattern-ink) 18px 19px,transparent 20px);--pattern-size:40px 40px}
+html[data-hero-pattern="diagonal"] .landing-hero,html[data-portrait-pattern="diagonal"] .portrait-panel{--pattern-image:repeating-linear-gradient(45deg,transparent 0 17px,var(--pattern-ink) 18px 19px,transparent 20px);--pattern-size:40px 40px}
+html[data-hero-pattern="triangles"] .landing-hero,html[data-portrait-pattern="triangles"] .portrait-panel{--pattern-image:conic-gradient(from 30deg at 50% 20%,transparent 0 120deg,var(--pattern-ink) 120deg 150deg,transparent 150deg 360deg);--pattern-size:48px 42px}
+html[data-hero-pattern="grid"] .landing-hero,html[data-portrait-pattern="grid"] .portrait-panel{--pattern-image:linear-gradient(var(--pattern-ink) 1px,transparent 1px),linear-gradient(90deg,var(--pattern-ink) 1px,transparent 1px);--pattern-size:30px 30px}
+html[data-hero-pattern="dots"] .landing-hero,html[data-portrait-pattern="dots"] .portrait-panel{--pattern-image:radial-gradient(circle,var(--pattern-ink) 1.5px,transparent 2px);--pattern-size:20px 20px}

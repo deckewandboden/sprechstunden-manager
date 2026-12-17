@@ -33,6 +33,8 @@ if(editor&&preview){
     const doc=frame.contentDocument,root=doc?.documentElement;
     if(root&&doc.querySelector('.landing-hero')){
       root.dataset.r02Palette=primary==='#014ba4'&&sidebar==='#041b4a'?'original':'custom';root.dataset.theme=m;root.dataset.headerLayout=get('header_layout');root.dataset.footerLayout=get('footer_layout');
+      for(const key of ['hero_background','hero_pattern','portrait_background','portrait_pattern'])root.setAttribute('data-'+key.replaceAll('_','-'),get(key));
+      Object.assign(props,{'--hero-custom-start':heroColor(color('hero_color')),'--hero-custom-end':heroColor(color('hero_end_color')),'--hero-pattern-ink':color('hero_pattern_color'),'--portrait-custom-start':color('portrait_color'),'--portrait-custom-end':color('portrait_end_color'),'--portrait-pattern-ink':color('portrait_pattern_color'),'--portrait-custom-ink':readable(color('portrait_color'),'#0c3265')});
       for(const [key,value] of Object.entries(props))root.style.setProperty(key,value);
       const logo=doc.querySelector('.brand-logo'),name=doc.querySelector('.public-brand-name');
       if(logo)logo.hidden=get('logo_mode')==='text';if(name)name.hidden=!!logo&&get('logo_mode')==='logo';
@@ -121,8 +123,19 @@ document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addE
 }));
 
 document.querySelector('[data-r02-design]')?.addEventListener('click',()=>{
-  const values={primary_color:'#014ba4',secondary_color:'#041b4a',button_color:'#014ba4',light_background:'#f5f7fa',light_panel:'#ffffff',light_text:'#081b35',theme:'light',font_family:'humanist',font_size:'16',heading_size:'27',corner_radius:'8',button_radius:'8',public_width:'850',header_layout:'split',header_surface:'panel',logo_mode:'logo',footer_layout:'split',footer_surface:'panel'};
+  const values={hero_background:'original',hero_pattern:'none',portrait_background:'original',portrait_pattern:'none',primary_color:'#014ba4',secondary_color:'#041b4a',button_color:'#014ba4',light_background:'#f5f7fa',light_panel:'#ffffff',light_text:'#081b35',theme:'light',font_family:'humanist',font_size:'16',heading_size:'27',corner_radius:'8',button_radius:'8',public_width:'850',header_layout:'split',header_surface:'panel',logo_mode:'logo',footer_layout:'split',footer_surface:'panel'};
   if(!confirm('Originalfarben R02 in die Bearbeitung laden? Noch nicht speichern.'))return;
   for(const [k,v] of Object.entries(values)){const input=editor.elements.namedItem(k);if(input)input.value=v;}
   editor.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('theme-preview-mode').value='light';document.getElementById('theme-preview-mode').dispatchEvent(new Event('change'));
 });
+
+// Corporate profiles are only loaded into the draft; the original R02 layout is untouched.
+document.querySelectorAll('[data-portal-preset]').forEach(button=>button.addEventListener('click',()=>{
+  for(const [key,value] of Object.entries(JSON.parse(button.dataset.portalPreset))){const field=editor?.elements.namedItem(key);if(field)field.value=value;}
+  editor?.dispatchEvent(new Event('input',{bubbles:true}));
+}));
+const personalForm=document.querySelector('form:has(input[name=action][value=personal_preferences])');
+if(personalForm){
+  const root=document.documentElement;const renderPersonal=()=>{const fields=personalForm.elements;const mode=fields.namedItem('mode').value,density=fields.namedItem('density').value;root.dataset.theme=mode==='organization'?root.dataset.companyTheme:mode;root.dataset.personalColors=fields.namedItem('colors').value;root.dataset.density=density==='organization'?root.dataset.companyDensity:density;root.dataset.reducedMotion=fields.namedItem('motion').checked?'1':'0';};
+  personalForm.addEventListener('change',renderPersonal);personalForm.addEventListener('reset',()=>queueMicrotask(renderPersonal));
+}

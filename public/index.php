@@ -92,7 +92,7 @@ try {
         PortalImages::permitted($s,$kind,$owner);
         if($action==='image_upload'){
             $file=$_FILES['image']??null;
-            if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>3145728||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültiger Bild-Upload.');
+            if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>PortalImages::uploadLimit()||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültiger Bild-Upload.');
             $data=file_get_contents($file['tmp_name']);if($data===false)throw new \InvalidArgumentException('Bild nicht lesbar.');
             PortalImages::save($s,$kind,$owner,$data);
         }else PortalImages::remove($s,$kind,$owner);

@@ -35,13 +35,11 @@ final class PersonalPortal {
     public static function apply(array $design,array $prefs):array {
         if($prefs['mode']!=='organization')$design['theme']=$prefs['mode'];
         if($prefs['density']!=='organization')$design['density']=$prefs['density'];
-        if($prefs['colors']==='monochrome')$design=array_replace($design,['primary_color'=>'#475569','secondary_color'=>'#111827','button_color'=>'#475569']);
-        elseif($prefs['colors']==='contrast')$design=array_replace($design,['primary_color'=>'#003694','secondary_color'=>'#000000','light_background'=>'#ffffff','light_panel'=>'#ffffff','light_text'=>'#000000','dark_background'=>'#000000','dark_panel'=>'#101010','dark_text'=>'#ffffff','button_color'=>'#003694']);
         return ThemeDesign::validated($design);
     }
     private static function cards(string $name,string $label,array $values,string $selected):string {
         $h='<fieldset class="personal-choices"><legend>'.V::e($label).'</legend><div class="personal-choice-grid">';
-        foreach($values as $k=>$v)$h.='<label class="personal-choice"><input type="radio" name="'.$name.'" value="'.$k.'"'.($k===$selected?' checked':'').'><span>'.V::e($v).'</span></label>';
+        foreach($values as $k=>$v)$h.='<label class="personal-choice" data-mode-card="'.V::e($k).'"><input type="radio" name="'.$name.'" value="'.$k.'"'.($k===$selected?' checked':'').'><span>'.V::e($v).'</span></label>';
         return $h.'</div></fieldset>';
     }
     public static function render(PortalStore $s):string {
@@ -51,6 +49,6 @@ final class PersonalPortal {
         $fields.=self::cards('colors','Farbdarstellung',['organization'=>'Unternehmen','monochrome'=>'Monochrom','contrast'=>'Hoher Kontrast'],$p['colors']);
         $fields.=self::cards('density','Dichte',['organization'=>'Unternehmensvorgabe','comfortable'=>'Standard','compact'=>'Kompakt'],$p['density']);
         $fields.='<label class="check"><input type="checkbox" name="motion" value="1"'.($p['motion']==='1'?' checked':'').'> Bewegung reduzieren</label>';
-        return V::panel('Mein Profil und persönliches Erscheinungsbild',V::form('personal_preferences',$fields,'Persönliche Einstellungen speichern'));
+        return V::panel('Mein Profil und persönliches Erscheinungsbild','<p>Persönliche Darstellung – unabhängig von Organisation und Landingpage. Änderungen werden sofort als Vorschau angezeigt, aber erst beim Speichern übernommen.</p>'.V::form('personal_preferences',$fields,'Persönliche Einstellungen speichern'));
     }
 }

@@ -3,6 +3,13 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/PortalStore.php';
 final class PortalImages {
+    const MAX_UPLOAD=10*1024*1024;
+    private static function iniBytes(string $name):int {
+        $raw=trim((string)ini_get($name));if($raw===''||$raw==='-1'||$raw==='0')return PHP_INT_MAX;
+        $n=(int)$raw;return $n*match(strtolower(substr($raw,-1))){'g'=>1073741824,'m'=>1048576,'k'=>1024,default=>1};
+    }
+    public static function uploadLimit():int{return max(0,min(self::MAX_UPLOAD,self::iniBytes('upload_max_filesize'),self::iniBytes('post_max_size')===PHP_INT_MAX?PHP_INT_MAX:self::iniBytes('post_max_size')-65536));}
+
     public static function permitted(PortalStore $s,string $kind,int $owner):void {
         if($kind==='organization_logo'){$s->requireRole('administrator');if($owner!==$s->org)throw new PortalDenied('Unbekannte Organisation.');}
         elseif(in_array($kind,['public_avatar','internal_avatar'],true)){
@@ -14,9 +21,9 @@ final class PortalImages {
     }
     public static function normalize(string $data,int $maxDimension=768):string {
         if(!extension_loaded('gd'))throw new \RuntimeException('GD image extension unavailable');
-        if(strlen($data)>3*1024*1024||strlen($data)<16)throw new \InvalidArgumentException('Bild darf höchstens 3 MB groß sein.');
+        if(strlen($data)>self::MAX_UPLOAD||strlen($data)<16)throw new \InvalidArgumentException('Bild darf höchstens 10 MiB groß sein.');
         $size=@getimagesizefromstring($data);
-        if(!$size||!in_array($size['mime'],['image/png','image/jpeg','image/webp'],true)||$size[0]<1||$size[1]<1||$size[0]>3000||$size[1]>3000||$size[0]*$size[1]>4000000)throw new \InvalidArgumentException('Nur PNG, JPEG oder WebP bis 4 Megapixel.');
+        if(!$size||!in_array($size['mime'],['image/png','image/jpeg','image/webp'],true)||$size[0]<1||$size[1]<1||$size[0]>4096||$size[1]>4096||$size[0]*$size[1]>4000000)throw new \InvalidArgumentException('Nur PNG, JPEG oder WebP bis 4 Megapixel.');
         $source=@imagecreatefromstring($data);if(!$source)throw new \InvalidArgumentException('Bilddatei beschädigt.');
         // Decode and re-encode, never serve original metadata or appended content.
         $factor=min(1,$maxDimension/max($size[0],$size[1]));$w=max(1,(int)round($size[0]*$factor));$h=max(1,(int)round($size[1]*$factor));
@@ -60,7 +67,7 @@ final class PortalImages {
         if(extension_loaded('gd')){
             $h.='<form class="form image-upload-form" method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'.PortalView::e(Security::csrf()).'"><input type="hidden" name="action" value="image_upload">';
             foreach($hidden as $k=>$v)$h.='<input type="hidden" name="'.$k.'" value="'.PortalView::e($v).'">';
-            $h.='<label>PNG, JPEG oder WebP (max. 3 MB)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required></label><div class="actions"><button class="save">Bild speichern</button><button type="reset" class="cancel">Abbrechen</button>'.($exists?'<button class="danger" type="submit" name="action" value="image_remove" formnovalidate data-confirm="Wirklich löschen?">Bild entfernen</button>':'').'</div></form>';
+            $h.='<label>PNG, JPEG oder WebP (max. '.PortalView::e(number_format(self::uploadLimit()/1048576,1,',','.')).' MiB gemäß Serverlimit; max. 4 Megapixel)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required></label><div class="actions"><button class="save">Bild speichern</button><button type="reset" class="cancel">Abbrechen</button>'.($exists?'<button class="danger" type="submit" name="action" value="image_remove" formnovalidate data-confirm="Wirklich löschen?">Bild entfernen</button>':'').'</div></form>';
         }else {$h.='<p>Bild-Upload benötigt die PHP-Erweiterung GD.</p>';if($exists)$h.=PortalView::form('image_remove','','Bild entfernen',$hidden,true);}
         return $h.'</div>';
     }

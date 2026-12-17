@@ -83,7 +83,7 @@ final class ThemeDesigner {
         return json_encode(ThemeDesign::template(['format'=>ThemeDesign::FORMAT,'name'=>$name,'design'=>$d]),JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE);
     }
     public static function formDesign(array $f):array {
-        $d=[];foreach(ThemeDesign::DEFAULT as $k=>$v)$d[$k]=$f[$k]??null;
+        $d=[];foreach(ThemeDesign::DEFAULT as $k=>$v)$d[$k]=$f[$k]??((isset(ThemeDesign::EXTRA[$k])||isset(PortalPalette::DEFAULT[$k]))?$v:null);
         return ThemeDesign::validated($d);
     }
     private static function selection(array $f,string $key):int {
@@ -133,7 +133,14 @@ final class ThemeDesigner {
             .self::group($d,'Dunkles Design',['dark_background'=>'Seitenhintergrund','dark_panel'=>'Karten und Formulare','dark_text'=>'Textfarbe'])
             .self::group($d,'Typografie und Layout',['font_family'=>'Schriftfamilie','font_size'=>'Grundschrift','heading_size'=>'Überschrift','corner_radius'=>'Kartenradius','button_radius'=>'Buttonradius','public_width'=>'Landingpage-Breite'])
             .self::group($d,'Header',['header_layout'=>'Ausrichtung','header_surface'=>'Hintergrundtyp','header_color'=>'Eigene Headerfarbe','logo_mode'=>'Logo / Name','header_text'=>'Zusatztext'])
-            .self::group($d,'Footer',['footer_layout'=>'Ausrichtung','footer_surface'=>'Hintergrundtyp','footer_color'=>'Eigene Footerfarbe','footer_text'=>'Eigener Footertext']);
+            .self::group($d,'Footer',['footer_layout'=>'Ausrichtung','footer_surface'=>'Hintergrundtyp','footer_color'=>'Eigene Footerfarbe','footer_text'=>'Eigener Footertext'])
+            .self::group($d,'Hintergründe & Muster – Hauptbereich',['hero_background'=>'Hintergrunddesign','hero_color'=>'Erste Farbe','hero_end_color'=>'Zweite Farbe','hero_pattern'=>'Muster','hero_pattern_color'=>'Musterfarbe'])
+            .self::group($d,'Hintergründe & Muster – Avatar',['portrait_background'=>'Hintergrunddesign','portrait_color'=>'Erste Farbe','portrait_end_color'=>'Zweite Farbe','portrait_pattern'=>'Muster','portrait_pattern_color'=>'Musterfarbe']);
+        $profileOptions=[];foreach(PortalPalette::PROFILES as $id=>$p)$profileOptions[$id]=$p['label'];
+        $profileButtons='';foreach(PortalPalette::PROFILES as $id=>$p)$profileButtons.='<button type="button" class="palette-preset" data-portal-preset="'.V::e(json_encode($p['values'],JSON_THROW_ON_ERROR)).'">'.V::e($p['label']).'</button>';
+        $fields.='<details class="theme-fields"'.($d['portal_palette']==='custom'?' open':'').'><summary>Technikportal: Unternehmensfarbprofile und 42 Farbfelder (nur internes Portal)</summary><div class="theme-field-grid">'.self::field($d,'portal_palette','Farbprofil aktivieren').'</div><div class="theme-actions">'.$profileButtons.'</div>';
+        foreach(['light'=>'Hell','dark'=>'Dunkel'] as $mode=>$label){$keys=[];foreach(PortalPalette::LABELS as $key=>$name)$keys['portal_'.$mode.'_'.$key]=$name;$fields.=self::group($d,$label,$keys);}
+        $fields.='</details>';
         $previewId=$type?:((int)($types[0]['id']??0));
         $preview='<aside class="theme-preview-panel"><h3>Live-Vorschau · Landingpage</h3><div class="theme-preview-switch"><label>Vorschau<select id="theme-preview-mode"><option value="light">Hell</option><option value="dark">Dunkel</option></select></label><label>Ansicht<select id="theme-preview-width"><option value="desktop">Desktop</option><option value="mobile">Mobil</option></select></label></div><div id="theme-preview" class="theme-preview frame-preview"><iframe id="theme-preview-frame" src="?design_preview='.$previewId.'" title="Tatsächliche Landingpage-Vorschau" sandbox="allow-same-origin"></iframe></div><p class="muted" id="theme-contrast-note" role="status">Textfarben werden bei zu geringem Kontrast automatisch angepasst.</p></aside>';
         $form='<form method="post" id="theme-editor" class="theme-editor"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="theme_save"><input type="hidden" name="theme_type" value="'.$type.'"><input type="hidden" name="template_id" value="'.$template.'">'.$fields.'<div class="theme-actions"><button class="save" name="theme_operation" value="save">'.($type?'Designentwurf speichern':'Organisationsdesign speichern').'</button><a class="button danger" href="?page=theme&amp;theme_type='.$type.'">Abbrechen</a></div><fieldset class="theme-fields"><legend>Als Designvorlage speichern</legend>'.V::field('template_name','Vorlagenname',$selected['name']??'','text',false).'<div class="theme-actions"><button name="theme_operation" value="template_new">Neue Vorlage speichern</button>'.($selected?'<button name="theme_operation" value="template_update" data-confirm="Vorlage wirklich überschreiben?">Vorlage aktualisieren</button>':'').'</div></fieldset></form>';
