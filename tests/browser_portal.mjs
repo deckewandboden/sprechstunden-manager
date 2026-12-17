@@ -95,7 +95,7 @@ try{
  const publicLink=await evaluate("[...document.links].find(a=>a.getAttribute('href').startsWith('?public=')).getAttribute('href')");
  await navigate(publicLink);
  check(await evaluate("document.querySelector('.landing-hero h1')!==null && getComputedStyle(document.querySelector('.landing-hero')).backgroundImage.includes('linear-gradient')"),'reference layout restored');
- check(await evaluate("document.querySelector('.landing-hero').getBoundingClientRect().width>=innerWidth-2 && document.querySelectorAll('h1').length===1"),'full-width hero and single page title');
+ check(await evaluate("document.querySelector('.landing-hero').getBoundingClientRect().width>=document.documentElement.clientWidth-2 && document.querySelectorAll('h1').length===1"),'full-width hero and single page title');
  await shot('landing-staging-originalstruktur-desktop');
  await resize(390,844);
  check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2 && document.querySelector('.landing-hero h1').getBoundingClientRect().width<=innerWidth"),'reference landing mobile');
