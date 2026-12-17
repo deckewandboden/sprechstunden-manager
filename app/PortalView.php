@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/ThemeDesign.php';
 require_once __DIR__.'/ThemeFonts.php';
+require_once __DIR__.'/PersonalPortal.php';
 final class PortalView {
     private static string $styleNonce='';
     public static function styleNonce(string $nonce):void{self::$styleNonce=$nonce;}
@@ -43,22 +44,25 @@ final class PortalView {
         $name=$settings['brand_name']??$brand;
         $logo=$s&&PortalImages::exists($s,'organization_logo',$s->org)?'<img class="brand-logo" alt="'.self::e($name).'" src="?image=organization_logo&amp;owner='.$s->org.'">':'';
         $d=$design===null?ThemeDesign::fromSettings($settings):ThemeDesign::validated($design);
+        $personal=$nav&&$s&&$s->actor()&&empty($s->user['mfa_setup_required'])?PersonalPortal::get($s):PersonalPortal::DEFAULT;
+        if($nav)$d=PersonalPortal::apply($d,$personal);
         $nonce=self::$styleNonce!==''?' nonce="'.self::e(self::$styleNonce).'"':'';
         $mask=$hero!==''&&$logo!==''&&is_array($publicContact)&&($publicContact['logo_tint']??'')==='primary';
         if($mask)$logo='<span class="brand-logo brand-mask" role="img" aria-label="'.self::e($name).'"></span>';
         $maskCss=$mask?'.brand-mask{mask:url("?image=organization_logo&owner='.$s->org.'") center/contain no-repeat;-webkit-mask:url("?image=organization_logo&owner='.$s->org.'") center/contain no-repeat;}':'';
 
-        $h='<!doctype html><html lang="de" data-theme="'.self::e($d['theme']).'" data-density="'.self::e($d['density']).'" data-header-layout="'.self::e($d['header_layout']).'" data-footer-layout="'.self::e($d['footer_layout']).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.self::e($title.' – '.$name).'</title><link rel="stylesheet" href="assets/portal.css">'.($hero!==''?'<link rel="stylesheet" href="assets/landing-r02.css">':'').'<style'.$nonce.'>'.ThemeDesign::css($d).ThemeFonts::css($s).$maskCss.'</style>'.($frame?'':'<script defer src="assets/portal.js"></script>').'</head><body'.($hero!==''?' class="landing-page"':'').'>';
+        $h='<!doctype html><html lang="de" data-theme="'.self::e($d['theme']).'" data-density="'.self::e($d['density']).'" data-header-layout="'.self::e($d['header_layout']).'" data-footer-layout="'.self::e($d['footer_layout']).'" data-reduced-motion="'.self::e($personal['motion']).'" data-r02-palette="'.($d['primary_color']==='#014ba4'&&$d['secondary_color']==='#041b4a'?'original':'custom').'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.self::e($title.' – '.$name).'</title><link rel="stylesheet" href="assets/portal.css">'.($hero!==''?'<link rel="stylesheet" href="assets/landing-r02.css">':'').'<style'.$nonce.'>'.ThemeDesign::css($d).ThemeFonts::css($s).$maskCss.'</style>'.($frame?'':'<script defer src="assets/portal.js"></script>').'</head><body'.($hero!==''?' class="landing-page"':'').'>';
         if($nav){
             $h.='<div class="layout"><aside class="sidebar" id="sidebar"><a class="brand" href="?page=dashboard">'.($logo?:self::e($name)).'<small>SprechstundenManager</small></a><nav aria-label="Hauptnavigation">';
             foreach($nav as $group=>$items){$h.='<details open><summary>'.self::e($group).'</summary>';foreach($items as $key=>$label)$h.='<a class="nav-item'.($key===$active?' active':'').'"'.($key===$active?' aria-current="page"':'').' href="?page='.self::e($key).'">'.self::e($label).'</a>';$h.='</details>';}
             $email=$s?->user['email']??'';
             $profile=$s&&$s->actor()?$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$s->actor()]):null;
-            $display=$profile['public_name']??$email;
+            $display=$personal['name']!==''?$personal['name']:($profile['public_name']??$email);
             $parts=preg_split('/[\s.@_\-]+/u',$display,-1,PREG_SPLIT_NO_EMPTY);$initials=mb_strtoupper(mb_substr($parts[0]??'?',0,1).mb_substr($parts[1]??'',0,1));
             $role=$s?->user['roles'][0]??'';$roleLabel=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Leser'][$role]??'';
             $userPhoto=$s&&$s->actor()&&empty($s->user['mfa_setup_required'])&&PortalImages::exists($s,'internal_avatar',$s->actor())?'<img class="account-avatar" alt="" src="?image=internal_avatar&amp;owner='.$s->actor().'">':'<span class="avatar account-avatar" aria-hidden="true">'.self::e($initials).'</span>';
-            $h.='</nav><div class="sidebar-footer"><span>'.self::e($name).'</span><small>SprechstundenManager</small></div></aside><div class="workspace"><header class="topbar"><button type="button" id="nav-toggle" aria-controls="sidebar" aria-expanded="false">☰ Menü</button><strong class="topbar-page">'.self::e($title).'</strong><details class="user-menu"><summary class="user-menu-trigger">'.$userPhoto.'<span class="user-data"><strong>'.self::e($display).'</strong><span>'.self::e($roleLabel).'</span></span><span class="user-menu-chevron" aria-hidden="true">⌄</span></summary><div class="user-menu-dropdown"><div class="user-menu-heading"><strong>'.self::e($display).'</strong><span>Persönlicher Bereich</span></div><a href="?page=account">Meine Einstellungen</a>'.($s&&$s->role('administrator','advisor')&&$s->enabled('appointments')?'<a href="?page=bookings">Meine Beratungstermine</a>':'').self::form('logout','','Abmelden').'</div></details></header><main id="main"><h1>'.self::e($title).'</h1>';
+            $search=$s&&empty($s->user['mfa_setup_required'])&&$s->role('administrator')&&$s->enabled('contacts')?'<form class="global-search" method="get" role="search"><input type="hidden" name="page" value="contacts"><input type="search" name="q" maxlength="190" required placeholder="Kontakt oder E-Mail suchen …" aria-label="Kontakte durchsuchen"><button type="submit">Suchen</button></form>':'<strong class="topbar-page">'.self::e($title).'</strong>';
+            $h.='</nav><div class="sidebar-footer"><span>'.self::e($name).'</span><small>SprechstundenManager</small></div></aside><div class="workspace"><header class="topbar"><button type="button" id="nav-toggle" aria-controls="sidebar" aria-expanded="false">☰ Menü</button>'.$search.'<details class="user-menu"><summary class="user-menu-trigger">'.$userPhoto.'<span class="user-data"><strong>'.self::e($display).'</strong><span>'.self::e($roleLabel).'</span></span><span class="user-menu-chevron" aria-hidden="true">⌄</span></summary><div class="user-menu-dropdown"><div class="user-menu-heading"><strong>'.self::e($display).'</strong><span>Persönlicher Bereich</span></div><a href="?page=account">Meine Einstellungen</a>'.($s&&$s->role('administrator','advisor')&&$s->enabled('appointments')?'<a href="?page=bookings">Meine Beratungstermine</a>':'').self::form('logout','','Abmelden').'</div></details></header><main id="main"><h1>'.self::e($title).'</h1>';
         }else {
             $publicBrand=($logo&&$d['logo_mode']==='text'?str_replace(['<img ','<span '],['<img hidden ','<span hidden '],$logo):$logo).'<span class="public-brand-name"'.($logo&&$d['logo_mode']==='logo'?' hidden':'').'>'.self::e($name).'</span>';
             if($hero!==''&&is_array($publicContact)){

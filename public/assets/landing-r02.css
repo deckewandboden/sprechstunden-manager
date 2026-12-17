@@ -205,3 +205,4 @@ dialog p{margin:0 0 18px;color:var(--muted)}
 .landing-page .field textarea{background-color:var(--panel)}
 .landing-page .ask-form .field select{background-color:var(--panel)}
 @media(max-width:760px){.landing-page .has-portrait .hero-inner{display:block}.landing-page .portrait-panel{position:relative;inset:auto;clip-path:none}.landing-page .portrait-image{top:auto;bottom:-146px;left:50%;transform:translateX(-50%)}}
+html[data-r02-palette=original] .landing-page .landing-hero{background:radial-gradient(ellipse at 56% 38%,#0765bf 0%,#064b9b 34%,#042961 65%,#04183f 100%)}

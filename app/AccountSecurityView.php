@@ -37,7 +37,8 @@ final class AccountSecurityView {
                 $images.=PortalImages::form($s,'public_avatar',$id,'Landingpage-Avatar','account');
                 $profile=V::panel('Öffentliches Profil',PortalController::profileFields($s,$id,'account'));
             }
-            $h=V::panel('Profilbild & Avatar','<div class="image-grid">'.$images.'</div>').$profile.$h;
+            $work=$s->role('administrator','advisor')&&$s->enabled('calendar')?V::panel('Mein Arbeitsprofil','<p>Arbeitszeiten, Abwesenheiten und Kalender verwalten.</p><a class="button" href="?page=calendar">Arbeitszeiten &amp; Kalender</a>'):'';
+            $h=V::panel('Profilbild & Avatar','<div class="image-grid">'.$images.'</div>').PersonalPortal::render($s).$work.$profile.$h;
         }
         return $h;
     }

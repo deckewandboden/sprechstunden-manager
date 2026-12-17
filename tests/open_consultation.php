@@ -60,4 +60,15 @@ ck(str_contains($c->publicPage(0,true,'',true),'reference-question'),'reference 
 ck(\SprechstundenManager\LandingReference::clean(['header_phone'=>'+49 2732 59 28 0'])['header_phone']==='+49 2732 59 28 0','public header telephone');
 deny(fn()=>\SprechstundenManager\LandingReference::clean(['header_site'=>'javascript:alert(1)']),'unsafe header link denied');
 deny(fn()=>\SprechstundenManager\LandingReference::clean(['logo_tint'=>'invalid']),'unknown logo tint denied');
+$prefs=['name'=>'Persönlicher CI Name','mode'=>'dark','colors'=>'contrast','density'=>'compact','motion'=>'1'];
+$c->act('personal_preferences',$prefs);
+ck(\SprechstundenManager\PersonalPortal::get($s)===$prefs,'personal values saved');
+ck(\SprechstundenManager\PersonalPortal::get($viewer)===\SprechstundenManager\PersonalPortal::DEFAULT,'preferences isolated by user');
+ck(str_contains($c->page('account'),'data-theme="dark"')&&str_contains($c->page('account'),'data-reduced-motion="1"'),'personal theme actually applied');
+ck(!str_contains($pc->publicPage($type),'Persönlicher CI Name'),'private personal name not public');
+ck(!str_contains((new ConfigurationTransfer($s))->export(),'Persönlicher CI Name'),'private settings not transferred');
+deny(fn()=>\SprechstundenManager\PersonalPortal::save($guest,$prefs),'anonymous preferences denied');
+deny(fn()=>\SprechstundenManager\PersonalPortal::validate(array_replace($prefs,['mode'=>'unknown'])),'unsupported personal mode denied');
+ck(str_contains($c->page('contacts','',false,['q'=>'missing-ci-name']),'0 Treffer'),'server-side global search');
+deny(fn()=>(new PortalController($viewer))->page('contacts','',false,['q'=>'test']),'viewer global search denied');
 echo "Open consultation and profile: $n checks PASS\n";

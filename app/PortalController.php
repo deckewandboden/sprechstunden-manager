@@ -14,6 +14,7 @@ require_once __DIR__.'/ConfigurationTransfer.php';
 require_once __DIR__.'/ThemeDesigner.php';
 require_once __DIR__.'/GraphSetup.php';
 require_once __DIR__.'/LandingReference.php';
+require_once __DIR__.'/PersonalPortal.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -71,7 +72,7 @@ final class PortalController {
             'calendar'=>$this->calendar($filters),
             'bookings'=>$this->bookings(),
             'questions'=>$this->questions(),
-            'contacts'=>$this->contacts(),
+            'contacts'=>$this->contacts($filters),
             'reminders'=>$this->reminders(),
             'integrations'=>$this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[]):V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>'),
             'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
@@ -207,15 +208,16 @@ final class PortalController {
         return $this->list('Eingang',['Kontakt','Typ','Frage','Status','Aktion'],array_map(function($r)use($s){$f=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$r['status']);if($s->role('administrator'))$f.=V::select('advisor','Zuweisung',[0=>'Unverändert']+$this->advisors(),$r['advisor_id']??0);
             return [V::e($r['display_name']).'<br>'.V::e($r['email']),V::e($r['type_name']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div><p><a href="?question_detail='.(int)$r['id'].'">Frage bearbeiten</a></p>',V::badge($r['status']),V::form('question',$f,'Speichern',['id'=>$r['id']])];},$rows));
     }
-    private function contacts():string{
-        $s=$this->s;$rows=$s->rows('SELECT c.id,c.display_name,c.email,a.archived_at,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? ORDER BY c.display_name LIMIT 500',[$s->org]);
+    private function contacts(array $filters=[]):string{
+        $s=$this->s;$q=$filters['q']??'';if(!is_string($q))throw new \InvalidArgumentException('Ungültige Suche.');$q=PortalStore::text($q,190,false);$query=$q!==''?' AND (LOCATE(?,c.display_name)>0 OR LOCATE(?,c.email)>0)':'';
+        $rows=$s->rows('SELECT c.id,c.display_name,c.email,a.archived_at,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=?'.$query.' ORDER BY c.display_name LIMIT 500',[$s->org,...($q!==''?[$q,$q]:[])]);
         $active=[];$archived=[];
         foreach($rows as $r){
             $base=[V::e($r['display_name']),V::e($r['email']),V::e($r['bookings']),V::e($r['questions'])];
             if($r['archived_at']!==null)$archived[]=[...$base,V::e($r['archived_at']),V::form('contact_restore','','Reaktivieren',['id'=>$r['id']])];
             else $active[]=[...$base,V::form('contact_rename',V::field('name','Name',$r['display_name']),'Speichern',['id'=>$r['id']]).V::form('contact_archive','','Archivieren',['id'=>$r['id']],true)];
         }
-        return V::panel('Kontakt anlegen',V::form('contact_create',V::field('name','Name').V::field('email','E-Mail','','email')).'<a href="?export=contacts">Aktive Kontakte als CSV exportieren</a>')
+        return ($q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.count($rows).' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'').V::panel('Kontakt anlegen',V::form('contact_create',V::field('name','Name').V::field('email','E-Mail','','email')).'<a href="?export=contacts">Aktive Kontakte als CSV exportieren</a>')
         .$this->list('Aktive Kontakte',['Name','E-Mail','Buchungen','Fragen','Aktion'],$active)
         .$this->list('Archivierte Kontakte',['Name','E-Mail','Buchungen','Fragen','Archiviert (UTC)','Aktion'],$archived);
     }
@@ -303,7 +305,7 @@ final class PortalController {
         $page=match($action){
             'modules'=>'modules','organization','branding'=>'organization','user_create','user_active','user_role'=>'users',
             'type_create','type_update','type_active','type_delete','type_policy','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'types',
-            'landing_save','landing_unpublish','landing_restore'=>'landing','profile'=>'profiles','profile_self'=>'account',
+            'landing_save','landing_unpublish','landing_restore'=>'landing','profile'=>'profiles','profile_self','personal_preferences'=>'account',
             'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
             'question','question_note','question_answer'=>'questions','contact_create','contact_rename','contact_archive','contact_restore'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
@@ -351,6 +353,7 @@ final class PortalController {
                 $s->saveLanding($i('id'),$draft,$str('publish')==='1');break;
             case 'landing_restore':$s->restoreLanding($i('id'),$i('version'));break;
             case 'landing_unpublish':$s->transaction(function()use($s,$i){$id=$i('id');$s->type($id);$previous=$s->one('SELECT published_json,published_at FROM landing_pages WHERE type_id=?',[$id]);if(!empty($previous['published_json'])&&!$s->one('SELECT id FROM landing_versions WHERE type_id=? AND organization_id=? LIMIT 1',[$id,$s->org]))$s->run('INSERT INTO landing_versions(type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?)',[$id,$s->org,$s->actor(),$previous['published_json'],$previous['published_at']]);$s->run('UPDATE landing_pages SET published_json=NULL,published_at=NULL WHERE type_id=?',[$id]);$s->audit('landing.unpublished','type',$id);});break;
+            case 'personal_preferences':PersonalPortal::save($s,['name'=>$str('name'),'mode'=>$str('mode'),'colors'=>$str('colors'),'density'=>$str('density'),'motion'=>$str('motion')==='1'?'1':'0']);break;
             case 'profile':case 'profile_self':$s->transaction(function()use($s,$str,$i,$action){$id=$i('id');if($action==='profile_self'&&$id!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');self::profilePermit($s,$id);$email=$str('email')!==''?ContactInput::email($str('email')):'';$s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,public_phone,bio,published) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_name=VALUES(public_name),public_email=VALUES(public_email),public_phone=VALUES(public_phone),bio=VALUES(bio),published=VALUES(published)',[$id,ContactInput::name($str('name')),$email,PortalStore::text($str('phone'),80,false),PortalStore::text($str('bio'),5000,false),(int)($str('published')==='1')]);$s->audit('profile.updated','user',$id);});break;
             case 'hours_add':$s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'));break;
             case 'hours_remove':$s->removeHours($i('id'));break;

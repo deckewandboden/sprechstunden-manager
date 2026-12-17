@@ -12,21 +12,21 @@ final class PortalImages {
         }
         else throw new \InvalidArgumentException('Ungültiger Bildtyp.');
     }
-    public static function normalize(string $data):string {
+    public static function normalize(string $data,int $maxDimension=768):string {
         if(!extension_loaded('gd'))throw new \RuntimeException('GD image extension unavailable');
         if(strlen($data)>3*1024*1024||strlen($data)<16)throw new \InvalidArgumentException('Bild darf höchstens 3 MB groß sein.');
         $size=@getimagesizefromstring($data);
         if(!$size||!in_array($size['mime'],['image/png','image/jpeg','image/webp'],true)||$size[0]<1||$size[1]<1||$size[0]>3000||$size[1]>3000||$size[0]*$size[1]>4000000)throw new \InvalidArgumentException('Nur PNG, JPEG oder WebP bis 4 Megapixel.');
         $source=@imagecreatefromstring($data);if(!$source)throw new \InvalidArgumentException('Bilddatei beschädigt.');
         // Decode and re-encode, never serve original metadata or appended content.
-        $factor=min(1,768/max($size[0],$size[1]));$w=max(1,(int)round($size[0]*$factor));$h=max(1,(int)round($size[1]*$factor));
+        $factor=min(1,$maxDimension/max($size[0],$size[1]));$w=max(1,(int)round($size[0]*$factor));$h=max(1,(int)round($size[1]*$factor));
         $target=imagecreatetruecolor($w,$h);imagealphablending($target,false);imagesavealpha($target,true);
         imagecopyresampled($target,$source,0,0,0,0,$w,$h,$size[0],$size[1]);
         ob_start();imagepng($target,null,6);$png=ob_get_clean();imagedestroy($source);imagedestroy($target);
         if(!is_string($png)||strlen($png)>4194304)throw new \InvalidArgumentException('Bild konnte nicht verarbeitet werden.');return $png;
     }
     public static function save(PortalStore $s,string $kind,int $owner,string $bytes):void {
-        self::permitted($s,$kind,$owner);$png=self::normalize($bytes);
+        self::permitted($s,$kind,$owner);$png=self::normalize($bytes,$kind==='internal_avatar'?768:2048);
         $s->transaction(function()use($s,$kind,$owner,$png){
             self::permitted($s,$kind,$owner);
             $s->run("INSERT INTO portal_images(organization_id,owner_id,kind,mime,image_data,updated_at) VALUES(?,?,?,'image/png',?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE image_data=VALUES(image_data),mime=VALUES(mime),updated_at=VALUES(updated_at)",[$s->org,$owner,$kind,$png]);

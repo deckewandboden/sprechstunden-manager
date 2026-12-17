@@ -32,7 +32,7 @@ if(editor&&preview){
     const props={'--hero-end':heroColor(primary),'--background':bg,'--panel':panel,'--body-ink':readable(bg,text),'--text':readable(panel,text),'--primary':primary,'--primary-ink':readable(primary,'#ffffff'),'--sidebar':sidebar,'--sidebar-ink':readable(sidebar,'#ffffff'),'--link':readable(panel,primary),'--body-link':readable(bg,primary),'--button-color':button,'--button-ink':readable(button,'#ffffff'),'--header-bg':header,'--header-ink':readable(header,'#ffffff'),'--footer-bg':footer,'--footer-ink':readable(footer,text),'--theme-font':fonts[get('font_family')]||fonts.system,'--base-size':px('font_size',['14','15','16','17','18'],15),'--heading-size':px('heading_size',['24','27','30','34','38'],27),'--corner-radius':px('corner_radius',['0','4','8','12','16','24'],8),'--button-radius':px('button_radius',['0','4','6','8','12','24','999'],6),'--public-width':px('public_width',['640','850','1024','1200'],850),'--muted':readable(panel,m==='dark'?'#b3c2d6':'#52647a'),'--line':readable(panel,m==='dark'?'#304760':'#dce4ef')+'40'};
     const doc=frame.contentDocument,root=doc?.documentElement;
     if(root&&doc.querySelector('.landing-hero')){
-      root.dataset.theme=m;root.dataset.headerLayout=get('header_layout');root.dataset.footerLayout=get('footer_layout');
+      root.dataset.r02Palette=primary==='#014ba4'&&sidebar==='#041b4a'?'original':'custom';root.dataset.theme=m;root.dataset.headerLayout=get('header_layout');root.dataset.footerLayout=get('footer_layout');
       for(const [key,value] of Object.entries(props))root.style.setProperty(key,value);
       const logo=doc.querySelector('.brand-logo'),name=doc.querySelector('.public-brand-name');
       if(logo)logo.hidden=get('logo_mode')==='text';if(name)name.hidden=!!logo&&get('logo_mode')==='logo';
@@ -119,3 +119,10 @@ document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addE
   };for(const [k,v] of Object.entries(values)){const input=form.elements.namedItem(k);if(input)input.value=v;}
   const publish=form.elements.namedItem('publish');if(publish)publish.checked=false;
 }));
+
+document.querySelector('[data-r02-design]')?.addEventListener('click',()=>{
+  const values={primary_color:'#014ba4',secondary_color:'#041b4a',button_color:'#014ba4',light_background:'#f5f7fa',light_panel:'#ffffff',light_text:'#081b35',theme:'light',font_family:'humanist',font_size:'16',heading_size:'27',corner_radius:'8',button_radius:'8',public_width:'850',header_layout:'split',header_surface:'panel',logo_mode:'logo',footer_layout:'split',footer_surface:'panel'};
+  if(!confirm('Originalfarben R02 in die Bearbeitung laden? Noch nicht speichern.'))return;
+  for(const [k,v] of Object.entries(values)){const input=editor.elements.namedItem(k);if(input)input.value=v;}
+  editor.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('theme-preview-mode').value='light';document.getElementById('theme-preview-mode').dispatchEvent(new Event('change'));
+});

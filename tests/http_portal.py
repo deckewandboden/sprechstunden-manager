@@ -58,6 +58,11 @@ dashboard=post(admin,get(admin)[1],"login",email="webadmin@example.invalid",pass
 check("Dashboard" in dashboard and "CI Webspace" in dashboard, "Admin authenticated")
 account=get(admin,"?page=account")[1]
 check('"internal_avatar"' in account and '"public_avatar"' in account and 'Profilbild &amp; Avatar' in account,"Own images available with consultations disabled")
+personal=dict(name="CI Internal Name",mode="dark",colors="contrast",density="compact",motion="1")
+account=post(admin,account,"personal_preferences",**personal)
+check('data-theme="dark"' in account and 'data-density="compact"' in account and 'data-reduced-motion="1"' in account,"Personal choices applied independently")
+account=post(admin,account,"personal_preferences",name="",mode="organization",colors="organization",density="organization",motion="0")
+check('data-reduced-motion="0"' in account,"Personal default restored")
 status,frame,headers=get(admin,"?design_preview=0")
 check(status==200 and "Nächste Sprechstunde" in frame and "landing-hero" in frame,"Original reference preview before any configuration")
 check("frame-ancestors 'self'" in headers["Content-Security-Policy"] and "form-action 'none'" in headers["Content-Security-Policy"],"Only authenticated preview allows same-origin framing, no submit")
