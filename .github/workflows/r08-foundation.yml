@@ -129,16 +129,7 @@ jobs:
           sudo mariadb-dump --single-transaction sm_web_test portal_image_files > "$filebackup/image-paths.sql"
           sudo mariadb sm_restore_test < "$filebackup/image-paths.sql"
           sudo mariadb -Nse "SELECT file_path, byte_count, sha256 FROM sm_restore_test.portal_image_files ORDER BY file_path" > "$filebackup/metadata.tsv"
-          while IFS=
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: portal-staging-evidence
-          path: |
-            /tmp/sm-browser/*.png
-            dist/*.zip
-          if-no-files-found: warn
-\t' read -r path size sha; do
+          while IFS=$'\t' read -r path size sha; do
             test "$(stat -c '%s' "private/$path")" = "$size"
             test "$(stat -c '%s' "$filebackup/$path")" = "$size"
             test "$(sha256sum "private/$path" | cut -d' ' -f1)" = "$sha"
