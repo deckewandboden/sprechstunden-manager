@@ -10,7 +10,7 @@ final class ThemeDesign {
         'dark_background'=>'#07111f','dark_panel'=>'#102238','dark_text'=>'#f0f5ff',
         'button_color'=>'#1769d2','font_family'=>'system','font_size'=>'15','heading_size'=>'27',
         'corner_radius'=>'8','button_radius'=>'6','public_width'=>'850',
-        'header_layout'=>'left','header_surface'=>'sidebar','header_color'=>'#0b1f38','logo_mode'=>'both',
+        'header_layout'=>'left','header_surface'=>'panel','header_color'=>'#0b1f38','logo_mode'=>'both',
         'header_text'=>'','footer_layout'=>'left','footer_surface'=>'panel','footer_color'=>'#0b1f38','footer_text'=>''
     ];
     const COLORS=['primary_color','secondary_color','light_background','light_panel','light_text','dark_background','dark_panel','dark_text','button_color','header_color','footer_color'];
@@ -24,7 +24,7 @@ final class ThemeDesign {
         'button_radius'=>[0=>'Rechteckig',4=>'4 px',6=>'6 px',8=>'8 px',12=>'12 px',24=>'24 px',999=>'Pille'],
         'public_width'=>[640=>'Schmal · 640 px',850=>'Standard · 850 px',1024=>'Breit · 1024 px',1200=>'Groß · 1200 px'],
         'header_layout'=>['left'=>'Links','center'=>'Zentriert','split'=>'Logo und Zusatztext getrennt'],
-        'header_surface'=>['sidebar'=>'Navigation / Sidebar','custom'=>'Eigene Farbe'],
+        'header_surface'=>['panel'=>'Kartenfarbe (Standard)','sidebar'=>'Navigation / Sidebar','custom'=>'Eigene Farbe'],
         'logo_mode'=>['both'=>'Logo und Name','logo'=>'Nur Logo (Name als Ersatz)','text'=>'Nur Name'],
         'footer_layout'=>['left'=>'Links','center'=>'Zentriert','split'=>'Text und Hinweise getrennt'],
         'footer_surface'=>['panel'=>'Kartenfarbe','sidebar'=>'Navigation / Sidebar','custom'=>'Eigene Farbe']
@@ -72,13 +72,21 @@ final class ThemeDesign {
         if(self::contrast($background,$preferred)>=4.5)return $preferred;
         return self::contrast($background,'#000000')>=self::contrast($background,'#ffffff')?'#000000':'#ffffff';
     }
+    private static function heroColor(string $primary):string {
+        if(self::contrast($primary,'#ffffff')>=4.5)return $primary;
+        for($n=9;$n>=0;$n--){$ratio=$n/10;
+            $hex='#';foreach([1,3,5] as $i)$hex.=sprintf('%02x',(int)round(hexdec(substr($primary,$i,2))*$ratio+hexdec(substr('#081b3e',$i,2))*(1-$ratio)));
+            if(self::contrast($hex,'#ffffff')>=4.5)return $hex;
+        }return '#081b3e';
+    }
     public static function palette(array $d,string $mode):array {
         $d=self::validated($d);if(!in_array($mode,['light','dark'],true))throw new \InvalidArgumentException('Ungültiger Theme-Modus.');
         $bg=$d[$mode.'_background'];$panel=$d[$mode.'_panel'];$text=$d[$mode.'_text'];
-        $header=$d['header_surface']==='custom'?$d['header_color']:$d['secondary_color'];
+        $header=match($d['header_surface']){'custom'=>$d['header_color'],'panel'=>$panel,default=>$d['secondary_color']};
         $footer=match($d['footer_surface']){'sidebar'=>$d['secondary_color'],'custom'=>$d['footer_color'],default=>$panel};
         $sideInk=self::ink($d['secondary_color'],'#ffffff');
         return [
+            '--hero-end'=>self::heroColor($d['primary_color']),
             '--primary'=>$d['primary_color'],'--primary-ink'=>self::ink($d['primary_color'],'#ffffff'),
             '--sidebar'=>$d['secondary_color'],'--sidebar-ink'=>$sideInk,'--sidebar-hover'=>$sideInk==='#ffffff'?'#ffffff24':'#00000014',
             '--background'=>$bg,'--panel'=>$panel,'--text'=>self::ink($panel,$text),'--body-ink'=>self::ink($bg,$text),

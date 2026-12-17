@@ -70,11 +70,12 @@ post(admin,policy_page,"type_policy",422,**{**policy,"horizon_days":"0"})
 policy_page=post(admin,get(admin,"?page=types")[1],"type_policy",**policy)
 check('name="buffer_minutes" type="number" value="10"' in policy_page,"Booking policy persisted")
 
-fields=dict(id=type_id,title="Web public title",intro="CI introduction",privacy="https://example.invalid/privacy",imprint="https://example.invalid/imprint",publish="1")
+fields=dict(id=type_id,title="Web public title",intro="CI introduction",lead="CI subtitle",claim="CI claim",privacy="https://example.invalid/privacy",imprint="https://example.invalid/imprint",publish="1")
 post(admin,page,"landing_save",**fields)
 guest=browser()
 status,landing,_=get(guest,"?public="+type_id)
 check(status==200 and "Web public title" in landing,"Public landing available")
+check('class="landing-hero"' in landing and "CI subtitle" in landing and "CI claim" in landing,"Original hero structure and editable text rendered")
 check("webadvisor@example.invalid" not in landing and "webadmin@example.invalid" not in landing, "Login emails not exposed")
 calendar=get(admin,"?page=calendar")[1]
 advisor_id=re.search(r'<select name="advisor" required><option value="(\d+)"',calendar).group(1)

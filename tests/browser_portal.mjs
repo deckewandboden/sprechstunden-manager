@@ -28,9 +28,10 @@ try{
  check(true,'real browser login');
  for(const width of [320,390,768,1366,1920]){
    await resize(width,900);
-   for(const page of ['dashboard','organization','types','bookings','calendar','questions','contacts','landing','reports']){
+   for(const page of ['dashboard','organization','types','bookings','calendar','questions','contacts','landing','reports','users','modules','profiles','reminders','audit','account','configuration']){
       await navigate('?page='+page);
       check(await evaluate("document.querySelector('h1')!==null && document.documentElement.scrollWidth <= innerWidth+2"),page+' no viewport overflow '+width);
+      check(await evaluate("[...document.querySelectorAll('td .cell-content')].every(e=>e.scrollWidth<=e.clientWidth+2)"),page+' cell content fits '+width);
       if(width===390&&['dashboard','bookings','landing'].includes(page))await shot(page+'-'+width);
       if(width===1366&&['organization','calendar','questions'].includes(page))await shot(page+'-'+width);
    }
@@ -93,6 +94,13 @@ try{
  await navigate('?page=landing');
  const publicLink=await evaluate("[...document.links].find(a=>a.getAttribute('href').startsWith('?public=')).getAttribute('href')");
  await navigate(publicLink);
+ check(await evaluate("document.querySelector('.landing-hero h1')!==null && getComputedStyle(document.querySelector('.landing-hero')).backgroundImage.includes('linear-gradient')"),'reference layout restored');
+ check(await evaluate("document.querySelector('.landing-hero').getBoundingClientRect().width>=innerWidth-2 && document.querySelectorAll('h1').length===1"),'full-width hero and single page title');
+ await shot('landing-staging-originalstruktur-desktop');
+ await resize(390,844);
+ check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2 && document.querySelector('.landing-hero h1').getBoundingClientRect().width<=innerWidth"),'reference landing mobile');
+ await shot('landing-staging-originalstruktur-mobile');
+ await resize(1366,900);
  check(await evaluate("!document.querySelector('[data-step=\"1\"]').hidden && document.querySelector('[data-step=\"2\"]').hidden"),'question wizard starts at contact step');
  await evaluate("document.querySelector('.step-next').click()");
  check(await evaluate("document.querySelector('[data-step=\"2\"]').hidden"),'question wizard validates contact');
@@ -129,7 +137,7 @@ try{
  check(true,'corporate font choice restored');
  // Theme designer: real controls, live preview, mobile widths, separate draft and published output.
  await resize(1366,900);await navigate('?page=theme');
- check(await evaluate("document.querySelector('#theme-editor')!==null && document.querySelector('#theme-preview')!==null"),'designer and live preview available');
+ check(await evaluate("document.querySelector('.theme-preview-hero')!==null && document.querySelector('#theme-editor')!==null && document.querySelector('#theme-preview')!==null"),'designer and live preview available');
  await evaluate("(()=>{const f=document.querySelector('#theme-editor');f.elements.namedItem('light_background').value='#ffeecc';f.elements.namedItem('light_panel').value='#112233';f.elements.namedItem('font_family').value='serif';f.elements.namedItem('header_text').value='Live preview only';f.elements.namedItem('button_color').value='#ffee00';f.dispatchEvent(new Event('input',{bubbles:true}));})()");
  await evaluate("document.querySelector('#theme-preview-mode').value='light';document.querySelector('#theme-preview-mode').dispatchEvent(new Event('change'))");
  check(await evaluate("getComputedStyle(document.querySelector('#theme-preview')).backgroundColor==='rgb(255, 238, 204)'"),'live changing page background');
@@ -156,10 +164,10 @@ try{
  check(await evaluate("document.querySelector('.header-text').textContent==='Browser draft only' && document.documentElement.dataset.headerLayout==='center'"),'actual preview header design saved');
  check(await evaluate("getComputedStyle(document.querySelector('main.public')).maxWidth==='640px' && getComputedStyle(document.documentElement).fontFamily.includes('Georgia')"),'actual preview width and font');
  check(await evaluate("document.querySelector('.public-footer').textContent.includes('Browser footer') && document.querySelector('.public-legal').textContent.includes('Impressum')"),'custom footer preserves legal links');
- await shot('theme-landing-desktop');
+ await shot('qa-theme-override-landing-desktop');
  await resize(390,844);
  check(await evaluate("document.documentElement.scrollWidth<=innerWidth+2"),'custom landing responsive');
- await shot('theme-landing-mobile');
+ await shot('qa-theme-override-landing-mobile');
  await navigate('?public='+publicId);
  check(await evaluate("!document.body.innerText.includes('Browser draft only')"),'unpublished theme isolated from public page');
  // Verify the live setup form in real Chromium without sending Microsoft requests.

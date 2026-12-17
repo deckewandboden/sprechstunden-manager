@@ -42,6 +42,7 @@ foreach(['light','dark'] as $mode){
     $p=ThemeDesign::palette($design,$mode);
     foreach([['--text','--panel'],['--body-ink','--background'],['--muted','--panel'],['--link','--panel'],['--body-link','--background'],['--primary-ink','--primary'],['--sidebar-ink','--sidebar'],['--button-ink','--button-color'],['--header-ink','--header-bg'],['--footer-ink','--footer-bg']] as [$ink,$bg])
         ck(ThemeDesign::contrast($p[$ink],$p[$bg])>=4.5,$mode.' readable '.$ink);
+    ck(ThemeDesign::contrast($p['--hero-end'],'#ffffff')>=4.5,$mode.' readable hero');
     ck($p['--base-size']==='17px'&&$p['--heading-size']==='34px'&&$p['--public-width']==='1024px','layout values in '.$mode);
 }
 $css=ThemeDesign::css($design);

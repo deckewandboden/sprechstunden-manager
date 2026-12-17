@@ -4,6 +4,11 @@ function luminance(color){
   return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
 }
 function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+function heroColor(primary){
+  if(contrast(primary,'#ffffff')>=4.5)return primary;
+  for(let n=9;n>=0;n--){const ratio=n/10;const hex='#'+[1,3,5].map(i=>Math.round(parseInt(primary.slice(i,i+2),16)*ratio+parseInt('#081b3e'.slice(i,i+2),16)*(1-ratio)).toString(16).padStart(2,'0')).join('');if(contrast(hex,'#ffffff')>=4.5)return hex;}
+  return '#081b3e';
+}
 function readable(bg,preferred){return contrast(bg,preferred)>=4.5?preferred:contrast(bg,'#000000')>=contrast(bg,'#ffffff')?'#000000':'#ffffff';}
 const editor=document.getElementById('theme-editor');
 const preview=document.getElementById('theme-preview');
@@ -14,10 +19,10 @@ if(editor&&preview){
   const color=key=>/^#[a-f0-9]{6}$/i.test(get(key))?get(key):'#ffffff';
   const render=()=>{
     const m=mode.value==='dark'?'dark':'light',bg=color(m+'_background'),panel=color(m+'_panel'),text=color(m+'_text'),primary=color('primary_color'),sidebar=color('secondary_color'),button=color('button_color');
-    const header=get('header_surface')==='custom'?color('header_color'):sidebar;
+    const header=get('header_surface')==='custom'?color('header_color'):get('header_surface')==='panel'?panel:sidebar;
     const footer=get('footer_surface')==='custom'?color('footer_color'):get('footer_surface')==='sidebar'?sidebar:panel;
     const px=(key,allowed,fallback)=>allowed.includes(get(key))?get(key)+'px':fallback+'px';
-    const props={'--preview-bg':bg,'--preview-panel':panel,'--preview-body-ink':readable(bg,text),'--preview-ink':readable(panel,text),'--preview-link':readable(panel,primary),'--preview-button':button,'--preview-button-ink':readable(button,'#ffffff'),'--preview-header':header,'--preview-header-ink':readable(header,'#ffffff'),'--preview-footer':footer,'--preview-footer-ink':readable(footer,text),'--preview-font':fonts[get('font_family')]||fonts.system,'--preview-size':px('font_size',['14','15','16','17','18'],15),'--preview-heading':px('heading_size',['24','27','30','34','38'],27),'--preview-radius':px('corner_radius',['0','4','8','12','16','24'],8),'--preview-button-radius':px('button_radius',['0','4','6','8','12','24','999'],6),'--preview-content':({640:'72%',850:'84%',1024:'92%',1200:'100%'})[get('public_width')]||'84%'};
+    const props={'--preview-hero-end':heroColor(primary),'--preview-bg':bg,'--preview-panel':panel,'--preview-body-ink':readable(bg,text),'--preview-ink':readable(panel,text),'--preview-link':readable(panel,primary),'--preview-button':button,'--preview-button-ink':readable(button,'#ffffff'),'--preview-header':header,'--preview-header-ink':readable(header,'#ffffff'),'--preview-footer':footer,'--preview-footer-ink':readable(footer,text),'--preview-font':fonts[get('font_family')]||fonts.system,'--preview-size':px('font_size',['14','15','16','17','18'],15),'--preview-heading':px('heading_size',['24','27','30','34','38'],27),'--preview-radius':px('corner_radius',['0','4','8','12','16','24'],8),'--preview-button-radius':px('button_radius',['0','4','6','8','12','24','999'],6),'--preview-content':({640:'72%',850:'84%',1024:'92%',1200:'100%'})[get('public_width')]||'84%'};
     for(const [key,value] of Object.entries(props))preview.style.setProperty(key,value);
     preview.dataset.header=get('header_layout');preview.dataset.footer=get('footer_layout');preview.dataset.width=width.value;
     const logo=preview.querySelector('.theme-preview-logo'),name=preview.querySelector('.theme-preview-brand strong');
@@ -54,7 +59,10 @@ document.querySelectorAll('form:has(input[name="action"][value="public_question"
   form.noValidate=true;
   const show=step=>{first.hidden=step!==1;second.hidden=step!==2;submit.hidden=step!==2;};
   next.hidden=false;back.hidden=false;show(1);
+  form.addEventListener('reset',()=>show(1));
   next.addEventListener('click',()=>{if(validateFirst()){show(2);second.querySelector('input,select,textarea')?.focus();}});
   back.addEventListener('click',()=>{show(1);first.querySelector('input')?.focus();});
   form.addEventListener('submit',e=>{if(second.hidden){e.preventDefault();if(validateFirst()){show(2);second.querySelector('input,select,textarea')?.focus();}}else if([...first.querySelectorAll('input,select,textarea')].some(el=>!el.checkValidity())){e.preventDefault();show(1);validateFirst();}else if(!validate(second))e.preventDefault();});
 });
+// Cancel never submits changes; close the row editor after resetting its fields.
+document.querySelectorAll('.row-actions form').forEach(form=>form.addEventListener('reset',()=>{form.closest('.row-actions').open=false;}));
