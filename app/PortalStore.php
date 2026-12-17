@@ -111,7 +111,7 @@ final class PortalStore {
         $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000),'privacy'=>self::legalUrl((string)($draft['privacy']??'')),'imprint'=>self::legalUrl((string)($draft['imprint']??'')),'sections'=>LandingSections::normalize($draft['sections']??LandingSections::DEFAULT)];
         foreach(['lead','claim'] as $field)if(array_key_exists($field,$draft))$clean[$field]=self::text((string)$draft[$field],300,false);
         $clean+=LandingReference::clean($draft);
-$this->requireModule('consultations');$this->type($type,true);
+        $this->type($type,true);
             $existing=$this->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$type]);
             if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);if(isset($old['open']))$clean['open']=$old['open'];}
             if(array_key_exists('open_settings',$draft)){

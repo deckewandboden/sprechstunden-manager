@@ -424,9 +424,9 @@ html[data-hero-button-style=custom] .landing-page .hero .btn-secondary:hover:not
 /* In the disabled preview, show configured colors but preserve disabled semantics on the actual page. */
 html[data-hero-button-style=custom] .landing-page .hero .btn-primary:disabled{background:var(--ls-join-bg);color:var(--ls-join-ink);opacity:.65}
 html[data-hero-button-style=custom] .landing-page .hero .btn-secondary:disabled{background:var(--ls-calendar-bg);color:var(--ls-calendar-ink);opacity:.65}
-html[data-nameplate-style=custom] .landing-page .portrait-caption{background:var(--ls-nameplate-bg);color:var(--ls-nameplate-ink);border-radius:var(--ls-nameplate-radius);padding:var(--ls-nameplate-padding)}
-html[data-nameplate-style=custom] .landing-page .portrait-caption strong{font-size:var(--ls-nameplate-size)}
-html[data-nameplate-style=custom] .landing-page .portrait-caption span{color:inherit;font-size:var(--ls-nameplate-sub-size)}
+html[data-nameplate-style=custom] .landing-page .landing-hero .portrait-caption{background:var(--ls-nameplate-bg);color:var(--ls-nameplate-ink);border-radius:var(--ls-nameplate-radius);padding:var(--ls-nameplate-padding)}
+html[data-nameplate-style=custom] .landing-page .landing-hero .portrait-caption strong{font-size:var(--ls-nameplate-size)}
+html[data-nameplate-style=custom] .landing-page .landing-hero .portrait-caption span{color:inherit;font-size:var(--ls-nameplate-sub-size)}
 html[data-appointment-style=custom] .landing-page .appt{background:var(--ls-appointment-bg);color:var(--ls-appointment-ink);border-color:var(--ls-appointment-border);border-radius:var(--ls-appointment-radius);padding:var(--ls-appointment-padding)}
 html[data-appointment-style=custom] .landing-page .appt :is(.appt-label,.appt-time,.count-label,.count-detail,.calendar-icon){color:var(--ls-appointment-ink)}
 html[data-appointment-style=custom] .landing-page .appt-date{font-size:var(--ls-appointment-date-size)}

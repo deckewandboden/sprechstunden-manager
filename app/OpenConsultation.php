@@ -66,9 +66,9 @@ final class OpenConsultation {
     }
     public static function panel(PortalStore $s,array $d,bool $preview=false,int $type=0):string {
         $o=$d['open']??null;$event=self::event($s,$d,$preview);
-        $label=($d['join_label']??'')?:'Zur Sprechstunde';
+        $label=($d['join_label']??'')?:'Zur Sprechstunde';$calendarLabel=PortalView::e(($d['calendar_label']??'')?:'Termin speichern');
         $h='<div class="appt landing-appointment"><div class="appt-main"><div class="calendar-icon" aria-hidden="true"><span>'.($event?$event['start']->format('d'):'–').'</span></div><div><p class="appt-label">Nächste Sprechstunde</p>';
-        if(!$event)return $h.'<div class="appt-date">Der nächste Termin wird bekannt gegeben.</div></div></div></div><div class="actions"><button type="button" disabled class="btn btn-primary">'.PortalView::e($label).' →</button><button type="button" disabled class="btn btn-secondary">Termin speichern</button></div><p class="availability">Die Teilnahme wird zur Sprechstunde freigeschaltet.</p>';
+        if(!$event)return $h.'<div class="appt-date">Der nächste Termin wird bekannt gegeben.</div></div></div></div><div class="actions"><button type="button" disabled class="btn btn-primary">'.PortalView::e($label).' →</button><button type="button" disabled class="btn btn-secondary">'.$calendarLabel.'</button></div><p class="availability">Die Teilnahme wird zur Sprechstunde freigeschaltet.</p>';
         $format=['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid · Microsoft Teams'][$o['format']];
         $days=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];$months=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];$a=$event['start'];$b=$event['end'];
         $h.='<div class="appt-date">'.PortalView::e($days[(int)$a->format('N')-1].', '.$a->format('j').'. '.$months[(int)$a->format('n')-1].' '.$a->format('Y')).'</div><div class="appt-time">'.PortalView::e($a->format('H:i').'–'.$b->format('H:i').' Uhr · '.$format.' ('.$a->format('T').')').'</div>';
@@ -76,7 +76,7 @@ final class OpenConsultation {
         $h.='</div></div><div class="count" data-start="'.$a->getTimestamp().'" data-end="'.$b->getTimestamp().'" data-live="'.($a->getTimestamp()<=time()?'1':'0').'"'.($preview?' data-preview="1"':'').'><div class="count-label">Noch</div><div class="count-value">–</div><div class="count-detail">bis zum Start</div></div></div><div class="actions">';
         if($event['join']&&!$preview)$h.='<a class="btn btn-primary" href="'.PortalView::e(self::url($o['link'])).'" target="_blank" rel="noopener noreferrer">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></a>';
         elseif($o['format']!=='onsite')$h.='<button type="button" disabled class="btn btn-primary">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></button>';
-        if(!$preview)$h.='<a class="btn btn-secondary" href="?open_calendar='.$type.'">Termin speichern</a>';else $h.='<button type="button" disabled class="btn btn-secondary">Termin speichern</button>';
+        if(!$preview)$h.='<a class="btn btn-secondary" href="?open_calendar='.$type.'">'.$calendarLabel.'</a>';else $h.='<button type="button" disabled class="btn btn-secondary">'.$calendarLabel.'</button>';
         return $h.'</div><p class="availability">'.($o['format']==='onsite'?'Teilnahme vor Ort ohne vorherige Buchung.':($event['join']&&!$preview?'Die Sprechstunde läuft.':'Die Teilnahme wird zur Sprechstunde freigeschaltet.')).'</p>';
     }
 }

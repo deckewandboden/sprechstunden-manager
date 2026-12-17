@@ -140,7 +140,7 @@ final class ThemeDesigner {
             .self::group($d,'Hintergründe & Muster – Avatar',['portrait_background'=>'Hintergrunddesign','portrait_gradient_direction'=>'Verlaufsrichtung (Farbverlauf)','portrait_color'=>'Erste Farbe','portrait_end_color'=>'Zweite Farbe','portrait_pattern'=>'Muster','portrait_pattern_scale'=>'Mustergröße','portrait_pattern_color'=>'Musterfarbe','portrait_hotspot_palette'=>'Hotspot-Studio-Farben']);
         $fields.=self::group($d,'Landingpage-Bausteine – Position und Sichtbarkeit',LandingLayout::LABELS);
         $fields.='<p class="muted">Feinpositionierung: negative Werte verschieben nach links/oben, positive nach rechts/unten. 0 = Originalposition. Mobil gelten für Avatar und Namensschild eigene Werte; übrige Verschiebungen werden begrenzt.</p>';
-        foreach(LandingStyle::GROUPS as $group=>$keys)$fields.=self::group($d,$group,$keys);
+        foreach(LandingStyle::GROUPS as $group=>$keys){$fields.='<details class="theme-fields"><summary>'.V::e($group).'</summary><div class="theme-field-grid">';foreach($keys as $k=>$label)$fields.=self::field($d,$k,$label);$fields.='</div></details>';}
         $fields.=self::group($d,'Technikportal – Schrift unabhängig von der Landingpage',['portal_font_family'=>'Schriftfamilie','portal_font_size'=>'Grundschrift','portal_heading_size'=>'Seitenüberschrift']);
         $profileOptions=[];foreach(PortalPalette::PROFILES as $id=>$p)$profileOptions[$id]=$p['label'];
         $profileButtons='';foreach(PortalPalette::PROFILES as $id=>$p)$profileButtons.='<button type="button" class="palette-preset" data-portal-preset="'.V::e(json_encode($p['values'],JSON_THROW_ON_ERROR)).'">'.V::e($p['label']).'</button>';
