@@ -183,6 +183,14 @@ try {
         if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])||isset($_GET['reset_user'])){http_response_code(401);echo $login('Bitte anmelden.');}
         else{if(PortalAuth::pending($db))$redirect('?mfa=1');echo $login();}exit;
     }
+    if((!$post&&isset($_GET['acceptance_setup']))||($post&&$action==='acceptance_seed')){
+        // Only the designated IONOS staging domain; not a normal menu or production installation.
+        if(strtolower($_SERVER['HTTP_HOST']??'')!=='sprechstunde.decke-wand-boden.de'&&!$localTest)throw new PortalDenied('Abnahmedaten nur in der Testinstallation.');
+        require_once dirname(__DIR__).'/app/AcceptanceSeed.php';
+        $seed=new \SprechstundenManager\AcceptanceSeed($s,$private.'/acceptance-0846');
+        if($post){if($input($_POST,'confirm')!=='1')throw new PortalDenied('Abnahmedaten bestätigen.');$seed->apply();$_SESSION['notice']='Abnahmedaten stehen zur Verfügung.';$redirect('?page=sessions&month=2027-01');}
+        echo PortalView::shell('Abnahmedaten',$seed->page(),$s,$controller->nav());exit;
+    }
     if($post&&in_array($action,['graph_save','graph_test','graph_disable','graph_remove'],true)){
         $controller->guard('integrations');
         try{$_SESSION['notice']=(new GraphSetup($s,$configPath))->process($action,$_POST);}

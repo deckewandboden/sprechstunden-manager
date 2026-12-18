@@ -1,0 +1,64 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+require dirname(__DIR__).'/app/AcceptanceSeed.php';
+use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalImages,PortalDenied,Users,Security,AcceptanceSeed,SessionWorkspace,ThemeDesign,PortalView};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+Security::start(false);
+$checks=0;function ck($v,$msg){global $checks;if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.(++$checks).' '.$msg.PHP_EOL;}
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Acceptance CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
+$admin=Users::create($db,$org,'acceptance-admin@example.invalid','ci-local-admin-password-123','administrator');
+$make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'ci@example.invalid','roles'=>PortalAuth::roles($db,$id),'session_version'=>PortalAuth::version($db,$id)]);
+$s=$make($admin);$folder=sys_get_temp_dir().'/sm-seed-'.bin2hex(random_bytes(6));mkdir($folder,0700);
+$f=['users'=>[['id'=>1,'name'=>'CI Host'],['id'=>2,'name'=>'CI Alex','email'=>'accept-alex@example.invalid'],['id'=>3,'name'=>'CI Sam','email'=>'accept-sam@example.invalid']],
+'sessionTypes'=>[['id'=>1,'name'=>'CI KI','advisor'=>1],['id'=>2,'name'=>'CI Cyber','advisor'=>2,'description'=>'Cyber questions','start'=>'10:00','end'=>'11:00'],['id'=>3,'name'=>'CI ERP','advisor'=>1,'description'=>'ERP questions','start'=>'14:00','end'=>'15:00']],
+'sessions'=>[['typeId'=>2,'date'=>'2027-02-02'],['typeId'=>3,'date'=>'2027-02-03']],
+'topics'=>[['name'=>'KI Thema']], 'contacts'=>[['id'=>1,'first'=>'CI','last'=>'Person','email'=>'accept-contact@example.invalid']],
+'questions'=>[['typeId'=>1,'contact'=>1,'owner'=>1,'text'=>'What is AI?','status'=>'Offen'],['typeId'=>2,'contact'=>1,'owner'=>2,'text'=>'Cyber?','status'=>'Erledigt']],
+'hours'=>[['advisor'=>1,'days'=>[1,2,3,4,5],'start'=>'09:00','end'=>'17:00'],['advisor'=>2,'days'=>[1,2,3,4],'start'=>'10:00','end'=>'16:00']],
+'absences'=>[['advisor'=>1,'start'=>'2027-01-25','end'=>'2027-01-29','kind'=>'Urlaub']],
+'holidays'=>['2027-01-01'],'holidayInfo'=>['2027-01-01'=>'Neujahr'],
+'outlook'=>[['advisor'=>2,'date'=>'2027-01-12','time'=>'11:00','duration'=>60,'busy'=>true,'private'=>true,'title'=>'Private detail']],
+'bookings'=>[['advisor'=>1,'date'=>'2027-01-13','time'=>'16:00','duration'=>30,'contact'=>1]],'reminders'=>[['typeId'=>1,'contact'=>1]]];
+$base=['profile'=>['email'=>'','phone'=>''],'design'=>[],'landing'=>['title'=>'CI KI','intro'=>'CI text','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment','advisors','questions'],'open_settings'=>['enabled'=>'1','first'=>'2027-01-11','last'=>'2027-04-05','start'=>'11:00','end'=>'12:00','repeat'=>'weekly','format'=>'online','place'=>'','exceptions'=>'','link'=>'']]];
+file_put_contents($folder.'/fixture.json',json_encode($f));file_put_contents($folder.'/landing.json',json_encode($base));
+$im=imagecreatetruecolor(8,8);foreach(['logo.webp','profile.webp','avatar.png'] as $name)imagepng($im,$folder.'/'.$name);imagedestroy($im);
+$seed=new AcceptanceSeed($s,$folder);
+try{
+ck(!$seed->done(),'initial state');
+try{(new AcceptanceSeed(new PortalStore($db,$org),$folder))->apply();throw new RuntimeException('anonymous accepted');}catch(PortalDenied){ck(true,'anonymous blocked');}
+$seed->apply();$s=$make($admin);$seed=new AcceptanceSeed($s,$folder);
+ck($seed->done(),'one-time marker');
+ck(in_array('advisor',PortalAuth::roles($db,$admin),true),'host can advise');
+$count=fn($sql)=>(int)$s->one($sql,[$org])['n'];
+ck($count('SELECT COUNT(*) n FROM consultation_types WHERE organization_id=?')===3,'three offers');
+ck($count('SELECT COUNT(*) n FROM consultation_types t JOIN landing_pages l ON l.type_id=t.id WHERE t.organization_id=? AND l.published_json IS NULL')===3,'three draft pages only');
+ck($count('SELECT COUNT(*) n FROM users WHERE organization_id=?')===3,'three users');
+ck($count('SELECT COUNT(*) n FROM contacts WHERE organization_id=?')===1,'contact');
+ck($count('SELECT COUNT(*) n FROM questions WHERE organization_id=?')===2,'questions');
+ck($count('SELECT COUNT(*) n FROM working_hours WHERE organization_id=?')===9,'hours');
+ck($count('SELECT COUNT(*) n FROM calendar_blocks WHERE organization_id=?')===3,'blocks');
+ck($count('SELECT COUNT(*) n FROM calendar_blocks WHERE organization_id=? AND label="Reserviert"')===1,'private calendar label');
+ck($count('SELECT COUNT(*) n FROM consultation_slots WHERE organization_id=?')===1,'booking slot');
+ck($count('SELECT COUNT(*) n FROM delivery_jobs WHERE organization_id=?')===0,'no delivery jobs');
+ck($count('SELECT COUNT(*) n FROM theme_templates WHERE organization_id=?')===3,'templates');
+ck(PortalImages::exists($s,'organization_logo',$org)&&PortalImages::exists($s,'internal_avatar',$admin)&&PortalImages::exists($s,'public_avatar',$admin),'separate image files');
+ck($seed->apply()['already']===true,'idempotent');
+ck($count('SELECT COUNT(*) n FROM questions WHERE organization_id=?')===2,'no duplicates');
+$controller=new PortalController($s);
+ck(str_contains($controller->page('account'),'Meine Sprechstunden'),'account menu');
+ck(!str_contains($controller->page('types'),'Vollständiges Angebot importieren'),'no import panel');
+$e=new SessionWorkspace($s);
+ck(count($e->events(false))===15,'all recurrences');
+ck(count($e->events(true))===14,'own admin recurrences only');
+$alex=(int)$s->one('SELECT id FROM users WHERE organization_id=? AND email=?',[$org,'accept-alex@example.invalid'])['id'];
+ck(count((new SessionWorkspace($make($alex)))->events(false))===1,'advisor scope');
+ck(str_contains($controller->page('sessions','',false,['month'=>'2027-02']),'CI Cyber'),'month view');
+ck(str_contains($controller->page('landing'),'inline-actions'),'landing action row');
+ck(ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['portal_font_size'=>'10']))['portal_font_size']==='10','free font size');
+ck(str_contains(PortalView::table(['Aktion'],[[PortalView::badge('Bearbeitet')]]),'data-cell'),'audit value not action');
+ck(str_contains($controller->page('integrations'),'deaktiviert'),'visible inactive integration');
+}finally{foreach(glob($folder.'/*') as $file)unlink($file);rmdir($folder);}
+echo "Acceptance seed: $checks checks PASS\n";

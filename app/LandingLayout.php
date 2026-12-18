@@ -10,7 +10,7 @@ final class LandingLayout {
     const OPTIONS=[
         'avatar_position'=>self::OPTIONAL,'avatar_vertical'=>self::VERTICAL,
         'avatar_mobile'=>['original'=>'Original R02','top'=>'Über dem Inhalt','bottom'=>'Unter dem Inhalt'],
-        'nameplate_position'=>self::OPTIONAL,'nameplate_vertical'=>self::VERTICAL,
+        'nameplate_position'=>self::OPTIONAL,'nameplate_vertical'=>self::VERTICAL,'nameplate_area'=>['portrait'=>'Avatarbereich','hero'=>'Gesamter Hauptbereich'],
         'hero_content_vertical'=>self::VERTICAL,'hero_heading_align'=>self::HORIZONTAL,
         'hero_eyebrow_align'=>self::OPTIONAL,'hero_lead_align'=>self::OPTIONAL,
         'hero_intro_align'=>self::OPTIONAL,'hero_claim_align'=>self::OPTIONAL,
@@ -22,20 +22,20 @@ final class LandingLayout {
         'footer_text_align'=>self::HORIZONTAL,'footer_links_align'=>self::HORIZONTAL
     ];
     const DEFAULT=[
-        'avatar_position'=>'original','avatar_vertical'=>'original','avatar_mobile'=>'original','nameplate_position'=>'original','nameplate_vertical'=>'original',
+        'avatar_position'=>'original','avatar_vertical'=>'original','avatar_mobile'=>'original','nameplate_position'=>'original','nameplate_vertical'=>'original','nameplate_area'=>'portrait',
         'hero_content_vertical'=>'original','hero_heading_align'=>'original','hero_eyebrow_align'=>'original','hero_lead_align'=>'original','hero_intro_align'=>'original','hero_claim_align'=>'original',
         'hero_appointment_align'=>'original','hero_actions_align'=>'original','hero_appointment_position'=>'original','question_layout'=>'original','question_heading_align'=>'original',
         'header_brand_align'=>'original','header_contact_align'=>'original','footer_text_align'=>'original','footer_links_align'=>'original'
     ];
     const LABELS=[
         'avatar_position'=>'Avatar – horizontal','avatar_vertical'=>'Avatar – vertikal','avatar_mobile'=>'Avatar – mobil',
-        'nameplate_position'=>'Namensschild – horizontal','nameplate_vertical'=>'Namensschild – vertikal','hero_content_vertical'=>'Hauptinhalt – vertikal',
+        'nameplate_position'=>'Namensschild – horizontal','nameplate_vertical'=>'Namensschild – vertikal','nameplate_area'=>'Bezug','hero_content_vertical'=>'Hauptinhalt – vertikal',
         'hero_heading_align'=>'Überschrift','hero_eyebrow_align'=>'Termin-Hinweis','hero_lead_align'=>'Unterüberschrift','hero_intro_align'=>'Einführung','hero_claim_align'=>'Zusatz / Claim',
         'hero_appointment_align'=>'Terminbox','hero_actions_align'=>'Aktionsschaltflächen','hero_appointment_position'=>'Terminblock – Reihenfolge','question_layout'=>'Fragebereich – Anordnung','question_heading_align'=>'Fragebereich – Text',
         'header_brand_align'=>'Header – Logo / Name','header_contact_align'=>'Header – Kontakt','footer_text_align'=>'Footer – Anschrift / Text','footer_links_align'=>'Footer – Rechtslinks'
     ];
     // Never let a person's display preferences hide the actual offer, actions, or required legal links.
-    const PERSONAL_KEYS=['avatar_position','avatar_vertical','avatar_mobile','nameplate_position','nameplate_vertical','hero_content_vertical','hero_heading_align','hero_eyebrow_align','hero_lead_align','hero_intro_align','hero_claim_align','hero_appointment_align','hero_actions_align','hero_appointment_position','question_layout','question_heading_align','header_brand_align','header_contact_align','footer_text_align','footer_links_align'];
+    const PERSONAL_KEYS=['avatar_position','avatar_vertical','avatar_mobile','nameplate_position','nameplate_vertical','nameplate_area','hero_content_vertical','hero_heading_align','hero_eyebrow_align','hero_lead_align','hero_intro_align','hero_claim_align','hero_appointment_align','hero_actions_align','hero_appointment_position','question_layout','question_heading_align','header_brand_align','header_contact_align','footer_text_align','footer_links_align'];
     public static function clean(array $values):array {
         $out=[];
         foreach($values as $k=>$v){

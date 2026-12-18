@@ -437,3 +437,21 @@ html[data-dialog-style=custom] .landing-page .contact-dialog .dialog-close{backg
 html[data-dialog-style=custom] .landing-page .contact-dialog .btn.save{background:var(--ls-dialog-button-bg);color:var(--ls-dialog-button-ink)}
 html[data-dialog-style=custom] .landing-page .contact-dialog .btn.cancel{background:var(--ls-dialog-cancel-bg);color:var(--ls-dialog-cancel-ink)}
 #theme-contact-preview .step-back[hidden]{display:inline-flex!important}
+
+/* R08.46: section-wide nameplate anchors do not consume a grid row. */
+.landing-page .public-footer.footer{background:var(--footer-bg,var(--panel));color:var(--footer-ink,var(--text))}
+.landing-page .hero-nameplate{display:none}
+html[data-nameplate-area=hero] .landing-page .portrait-panel .portrait-caption{display:none}
+html[data-nameplate-area=hero]:not([data-nameplate-position=off]) .landing-page .landing-hero>.hero-nameplate{display:block;position:absolute;z-index:5;inset:auto;right:16px;bottom:16px;width:max-content;max-width:calc(100% - 32px);clip-path:none;transform:none;translate:calc(var(--name-x,0px) + var(--caption-dx,0px)) calc(var(--name-y,0px) + var(--caption-dy,0px));background:var(--portrait-custom-start,#fff);color:var(--portrait-custom-ink,#0c3265);padding:8px 12px;border-radius:var(--corner-radius)}
+html[data-nameplate-area=hero] .landing-page .landing-hero{position:relative}
+html[data-nameplate-area=hero][data-nameplate-position=left] .landing-page .landing-hero>.hero-nameplate{left:16px;right:auto;--name-x:0px;text-align:left}
+html[data-nameplate-area=hero][data-nameplate-position=center] .landing-page .landing-hero>.hero-nameplate{left:50%;right:auto;--name-x:-50%;text-align:center}
+html[data-nameplate-area=hero][data-nameplate-position=right] .landing-page .landing-hero>.hero-nameplate{right:16px;left:auto;--name-x:0px;text-align:right}
+html[data-nameplate-area=hero][data-nameplate-vertical=top] .landing-page .landing-hero>.hero-nameplate{top:16px;bottom:auto;--name-y:0px}
+html[data-nameplate-area=hero][data-nameplate-vertical=center] .landing-page .landing-hero>.hero-nameplate{top:50%;bottom:auto;--name-y:-50%}
+html[data-nameplate-area=hero][data-nameplate-vertical=bottom] .landing-page .landing-hero>.hero-nameplate{top:auto;bottom:16px;--name-y:0px}
+html[data-nameplate-style=custom] .landing-page .hero-inner .portrait-caption{background:var(--ls-nameplate-bg);color:var(--ls-nameplate-ink);padding:var(--ls-nameplate-padding);border-radius:var(--ls-nameplate-radius)}
+html[data-nameplate-style=custom] .landing-page .hero-inner .portrait-caption span{color:inherit}
+@media(max-width:760px){html[data-nameplate-area=hero] .landing-page .landing-hero>.hero-nameplate{max-width:calc(100% - 32px)}}
+
+html[data-nameplate-area=hero][data-nameplate-style=custom] .landing-page .landing-hero>.hero-nameplate{background:var(--ls-nameplate-bg);color:var(--ls-nameplate-ink);padding:var(--ls-nameplate-padding);border-radius:var(--ls-nameplate-radius)}

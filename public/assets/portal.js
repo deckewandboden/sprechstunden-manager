@@ -29,7 +29,7 @@ if(editor&&preview){
     const m=mode.value==='dark'?'dark':'light',bg=color(m+'_background'),panel=color(m+'_panel'),text=color(m+'_text'),primary=color('primary_color'),sidebar=color('secondary_color'),button=color('button_color');
     const header=get('header_surface')==='custom'?color('header_color'):get('header_surface')==='panel'?panel:sidebar;
     const footer=get('footer_surface')==='custom'?color('footer_color'):get('footer_surface')==='sidebar'?sidebar:panel;
-    const px=(key,allowed,fallback)=>allowed.includes(get(key))?get(key)+'px':fallback+'px';
+    const ranges={font_size:[12,26],heading_size:[16,60]};const px=(key,allowed,fallback)=>{const n=Number(get(key));return (ranges[key]?Number.isInteger(n)&&n>=ranges[key][0]&&n<=ranges[key][1]:allowed.includes(get(key)))?get(key)+'px':fallback+'px';};
     const props={'--hero-end':heroColor(primary),'--background':bg,'--panel':panel,'--body-ink':readable(bg,text),'--text':readable(panel,text),'--primary':primary,'--primary-ink':readable(primary,'#ffffff'),'--sidebar':sidebar,'--sidebar-ink':readable(sidebar,'#ffffff'),'--link':readable(panel,primary),'--body-link':readable(bg,primary),'--button-color':button,'--button-ink':readable(button,'#ffffff'),'--header-bg':header,'--header-ink':readable(header,'#ffffff'),'--footer-bg':footer,'--footer-ink':readable(footer,text),'--theme-font':fonts[get('font_family')]||fonts.system,'--base-size':px('font_size',['14','15','16','17','18'],15),'--heading-size':px('heading_size',['24','27','30','34','38'],27),'--corner-radius':px('corner_radius',['0','4','8','12','16','24'],8),'--button-radius':px('button_radius',['0','4','6','8','12','24','999'],6),'--public-width':px('public_width',['640','850','1024','1200'],850),'--muted':readable(panel,m==='dark'?'#b3c2d6':'#52647a'),'--line':readable(panel,m==='dark'?'#304760':'#dce4ef')+'40'};
     const doc=frame.contentDocument,root=doc?.documentElement;
     if(root&&doc.querySelector('.landing-hero')){
@@ -144,7 +144,7 @@ document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addE
 
 document.querySelector('[data-r02-design]')?.addEventListener('click',()=>{
   for(const [k,v] of Object.entries(JSON.parse(editor?.dataset.landingStyle||'{}').defaults||{})){const f=editor.elements.namedItem(k);if(f)f.value=v;}
-  for(const key of ['avatar_position','avatar_vertical','avatar_mobile','nameplate_position','nameplate_vertical','hero_content_vertical','hero_heading_align','hero_eyebrow_align','hero_lead_align','hero_intro_align','hero_claim_align','hero_appointment_align','hero_actions_align','hero_appointment_position','question_layout','question_heading_align','header_brand_align','header_contact_align','footer_text_align','footer_links_align']){const field=editor?.elements.namedItem(key);if(field)field.value='original';}
+  for(const key of ['avatar_position','avatar_vertical','avatar_mobile','nameplate_position','nameplate_vertical','nameplate_area','hero_content_vertical','hero_heading_align','hero_eyebrow_align','hero_lead_align','hero_intro_align','hero_claim_align','hero_appointment_align','hero_actions_align','hero_appointment_position','question_layout','question_heading_align','header_brand_align','header_contact_align','footer_text_align','footer_links_align']){const field=editor?.elements.namedItem(key);if(field)field.value='original';}
   const values={hero_background:'original',hero_pattern:'none',hero_gradient_direction:'original',hero_pattern_scale:'100',hero_hotspot_palette:'original',portrait_background:'original',portrait_pattern:'none',portrait_gradient_direction:'original',portrait_pattern_scale:'100',portrait_hotspot_palette:'original',primary_color:'#014ba4',secondary_color:'#041b4a',button_color:'#014ba4',light_background:'#f5f7fa',light_panel:'#ffffff',light_text:'#081b35',theme:'light',font_family:'humanist',font_size:'16',heading_size:'27',corner_radius:'8',button_radius:'8',public_width:'850',header_layout:'split',header_surface:'panel',logo_mode:'logo',footer_layout:'split',footer_surface:'panel'};
   if(!confirm('Originalfarben R02 in die Bearbeitung laden? Noch nicht speichern.'))return;
   for(const [k,v] of Object.entries(values)){const input=editor.elements.namedItem(k);if(input)input.value=v;}
@@ -160,4 +160,12 @@ const personalForm=document.querySelector('form:has(input[name=action][value=per
 if(personalForm){
   const root=document.documentElement;const renderPersonal=()=>{const fields=personalForm.elements;const mode=fields.namedItem('mode').value,density=fields.namedItem('density').value;root.dataset.theme=mode==='organization'?root.dataset.companyTheme:mode;root.dataset.personalColors=fields.namedItem('colors').value;root.dataset.density=density==='organization'?root.dataset.companyDensity:density;root.dataset.reducedMotion=fields.namedItem('motion').checked?'1':'0';};
   personalForm.addEventListener('change',renderPersonal);personalForm.addEventListener('reset',()=>queueMicrotask(renderPersonal));
+}
+
+// Keep the hexadecimal readout and colour-mode choice synchronized with the actual preview.
+if(editor){
+  const showColors=()=>editor.querySelectorAll('.color-field').forEach(label=>{const input=label.querySelector('input[type=color]'),out=label.querySelector('output');if(input&&out)out.textContent=input.value.toUpperCase();});
+  editor.addEventListener('input',showColors);editor.addEventListener('change',showColors);showColors();
+  const selectSurface=(key,surface)=>editor.elements.namedItem(key)?.addEventListener('input',()=>{editor.elements.namedItem(surface).value='custom';editor.dispatchEvent(new Event('input',{bubbles:true}));});
+  selectSurface('footer_color','footer_surface');selectSurface('header_color','header_surface');
 }

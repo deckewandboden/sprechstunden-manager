@@ -42,6 +42,7 @@ final class ThemeDesign {
         'footer_layout'=>['left'=>'Links','center'=>'Zentriert','split'=>'Text und Hinweise getrennt'],
         'footer_surface'=>['panel'=>'Kartenfarbe','sidebar'=>'Navigation / Sidebar','custom'=>'Eigene Farbe']
     ];
+    const NUMBER_RANGES=['portal_font_size'=>[10,24],'portal_heading_size'=>[16,48],'font_size'=>[12,26],'heading_size'=>[16,60]];
     const FONTS=['system'=>'Inter, Segoe UI, Arial, sans-serif','humanist'=>'Segoe UI, Calibri, Arial, sans-serif','geometric'=>'Arial, Helvetica, sans-serif','serif'=>'Georgia, Times New Roman, serif','corporate'=>'SMCorporate, Inter, Segoe UI, Arial, sans-serif'];
     public static function validated(mixed $raw):array {
         if(is_array($raw))$raw+=self::EXTRA+PortalPalette::DEFAULT+LandingLayout::DEFAULT;
@@ -56,6 +57,8 @@ final class ThemeDesign {
                 $v=strtolower($v);
             }elseif(in_array($key,self::SCALE_FIELDS,true)){
                 if(!preg_match('/^[1-9][0-9]{1,2}$/D',$v)||(int)$v<25||(int)$v>400)throw new \InvalidArgumentException('Mustergröße: 25 bis 400 Prozent.');
+            }elseif(isset(self::NUMBER_RANGES[$key])){
+                [$min,$max]=self::NUMBER_RANGES[$key];if(!preg_match('/^[0-9]{2}$/D',$v)||(int)$v<$min||(int)$v>$max)throw new \InvalidArgumentException('Schriftgröße außerhalb des zulässigen Bereichs.');
             }elseif(isset(self::OPTIONS[$key])){
                 if(!in_array($v,array_map('strval',array_keys(self::OPTIONS[$key])),true))throw new \InvalidArgumentException('Designauswahl ungültig.');
             }else{
