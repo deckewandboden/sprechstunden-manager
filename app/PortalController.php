@@ -17,6 +17,7 @@ require_once __DIR__.'/LandingReference.php';
 require_once __DIR__.'/PersonalPortal.php';
 require_once __DIR__.'/OfferDemo.php';
 require_once __DIR__.'/SessionWorkspace.php';
+require_once __DIR__.'/PortalDesignWorkspace.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -32,7 +33,8 @@ final class PortalController {
         'calendar'=>['Arbeitszeiten & Kalender','calendar',['administrator','advisor']],
         'profiles'=>['Beraterprofile','consultations',['administrator','advisor']],
         'organization'=>['Organisation & Branding','',['administrator']],
-        'theme'=>['Theme-Designer','',['administrator']],
+        'theme'=>['Landingpage-Designer','',['administrator']],
+        'portal_design'=>['Portal-Design & Farbprofile','',['administrator']],
         'configuration'=>['Konfiguration übertragen','',['administrator']],
         'users'=>['Benutzer & Rollen','',['administrator']],
         'modules'=>['Module','',['administrator']],
@@ -45,7 +47,7 @@ final class PortalController {
     public function allowed(string $page):bool {if(!empty($this->s->user['mfa_setup_required'])&&$page!=='account')return false;if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
     public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
     public function nav():array {
-        $groups=['Arbeitsbereich'=>['dashboard','sessions','bookings','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','landing','calendar','profiles','organization','theme','configuration','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
+        $groups=['Arbeitsbereich'=>['dashboard','sessions','bookings','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','landing','calendar','profiles','organization','theme','portal_design','configuration','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
         $out=[];foreach($groups as $g=>$pages)foreach($pages as $p)if($this->allowed($p))$out[$g][$p]=self::PAGES[$p][0];return $out;
     }
     private static function plain(array $r):array{return array_map([V::class,'e'],array_values($r));}
@@ -67,6 +69,7 @@ final class PortalController {
             'reports'=>(new Reporting($s))->render($filters),
             'organization'=>$this->organization(),
             'theme'=>(new ThemeDesigner($s))->render($filters),
+            'portal_design'=>(new PortalDesignWorkspace($s))->render(is_string($filters['profile']??'')?($filters['profile']??''):''),
             'configuration'=>(new ConfigurationTransfer($s))->render(),
             'modules'=>$this->modules(),
             'users'=>$this->users(),
@@ -92,7 +95,7 @@ final class PortalController {
     }
     private function organization():string{
         $o=$this->s->organization();$b=Organization::settings($this->s->db,$this->s->org);
-        return V::panel('Corporate Design','<p>Farben, Typografie, Header, Footer und Designvorlagen zentral konfigurieren.</p><a class="button" href="?page=theme">Theme-Designer öffnen</a>').V::panel('Stammdaten',V::form('organization',V::field('name','Organisationsname',$o['name']).V::field('timezone','IANA-Zeitzone',$o['timezone'])))
+        return V::panel('Corporate Design','<p>Farben, Typografie, Header, Footer und Designvorlagen zentral konfigurieren.</p><a class="button" href="?page=theme">Landingpage-Designer öffnen</a> <a class="button" href="?page=portal_design">Portal-Design &amp; Farbprofile</a>').V::panel('Stammdaten',V::form('organization',V::field('name','Organisationsname',$o['name']).V::field('timezone','IANA-Zeitzone',$o['timezone'])))
         .V::panel('Organisationslogo',PortalImages::form($this->s,'organization_logo',$this->s->org,'Logo')).V::panel('Erscheinungsbild',V::form('branding',V::field('brand_name','Anzeigename',$b['brand_name']??$o['name']).V::field('primary_color','Primärfarbe',$b['primary_color']??'#1769d2','color').V::field('secondary_color','Sidebarfarbe',$b['secondary_color']??'#0b1f38','color').V::select('theme','Darstellung',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$b['theme']??'system').V::select('density','Dichte',['comfortable'=>'Komfortabel','compact'=>'Kompakt'],$b['density']??'comfortable')));
     }
     private function modules():string{
@@ -329,7 +332,7 @@ final class PortalController {
         $i=static fn($k)=>PortalStore::positive($str($k));
         $bool=static function(string $k)use($str):bool{$v=$str($k);if(!in_array($v,['0','1'],true))throw new \InvalidArgumentException('Ungültiger Status.');return $v==='1';};
         $page=match($action){
-            'modules'=>'modules','organization','branding'=>'organization','user_create','user_active','user_role'=>'users',
+            'modules'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'types',
             'landing_save','landing_unpublish','landing_restore'=>'landing','advisor_create','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences'=>'account',
             'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
@@ -343,6 +346,7 @@ final class PortalController {
                 // Timezone changes cannot silently reinterpret working hours or booked intervals.
                 if($str('timezone')!==$s->organization()['timezone']&&($s->one('SELECT id FROM working_hours WHERE organization_id=? LIMIT 1',[$org])||$s->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND ends_at>UTC_TIMESTAMP() LIMIT 1',[$org])||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$org])))throw new \InvalidArgumentException('Vor Zeitzonenwechsel Arbeitszeiten, künftige Termine und Sperren bereinigen.');
                 Organization::update($s->db,$org,$str('name'),$str('timezone'));$s->audit('organization.updated','organization',$org);});break;
+            case 'portal_design_save':(new PortalDesignWorkspace($s))->save($f);break;
             case 'branding':$b=[];foreach(['brand_name','primary_color','secondary_color','theme','density'] as $k)$b[$k]=$str($k);$s->transaction(function()use($s,$org,$b){Organization::saveBranding($s->db,$org,$b);$s->audit('branding.updated','organization',$org);});break;
             case 'user_create':$s->transaction(function()use($s,$org,$str){$id=Users::create($s->db,$org,$str('email'),$str('password'),$str('role'));$s->audit('user.created','user',$id);});break;
             case 'user_active':$s->setUser($i('id'),$bool('active'));break;

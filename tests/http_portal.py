@@ -69,7 +69,7 @@ check("frame-ancestors 'self'" in headers["Content-Security-Policy"] and "form-a
 check(get(browser(),"?design_preview=0")[0]==403,"Anonymous theme frame denied")
 page=get(admin,"?page=modules")[1]
 post(admin,page,"modules",**{"modules[]":["consultations","appointments","contacts","questions","calendar","reminders","reports"]})
-check(get(admin,"?page=integrations")[0]==403, "Disabled module direct GET denied")
+check(get(admin,"?page=integrations")[0]==200 and "deaktiviert" in get(admin,"?page=integrations")[1], "Inactive connector status accessible; operations remain guarded")
 page=get(admin,"?page=users")[1]
 post(admin,page,"user_create",email="webadvisor@example.invalid",password=PASS,role="advisor")
 page=get(admin,"?page=users")[1]

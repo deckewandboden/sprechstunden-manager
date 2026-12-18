@@ -41,6 +41,17 @@ try{
  check(await evaluate("document.getElementById('sidebar').classList.contains('open') && document.getElementById('nav-toggle').getAttribute('aria-expanded')==='true'"),'mobile navigation opens');
  await evaluate("document.getElementById('nav-toggle').click()");
  check(await evaluate("!document.getElementById('sidebar').classList.contains('open')"),'mobile navigation closes');
+ await resize(1920,900);await navigate('?page=landing');
+ check(await evaluate("(()=>{const a=document.querySelector('.inline-actions');if(!a)return false;const buttons=[...a.children].map(x=>x.getBoundingClientRect());return buttons.length>0&&buttons.every(b=>Math.abs(b.top-buttons[0].top)<2)&&Math.abs(buttons.at(-1).right-a.getBoundingClientRect().right)<3;})()"),'landing action buttons horizontal right aligned');
+ check(await evaluate("(()=>{const row=document.querySelector('.table-filter-advanced'),b=row.querySelector('button').getBoundingClientRect(),a=document.querySelector('.table-filter-row .table-apply').getBoundingClientRect();return Math.abs(b.left-a.left)<2&&b.width<200;})()"),'advanced apply button aligned with primary filter');
+ await shot('r0846-landing-action-alignment');
+ await navigate('?page=portal_design');
+ check(await evaluate("[...document.querySelectorAll('.palette-fields input[type=color]')].length===42 && [...document.querySelectorAll('.palette-fields input[type=color]')].every(e=>e.getBoundingClientRect().width>=80)"),'42 full-width portal swatches');
+ await shot('r0846-portal-palette');
+ await navigate('?page=account');
+ check(await evaluate("document.querySelector('.user-menu-dropdown a[href=\"?page=my_sessions\"]')!==null"),'personal sessions in account menu');
+ await navigate('?page=my_sessions&month=2027-01');
+ check(await evaluate("document.querySelectorAll('.month-day-name').length===7&&document.querySelector('.session-month-grid')!==null"),'personal monthly calendar rendered');
  await resize(1366,900);await navigate('?page=contacts');
  await evaluate("(()=>{const s=document.querySelector('.table-search');s.value='zzzzz-no-matches';s.dispatchEvent(new Event('input',{bubbles:true}));})()");
  check(await evaluate("[...document.querySelectorAll('tbody tr')].every(r=>r.hidden)"),'table search filters');

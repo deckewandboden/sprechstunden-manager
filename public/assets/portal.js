@@ -71,7 +71,14 @@ if(editor&&preview){
 }
 document.getElementById('nav-toggle')?.addEventListener('click',e=>{const open=document.getElementById('sidebar').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',String(open));});
 document.querySelectorAll('form:has([data-confirm])').forEach(form=>form.addEventListener('submit',e=>{const button=e.submitter||([...form.querySelectorAll('button:not([type=button])')].every(b=>b.hasAttribute('data-confirm'))?form.querySelector('[data-confirm]'):null);if(button?.dataset.confirm&&!window.confirm(button.dataset.confirm))e.preventDefault();}));
-document.querySelectorAll('.table-search').forEach(input=>input.addEventListener('input',()=>{const table=input.closest('.table-tools').nextElementSibling.querySelector('table');for(const row of table.tBodies[0].rows)row.hidden=!row.textContent.toLocaleLowerCase('de').includes(input.value.toLocaleLowerCase('de'));}));
+document.querySelectorAll('.table-tools').forEach(tools=>{
+  const table=tools.nextElementSibling.querySelector('table'),search=tools.querySelector('.table-search'),col=tools.querySelector('.table-column'),value=tools.querySelector('.table-column-value'),counter=tools.querySelector('.table-counter');
+  if(!table||!search)return;
+  const lower=x=>String(x).toLocaleLowerCase('de');
+  const filter=()=>{let n=0;const rows=[...table.tBodies[0].rows];for(const row of rows){const term=lower(search.value),advanced=lower(value?.value||''),cell=col?.value!==''?row.cells[Number(col.value)]?.textContent||'':'';row.hidden=!lower(row.textContent).includes(term)||!!(advanced&&col?.value!==''&&!lower(cell).includes(advanced));if(!row.hidden)n++;}if(counter)counter.textContent=n+' von '+rows.length+' Einträgen';};
+  search.addEventListener('input',filter);value?.addEventListener('input',filter);col?.addEventListener('change',filter);
+  tools.querySelectorAll('.table-apply').forEach(b=>b.addEventListener('click',filter));tools.querySelector('.table-reset')?.addEventListener('click',()=>{search.value='';if(col)col.value='';if(value)value.value='';filter();});
+});
 // The portal displays local dates as DD.MM.YYYY; lexical/numeric collation is not chronological.
 function sortKey(text){
   const m=text.match(/^(\d{2})\.(\d{2})\.(\d{4})(?: (\d{2}):(\d{2}))?(?:$|\s)/);
@@ -168,4 +175,12 @@ if(editor){
   editor.addEventListener('input',showColors);editor.addEventListener('change',showColors);showColors();
   const selectSurface=(key,surface)=>editor.elements.namedItem(key)?.addEventListener('input',()=>{editor.elements.namedItem(surface).value='custom';editor.dispatchEvent(new Event('input',{bubbles:true}));});
   selectSurface('footer_color','footer_surface');selectSurface('header_color','header_surface');
+}
+
+const portalProfile=document.querySelector('.portal-profile-form');
+if(portalProfile){
+  const readouts=()=>portalProfile.querySelectorAll('.color-field').forEach(l=>{l.querySelector('output').textContent=l.querySelector('input').value.toUpperCase();});
+  portalProfile.addEventListener('input',readouts);
+  portalProfile.querySelectorAll('[data-profile-preset]').forEach(b=>b.addEventListener('click',()=>{for(const [k,v] of Object.entries(JSON.parse(b.dataset.profilePreset)))if(portalProfile.elements[k])portalProfile.elements[k].value=v;readouts();}));
+  portalProfile.querySelectorAll('input[type=color]').forEach(i=>i.addEventListener('input',()=>{portalProfile.elements.portal_palette.value='custom';}));
 }

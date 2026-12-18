@@ -60,5 +60,16 @@ ck(str_contains($controller->page('landing'),'inline-actions'),'landing action r
 ck(ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['portal_font_size'=>'10']))['portal_font_size']==='10','free font size');
 ck(str_contains(PortalView::table(['Aktion'],[[PortalView::badge('Bearbeitet')]]),'data-cell'),'audit value not action');
 ck(str_contains($controller->page('integrations'),'deaktiviert'),'visible inactive integration');
+$palette=\SprechstundenManager\ThemeDesigner::global($s);
+$portalFields=array_intersect_key($palette,array_flip(\SprechstundenManager\PortalDesignWorkspace::SETTINGS)+\SprechstundenManager\PortalPalette::DEFAULT);
+$portalFields['portal_font_size']='10';$portalFields['portal_palette']='custom';
+$controller->act('portal_design_save',$portalFields+['operation'=>'profile','profile_name'=>'CI Farbe']);
+ck(str_contains($controller->page('portal_design'),'CI Farbe'),'named color profile persisted');
+$controller->act('portal_design_save',$portalFields+['operation'=>'save']);
+ck(\SprechstundenManager\ThemeDesigner::global($s)['portal_font_size']==='10','company typography persisted');
+ck(\SprechstundenManager\ThemeDesigner::global($s)['font_size']===$palette['font_size'],'public typography unchanged');
+$controller->act('portal_design_save',['operation'=>'delete','selected_profile'=>'CI Farbe']);
+ck(!str_contains($controller->page('portal_design'),'CI Farbe'),'named profile deleted');
+
 }finally{foreach(glob($folder.'/*') as $file)unlink($file);rmdir($folder);}
 echo "Acceptance seed: $checks checks PASS\n";

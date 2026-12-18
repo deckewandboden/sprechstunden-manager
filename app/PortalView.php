@@ -25,7 +25,8 @@ final class PortalView {
     }
     public static function panel(string $title,string $body):string{return '<section class="panel"><h2>'.self::e($title).'</h2>'.$body.'</section>';}
     public static function table(array $headers,array $rows):string {
-        $h='<div class="table-tools"><label>Suche <input type="search" class="table-search" placeholder="Tabelle filtern"></label></div><div class="table-scroll"><table><thead><tr>';
+        $opts='<option value="">Weitere Spaltenfilter</option>';foreach($headers as $index=>$label)if($label!=='Aktionen')$opts.='<option value="'.$index.'">'.self::e($label).'</option>';
+        $h='<div class="table-tools"><div class="table-filter-row"><label>Suche <input type="search" class="table-search" placeholder="Tabelle filtern"></label><button type="button" class="table-apply">Filtern</button><button type="button" class="table-reset">Zurücksetzen</button></div><div class="table-filter-row table-filter-advanced"><div class="table-filter-fields"><label>Spalte <select class="table-column">'.$opts.'</select></label><label>Enthält <input class="table-column-value" placeholder="Suchbegriff"></label></div><button type="button" class="table-apply">Anwenden</button><span class="table-counter">'.count($rows).' von '.count($rows).'</span></div></div><div class="table-scroll"><table><thead><tr>';
         $classes=[];
         foreach($headers as $v){$index=count($classes);$action=$v==='Aktionen'||($v==='Aktion'&&array_filter($rows,fn($row)=>str_contains((string)($row[$index]??''),'<form')||str_contains((string)($row[$index]??''),'<a ')));$status=$v==='Status'||$v==='Mehrfaktor';$class=$action?'action-cell':($status?'status-cell':'data-cell');$classes[]=$class;$h.='<th scope="col" class="'.$class.'"><button type="button" class="sort">'.self::e($v).' <span aria-hidden="true">↕</span></button></th>';}
         $h.='</tr></thead><tbody>';
