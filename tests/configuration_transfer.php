@@ -47,8 +47,8 @@ ck(!in_array('integrations',$doc['modules'],true)&&in_array('appointments',$doc[
 ck(count($doc['topics'])===2&&count($doc['types'])===2,'types and topics exported');
 $active=array_values(array_filter($doc['types'],fn($x)=>$x['active']))[0];
 ck($active['policy']===$policy,'booking rules portable');
-ck($active['landing']['title']==='Latest editable draft','current draft selected rather than public history');
-ck($active['landing']['sections']===$draft['sections'],'ordered landing sections preserved');
+ck($active['landings'][0]['title']==='Latest editable draft','current draft selected rather than public history');
+ck($active['landings'][0]['sections']===$draft['sections'],'ordered landing sections preserved');
 ck(count($active['topic_refs'])===2,'topic references portable');
 ck(!str_contains($json,'source-admin-transfer@')&&!str_contains($json,'source-advisor-transfer@')&&!str_contains($json,'source-viewer-transfer@'),'user identities omitted');
 ck(!str_contains($json,'source-contact-transfer@')&&!str_contains($json,'Private transfer body')&&!str_contains($json,'CI private contact'),'personal data omitted');
@@ -73,9 +73,9 @@ $bad=$doc;$bad['topics'][1]['name']=$bad['topics'][0]['name'];denied(fn()=>Confi
 $activeIndex=array_search(true,array_column($doc['types'],'active'),true);
 $bad=$doc;$bad['types'][$activeIndex]['topic_refs'][]='topic-999999999';denied(fn()=>ConfigurationTransfer::validate($bad),'dangling reference rejected');
 $bad=$doc;$bad['types'][$activeIndex]['topic_refs'][]=$bad['types'][$activeIndex]['topic_refs'][0];denied(fn()=>ConfigurationTransfer::validate($bad),'duplicate association rejected');
-$bad=$doc;$bad['types'][$activeIndex]['landing']['privacy']='javascript:alert(1)';denied(fn()=>ConfigurationTransfer::validate($bad),'unsafe link rejected');
-$bad=$doc;$bad['types'][$activeIndex]['landing']['sections']=['questions','questions'];denied(fn()=>ConfigurationTransfer::validate($bad),'duplicate sections rejected');
-$bad=$doc;$bad['types'][$activeIndex]['landing']['published']=true;denied(fn()=>ConfigurationTransfer::validate($bad),'forged publication rejected');
+$bad=$doc;$bad['types'][$activeIndex]['landings'][0]['privacy']='javascript:alert(1)';denied(fn()=>ConfigurationTransfer::validate($bad),'unsafe link rejected');
+$bad=$doc;$bad['types'][$activeIndex]['landings'][0]['sections']=['questions','questions'];denied(fn()=>ConfigurationTransfer::validate($bad),'duplicate sections rejected');
+$bad=$doc;$bad['types'][$activeIndex]['landings'][0]['published']=true;denied(fn()=>ConfigurationTransfer::validate($bad),'forged publication rejected');
 $bad=$doc;$bad['types'][$activeIndex]['duration']=0;denied(fn()=>ConfigurationTransfer::validate($bad),'invalid duration rejected');
 $bad=$doc;$bad['types'][$activeIndex]['policy']['horizon_days']=0;denied(fn()=>ConfigurationTransfer::validate($bad),'invalid policy rejected');
 $bad=$doc;$bad['types'][$activeIndex]['active']='true';denied(fn()=>ConfigurationTransfer::validate($bad),'ambiguous boolean rejected');
@@ -95,7 +95,7 @@ ck(!$t->enabled('integrations')&&$t->enabled('appointments'),'modules applied wi
 $targetType=(int)$t->one('SELECT id FROM consultation_types WHERE organization_id=? AND name=?',[$t->org,'CI active type'])['id'];
 ck($targetType!==$type,'new target database identifiers');
 ck((new BookingPolicy($t))->get($targetType)===$policy,'target booking rules restored');
-$targetLanding=$t->one('SELECT draft_json,published_json FROM landing_pages WHERE type_id=?',[$targetType]);
+$targetLanding=$t->one('SELECT draft_json,published_json FROM landing_page_records WHERE type_id=?',[$targetType]);
 ck($targetLanding['published_json']===null,'no automatic publication');
 ck(json_decode($targetLanding['draft_json'],true)['title']==='Latest editable draft','target draft restored');
 ck(count($t->rows('SELECT x.topic_id FROM type_topics x JOIN consultation_topics c ON c.id=x.topic_id WHERE x.type_id=? AND c.organization_id=?',[$targetType,$t->org]))===2,'topic association remapped');

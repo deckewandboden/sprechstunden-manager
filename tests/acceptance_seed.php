@@ -14,7 +14,7 @@ $make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'emai
 $s=$make($admin);$folder=sys_get_temp_dir().'/sm-seed-'.bin2hex(random_bytes(6));mkdir($folder,0700);
 $f=['users'=>[['id'=>1,'name'=>'CI Host'],['id'=>2,'name'=>'CI Alex','email'=>'accept-alex@example.invalid'],['id'=>3,'name'=>'CI Sam','email'=>'accept-sam@example.invalid']],
 'sessionTypes'=>[['id'=>1,'name'=>'CI KI','advisor'=>1],['id'=>2,'name'=>'CI Cyber','advisor'=>2,'description'=>'Cyber questions','start'=>'10:00','end'=>'11:00'],['id'=>3,'name'=>'CI ERP','advisor'=>1,'description'=>'ERP questions','start'=>'14:00','end'=>'15:00']],
-'sessions'=>[['typeId'=>2,'date'=>'2027-02-02'],['typeId'=>3,'date'=>'2027-02-03']],
+'sessions'=>[['typeId'=>1,'date'=>'2027-01-11'],['typeId'=>1,'date'=>'2027-04-05'],['typeId'=>2,'date'=>'2027-02-02'],['typeId'=>3,'date'=>'2027-02-03']],
 'topics'=>[['name'=>'KI Thema']], 'contacts'=>[['id'=>1,'first'=>'CI','last'=>'Person','email'=>'accept-contact@example.invalid']],
 'questions'=>[['typeId'=>1,'contact'=>1,'owner'=>1,'text'=>'What is AI?','status'=>'Offen'],['typeId'=>2,'contact'=>1,'owner'=>2,'text'=>'Cyber?','status'=>'Erledigt']],
 'hours'=>[['advisor'=>1,'days'=>[1,2,3,4,5],'start'=>'09:00','end'=>'17:00'],['advisor'=>2,'days'=>[1,2,3,4],'start'=>'10:00','end'=>'16:00']],
@@ -34,7 +34,7 @@ ck($seed->done(),'one-time marker');
 ck(in_array('advisor',PortalAuth::roles($db,$admin),true),'host can advise');
 $count=fn($sql)=>(int)$s->one($sql,[$org])['n'];
 ck($count('SELECT COUNT(*) n FROM consultation_types WHERE organization_id=?')===3,'three offers');
-ck($count('SELECT COUNT(*) n FROM consultation_types t JOIN landing_pages l ON l.type_id=t.id WHERE t.organization_id=? AND l.published_json IS NULL')===3,'three draft pages only');
+ck($count('SELECT COUNT(*) n FROM consultation_types t JOIN landing_page_records l ON l.type_id=t.id WHERE t.organization_id=? AND l.published_json IS NULL')===3,'three draft pages only');
 ck($count('SELECT COUNT(*) n FROM users WHERE organization_id=?')===3,'three users');
 ck($count('SELECT COUNT(*) n FROM contacts WHERE organization_id=?')===1,'contact');
 ck($count('SELECT COUNT(*) n FROM questions WHERE organization_id=?')===2,'questions');

@@ -41,7 +41,7 @@ denied(fn()=>(new ThemeFonts($viewer))->remove(700),'viewer removal denied');
 $theme=array_replace(ThemeDesign::DEFAULT,['font_family'=>'corporate']);$d->save(0,$theme);
 ck($d->get()['font_family']==='corporate','custom font selection stored');
 ck(str_contains(ThemeDesign::css($theme),'--theme-font:SMCorporate'),'custom font stack with local fallback');
-$portal=(new PortalController($s))->page('theme');
+$portal=(new PortalController($s))->page('theme','',false,['theme_type'=>'0']);
 ck(str_contains($portal,'Eigene Corporate-Schrift')&&str_contains($portal,'font_approved'),'font controls rendered');
 ck(str_contains($portal,'@font-face')&&str_contains($portal,'?font=400'),'self-hosted CSS declaration');
 $template=$d->saveTemplate('Corporate font',$theme);

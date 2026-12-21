@@ -14,8 +14,9 @@ ck(count($s->rows('SELECT id FROM landing_page_records WHERE organization_id=? A
 ck($s->landingRecord($f['unassigned'])['type_id']===null,'Independent unassigned page unchanged by duplicate');
 $c->act('landing_assign',['id'=>(string)$copy,'landing_id'=>(string)$f['unassigned']]);
 ck($s->landingType($f['unassigned'])===$copy,'Assign independent page');
-$c->act('landing_delete',['id'=>(string)$f['unassigned']]);
-ck(!$s->one('SELECT id FROM landing_page_records WHERE id=?',[$f['unassigned']]),'Delete draft');
+$disposable=$s->saveLanding(0,['title'=>'CI disposable draft'],false,0);
+$c->act('landing_delete',['id'=>(string)$disposable]);
+ck(!$s->one('SELECT id FROM landing_page_records WHERE id=?',[$disposable]),'Delete draft');
 $profile=array_intersect_key(ThemeDesigner::global($s),array_flip(PortalDesignWorkspace::SETTINGS)+PortalPalette::DEFAULT);
 $profile['portal_light_primary']='#164a80';$profile['portal_dark_primary']='#74a5de';$profile['portal_palette']='custom';
 $c->act('portal_design_save',$profile+['operation'=>'profile','profile_name'=>'CI Palette']);

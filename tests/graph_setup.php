@@ -34,7 +34,7 @@ $transport=function($url,$headers,$body)use(&$requests,&$fail,&$failCalendar,$to
 };
 try{
     $setup=new GraphSetup($s,$path,$transport);
-    ck(str_contains($setup->render(),'Verbindung prüfen und aktivieren'),'setup rendered');
+    ck(str_contains($setup->render(),'Verbindung prüfen und speichern'),'setup rendered');
     ck(!str_contains($setup->render(),'db-private-only')&&!str_contains($setup->render(),'smtp-private-only'),'unrelated secrets not rendered');
     $candidate=GraphSetup::candidate($fields,null,[$a,$b]);
     ck($candidate['readonly_enabled']&&count($candidate['mailboxes'])===2,'validated multiple mappings');
@@ -98,7 +98,7 @@ try{
     }
     foreach([400,401,403,404,429,503] as $status)ck(str_contains(GraphAvailability::httpFailure(false,$status,['error'=>['message'=>'DO-NOT-LEAK']])->getMessage(),(string)$status),'safe HTTP diagnosis '.$status);
     $s->setModules(array_values(array_diff(PortalStore::MODULES,['integrations'])));
-    denied(fn()=>$setup->render(),'disabled module setup blocked');
+    ck(str_contains($setup->render(),'Einrichtung und Test sind unabhängig möglich'),'configuration and connection test remain available when sync disabled');
     $s->setModules(PortalStore::MODULES);
 }finally{
     unlink($path);rmdir($dir);session_destroy();

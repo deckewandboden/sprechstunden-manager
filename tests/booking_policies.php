@@ -30,7 +30,7 @@ $rules=['lead_hours'=>48,'horizon_days'=>14,'buffer_minutes'=>15,'reminder_hours
 (new BookingPolicy($e))->save($type,$rules);
 ck($pp->get($type)===$rules,'editor saves configured policy');
 ck($pp->get($plain)===$cfg,'other type isolated');
-ck(str_contains($c->page('types'),'Buchungsvorlauf'),'type settings UI');
+ck(str_contains($c->page('types','',false,['edit'=>(string)$type]),'Buchungsvorlauf'),'type settings UI');
 $now=1700000000;
 ck(!BookingPolicy::allowed($rules,$now+48*3600-1,$now+49*3600,$now),'lead strict lower boundary');
 ck(BookingPolicy::allowed($rules,$now+48*3600,$now+49*3600,$now),'lead exact boundary');

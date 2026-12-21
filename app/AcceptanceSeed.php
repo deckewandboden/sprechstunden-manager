@@ -19,6 +19,7 @@ final class AcceptanceSeed {
         $this->guard();$s=$this->s;if($this->done())return ['already'=>true];
         $f=json_decode(file_get_contents($this->folder.'/fixture.json'),true,32,JSON_THROW_ON_ERROR);
         $base=json_decode(file_get_contents($this->folder.'/landing.json'),true,32,JSON_THROW_ON_ERROR);
+        foreach($f['sessionTypes'] as $type)if(!array_filter($f['sessions'],fn($e)=>$e['typeId']===$type['id']))throw new \InvalidArgumentException('Für einen Beispiel-Sprechstundentyp fehlt der Termin im Datensatz.');
         $images=[];foreach(['organization_logo'=>'logo.webp','internal_avatar'=>'profile.webp','public_avatar'=>'avatar.png'] as $kind=>$name){
             $owner=$kind==='organization_logo'?$s->org:$s->actor();
             if(!PortalImages::exists($s,$kind,$owner))$images[$kind]=['owner'=>$owner,'png'=>PortalImages::normalize(file_get_contents($this->folder.'/'.$name),$kind==='internal_avatar'?768:2048)];

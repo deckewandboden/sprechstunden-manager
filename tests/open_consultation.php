@@ -54,7 +54,7 @@ ck(isset($guest->publicLanding($type)['open']),'unpublished disable does not alt
 $s->saveLanding($type,$base+['open_settings'=>['enabled'=>'0']],true);
 ck(!isset($guest->publicLanding($type)['open']),'published disable removes open schedule');
 ck((int)$s->one('SELECT COUNT(*) n FROM consultation_slots WHERE organization_id=?',[$org])['n']===0,'open session never creates individual slots');
-ck(str_contains($c->page('landing'),'netstyle-Entwurf R02 in die Felder laden'),'R02 preset editor');
+ck(str_contains($c->page('landing','',false,['edit'=>(string)$type]),'netstyle-Entwurf R02 in die Felder laden'),'R02 preset editor');
 ck(str_contains($c->publicPage(0,true,'',true),'assets/landing-r02.css'),'real R02 CSS in designer');
 ck(str_contains($c->publicPage(0,true,'',true),'reference-question'),'reference preview question-first');
 ck(\SprechstundenManager\LandingReference::clean(['header_phone'=>'+49 2732 59 28 0'])['header_phone']==='+49 2732 59 28 0','public header telephone');

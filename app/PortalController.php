@@ -105,6 +105,7 @@ final class PortalController {
         $future=array_values(array_filter($events,fn($e)=>!in_array($e['status'],['Archiviert','Gastgeber inaktiv'],true)&&$e['date'].' '.$e['end']>$now->format('Y-m-d H:i')));
         $next=$future[0]??null;
         $counts=$this->counts();
+        $canBookingAggregate=isset($counts['Buchungen gesamt']);
         $booked=0;
         if($canBookings){[$scope,$args]=$s->scope('sl.advisor_id');$booked=(int)$s->one("SELECT COUNT(*) n FROM consultation_slots sl WHERE sl.organization_id=? AND sl.status='booked' AND sl.ends_at>UTC_TIMESTAMP()".$scope,[$s->org,...$args])['n'];}
         $kpi=static function(string $route,string $icon,string $label,string $value,string $sub,bool $available)use($admin):string{
@@ -113,7 +114,7 @@ final class PortalController {
         };
         $h='<div class="kpi-grid">'.
           $kpi('sessions','▦','Nächste Sprechstunde',$next?SessionWorkspace::displayDate($next['date']):'–',$next?$next['name'].' · '.$next['start'].' – '.$next['end'].' Uhr':'Kein Termin',$canSessions).
-          $kpi('bookings','▣','Beratungstermine',(string)$booked,'Bestätigt',$canBookings).
+          $kpi($canBookings?'bookings':'reports','▣','Beratungstermine',(string)($canBookings?$booked:($counts['Buchungen gesamt']??0)),$canBookings?'Bestätigt':'Buchungen gesamt',$canBookings||$canBookingAggregate).
           $kpi('questions','≡','Offene Fragen',(string)($counts['Offene Fragen']??0),'Vorab eingereicht',$canQuestions).
           $kpi('contacts','◎','Kontakte',(string)($counts['Kontakte']??0),'Erfasste Kontakte',$canContacts).'</div>';
         $disabled=static fn(string $title)=>V::panel($title,'<div class="dn-pad dn-muted">Für dieses Konto ist der Bereich nicht verfügbar.'.($admin?' <a href="?page=modules">Module verwalten</a>':'').'</div>');

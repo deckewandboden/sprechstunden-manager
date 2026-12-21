@@ -30,7 +30,7 @@ $topic=fn($name,$active=1)=>($s->run('INSERT INTO consultation_topics(organizati
 $assigned=$topic('Content assigned');$unassigned=$topic('Content unassigned');$disabled=$topic('Content disabled',0);
 foreach([$assigned,$disabled] as $t)$s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?)',[$type,$t]);
 $s->saveLanding($type,$draft,true);
-$first=(int)$s->one('SELECT id FROM landing_versions WHERE type_id=?',[$type])['id'];
+$first=(int)$s->one('SELECT id FROM landing_page_versions WHERE type_id=?',[$type])['id'];
 ck($first>0,'first version saved');
 ck($p->publicLanding($type)['sections']===$draft['sections'],'ordered published sections');
 $page=$pc->publicPage($type);
@@ -47,9 +47,9 @@ ck(str_contains($preview,'Content changed')&&strpos($preview,'Persönlichen Bera
 ck(!str_contains($preview,'value="public_question"')&&!str_contains($preview,'value="public_book"'),'preview cannot submit');
 $e->saveLanding($type,$next,true);
 ck($p->publicLanding($type)['title']==='Content changed','new version public');
-ck(count($s->rows('SELECT id FROM landing_versions WHERE type_id=?',[$type]))===2,'second version stored');
+ck(count($s->rows('SELECT id FROM landing_page_versions WHERE type_id=?',[$type]))===2,'second version stored');
 $e->saveLanding($type,$next,true);
-ck(count($s->rows('SELECT id FROM landing_versions WHERE type_id=?',[$type]))===2,'identical publication not duplicated');
+ck(count($s->rows('SELECT id FROM landing_page_versions WHERE type_id=?',[$type]))===2,'identical publication not duplicated');
 $e->restoreLanding($type,$first);
 ck($p->publicLanding($type)['title']==='Content changed','restore draft only');
 ck(str_contains($c->publicPage($type,true),'Content original'),'restored content visible in preview');
@@ -124,5 +124,5 @@ denied(fn()=>$archive->archive($cid),'future booked slot blocks archival');
 $s->cancelSlot($slot,'CI only');
 $archive->archive($cid);
 ck((bool)$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$cid]),'cancelled booking permits archival');
-ck(count($s->rows('SELECT id FROM landing_versions WHERE type_id=?',[$type]))>=4,'version history retained');
+ck(count($s->rows('SELECT id FROM landing_page_versions WHERE type_id=?',[$type]))>=4,'version history retained');
 echo "Content workflows $n checks PASS\n";

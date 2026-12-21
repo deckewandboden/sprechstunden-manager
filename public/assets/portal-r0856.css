@@ -84,3 +84,15 @@ html[data-portal-palette] .workspace .configuration-file-row :is(input[type=file
 .portal-profile-form .branding-live-preview[data-preview-density=compact] :is(.branding-preview-content,.branding-preview-shell aside){padding:10px}
 html[data-portal-palette] .workspace .table-scroll th.status-cell{min-width:96px;white-space:nowrap}
 html[data-portal-palette] .workspace .table-scroll th .sort{word-break:normal;overflow-wrap:normal;white-space:nowrap}
+/* Mobile table cards: action cells must occupy the card's full width, including
+   nested legacy inline groups, rather than inheriting the desktop 1% width. */
+@media(max-width:850px){
+ html[data-portal-palette] .workspace .table-scroll tbody td.action-cell,
+ html[data-portal-palette] .workspace .table-scroll tbody td.status-cell{
+  width:100%;min-width:0;max-width:100%;white-space:normal;text-align:left;
+ }
+ html[data-portal-palette] .workspace .table-scroll tbody td.action-cell .r52-inline-actions,
+ html[data-portal-palette] .workspace .table-scroll tbody td.action-cell .r52-inline-actions .inline-actions{
+  width:100%;min-width:0;max-width:100%;flex-wrap:wrap;justify-content:flex-start;white-space:normal;
+ }
+}

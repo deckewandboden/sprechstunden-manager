@@ -63,10 +63,10 @@ final class Reporting {
     public function data(array $input):array {
         $f=$this->filters($input);$s=$this->s;
         // A consistent read snapshot without blocking the organization's appointment lock.
-        $s->db->beginTransaction();
+        $ownTransaction=!$s->db->inTransaction();if($ownTransaction)$s->db->beginTransaction();
         try{
-            $result=['filters'=>$f,'appointments'=>$s->enabled('appointments')?$this->appointmentData($f):null,'questions'=>$s->enabled('questions')?$this->questionData($f):null];$s->db->commit();return $result;
-        }catch(\Throwable $e){if($s->db->inTransaction())$s->db->rollBack();throw $e;}
+            $result=['filters'=>$f,'appointments'=>$s->enabled('appointments')?$this->appointmentData($f):null,'questions'=>$s->enabled('questions')?$this->questionData($f):null];if($ownTransaction)$s->db->commit();return $result;
+        }catch(\Throwable $e){if($ownTransaction&&$s->db->inTransaction())$s->db->rollBack();throw $e;}
     }
     private static function metric(string $label,mixed $value):string{return V::panel($label,'<div class="metric">'.V::e($value).'</div>');}
     private static function occupancy(?int $value):string{return $value===null?'–':'<meter min="0" max="100" value="'.$value.'" aria-label="Buchungsquote"></meter> '.$value.' %';}

@@ -162,9 +162,9 @@ final class GraphSetup {
         $g=$entries[$selected]??[];$val=static fn(string $k):string=>is_string($g[$k]??null)?$g[$k]:'';
         $rows=[];foreach($entries as $id=>$entry){
             $hidden=['revision'=>$revision,'connection_id'=>$id,'confirm'=>'1'];
-            $rows[]=[V::e($entry['name']??'Microsoft Graph'),V::e($entry['tenant_id']??''),V::e($entry['client_id']??''),V::badge(!empty($entry['readonly_enabled'])?'Aktiv':'Inaktiv'),'<a class="button" href="?page=integrations&amp;graph_connection='.V::e($id).'#graph-edit">Bearbeiten</a>'.(!empty($entry['readonly_enabled'])?V::form('graph_test','','Testen',$hidden).V::form('graph_disable','','Deaktivieren',$hidden,true):'').V::form('graph_remove','','Löschen',$hidden,true)];
+            $rows[]=[V::e($entry['name']??'Microsoft Graph'),V::e($entry['tenant_id']??''),V::e($entry['client_id']??''),V::badge(!empty($entry['readonly_enabled'])?'Aktiv':'Inaktiv'),V::e($entry['verified_at']??'–'),'<a class="button" href="?page=integrations&amp;graph_connection='.V::e($id).'#graph-edit">Bearbeiten</a>'.(!empty($entry['readonly_enabled'])?str_replace('>Testen<',' aria-label="Gespeicherte Verbindung prüfen">Testen<',V::form('graph_test','','Testen',$hidden)).V::form('graph_disable','','Deaktivieren',$hidden,true):'').V::form('graph_remove','','Löschen',$hidden,true)];
         }
-        $h=V::panel('Microsoft Graph · Mandanten','<div class="panel-actions"><a class="button" href="?page=integrations&amp;graph_connection=new#graph-edit">+ Verbindung anlegen</a></div>'.V::table(['Verbindung','Tenant-ID','Client-ID','Status','Aktionen'],$rows));
+        $h=V::panel('Microsoft Graph · Mandanten','<div class="panel-actions"><a class="button" href="?page=integrations&amp;graph_connection=new#graph-edit">+ Verbindung anlegen</a></div>'.V::table(['Verbindung','Tenant-ID','Client-ID','Status','Letzte erfolgreiche Prüfung','Aktionen'],$rows));
         $advisors=$this->s->advisors();$mapping=[];foreach($advisors as $a){
             $id=(int)$a['id'];$assigned='';$mail='';$conn='';$status='Nicht zugeordnet';
             foreach($entries as $key=>$entry)if(isset($entry['mailboxes'][$id])){$assigned=$entry['name']??'Microsoft Graph';$mail=$entry['mailboxes'][$id];$conn=$key;$status=!empty($entry['readonly_enabled'])?'Zugeordnet':'Inaktiv';break;}
