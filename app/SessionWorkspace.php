@@ -58,6 +58,6 @@ final class SessionWorkspace {
             $grid.='</div>';
         }$grid.='</div>';
         if(!$inMonth&&$events){$firstDate=$events[0]['date'];$lastDate=$events[count($events)-1]['date'];$nav.='<div class="panel-actions"><span>Keine Sprechstunden in diesem Monat.</span><a class="button" href="?page='.$page.'&amp;month='.substr($firstDate,0,7).'">Erster hinterlegter Termin</a><a class="button" href="?page='.$page.'&amp;month='.substr($lastDate,0,7).'">Letzter hinterlegter Termin</a></div>';}
-        return V::panel('Monatskalender',$nav.'<div class="month-scroll">'.$grid.'</div>').V::panel('Sprechstunden im Monat',self::table($inMonth,$s));
+        $calendar=V::panel('Monatskalender',$nav.'<div class="month-scroll">'.$grid.'</div>');$list=V::panel('Sprechstunden im Monat',self::table($inMonth,$s),$s->role('administrator')?'<a class="button" href="?page=landing">Sprechstunden planen</a>':'');return $route==='calendar'?$calendar.$list:$list.$calendar;
     }
 }

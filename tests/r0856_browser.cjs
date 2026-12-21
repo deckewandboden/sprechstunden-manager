@@ -16,7 +16,7 @@ await page.locator('input[name=password]').fill('CI-web-only-password-123!');
 await page.locator('form:has(input[name=action][value=login]) button.save').click();
 await page.locator('.app-shell').waitFor();
 const routes=new Set(await page.locator('.app-shell nav a[href*="?page="]').evaluateAll(as=>as.map(a=>a.getAttribute('href'))));
-for (const r of ['?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design'])routes.add(r);
+for (const r of ['?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=calendar&edit=hours','?page=integrations&graph_connection=new'])routes.add(r);
 for(const scheme of ['light','dark']){
  await page.emulateMedia({colorScheme:scheme});
  for(const [w,h] of sizes){
@@ -55,10 +55,10 @@ for(const scheme of ['light','dark']){
 await page.setViewportSize({width:1920,height:1080});
 await page.emulateMedia({colorScheme:'light'});
 async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){failures.push(name+' '+e.message)}}
-await check('Advisor invalid password stays in dialog; create, edit, publish, disable, enable, delete',async()=>{
+await check('Advisor invalid password stays on separate form; create, edit, publish, disable, enable, delete',async()=>{
  await page.goto(base+'?page=profiles');
  assert.equal(await page.locator('.table-scroll tbody tr').count(),11);
- await page.getByRole('button',{name:'+ Berater anlegen'}).click();
+ await page.getByRole('link',{name:'+ Berater anlegen'}).click();
  const d=page.locator('#advisor-create');
  await d.locator('[name=name]').fill('CI Browser Trainer');
  await d.locator('[name=function]').fill('Trainer');
@@ -80,13 +80,53 @@ await check('Advisor invalid password stays in dialog; create, edit, publish, di
  await page.goto(base+'?page=profiles');
  assert(await row.getByText('Coach',{exact:true}).isVisible());
  assert(await row.getByText('Veröffentlicht',{exact:true}).isVisible());
- await row.getByRole('button',{name:'Deaktivieren',exact:true}).click();
+ await row.getByRole('button',{name:'Deaktivieren',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
  await row.getByText('Inaktiv',{exact:true}).waitFor();
  await row.getByRole('button',{name:'Aktivieren',exact:true}).click();
  await row.getByText('Aktiv',{exact:true}).waitFor();
- await row.getByRole('button',{name:'Löschen',exact:true}).click();
+ await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
  await row.waitFor({state:'detached'});
  assert.equal(await page.locator('.table-scroll tbody tr').count(),11);
+});
+await check('Every management entry is a table, dedicated editors and actual type/topic CRUD',async()=>{
+ for(const [route,action] of [['types','type_create'],['topics','topic_create'],['profiles','advisor_create'],['users','user_create'],['landing','landing_save'],['contacts','contact_create'],['bookings','slot_create'],['calendar','hours_add'],['integrations','graph_save'],['theme','theme_save'],['portal_design','portal_design_save']]){
+  await page.goto(base+'?page='+route);
+  if(await page.locator('.app-shell nav a[href="?page='+route+'"]').count()===0)continue;
+  await page.locator('.workspace .table-scroll').first().waitFor();
+  assert.equal(await page.locator('main form:has(input[name=action][value='+action+'])').count(),0,route+' entry exposes editor');
+ }
+ for(const [route,label,action,name] of [['types','+ Typ anlegen','type','CI Browser Typ R0857'],['topics','+ Thema anlegen','topic','CI Browser Thema R0857']]){
+  await page.goto(base+'?page='+route);
+  await page.getByRole('link',{name:label,exact:true}).click();
+  const form=page.locator('form:has(input[name=action][value='+action+'_create])');
+  assert.equal(await page.locator('main .table-scroll').count(),0);
+  await form.locator('[name=name]').fill(name);
+  if(route==='types')await form.locator('[name=duration]').fill('45');
+  await form.getByRole('button',{name:'Speichern',exact:true}).click();
+  const row=page.locator('tbody tr').filter({hasText:name});await row.waitFor();
+  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+  const edit=page.locator('form:has(input[name=action][value='+action+'_update])');
+  await edit.locator('[name=name]').fill(name+' geändert');
+  await edit.getByRole('button',{name:'Speichern',exact:true}).click();
+  const changed=page.locator('tbody tr').filter({hasText:name+' geändert'});
+  await changed.getByRole('button',{name:'Löschen',exact:true}).click();
+  assert(await page.locator('.record-confirm-dialog').isVisible());
+  await page.locator('.record-confirm-dialog .cancel').click();
+  assert(await changed.isVisible());
+  await changed.getByRole('button',{name:'Löschen',exact:true}).click();
+  await page.locator('.record-confirm-dialog .danger').click();await changed.waitFor({state:'detached'});
+ }
+});
+await check('Designer toolbar and advisor override fields aligned in two columns',async()=>{
+ await page.goto(base+'?page=theme&theme_type='+f.published);
+ const form=page.locator('.inline-select-action').first();
+ const b=await form.locator('button').boundingBox(),a=await form.locator('select').boundingBox();
+ assert(Math.abs(a.y+a.height-b.y-b.height)<=2,'template button alignment');
+ await page.goto(base+'?page=profiles&advisor='+f.admin);
+ const fields=page.locator('#profile-design details').first();await fields.locator('summary').first().click();
+ await fields.locator('details > summary').first().click();
+ const grids=await fields.locator('.theme-field-grid').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().width>0).map(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length));
+ assert(grids.length>0&&grids.every(x=>x===2),'personal design field groups have two columns');
 });
 await check('Independent landing creation in designer',async()=>{
  await page.goto(base+'?page=theme');await page.getByRole('link',{name:'+ Landingpage anlegen',exact:true}).click();
@@ -98,7 +138,7 @@ await check('Independent landing creation in designer',async()=>{
  await page.goto(base+'?page=theme');assert(await page.getByText('Browser eigenständige Landingpage',{exact:true}).count());
 });
 await check('Profile color preset, mode, advanced, contrast and preview',async()=>{
- await page.goto(base+'?page=portal_design');
+ await page.goto(base+'?page=portal_design&edit=active');
  const cards=page.locator('[data-profile-preset]');
  const bg=await cards.first().evaluate(e=>getComputedStyle(e).backgroundColor);
  const surface=await page.locator('.portal-profile-form').evaluate(e=>getComputedStyle(e).getPropertyValue('--portal-surface').trim());

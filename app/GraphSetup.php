@@ -155,7 +155,7 @@ final class GraphSetup {
         return $message;
     }
     public function render(array $draft=[],string $selected='',int $advisor=0,bool $inProfile=false):string {
-        $this->guard();$raw=Config::load($this->path)['graph']??null;$entries=self::connections($raw);$revision=self::revision($raw);
+        $this->guard();$explicit=$selected!==''||$inProfile||$draft;$raw=Config::load($this->path)['graph']??null;$entries=self::connections($raw);$revision=self::revision($raw);
         if($advisor&&!$selected)foreach($entries as $id=>$entry)if(isset($entry['mailboxes'][$advisor])){$selected=$id;break;}
         if(!$selected)$selected=(string)(array_key_first($entries)??'new');
         if($selected!=='new'&&!isset($entries[$selected]))$selected='new';
@@ -171,9 +171,11 @@ final class GraphSetup {
             $mapping[]=[V::e($a['name']),V::e($assigned?:'–'),V::e($mail?:'–'),V::badge($status),'<a class="button" href="?page=profiles&amp;advisor='.$id.($conn?'&amp;graph_connection='.V::e($conn):'').'#graph-assignment">Zuordnen</a>'];
         }
         $h.=V::panel('Kalenderzuordnung',V::table(['Berater','Graph-Verbindung','Outlook-Postfach','Status','Aktionen'],$mapping));
+        if(!$explicit)return $h;
+        if(!$inProfile)$h='';
         if($inProfile){$h='';if(!in_array($advisor,$this->advisors(),true))return V::panel('Microsoft Graph','<p>Für die Kalenderzuordnung ist die Beraterrolle erforderlich. Diese kann in der Beraterübersicht ergänzt werden.</p>');}
         $choices=['new'=>'Neue Verbindung'];foreach($entries as $id=>$entry)$choices[$id]=$entry['name']??'Microsoft Graph';
-        $h.='<div id="graph-edit">'.V::panel('Verbindung bearbeiten','<form method="get" class="configuration-file-row form"><input type="hidden" name="page" value="'.($inProfile?'profiles':'integrations').'"><input type="hidden" name="'.($inProfile?'advisor':'graph_advisor').'" value="'.$advisor.'">'.V::select('graph_connection','Verbindung',$choices,$selected).'<button type="submit">Laden</button></form>').'</div>';
+        $h.='<div id="graph-edit">'.V::panel('Verbindung bearbeiten','<form method="get" class="inline-select-action"><input type="hidden" name="page" value="'.($inProfile?'profiles':'integrations').'"><input type="hidden" name="'.($inProfile?'advisor':'graph_advisor').'" value="'.$advisor.'">'.V::select('graph_connection','Verbindung',$choices,$selected).'<button type="submit">Laden</button></form>').'</div>';
         $text=static fn(mixed $v):string=>is_string($v)&&strlen($v)<=254?$v:'';
         $form=V::field('connection_name','Bezeichnung',$text($draft['connection_name']??$val('name'))).V::field('tenant_id','Tenant-ID',$text($draft['tenant_id']??$val('tenant_id'))).V::field('client_id','Client-ID',$text($draft['client_id']??$val('client_id'))).'<label>Client Secret (Wert)<input name="client_secret" type="password" value="" autocomplete="new-password" maxlength="2048"></label><p class="form-wide muted">Bei unveränderter App leer lassen, um den gespeicherten Schlüssel beizubehalten. Der Schlüssel wird niemals angezeigt.</p>';
         $mailboxes=is_array($draft['mailboxes']??null)?$draft['mailboxes']:($g['mailboxes']??[]);$users=is_array($draft['mailbox_users']??null)?$draft['mailbox_users']:($g['mailbox_users']??[]);

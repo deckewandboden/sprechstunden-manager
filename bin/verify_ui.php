@@ -22,14 +22,14 @@ try{
         if(!$c->allowed($page)){echo "SKIP $page (Modul inaktiv)\n";continue;}
         try{
             $html=$c->page($page);
-            if(!str_contains($html,'R08.56')||!str_contains($html,'<main'))throw new RuntimeException('Markup missing');
+            if(!str_contains($html,'R08.57')||!str_contains($html,'<main'))throw new RuntimeException('Markup missing');
             if($page==='dashboard'){
-                foreach(['class="layout app-shell"','class="page-heading"','class="kpi-grid"','class="dashboard-main"','class="dashboard-side dn-stack"','Systemstatus','portal-reference.css?v=0856'] as $marker)if(!str_contains($html,$marker))throw new RuntimeException('Reference component missing');
+                foreach(['class="layout app-shell"','class="page-heading"','class="kpi-grid"','class="dashboard-main"','class="dashboard-side dn-stack"','Systemstatus','portal-reference.css?v=0857'] as $marker)if(!str_contains($html,$marker))throw new RuntimeException('Reference component missing');
                 if(substr_count($html,'class="kpi-card ')!==4)throw new RuntimeException('Four KPI cards required');
             }
             if($page==='theme'&&$c->allowed('landing')&&(!str_contains($html,'+ Landingpage anlegen')||!str_contains($html,'table-scroll')))throw new RuntimeException('Designerübersicht fehlt');
-            if($page==='portal_design')foreach(['branding-preset-grid','branding-token-grid','data-palette-contrast','data-profile-import','data-profile-export','data-preview-mode'] as $marker)if(!str_contains($html,$marker))throw new RuntimeException('Portalbranding fehlt');
-            if($page==='integrations'&&!str_contains($html,'name="tenant_id"'))throw new RuntimeException('Connector form missing');
+            if($page==='portal_design'){if(!str_contains($html,'table-scroll'))throw new RuntimeException('Farbprofilübersicht fehlt');$detail=$c->page($page,'',false,['edit'=>'active']);foreach(['branding-preset-grid','branding-token-grid','data-palette-contrast','data-profile-import','data-profile-export','data-preview-mode'] as $marker)if(!str_contains($detail,$marker))throw new RuntimeException('Portalbranding fehlt');}
+            if($page==='integrations'&&(!str_contains($html,'table-scroll')||!str_contains($c->page($page,'',false,['graph_connection'=>'new']),'name="tenant_id"')))throw new RuntimeException('Connector form missing');
             echo "OK $page\n";
         }catch(Throwable $e){echo "FAIL $page (".get_class($e).")\n";$failed++;}
     }

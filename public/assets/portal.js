@@ -78,7 +78,25 @@ if(editor&&preview){
 
 }
 document.getElementById('nav-toggle')?.addEventListener('click',e=>{const open=document.getElementById('sidebar').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',String(open));});
-document.querySelectorAll('form:has([data-confirm])').forEach(form=>form.addEventListener('submit',e=>{const button=e.submitter||([...form.querySelectorAll('button:not([type=button])')].every(b=>b.hasAttribute('data-confirm'))?form.querySelector('[data-confirm]'):null);if(button?.dataset.confirm&&!window.confirm(button.dataset.confirm))e.preventDefault();}));
+const confirmedForms=new WeakSet();
+function portalConfirm(message,actionLabel,onAccept,restoreFocus){
+ const dialog=document.createElement('dialog');dialog.className='record-confirm-dialog';dialog.setAttribute('aria-labelledby','record-confirm-title');
+ dialog.innerHTML='<header><h2 id="record-confirm-title">Sicherheitsabfrage</h2></header><p></p><footer><button type="button" class="cancel">Abbrechen</button><button type="button" class="danger"></button></footer>';
+ dialog.querySelector('p').textContent=message;
+ const cancel=dialog.querySelector('.cancel'),accept=dialog.querySelector('.danger');accept.textContent=actionLabel||'Bestätigen';
+ const finish=()=>{dialog.close();dialog.remove();if(restoreFocus?.isConnected)restoreFocus.focus();};
+ cancel.onclick=finish;dialog.oncancel=e=>{e.preventDefault();finish();};
+ accept.onclick=()=>{finish();onAccept();};document.body.append(dialog);dialog.showModal();cancel.focus();
+}
+document.addEventListener('submit',e=>{
+ const form=e.target;if(!(form instanceof HTMLFormElement))return;
+ if(confirmedForms.has(form)){confirmedForms.delete(form);return;}
+ const button=e.submitter||([...form.querySelectorAll('button:not([type=button])')].every(b=>b.hasAttribute('data-confirm'))?form.querySelector('[data-confirm]'):null);
+ if(!button?.dataset.confirm)return;
+ e.preventDefault();
+ const row=button.closest('tr'),record=row?.querySelector('td')?.innerText?.trim();
+ portalConfirm((record?record+' – ':'')+button.dataset.confirm,button.textContent.trim(),()=>{confirmedForms.add(form);try{form.requestSubmit(button);}finally{confirmedForms.delete(form);}},button);
+});
 document.querySelectorAll('.table-tools').forEach(tools=>{
   const table=tools.nextElementSibling.querySelector('table'),search=tools.querySelector('.table-search'),col=tools.querySelector('.table-column'),value=tools.querySelector('.table-column-value'),counter=tools.querySelector('.table-counter');
   if(!table||!search)return;

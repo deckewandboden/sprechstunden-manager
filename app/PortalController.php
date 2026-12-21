@@ -70,18 +70,18 @@ final class PortalController {
             'reports'=>(new Reporting($s))->render($filters),
             'organization'=>$this->organization($filters),
             'theme'=>(new ThemeDesigner($s))->render($filters),
-            'portal_design'=>(new PortalDesignWorkspace($s))->render(is_string($filters['profile']??'')?($filters['profile']??''):''),
+            'portal_design'=>(new PortalDesignWorkspace($s))->render(is_string($filters['profile']??'')?($filters['profile']??''):'',isset($filters['edit'])),
             'configuration'=>(new ConfigurationTransfer($s))->render(),
             'modules'=>$this->modules(),
-            'users'=>$this->users(),
+            'users'=>$this->users($filters),
             'types'=>$this->typePage($filters),
-            'topics'=>$this->topicsPage(),
+            'topics'=>$this->topicsPage($filters),
             'landing'=>$this->landing($filters),
             'sessions','my_sessions'=>(new SessionWorkspace($s))->render($p==='my_sessions',is_string($filters['month']??'')?($filters['month']??''):''),
             'profiles'=>$this->profiles($filters),
             'calendar'=>$this->calendar($filters),
-            'bookings'=>$this->bookings(),
-            'questions'=>$this->questions(),
+            'bookings'=>$this->bookings($filters),
+            'questions'=>$this->questions($filters),
             'contacts'=>$this->contacts($filters),
             'reminders'=>$this->reminders(),
             'integrations'=>($this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',is_string($filters['graph_advisor']??null)?(int)$filters['graph_advisor']:0):V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>')),
@@ -92,7 +92,13 @@ final class PortalController {
         if($p==='types'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=types&amp;edit=new">+ Typ anlegen</a>';
         if($p==='theme'&&!isset($filters['theme_type'])&&$s->enabled('consultations'))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new&amp;from=theme">+ Landingpage anlegen</a>';
         if($p==='landing'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new">+ Landingpage anlegen</a>';
-        if($p==='profiles'&&$s->role('administrator')&&empty($filters['advisor']))$headingActions='<button type="button" class="button primary-action r52-open-dialog" data-dialog="advisor-create">+ Berater anlegen</button><a class="button secondary-button" href="?page=users">Benutzer &amp; Rollen</a>';
+        if($p==='profiles'&&$s->role('administrator')&&empty($filters['advisor'])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=profiles&amp;edit=new">+ Berater anlegen</a><a class="button secondary-button" href="?page=users">Benutzer &amp; Rollen</a>';
+        $newLabels=['topics'=>'Thema anlegen','users'=>'Benutzer anlegen','contacts'=>'Kontakt anlegen','portal_design'=>'Farbprofil anlegen'];
+        if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.$newLabels[$p].'</a>';
+        if($p==='contacts'&&empty($filters['edit']))$headingActions.='<a class="button" href="?export=contacts">CSV exportieren</a>';
+        if($p==='bookings'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=bookings&amp;edit=new">+ Termin anlegen</a>';
+        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=calendar&amp;edit=hours">+ Arbeitszeit anlegen</a><a class="button" href="?page=calendar&amp;edit=block">+ Sperrzeit anlegen</a>';
+        if(!empty($filters['edit'])||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&!empty($filters['graph_connection'])))$headingActions='<a class="button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
         return V::shell(self::PAGES[$p][0],$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions);
     }
     private function dashboard(string $page):string {
@@ -162,23 +168,25 @@ final class PortalController {
         foreach(PortalStore::MODULES as $m){$configured=!empty($values[$m]);$effective=$s->enabled($m);$deps=Modules::DEPENDENCIES[$m]??[];$rows[]=[V::e($names[$m]),V::e(implode(', ',array_map(fn($k)=>$names[$k]??$k,$deps))?:'–'),V::badge($configured?'Aktiv':'Inaktiv'),V::badge($effective?'Verfügbar':($configured?'Voraussetzung fehlt':'Inaktiv')),V::form('module_toggle','',$configured?'Deaktivieren':'Aktivieren',['module'=>$m,'enabled'=>$configured?0:1],$configured)];}
         return V::panel('Module','<p>Abhängigkeiten werden automatisch berücksichtigt. Beim Deaktivieren bleiben alle bestehenden Daten erhalten.</p>'.V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows));
     }
-    private function users():string{
+    private function users(array $filters=[]):string{
         $roles=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Auswertung'];
-        $h=V::panel('Benutzer anlegen',V::form('user_create',V::field('email','Login-E-Mail','','email').V::field('password','Initialpasswort (14–72 Byte)','','password').V::select('role','Rolle',$roles)));
-        $rows=[];foreach(Users::list($this->s->db,$this->s->org) as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($this->s->db,$id,false);
-            $actions=$id===$this->s->actor()?'Eigenes Konto':V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']).V::form('user_role',V::select('role','Rolle',$roles,$rs[0]??''),'Rolle setzen',['id'=>$id]);
+        $edit=$filters['edit']??'';$people=Users::list($this->s->db,$this->s->org);
+        if($edit==='new')return V::panel('Benutzer anlegen',V::editorForm('users','user_create',V::field('email','Login-E-Mail','','email').V::field('password','Initialpasswort (14–72 Byte)','','password').V::select('role','Rolle',$roles)));
+        if($edit!==''){$id=PortalStore::positive($edit);$r=array_column($people,null,'id')[$id]??throw new \InvalidArgumentException('Benutzer nicht gefunden.');if($id===$this->s->actor())throw new PortalDenied('Eigenes Konto kann nicht umgestuft werden.');$rs=PortalAuth::roles($this->s->db,$id,false);return V::panel('Benutzer bearbeiten · '.$r['email'],V::editorForm('users','user_role',V::select('role','Rolle',$roles,$rs[0]??''),'Speichern',['id'=>$id]));}
+        $rows=[];foreach($people as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($this->s->db,$id,false);
+            $actions=$id===$this->s->actor()?'Eigenes Konto':V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']).'<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
             if($id!==$this->s->actor())$actions.=V::form('user_delete','','Löschen',['id'=>$id],true);
             if($id!==$this->s->actor()&&$r['active'])$actions.='<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>';
             $rows[]=[V::e($r['email']),V::e(implode(', ',$rs)),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($this->s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
-        return $h.$this->list('Benutzer',['E-Mail','Rollen','Status','Mehrfaktor','Aktion'],$rows);
+        return $this->list('Benutzer',['E-Mail','Rollen','Status','Mehrfaktor','Aktion'],$rows);
     }
     private function typePage(array $filters=[]):string {
         $s=$this->s;$edit=$filters['edit']??'';
         if($edit!==''){
             $id=$edit==='new'?0:PortalStore::positive($edit);
             $r=$id?$s->type($id):['name'=>'','duration_minutes'=>30];
-            $h='<div class="detail-toolbar"><a class="button" href="?page=types">‹ Zurück zur Übersicht</a></div>';
-            $h.=V::panel($id?'Sprechstundentyp bearbeiten':'Sprechstundentyp anlegen',V::form($id?'type_update':'type_create',V::field('name','Bezeichnung',$r['name']).V::field('duration','Dauer (Minuten)',(string)$r['duration_minutes'],'number'),'Speichern',$id?['id'=>$id]:[]));
+            $h='';
+            $h.=V::panel($id?'Sprechstundentyp bearbeiten':'Sprechstundentyp anlegen',V::editorForm('types',$id?'type_update':'type_create',V::field('name','Bezeichnung',$r['name']).V::field('duration','Dauer (Minuten)',(string)$r['duration_minutes'],'number'),'Speichern',$id?['id'=>$id]:[]));
             if($id){
                 $p=(new BookingPolicy($s))->get($id);
                 $h.=V::panel('Buchungsregeln',V::form('type_policy',
@@ -197,14 +205,15 @@ final class PortalController {
         }
         return V::panel('Sprechstundentypen',V::table(['Name','Minuten','Status','Aktionen'],$rows));
     }
-    private function topicsPage():string {
-        $s=$this->s;
+    private function topicsPage(array $filters=[]):string {
+        $s=$this->s;$edit=$filters['edit']??'';
         $topics=$s->rows('SELECT id,name,active FROM consultation_topics WHERE organization_id=? ORDER BY name',[$s->org]);
-        $h=V::panel('Beratungsthema anlegen',V::form('topic_create',V::field('name','Thema')));
-        $h.=$this->list('Themen',['Thema','Status','Aktion'],array_map(fn($r)=>[V::e($r['name']),V::badge($r['active']?'Aktiv':'Archiviert'),V::form('topic_update',V::field('name','Thema',$r['name']),'Speichern',['id'=>$r['id']]).V::form('topic_delete','','Löschen',['id'=>$r['id']],true).V::form('topic_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$r['id'],'active'=>$r['active']?0:1],(bool)$r['active'])],$topics));
-        $h.=V::panel('Thema zuordnen',V::form('topic_link',V::select('type','Sprechstundentyp',$this->types()).V::select('topic','Thema',V::options(array_filter($topics,fn($r)=>$r['active'])))));
+        if($edit==='new')return V::panel('Beratungsthema anlegen',V::editorForm('topics','topic_create',V::field('name','Thema')));
+        if($edit==='assign')return V::panel('Thema zuordnen',V::editorForm('topics','topic_link',V::select('type','Sprechstundentyp',$this->types()).V::select('topic','Thema',V::options(array_filter($topics,fn($r)=>$r['active']))),'Zuordnen'));
+        if($edit!==''){$id=PortalStore::positive($edit);$r=array_column($topics,null,'id')[$id]??throw new \InvalidArgumentException('Beratungsthema nicht gefunden.');return V::panel('Beratungsthema bearbeiten',V::editorForm('topics','topic_update',V::field('name','Thema',$r['name']),'Speichern',['id'=>$id]));}
+        $h=$this->list('Beratungsthemen',['Thema','Status','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::badge($r['active']?'Aktiv':'Archiviert'),'<a class="button" href="?page=topics&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('topic_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$r['id'],'active'=>$r['active']?0:1],(bool)$r['active']).V::form('topic_delete','','Löschen',['id'=>$r['id']],true)],$topics));
         $links=$s->rows('SELECT t.name type_name,c.name topic_name,t.id type_id,c.id topic_id FROM type_topics x JOIN consultation_types t ON t.id=x.type_id JOIN consultation_topics c ON c.id=x.topic_id WHERE t.organization_id=? AND c.organization_id=? ORDER BY t.name,c.name',[$s->org,$s->org]);
-        return $h.$this->list('Zuordnungen',['Typ','Thema','Aktion'],array_map(fn($r)=>[V::e($r['type_name']),V::e($r['topic_name']),V::form('topic_unlink','','Entfernen',['type'=>$r['type_id'],'topic'=>$r['topic_id']],true)],$links));
+        return $h.V::panel('Zuordnungen',V::table(['Typ','Thema','Aktionen'],array_map(fn($r)=>[V::e($r['type_name']),V::e($r['topic_name']),V::form('topic_unlink','','Entfernen',['type'=>$r['type_id'],'topic'=>$r['topic_id']],true)],$links)),'<a class="button" href="?page=topics&amp;edit=assign">+ Zuordnung anlegen</a>');
     }
     public int $savedLandingId=0;
     private function landing(array $filters=[]):string{
@@ -238,7 +247,7 @@ final class PortalController {
             }
             if(isset($types[(int)($submitted['type']??0)]))$type=(int)$submitted['type'];
         }
-        $h='<div class="detail-toolbar"><a class="button" href="?page='.(($filters['from']??'')==='theme'?'theme':'landing').'">‹ Zurück zur Übersicht</a></div>';
+        $h='';
         $links='';
         if($r){
             $live=!empty($r['published_json']);
@@ -252,7 +261,7 @@ final class PortalController {
             for($i=0;$i<count(LandingSections::LABELS);$i++)$fields.=V::select('section_'.$i,'Position '.($i+1),['none'=>'Ausblenden']+LandingSections::LABELS,$ordered[$i]??'none');
             if($s->role('administrator'))$fields.=OpenConsultation::fields($s,$d);
             $fields.='<label class="check"><input type="checkbox" name="publish" value="1"> Änderungen jetzt veröffentlichen (Sprechstundentyp, Einleitung und Rechtslinks erforderlich)</label>';
-        return $h.'<div id="landing-edit">'.V::panel($id?'Landingpage bearbeiten':'Landingpage anlegen',$links.V::form('landing_save',$fields,'Speichern',['id'=>$id,'from'=>($filters['from']??'')==='theme'?'theme':'landing'])).'</div>';
+        return $h.'<div id="landing-edit">'.V::panel($id?'Landingpage bearbeiten':'Landingpage anlegen',$links.V::editorForm(($filters['from']??'')==='theme'?'theme':'landing','landing_save',$fields,'Speichern',['id'=>$id,'from'=>($filters['from']??'')==='theme'?'theme':'landing'])).'</div>';
     }
     public static function profilePermit(PortalStore $s,int $id):void {
         if(!$s->actor()||!empty($s->user['mfa_setup_required'])||(!$s->role('administrator')&&$s->actor()!==$id))throw new PortalDenied('Nur eigenes Profil.');
@@ -274,16 +283,16 @@ final class PortalController {
                 if(!$person['is_advisor']&&$person['active'])$actions.=V::form('advisor_grant','','Beraterrolle ergänzen',['id'=>$id]);
                 $rows[]=[V::e($person['public_name']?:$person['email']),V::e($person['email']),V::e($fun),V::badge($person['active']?'Aktiv':'Inaktiv'),V::badge($person['published']?'Veröffentlicht':'Entwurf'),V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($id)?'Zugeordnet':'Nicht zugeordnet'),$actions];
             }
-            $h.=V::panel('Berater, Trainer und Gastgeber',V::table(['Name','Login-E-Mail','Funktion','Status','Profilstatus','Graph','Aktionen'],$rows));
+            if(($filters['edit']??'')!=='new'&&!isset($filters['advisor_draft']))return V::panel('Berater, Trainer und Gastgeber',V::table(['Name','Login-E-Mail','Funktion','Status','Profilstatus','Graph','Aktionen'],$rows));
             $draft=is_array($filters['advisor_draft']??null)?$filters['advisor_draft']:[];
             $val=static fn($k)=>is_string($draft[$k]??null)?$draft[$k]:'';
             $create='<fieldset><legend>Persönliche Daten</legend><div class="theme-field-grid">'.V::field('name','Name',$val('name')).V::field('function','Funktion / Berufsbezeichnung',$val('function'),'text',false).'</div></fieldset><fieldset><legend>Benutzerkonto</legend><div class="theme-field-grid">'.V::field('email','Login-E-Mail',$val('email'),'email').V::select('role','Rolle',['advisor'=>'Berater / Trainer / Gastgeber'],'advisor').V::field('password','Initialpasswort (14–72 Byte)','','password').V::field('confirm_password','Passwort bestätigen','','password').'</div><p class="password-help">Mindestens 14, höchstens 72 UTF-8-Bytes. Bei Umlauten kann ein Zeichen mehrere Bytes belegen.</p><p class="r52-field-error" data-password-error role="alert" hidden></p></fieldset>';
-            $h.='<dialog class="r52-row-dialog r52-advisor-dialog" id="advisor-create" aria-label="Berater anlegen"'.($draft?' open data-reopen="1"':'').'><header><strong>Berater anlegen</strong><button type="button" class="r52-close-dialog" aria-label="Schließen">×</button></header>'.($draft?'<p class="notice error">'.V::e($filters['advisor_error']??'Eingaben prüfen.').'</p>':'').V::form('advisor_create',$create).'</dialog>';
+            return '<div id="advisor-create">'.V::panel('Berater anlegen',V::editorForm('profiles','advisor_create',$create)).'</div>';
         }elseif(!$admin) $selected=$s->actor();
         if(!$selected)return $h;
         self::profilePermit($s,$selected);
         $name=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$selected])['public_name']??'Profil';
-        return $h.($admin?'<div class="detail-toolbar"><a class="button" href="?page=profiles">‹ Zurück zur Übersicht</a></div>':'').'<div id="profile-edit">'.V::panel($name,self::profileFields($s,$selected).'<div class="image-grid">'.PortalImages::form($s,'internal_avatar',$selected,'Profilbild','profiles').PortalImages::form($s,'public_avatar',$selected,'Landingpage-Avatar','profiles').'</div>').'</div>'.($admin&&$this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$selected,true):'');
+        return $h.'<div id="profile-edit">'.V::panel($name,self::profileFields($s,$selected).'<div class="image-grid">'.PortalImages::form($s,'internal_avatar',$selected,'Profilbild','profiles').PortalImages::form($s,'public_avatar',$selected,'Landingpage-Avatar','profiles').'</div>').'</div>'.($admin&&$this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$selected,true):'');
     }
     private function calendar(array $filters=[]):string{
         $s=$this->s;
@@ -291,25 +300,26 @@ final class PortalController {
         $adv=$this->advisors();$days=[1=>'Montag',2=>'Dienstag',3=>'Mittwoch',4=>'Donnerstag',5=>'Freitag',6=>'Samstag',7=>'Sonntag'];
         $date=$filters['week']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
         $advisorFilter=$filter==='0'?0:PortalStore::positive($filter);
-        $h=(new CalendarWorkspace($s))->render($date,$advisorFilter).V::panel('Arbeitszeiten',V::form('hours_add',V::select('advisor','Berater',$adv).V::select('weekday','Wochentag',$days).V::field('start','Beginn','09:00','time').V::field('end','Ende','17:00','time')));
+        $edit=$filters['edit']??'';
+        if($edit==='hours')return V::panel('Arbeitszeit anlegen',V::editorForm('calendar','hours_add',V::select('advisor','Berater',$adv).V::select('weekday','Wochentag',$days).V::field('start','Beginn','09:00','time').V::field('end','Ende','17:00','time')));
+        $cal=(new CalendarWorkspace($s))->render($date,$advisorFilter);$h='';
         [$scope,$args]=$s->scope('h.advisor_id');
         $rows=$s->rows('SELECT h.*,COALESCE(p.public_name,u.email) name FROM working_hours h JOIN users u ON u.id=h.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE h.organization_id=?'.$scope.' ORDER BY name,weekday,start_time',[$s->org,...$args]);
         $h.=$this->list('Arbeitszeitfenster',['Berater','Tag','Beginn','Ende','Aktion'],array_map(fn($r)=>[V::e($r['name']),$days[$r['weekday']],V::e($r['start_time']),V::e($r['end_time']),V::form('hours_remove','','Entfernen',['id'=>$r['id']],true)],$rows));
-        $h.=V::panel('Ausnahmen und Sperrzeiten',V::form('block_add',V::select('advisor','Geltungsbereich',($s->role('administrator')?[0=>'Ganze Organisation']:[])+$adv).V::select('kind','Art',['absence'=>'Abwesenheit','holiday'=>'Feiertag','break'=>'Pause','external'=>'Manuelle externe Belegung']).V::field('start','Beginn','','datetime-local').V::field('end','Ende','','datetime-local').V::field('label','Bezeichnung')));
-        if($s->role('administrator'))$h.=V::panel('Feiertage importieren','<p>Eine Zeile pro Datum: JJJJ-MM-TT;Bezeichnung. Ganze lokale Kalendertage, maximal 100. Bei Terminkollision wird der gesamte Import zurückgesetzt.</p>'.V::form('holidays_import',V::area('holidays','Feiertagsliste')));
+        if($edit==='block')return V::panel('Ausnahme oder Sperrzeit anlegen',V::editorForm('calendar','block_add',V::select('advisor','Geltungsbereich',($s->role('administrator')?[0=>'Ganze Organisation']:[])+$adv).V::select('kind','Art',['absence'=>'Abwesenheit','holiday'=>'Feiertag','break'=>'Pause','external'=>'Manuelle externe Belegung']).V::field('start','Beginn','','datetime-local').V::field('end','Ende','','datetime-local').V::field('label','Bezeichnung')));
+        if($s->role('administrator')&&$edit==='holidays')return V::panel('Feiertage importieren','<p>Eine Zeile pro Datum: JJJJ-MM-TT;Bezeichnung. Ganze lokale Kalendertage, maximal 100. Bei Terminkollision wird der gesamte Import zurückgesetzt.</p>'.V::form('holidays_import',V::area('holidays','Feiertagsliste')));
         [$scope,$args]=$s->role('administrator')?['',[]]:[' AND (b.advisor_id=? OR b.advisor_id IS NULL)',[$s->actor()]];
         $blocks=$s->rows('SELECT b.*,COALESCE(p.public_name,u.email,\'Alle\') name FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=?'.$scope.' ORDER BY starts_at DESC LIMIT 300',[$s->org,...$args]);
-        return $h.$this->list('Sperrzeiten',['Geltung','Beginn','Ende','Art','Bezeichnung','Aktion'],array_map(fn($r)=>[V::e($r['name']),V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['kind']),V::e($r['label']),($s->role('administrator')||$r['advisor_id']!==null)?V::form('block_remove','','Entfernen',['id'=>$r['id']],true):'–'],$blocks));
+        return $h.$this->list('Sperrzeiten',['Geltung','Beginn','Ende','Art','Bezeichnung','Aktion'],array_map(fn($r)=>[V::e($r['name']),V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['kind']),V::e($r['label']),($s->role('administrator')||$r['advisor_id']!==null)?V::form('block_remove','','Entfernen',['id'=>$r['id']],true):'–'],$blocks)).($s->role('administrator')?'<div class="panel-actions"><a class="button" href="?page=calendar&amp;edit=holidays">Feiertage importieren</a></div>':'').$cal;
     }
-    private function bookings():string{
+    private function bookings(array $filters=[]):string{
         $s=$this->s;$h='';
+        $edit=$filters['edit']??'';
         if($s->enabled('calendar')){
             $f=V::select('type','Sprechstundentyp',$this->types()).V::select('advisor','Berater',$this->advisors()).V::field('start','Beginn','','datetime-local');
-            $h.=V::panel('Einzeltermin erstellen',V::form('slot_create',$f));
-            $h.=V::panel('Wiederkehrende Termine', '<p>Alle Termine der Serie werden gemeinsam gespeichert oder bei einem Konflikt vollständig zurückgesetzt.</p>'.V::form('series_create',$f.V::field('until','Bis einschließlich','','date').V::field('weeks','Intervall (Wochen)','1','number')));
-        }
-        if($s->enabled('calendar')){
-            $h.=V::panel('Tagesraster erstellen',V::form('slots_generate',V::select('type','Sprechstundentyp',$this->types()).V::select('advisor','Berater',$this->advisors()).V::field('date','Datum','','date').V::field('from','Beginn','09:00','time').V::field('to','Ende','17:00','time').'<label class="check"><input type="checkbox" name="skip" value="1"> Konflikte überspringen, statt komplett abzubrechen</label>'));
+            if($edit==='new')return V::panel('Einzeltermin erstellen',V::editorForm('bookings','slot_create',$f));
+            if($edit==='series')return V::panel('Wiederkehrende Termine',V::editorForm('bookings','series_create',$f.V::field('until','Bis einschließlich','','date').V::field('weeks','Intervall (Wochen)','1','number')));
+            if($edit==='grid')return V::panel('Tagesraster erstellen',V::editorForm('bookings','slots_generate',V::select('type','Sprechstundentyp',$this->types()).V::select('advisor','Berater',$this->advisors()).V::field('date','Datum','','date').V::field('from','Beginn','09:00','time').V::field('to','Ende','17:00','time').'<label class="check"><input type="checkbox" name="skip" value="1"> Konflikte überspringen, statt komplett abzubrechen</label>'));
             [$seriesScope,$seriesArgs]=$s->scope('x.advisor_id');
             $series=$s->rows("SELECT x.id,x.start_date,x.end_date,x.interval_weeks,t.name,COALESCE(p.public_name,u.email) advisor,SUM(CASE WHEN sl.status='open' AND sl.starts_at>UTC_TIMESTAMP() THEN 1 ELSE 0 END) future_open,SUM(CASE WHEN sl.status='booked' AND sl.starts_at>UTC_TIMESTAMP() THEN 1 ELSE 0 END) future_booked FROM session_series x JOIN consultation_types t ON t.id=x.type_id JOIN users u ON u.id=x.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN series_slots ss ON ss.series_id=x.id LEFT JOIN consultation_slots sl ON sl.id=ss.slot_id AND sl.organization_id=x.organization_id WHERE x.organization_id=?".$seriesScope." GROUP BY x.id,x.start_date,x.end_date,x.interval_weeks,t.name,advisor ORDER BY x.start_date DESC LIMIT 200",[$s->org,...$seriesArgs]);
             $h.=$this->list('Terminserien',['Typ','Berater','Von','Bis','Wochenintervall','Frei (zukünftig)','Gebucht (zukünftig)','Aktion'],array_map(fn($r)=>[V::e($r['name']),V::e($r['advisor']),V::e($r['start_date']),V::e($r['end_date']),V::e($r['interval_weeks']),V::e($r['future_open']),V::e($r['future_booked']),((int)$r['future_open']+(int)$r['future_booked'])?V::form('series_cancel',V::field('reason','Grund').'<label class="check"><input type="checkbox" name="include_booked" value="1"> Auch gebuchte Termine stornieren</label>','Zukünftige Serie stornieren',['id'=>$r['id']],true):'–'],$series));
@@ -324,9 +334,9 @@ final class PortalController {
             if($r['status']==='open'&&$s->enabled('contacts')&&$s->enabled('calendar')&&strtotime($r['starts_at'].' UTC')>time())$action.=V::form('book_internal',V::field('name','Kontaktname').V::field('email','E-Mail','','email'),'Buchen',['id'=>$r['id'],'type'=>$r['type_id']]);
             $data[]=['<span id="slot-'.(int)$r['id'].'">'.V::e($s->display($r['starts_at'])).'</span>',V::e($s->display($r['ends_at'])).((int)$r['buffer']?' <small>+ '.(int)$r['buffer'].' Min. Puffer</small>':''),V::e($r['type_name']),V::e($r['advisor']),V::badge($r['status']),$s->enabled('contacts')?V::e($r['display_name']??'').' '.V::e($r['email']??''):'–',$action];}
         $history=$s->rows('SELECT h.slot_id,h.change_kind,h.old_starts_at,h.new_starts_at,COALESCE(op.public_name,ou.email) old_advisor,COALESCE(np.public_name,nu.email) new_advisor,h.created_at FROM slot_revisions h JOIN consultation_slots s ON s.id=h.slot_id AND s.organization_id=h.organization_id JOIN users ou ON ou.id=h.old_advisor_id JOIN users nu ON nu.id=h.new_advisor_id LEFT JOIN advisor_profiles op ON op.user_id=ou.id LEFT JOIN advisor_profiles np ON np.user_id=nu.id WHERE h.organization_id=?'.$scope.' ORDER BY h.id DESC LIMIT 200',[$s->org,...$args]);
-        return $h.$this->list('Termine und Buchungen',['Beginn','Ende','Typ','Berater','Status','Kontakt','Aktion'],$data).$this->list('Terminänderungen',['Termin-ID','Änderung','Alter Beginn (UTC)','Neuer Beginn (UTC)','Bisheriger Berater','Neuer Berater','Geändert (UTC)'],array_map(fn($r)=>self::plain($s->role('administrator')?$r:array_replace($r,['old_advisor'=>str_contains($r['old_advisor'],'@')?'Beratungsteam':$r['old_advisor'],'new_advisor'=>str_contains($r['new_advisor'],'@')?'Beratungsteam':$r['new_advisor']])),$history));
+        return V::panel('Termine und Buchungen',V::table(['Beginn','Ende','Typ','Berater','Status','Kontakt','Aktion'],$data),$s->enabled('calendar')?'<a class="button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':'').$h.$this->list('Terminänderungen',['Termin-ID','Änderung','Alter Beginn (UTC)','Neuer Beginn (UTC)','Bisheriger Berater','Neuer Berater','Geändert (UTC)'],array_map(fn($r)=>self::plain($s->role('administrator')?$r:array_replace($r,['old_advisor'=>str_contains($r['old_advisor'],'@')?'Beratungsteam':$r['old_advisor'],'new_advisor'=>str_contains($r['new_advisor'],'@')?'Beratungsteam':$r['new_advisor']])),$history));
     }
-    private function questions():string{
+    private function questions(array $filters=[]):string{
         $s=$this->s;[$scope,$args]=$s->scope('a.advisor_id');
         $rows=$s->rows('SELECT q.*,c.display_name,c.email,t.name type_name,a.advisor_id FROM questions q JOIN contacts c ON c.id=q.contact_id AND c.organization_id=q.organization_id JOIN consultation_types t ON t.id=q.type_id LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=?'.$scope.' ORDER BY q.id DESC LIMIT 300',[$s->org,...$args]);
         return $this->list('Eingang',['Kontakt','Typ','Frage','Status','Aktion'],array_map(function($r)use($s){$f=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$r['status']);if($s->role('administrator'))$f.=V::select('advisor','Zuweisung',[0=>'Unverändert']+$this->advisors(),$r['advisor_id']??0);
@@ -335,22 +345,25 @@ final class PortalController {
     private function contacts(array $filters=[]):string{
         $s=$this->s;$q=$filters['q']??'';if(!is_string($q))throw new \InvalidArgumentException('Ungültige Suche.');$q=PortalStore::text($q,190,false);$query=$q!==''?' AND (LOCATE(?,c.display_name)>0 OR LOCATE(?,c.email)>0)':'';
         $rows=$s->rows('SELECT c.id,c.display_name,c.email,a.archived_at,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=?'.$query.' ORDER BY c.display_name LIMIT 500',[$s->org,...($q!==''?[$q,$q]:[])]);
+        $edit=$filters['edit']??'';
+        if($edit==='new')return V::panel('Kontakt anlegen',V::editorForm('contacts','contact_create',V::field('name','Name').V::field('email','E-Mail','','email')));
+        if($edit!==''){$id=PortalStore::positive($edit);$r=array_column($rows,null,'id')[$id]??throw new \InvalidArgumentException('Kontakt nicht gefunden.');if($r['archived_at']!==null)throw new \InvalidArgumentException('Archivierten Kontakt zuerst reaktivieren.');return V::panel('Kontakt bearbeiten',V::editorForm('contacts','contact_rename',V::field('name','Name',$r['display_name']).'<label>E-Mail<input readonly value="'.V::e($r['email']).'"></label>','Speichern',['id'=>$id]));}
         $active=[];$archived=[];
         foreach($rows as $r){
             $base=[V::e($r['display_name']),V::e($r['email']),V::e($r['bookings']),V::e($r['questions'])];
             if($r['archived_at']!==null)$archived[]=[...$base,V::e($r['archived_at']),V::form('contact_restore','','Reaktivieren',['id'=>$r['id']])];
-            else $active[]=[...$base,V::form('contact_rename',V::field('name','Name',$r['display_name']),'Speichern',['id'=>$r['id']]).V::form('contact_archive','','Archivieren',['id'=>$r['id']],true)];
+            else $active[]=[...$base,'<a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true)];
         }
-        return ($q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.count($rows).' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'').V::panel('Kontakt anlegen',V::form('contact_create',V::field('name','Name').V::field('email','E-Mail','','email')).'<a href="?export=contacts">Aktive Kontakte als CSV exportieren</a>')
+        return ($q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.count($rows).' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'')
         .$this->list('Aktive Kontakte',['Name','E-Mail','Buchungen','Fragen','Aktion'],$active)
         .$this->list('Archivierte Kontakte',['Name','E-Mail','Buchungen','Fragen','Archiviert (UTC)','Aktion'],$archived);
     }
     private function reminders():string{
         $h=(new WorkerMonitor($this->s))->render().V::panel('Testwarteschlange','<p>Es werden keine Nachrichten versendet. Fällige Einträge werden als Mail- und Kalenderentwurf gerendert. Kein Versand, begrenzte automatische Wiederholungen bei Renderfehlern.</p>'.V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten'));
         $subs=$this->s->rows('SELECT r.id,c.display_name,c.email,t.name,r.status,r.consent_at FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id JOIN consultation_types t ON t.id=r.type_id WHERE c.organization_id=? ORDER BY r.id DESC LIMIT 300',[$this->s->org]);
-        $h.=$this->list('Separate Terminankündigungs-Einwilligungen',['Kontakt','E-Mail','Typ','Status','Bestätigt (UTC)','Aktion'],array_map(fn($r)=>[V::e($r['display_name']),V::e($r['email']),V::e($r['name']),V::badge($r['status']),V::e($r['consent_at']),($r['status']!=='revoked'?V::form('subscription_revoke','','Widerrufen',['id'=>$r['id']],true):'–').(in_array($r['status'],['active','paused'],true)?V::form('subscription_pause','',$r['status']==='active'?'Pausieren':'Fortsetzen',['id'=>$r['id'],'paused'=>$r['status']==='active'?1:0]):'')],$subs));
+        $subscriptions=$this->list('Separate Terminankündigungs-Einwilligungen',['Kontakt','E-Mail','Typ','Status','Bestätigt (UTC)','Aktion'],array_map(fn($r)=>[V::e($r['display_name']),V::e($r['email']),V::e($r['name']),V::badge($r['status']),V::e($r['consent_at']),($r['status']!=='revoked'?V::form('subscription_revoke','','Widerrufen',['id'=>$r['id']],true):'–').(in_array($r['status'],['active','paused'],true)?V::form('subscription_pause','',$r['status']==='active'?'Pausieren':'Fortsetzen',['id'=>$r['id'],'paused'=>$r['status']==='active'?1:0]):'')],$subs));
         $jobs=$this->s->rows('SELECT j.id,j.booking_id,j.kind,j.due_at,j.state,j.processed_at,a.attempts,a.result,a.next_attempt_at,a.error_code,a.rendered_bytes FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=? ORDER BY j.id DESC LIMIT 300',[$this->s->org]);
-        return $h.$this->list('Jobs',['Buchung','Art','Fällig (UTC)','Status','Versuche','Nächster Versuch (UTC)','Fehlercode','Größe','Aktion'],array_map(fn($r)=>[V::e($r['booking_id']),V::e($r['kind']),V::e($r['due_at']),V::badge($r['state']==='cancelled'?'cancelled':($r['result']??$r['state'])),V::e($r['attempts']??0),V::e($r['next_attempt_at']),V::e($r['error_code']),V::e($r['rendered_bytes']),'<a href="?mail_preview='.(int)$r['id'].'">Entwurf ansehen</a>'.($r['state']==='pending'&&$r['result']==='failed'?V::form('job_retry','','Wiederholen',['id'=>$r['id']]):'')],$jobs));
+        return $subscriptions.$this->list('Jobs',['Buchung','Art','Fällig (UTC)','Status','Versuche','Nächster Versuch (UTC)','Fehlercode','Größe','Aktion'],array_map(fn($r)=>[V::e($r['booking_id']),V::e($r['kind']),V::e($r['due_at']),V::badge($r['state']==='cancelled'?'cancelled':($r['result']??$r['state'])),V::e($r['attempts']??0),V::e($r['next_attempt_at']),V::e($r['error_code']),V::e($r['rendered_bytes']),'<a href="?mail_preview='.(int)$r['id'].'">Entwurf ansehen</a>'.($r['state']==='pending'&&$r['result']==='failed'?V::form('job_retry','','Wiederholen',['id'=>$r['id']]):'')],$jobs)).$h;
     }
     public function consentPage(string $purpose,string $result=''):string {
         if(!in_array($purpose,['confirm','revoke'],true))throw new \InvalidArgumentException('Ungültiger Vorgang.');
