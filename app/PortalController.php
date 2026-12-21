@@ -64,7 +64,7 @@ final class PortalController {
         return $counts;
     }
     public function page(string $p,string $message='',bool $error=false,array $filters=[]):string {
-        $this->guard($p);$s=$this->s;$org=$s->org;
+        $this->guard($p);$s=$this->s;$org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
         $h=match($p){
             'dashboard'=>$this->dashboard($p),
             'reports'=>(new Reporting($s))->render($filters),
@@ -72,7 +72,7 @@ final class PortalController {
             'theme'=>(new ThemeDesigner($s))->render($filters),
             'portal_design'=>(new PortalDesignWorkspace($s))->render(is_string($filters['profile']??'')?($filters['profile']??''):'',isset($filters['edit'])),
             'configuration'=>(new ConfigurationTransfer($s))->render(),
-            'modules'=>$this->modules(),
+            'modules'=>$this->modules($filters),
             'users'=>$this->users($filters),
             'types'=>$this->typePage($filters),
             'topics'=>$this->topicsPage($filters),
@@ -86,7 +86,7 @@ final class PortalController {
             'reminders'=>$this->reminders(),
             'integrations'=>($this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',is_string($filters['graph_advisor']??null)?(int)$filters['graph_advisor']:0):V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>')),
             'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
-            'account'=>AccountSecurityView::account($s),
+            'account'=>$accountProfile?AccountSecurityView::account($s):PersonalPortal::render($s),
         };
         $headingActions='';
         if($p==='types'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=types&amp;edit=new">+ Typ anlegen</a>';
@@ -99,7 +99,9 @@ final class PortalController {
         if($p==='bookings'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=bookings&amp;edit=new">+ Termin anlegen</a>';
         if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=calendar&amp;edit=hours">+ Arbeitszeit anlegen</a><a class="button" href="?page=calendar&amp;edit=block">+ Sperrzeit anlegen</a>';
         if(!empty($filters['edit'])||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&!empty($filters['graph_connection'])))$headingActions='<a class="button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
-        return V::shell(self::PAGES[$p][0],$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions);
+        if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
+        if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button" href="?page=dashboard">‹ Zurück</a>';
+        return V::shell($p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0],$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null);
     }
     private function dashboard(string $page):string {
         $s=$this->s;
@@ -162,11 +164,17 @@ final class PortalController {
         $contact=V::field('company_phone','Telefon',$b['company_phone']??'','tel',false).V::field('company_email','E-Mail',$b['company_email']??'','email',false).V::field('company_website','Website',$b['company_website']??'','url',false).V::field('timezone','Zeitzone (IANA)',$o['timezone']);
         return $nav.V::panel('Unternehmensstammdaten',V::form('organization','<fieldset><legend>Unternehmen</legend><div class="theme-field-grid">'.$company.'</div></fieldset><fieldset><legend>Kontakt &amp; System</legend><div class="theme-field-grid">'.$contact.'</div></fieldset>'));
     }
-    private function modules():string{
+    private function modules(array $filters=[]):string{
         $s=$this->s;$values=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');
-        $names=['consultations'=>'Sprechstunden','appointments'=>'Beratungstermine','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen','integrations'=>'Integrationen & Konnektoren','reports'=>'Auswertungen'];$rows=[];
-        foreach(PortalStore::MODULES as $m){$configured=!empty($values[$m]);$effective=$s->enabled($m);$deps=Modules::DEPENDENCIES[$m]??[];$rows[]=[V::e($names[$m]),V::e(implode(', ',array_map(fn($k)=>$names[$k]??$k,$deps))?:'–'),V::badge($configured?'Aktiv':'Inaktiv'),V::badge($effective?'Verfügbar':($configured?'Voraussetzung fehlt':'Inaktiv')),V::form('module_toggle','',$configured?'Deaktivieren':'Aktivieren',['module'=>$m,'enabled'=>$configured?0:1],$configured)];}
-        return V::panel('Module','<p>Module sind fest installierte Systemfunktionen. Deaktivieren blendet die Funktion aus; bestehende Daten bleiben erhalten. Abhängigkeiten werden berücksichtigt.</p>'.V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows));
+        $names=['consultations'=>'Sprechstunden','appointments'=>'Beratungstermine','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen','integrations'=>'Integrationen & Konnektoren','reports'=>'Auswertungen'];$rows=[];$catalog=($filters['edit']??'')==='new';
+        foreach(PortalStore::MODULES as $m){
+            if($catalog===array_key_exists($m,$values))continue;
+            $configured=!empty($values[$m]);$effective=$s->enabled($m);$deps=Modules::DEPENDENCIES[$m]??[];
+            $base=[V::e($names[$m]),V::e(implode(', ',array_map(fn($k)=>$names[$k]??$k,$deps))?:'–')];
+            $rows[]=$catalog?[...$base,V::form('module_add','','Hinzufügen',['module'=>$m])]:[...$base,V::badge($configured?'Aktiv':'Inaktiv'),V::badge($effective?'Verfügbar':($configured?'Voraussetzung fehlt':'Inaktiv')),V::form('module_toggle','',$configured?'Deaktivieren':'Aktivieren',['module'=>$m,'enabled'=>$configured?0:1],$configured).V::form('module_delete','','Löschen',['module'=>$m],true,'Modul aus der Installation entfernen? Vorhandene Fach- und Konfigurationsdaten bleiben erhalten. Abhängige Module werden unverfügbar. Das Modul kann später erneut hinzugefügt werden.')];
+        }
+        if($catalog)return V::panel('Verfügbare Module',V::table(['Modul','Voraussetzungen','Aktionen'],$rows));
+        return V::panel('Module','<p>Abhängigkeiten werden automatisch berücksichtigt. Beim Deaktivieren oder Entfernen bleiben vorhandene Daten erhalten.</p>'.V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows));
     }
     private function users(array $filters=[]):string{
         $roles=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Auswertung'];
@@ -452,9 +460,9 @@ final class PortalController {
     }
     public static function actionPage(string $action):string {
         return match($action){
-            'modules','module_toggle'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_delete'=>'users',
+            'modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_delete'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
-            'landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences'=>'account',
+            'landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
             'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
             'question','question_note','question_answer','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
@@ -470,6 +478,8 @@ final class PortalController {
         $s->mutationModule($page==='calendar'?'calendar':(self::PAGES[$page][1]?:null));
         try{switch($action){
             case 'module_toggle':$s->setModule($str('module'),$bool('enabled'));break;
+            case 'module_add':$s->addModule($str('module'));break;
+            case 'module_delete':$s->removeModule($str('module'));break;
             case 'modules':$values=$f['modules']??[];if(!is_array($values))throw new \InvalidArgumentException('Ungültige Module.');$s->setModules($values);break;
             case 'organization':$s->transaction(function()use($s,$org,$str,$f){
                 // Timezone changes cannot silently reinterpret working hours or booked intervals.
@@ -536,7 +546,8 @@ final class PortalController {
                 $s->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key REGEXP ?',[$s->org,'^public_layout_[0-9]+_'.$id.'$']);
                 $s->audit('landing.deleted','landingpage',$id);
             });break;
-            case 'personal_preferences':PersonalPortal::save($s,['name'=>$str('name'),'mode'=>$str('mode'),'colors'=>$str('colors'),'density'=>$str('density'),'motion'=>$str('motion')==='1'?'1':'0']);break;
+            case 'personal_name':PersonalPortal::saveName($s,$str('name'));break;
+            case 'personal_preferences':PersonalPortal::save($s,['appearance_only'=>$str('appearance_only'),'name'=>$str('name'),'mode'=>$str('mode'),'colors'=>$str('colors'),'density'=>$str('density'),'motion'=>$str('motion')==='1'?'1':'0']);break;
             case 'public_layout_admin':case 'public_layout_self':$id=$i('id');if($action==='public_layout_self'&&$id!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');LandingLayout::save($s,$id,$str('offer')==='0'?0:$i('offer'),$f);break;
             case 'advisor_grant':$s->requireRole('administrator');$s->transaction(function()use($s,$i){
                 $id=$i('id');self::profilePermit($s,$id);

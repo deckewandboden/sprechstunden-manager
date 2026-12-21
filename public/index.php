@@ -24,7 +24,7 @@ $post=$_SERVER['REQUEST_METHOD']==='POST';
 $input=static function(array $a,string $k):string{if(!is_string($a[$k]??''))throw new \InvalidArgumentException('Ungültige Eingabe.');return $a[$k]??'';};
 $redirect=static function(string $dest):never{header('Location: '.$dest,true,303);exit;};
 $s=null;
-$login=static function(string $msg='')use(&$s):string{return PortalView::shell('Anmelden',PortalView::panel('Zugang zum SprechstundenManager',PortalView::form('login',PortalView::field('email','E-Mail','','email').AccountSecurityView::password('password','Passwort'),'Anmelden').'<p><a href="?recover=1">Passwort vergessen?</a></p>'),$s,[],'',$msg,true);};
+$login=static function(string $msg='')use(&$s):string{return PortalView::auth('Anmelden',PortalView::authForm('login','<label>E-Mail<input type="email" name="email" autocomplete="username" required></label>'.AccountSecurityView::password('password','Passwort'),'Anmelden').'<p class="auth-forgot"><a href="?recover=1">Passwort vergessen?</a></p>',$s,$msg,'Mit Ihrem SprechstundenManager-Konto fortfahren.');};
 
 /** Error paths retain the published public theme and a direct, validated return link.
  *  Never expose a draft, private provider data or a submitted URL; fall back if DB/design is unavailable. */
@@ -70,7 +70,7 @@ try {
     // When the operator requires admin MFA, password-only admins may only enroll, change their password, or log out.
     if(!empty($user['mfa_setup_required'])){
         if(!$post&&(!$_GET||(count($_GET)===1&&($_GET['page']??null)==='dashboard')))$redirect('?page=account');
-        $accountGet=!$post&&count($_GET)===1&&($_GET['page']??null)==='account';
+        $accountGet=!$post&&($_GET['page']??null)==='account'&&(count($_GET)===1||(count($_GET)===2&&($_GET['section']??null)==='profile'));
         $accountPost=$post&&in_array($action,['mfa_begin','mfa_enable','mfa_cancel','password','logout'],true);
         $logoGet=!$post&&count($_GET)===2&&($_GET['image']??null)==='organization_logo'&&($_GET['owner']??null)===(string)$org;
         $fontGet=!$post&&count($_GET)===1&&in_array($_GET['font']??null,['400','700'],true);
@@ -98,7 +98,7 @@ try {
             PortalImages::save($s,$kind,$owner,$data);
         }else PortalImages::remove($s,$kind,$owner);
         $_SESSION['notice']='Bild aktualisiert.';$return=$input($_POST,'return_page');
-        $redirect($kind==='organization_logo'?'?page=organization&section=design':($return==='account'&&$owner===$s->actor()?'?page=account':($s->enabled('consultations')?'?page=profiles&advisor='.$owner.'#profile-edit':'?page=account')));
+        $redirect($kind==='organization_logo'?'?page=organization&section=design':($return==='account'&&$owner===$s->actor()?'?page=account&section=profile':($s->enabled('consultations')?'?page=profiles&advisor='.$owner.'#profile-edit':'?page=account')));
     }
 
     if($post&&$action==='login'){
@@ -108,17 +108,17 @@ try {
     if($post&&$action==='logout'){PortalAuth::logout();$redirect('./');}
     if(!$post&&isset($_GET['mfa'])){
         if(!PortalAuth::pending($db)){http_response_code(401);echo $login('Bitte erneut anmelden.');exit;}
-        echo AccountSecurityView::challenge();exit;
+        echo AccountSecurityView::challenge($s);exit;
     }
     if($post&&$action==='mfa_login'){
         if(!PortalAuth::challenge($db,$input($_POST,'second'),$_SERVER['REMOTE_ADDR']??'')){
-            http_response_code(401);echo PortalAuth::pending($db)?AccountSecurityView::challenge('Code ungültig oder bereits verwendet.'):$login('Bitte erneut anmelden.');exit;
+            http_response_code(401);echo PortalAuth::pending($db)?AccountSecurityView::challenge($s,'Code ungültig oder bereits verwendet.'):$login('Bitte erneut anmelden.');exit;
         }
         $redirect('?page=dashboard');
     }
     if(!$post&&isset($_GET['recover'])){
         if($user)throw new PortalDenied('Bitte zuerst abmelden.');
-        echo AccountSecurityView::recover();exit;
+        echo AccountSecurityView::recover($s);exit;
     }
     if($post&&$action==='password_recover'){
         if($user)throw new PortalDenied('Bitte zuerst abmelden.');
@@ -199,7 +199,7 @@ try {
     }
     if(!$post&&isset($_GET['public'])){$notice=$_SESSION['public_notice']??'';unset($_SESSION['public_notice']);echo $controller->publicPage(PortalStore::positive($input($_GET,'public')),false,$notice);exit;}
     if(!$user||(int)$user['organization_id']!==$org){
-        if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])||isset($_GET['reset_user'])){http_response_code(401);echo $login('Bitte anmelden.');}
+        if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])||isset($_GET['reset_user'])){http_response_code(401);echo $login($post?'Bitte erneut anmelden.':'');}
         else{if(PortalAuth::pending($db))$redirect('?mfa=1');echo $login();}exit;
     }
     if((!$post&&isset($_GET['acceptance_setup']))||($post&&$action==='acceptance_seed')){
@@ -274,18 +274,18 @@ try {
     if($post&&in_array($action,['mfa_begin','mfa_enable','mfa_cancel','mfa_regenerate','mfa_disable'],true)){
         $controller->guard('account');$account=new AccountSecurity($s);
         if(!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');
-        if($action==='mfa_cancel'){unset($_SESSION['mfa_enroll']);$redirect('?page=account');}
+        if($action==='mfa_cancel'){unset($_SESSION['mfa_enroll']);$redirect('?page=account&section=profile');}
         if($action==='mfa_begin'){
             $secret=$account->begin($input($_POST,'password'));
             $_SESSION['mfa_enroll']=['id'=>$s->actor(),'version'=>PortalAuth::version($db,$s->actor()),'secret'=>$secret,'expires'=>time()+300];
-            $redirect('?page=account');
+            $redirect('?page=account&section=profile');
         }
         if($action==='mfa_enable'){
             $p=AccountSecurityView::enrollment($s)??throw new \InvalidArgumentException('Einrichtung abgelaufen. Bitte erneut beginnen.');
             $codes=$account->enable($input($_POST,'password'),$p['secret'],$input($_POST,'second'));
         }elseif($action==='mfa_regenerate')$codes=$account->regenerate($input($_POST,'password'),$input($_POST,'second'));
         else{if(!empty($user['mfa_required_policy']))throw new PortalDenied('Mehrfaktor-Anmeldung ist für Administratoren verpflichtend.');$account->disable($input($_POST,'password'),$input($_POST,'second'));PortalAuth::logout();$redirect('./');}
-        PortalAuth::logout();echo AccountSecurityView::recoveryCodes($codes);exit;
+        PortalAuth::logout();echo AccountSecurityView::recoveryCodes($codes,$s);exit;
     }
     if(!$post&&isset($_GET['mail_preview'])){echo $controller->mailPreview(PortalStore::positive($input($_GET,'mail_preview')));exit;}
     if(!$post&&isset($_GET['mail_ics'])){
@@ -297,7 +297,7 @@ try {
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="termin.ics"');echo $ics;exit;
     }
     if(!$post&&isset($_GET['question_detail'])){echo $controller->questionDetail(PortalStore::positive($input($_GET,'question_detail')));exit;}
-    if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');try{$page=$controller->act($action,$_POST);}catch(\InvalidArgumentException $e){if($action==='advisor_create'){$controller->guard('profiles');http_response_code(422);echo $controller->page('profiles',$e->getMessage(),true,['edit'=>'new','advisor_draft'=>array_intersect_key($_POST,array_flip(['name','email','function'])),'advisor_error'=>$e->getMessage()]);exit;}if(in_array($action,['advisor_active','advisor_delete','profile_state','profile','advisor_grant'],true)){http_response_code(422);echo $controller->page('profiles',$e->getMessage(),true);exit;}if(in_array($action,['landing_publish','landing_unpublish','landing_save','landing_delete','landing_restore'],true)){http_response_code(422);echo $controller->page('landing',$e->getMessage(),true,($action==='landing_save'?['edit'=>$input($_POST,'id')==='0'?'new':$input($_POST,'id'),'type'=>$input($_POST,'type'),'from'=>$input($_POST,'from'),'landing_draft'=>array_diff_key($_POST,array_flip(['csrf','action']))]:($action==='landing_delete'?[]:['edit'=>$input($_POST,'id')])));exit;}$returnPage=PortalController::actionPage($action);$controller->guard($returnPage);http_response_code(422);echo $controller->page($returnPage,$e->getMessage(),true,match($action){'type_create','topic_create','user_create','contact_create','slot_create'=>['edit'=>'new'],'type_update','type_policy','landing_assign','topic_update','user_role','contact_rename'=>['edit'=>$input($_POST,'id')],'topic_link'=>['edit'=>'assign'],'hours_add'=>['edit'=>'hours'],'block_add'=>['edit'=>'block'],'holidays_import'=>['edit'=>'holidays'],'series_create'=>['edit'=>'series'],'slots_generate'=>['edit'=>'grid'],default=>[]});exit;}$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));if($action==='landing_restore')$redirect('?page=landing&edit='.PortalStore::positive($input($_POST,'id')).'#landing-edit');if($action==='landing_save'&&$input($_POST,'from')==='theme'&&$s->role('administrator'))$redirect('?page=theme&theme_type='.$controller->savedLandingId);if(in_array($action,['landing_delete','landing_unpublish','landing_publish'],true)&&$input($_POST,'from')==='theme'&&$s->role('administrator'))$redirect('?page=theme');if(in_array($action,['landing_save','landing_unpublish','landing_publish','landing_delete'],true))$redirect('?page=landing');if(in_array($action,['type_policy','landing_assign'],true))$redirect('?page=types&edit='.PortalStore::positive($input($_POST,'id')));if(in_array($action,['profile','public_layout_admin','advisor_grant'],true))$redirect('?page=profiles&advisor='.PortalStore::positive($input($_POST,'id')).'#profile-edit');$redirect('?page='.$page);}
+    if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');try{$page=$controller->act($action,$_POST);}catch(\InvalidArgumentException $e){if($action==='advisor_create'){$controller->guard('profiles');http_response_code(422);echo $controller->page('profiles',$e->getMessage(),true,['edit'=>'new','advisor_draft'=>array_intersect_key($_POST,array_flip(['name','email','function'])),'advisor_error'=>$e->getMessage()]);exit;}if(in_array($action,['advisor_active','advisor_delete','profile_state','profile','advisor_grant'],true)){http_response_code(422);echo $controller->page('profiles',$e->getMessage(),true);exit;}if(in_array($action,['landing_publish','landing_unpublish','landing_save','landing_delete','landing_restore'],true)){http_response_code(422);echo $controller->page('landing',$e->getMessage(),true,($action==='landing_save'?['edit'=>$input($_POST,'id')==='0'?'new':$input($_POST,'id'),'type'=>$input($_POST,'type'),'from'=>$input($_POST,'from'),'landing_draft'=>array_diff_key($_POST,array_flip(['csrf','action']))]:($action==='landing_delete'?[]:['edit'=>$input($_POST,'id')])));exit;}$returnPage=PortalController::actionPage($action);$controller->guard($returnPage);http_response_code(422);echo $controller->page($returnPage,$e->getMessage(),true,match($action){'type_create','topic_create','user_create','contact_create','slot_create'=>['edit'=>'new'],'type_update','type_policy','landing_assign','topic_update','user_role','contact_rename'=>['edit'=>$input($_POST,'id')],'topic_link'=>['edit'=>'assign'],'hours_add'=>['edit'=>'hours'],'block_add'=>['edit'=>'block'],'holidays_import'=>['edit'=>'holidays'],'series_create'=>['edit'=>'series'],'slots_generate'=>['edit'=>'grid'],'profile_self','public_layout_self','personal_name','password'=>['section'=>'profile'],default=>[]});exit;}$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));if($action==='landing_restore')$redirect('?page=landing&edit='.PortalStore::positive($input($_POST,'id')).'#landing-edit');if($action==='landing_save'&&$input($_POST,'from')==='theme'&&$s->role('administrator'))$redirect('?page=theme&theme_type='.$controller->savedLandingId);if(in_array($action,['landing_delete','landing_unpublish','landing_publish'],true)&&$input($_POST,'from')==='theme'&&$s->role('administrator'))$redirect('?page=theme');if(in_array($action,['landing_save','landing_unpublish','landing_publish','landing_delete'],true))$redirect('?page=landing');if(in_array($action,['type_policy','landing_assign'],true))$redirect('?page=types&edit='.PortalStore::positive($input($_POST,'id')));if(in_array($action,['profile','public_layout_admin','advisor_grant'],true))$redirect('?page=profiles&advisor='.PortalStore::positive($input($_POST,'id')).'#profile-edit');if(in_array($action,['profile_self','public_layout_self','personal_name','password'],true))$redirect('?page=account&section=profile');$redirect('?page='.$page);}
     if(isset($_GET['export'])){
         $export=$input($_GET,'export');
         if($export==='theme'){
@@ -320,7 +320,7 @@ try {
     $page=$input($_GET,'page')?:'dashboard';$message=$_SESSION['notice']??'';unset($_SESSION['notice']);
     echo $controller->page($page,$message,false,$_GET);
 }catch(PortalDenied $e){http_response_code(403);echo $failure('Zugriff nicht möglich',$e->getMessage());}
-catch(\InvalidArgumentException $e){http_response_code(422);echo $failure('Eingaben prüfen',$e->getMessage());}
+catch(\InvalidArgumentException $e){http_response_code(422);if($s&&($action??'')==='password_recover')echo AccountSecurityView::recover($s,$e->getMessage());elseif($s&&$s->actor()&&in_array($action??'',['mfa_begin','mfa_enable','mfa_cancel','mfa_regenerate','mfa_disable'],true))echo $controller->page('account',$e->getMessage(),true,['section'=>'profile']);else echo $failure('Eingaben prüfen',$e->getMessage());}
 catch(\Throwable $e){
     // No credentials, personal data or SQL error details in public response or error logging.
     error_log('SprechstundenManager request failed: '.get_class($e));

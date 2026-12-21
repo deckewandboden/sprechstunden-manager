@@ -11,12 +11,28 @@ page.on('pageerror',err=>errors.push(err.message));
 page.on('dialog',d=>d.accept());
 await fs.mkdir('/tmp/sm-r0856-browser',{recursive:true});
 await page.goto(base);
+for(const [w,h] of sizes){
+ await page.setViewportSize({width:w,height:h});
+ assert(await page.locator('.auth-logo').evaluate(e=>e.complete&&e.naturalWidth>0),'uploaded logo loads');
+ assert.equal(await page.locator('.auth-brand .auth-headline').evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
+ assert(await page.locator('.auth-page').evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'auth does not overflow');
+ const email=await page.locator('input[name=email]').boundingBox(),pass=await page.locator('input[name=password]').boundingBox(),submit=await page.locator('.auth-card button.save').boundingBox();
+ assert(Math.abs(email.x-pass.x)<2&&Math.abs(email.width-pass.width)<2&&Math.abs(email.width-submit.width)<2&&pass.y>email.y+email.height,'stacked form controls');
+ assert.equal(await page.locator('.auth-card button.cancel').count(),0);
+ if(w===1920||w===390)await page.screenshot({path:'/tmp/sm-r0856-browser/auth-'+w+'.png',fullPage:true});
+}
+await page.setViewportSize({width:1920,height:1080});
+const initial=await page.locator('html').getAttribute('data-theme');await page.locator('.auth-theme-toggle').click();assert.notEqual(await page.locator('html').getAttribute('data-theme'),initial);
+await page.goto(base+'?recover=1');assert(await page.locator('.auth-card input[name=reset_token]').isVisible());await page.getByText('Zur Anmeldung',{exact:true}).click();
+await page.locator('input[name=email]').fill('webadmin@example.invalid');
+await page.locator('input[name=password]').fill('definitely-invalid-123');
+await page.locator('.auth-card button.save').click();assert(await page.getByRole('alert').getByText('Anmeldung fehlgeschlagen.').isVisible());
 await page.locator('input[name=email]').fill('webadmin@example.invalid');
 await page.locator('input[name=password]').fill('CI-web-only-password-123!');
 await page.locator('form:has(input[name=action][value=login]) button.save').click();
 await page.locator('.app-shell').waitFor();
 const routes=new Set(await page.locator('.app-shell nav a[href*="?page="]').evaluateAll(as=>as.map(a=>a.getAttribute('href'))));
-for (const r of ['?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=calendar&edit=hours','?page=integrations&graph_connection=new'])routes.add(r);
+for (const r of ['?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new'])routes.add(r);
 for(const scheme of ['light','dark']){
  await page.emulateMedia({colorScheme:scheme});
  for(const [w,h] of sizes){
@@ -55,6 +71,30 @@ for(const scheme of ['light','dark']){
 await page.setViewportSize({width:1920,height:1080});
 await page.emulateMedia({colorScheme:'light'});
 async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){failures.push(name+' '+e.message)}}
+await check('Personal settings reference layout and persisted choices, separate security profile',async()=>{
+ await page.goto(base+'?page=account');
+ assert.equal(await page.locator('h1').innerText(),'Meine Einstellungen');
+ for(const [name,count] of [['mode',3],['colors',3],['density',2]]){
+  const cards=page.locator('.personal-choice:has(input[name='+name+'])');assert.equal(await cards.count(),count);
+  const rects=await cards.evaluateAll(e=>e.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
+  assert(rects.every(r=>Math.abs(r[1]-rects[0][1])<=2&&Math.abs(r[2]-rects[0][2])<=2&&r[3]>=85),'radio cards align: '+name);
+ }
+ assert.equal(await page.locator('.personal-choice input:checked').count(),3);
+ assert.equal(await page.locator('input[name=old]').count(),0);
+ await page.locator('input[name=mode][value=dark]').check();await page.locator('input[name=colors][value=contrast]').check();await page.locator('input[name=density][value=compact]').check();await page.locator('input[name=motion]').check();
+ await page.locator('.personal-save button').click();
+ assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');assert.equal(await page.locator('html').getAttribute('data-personal-colors'),'contrast');assert.equal(await page.locator('html').getAttribute('data-density'),'compact');assert.equal(await page.locator('html').getAttribute('data-reduced-motion'),'1');
+ await page.locator('input[name=mode][value=light]').check();await page.locator('input[name=colors][value=organization]').check();await page.locator('input[name=density][value=comfortable]').check();await page.locator('input[name=motion]').uncheck();await page.locator('.personal-save button').click();
+ await page.goto(base+'?page=account&section=profile');assert(await page.locator('input[name=old]').isVisible());assert.equal(await page.locator('.personal-settings-form').count(),0);
+});
+await check('Module deletion, cancellation, catalog and reactivation',async()=>{
+ await page.goto(base+'?page=modules');const row=page.locator('tbody tr').filter({hasText:'Auswertungen'});
+ await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
+ await row.getByRole('button',{name:'Löschen',exact:true}).click();assert(await page.locator('.record-confirm-dialog').getByText(/Fach- und Konfigurationsdaten/).isVisible());await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
+ assert.equal((await page.goto(base+'?page=reports')).status(),403);
+ await page.goto(base+'?page=modules');await page.getByRole('link',{name:'+ Modul hinzufügen'}).click();await row.getByRole('button',{name:'Hinzufügen'}).click();await row.getByText('Inaktiv',{exact:true}).first().waitFor();
+ await row.getByRole('button',{name:'Aktivieren'}).click();await row.getByText('Aktiv',{exact:true}).waitFor();assert.equal((await page.goto(base+'?page=reports')).status(),200);
+});
 await check('Advisor invalid password stays on separate form; create, edit, publish, disable, enable, delete',async()=>{
  await page.goto(base+'?page=profiles');
  assert.equal(await page.locator('.table-scroll tbody tr').count(),11);

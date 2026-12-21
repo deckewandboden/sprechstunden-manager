@@ -140,7 +140,7 @@ try{
     $s->setUser($target,true);$s->question($qid,'open',$target);
     ck((int)$s->one('SELECT advisor_id FROM question_assignments WHERE question_id=?',[$qid])['advisor_id']===$target,'explicit reassignment permits reopening');
     ck(str_contains((new PortalController($s))->page('users'),'Mehrfaktor'),'admin account status UI');
-    ck(str_contains((new PortalController($t))->page('account'),'Mehrfaktor-Anmeldung'),'account security UI');
+    ck(str_contains((new PortalController($t))->page('account','',false,['section'=>'profile']),'Mehrfaktor-Anmeldung'),'account security UI');
     ck(str_contains(AccountSecurityView::issuePage($s,$target),'Einmalcode erzeugen'),'admin recovery UI');
     denied(fn()=>AccountSecurityView::issuePage($v,$target),'viewer recovery page denied');
     ck(!$s->one("SELECT id FROM audit_events WHERE event_code LIKE '%".$oldToken."%'"),'no token in audit event');

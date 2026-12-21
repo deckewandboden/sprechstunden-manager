@@ -22,9 +22,9 @@ try{
         if(!$c->allowed($page)){echo "SKIP $page (Modul inaktiv)\n";continue;}
         try{
             $html=$c->page($page);
-            if(!str_contains($html,'R08.57')||!str_contains($html,'<main'))throw new RuntimeException('Markup missing');
+            if(!str_contains($html,'R08.58')||!str_contains($html,'<main'))throw new RuntimeException('Markup missing');
             if($page==='dashboard'){
-                foreach(['class="layout app-shell"','class="page-heading"','class="kpi-grid"','class="dashboard-main"','class="dashboard-side dn-stack"','Systemstatus','portal-reference.css?v=0857'] as $marker)if(!str_contains($html,$marker))throw new RuntimeException('Reference component missing');
+                foreach(['class="layout app-shell"','class="page-heading"','class="kpi-grid"','class="dashboard-main"','class="dashboard-side dn-stack"','Systemstatus','portal-reference.css?v=0858'] as $marker)if(!str_contains($html,$marker))throw new RuntimeException('Reference component missing');
                 if(substr_count($html,'class="kpi-card ')!==4)throw new RuntimeException('Four KPI cards required');
             }
             if($page==='theme'&&$c->allowed('landing')&&(!str_contains($html,'+ Landingpage anlegen')||!str_contains($html,'table-scroll')))throw new RuntimeException('Designerübersicht fehlt');

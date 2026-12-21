@@ -1,7 +1,7 @@
-name: R08.57 independent quality gate
+name: R08.58 independent quality gate
 on:
   push:
-    branches: ['qa/r0857-integrated']
+    branches: ['qa/r0858-integrated']
   workflow_dispatch:
 permissions:
   contents: read

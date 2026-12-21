@@ -38,15 +38,15 @@ final class AccountSecurityView {
                 $profile=V::panel('Öffentliches Profil',PortalController::profileFields($s,$id,'account'));
             }
             $work=$s->role('administrator','advisor')&&$s->enabled('calendar')?V::panel('Mein Arbeitsprofil','<p>Arbeitszeiten, Abwesenheiten und Kalender verwalten.</p><a class="button" href="?page=calendar">Arbeitszeiten &amp; Kalender</a>'):'';
-            $h=V::panel('Profilbild & Avatar','<div class="image-grid">'.$images.'</div>').PersonalPortal::render($s).$work.$profile.$h;
+            $h=V::panel('Profilbild & Avatar','<div class="image-grid">'.$images.'</div>').PersonalPortal::identity($s).$work.$profile.$h;
         }
         return $h;
     }
-    public static function challenge(string $message=''):string {
-        return V::shell('Zweitfaktor bestätigen',V::panel('Mehrfaktor-Anmeldung','<p>Geben Sie einen neuen sechsstelligen Authenticator-Code oder einen Ihrer unbenutzten Wiederherstellungscodes ein.</p>'.V::form('mfa_login',self::second(),'Anmelden').V::form('logout','','Abbrechen',[],true)),null,[],'',$message,$message!=='');
+    public static function challenge(?PortalStore $s,string $message=''):string {
+        return V::auth('Zweitfaktor bestätigen',V::authForm('mfa_login',self::second(),'Anmelden').V::authForm('logout','','Abbrechen'),$s,$message,'Geben Sie Ihren Authenticator- oder einen unbenutzten Wiederherstellungscode ein.');
     }
-    public static function recover(string $message=''):string {
-        return V::shell('Passwort wiederherstellen',V::panel('Einmalcode verwenden','<p>Fordern Sie einen Wiederherstellungscode bei der zuständigen Administration an. Er ist 30 Minuten gültig. Eine vorhandene Mehrfaktor-Anmeldung bleibt aktiv.</p>'.V::form('password_recover','<label>Wiederherstellungscode<input name="reset_token" type="password" autocomplete="off" maxlength="64" required></label>'.self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen'),'Passwort setzen').'<p><a href="./">Zur Anmeldung</a></p>'),null,[],'',$message,$message!=='');
+    public static function recover(?PortalStore $s,string $message=''):string {
+        return V::auth('Passwort wiederherstellen',V::authForm('password_recover','<label>Wiederherstellungscode<input name="reset_token" type="password" autocomplete="off" maxlength="64" required></label>'.self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen'),'Passwort setzen').'<p><a href="./">Zur Anmeldung</a></p>',$s,$message,'Fordern Sie einen Wiederherstellungscode bei Ihrer Administration an. Er ist 30 Minuten gültig.');
     }
     public static function issuePage(PortalStore $s,int $id):string {
         $s->requireRole('administrator');
@@ -59,9 +59,9 @@ final class AccountSecurityView {
     public static function issued(PortalStore $s,string $token):string {
         return V::shell('Wiederherstellungscode',V::panel('Einmalig angezeigter Code','<p class="secret-value"><code id="reset-code">'.V::e($token).'</code></p><p>Gültig für 30 Minuten. Nur an den verifizierten Kontoinhaber weitergeben. Der Code wird nicht erneut angezeigt. Die Anmeldung mit Authenticator bleibt unverändert.</p><p><a href="?recover=1">Wiederherstellungsseite</a> · <a href="?page=users">Zur Benutzerverwaltung</a></p>'),$s,(new PortalController($s))->nav(),'users');
     }
-    public static function recoveryCodes(array $codes):string {
+    public static function recoveryCodes(array $codes,?PortalStore $s=null):string {
         $h='<p>Speichern Sie die folgenden Codes jetzt offline an einem geschützten Ort. Jeder Code funktioniert genau einmal. Sie werden nicht erneut angezeigt. Ihre bisherigen Sitzungen wurden beendet.</p><ul class="recovery-codes">';
         foreach($codes as $code)$h.='<li><code>'.V::e($code).'</code></li>';
-        return V::shell('Wiederherstellungscodes',V::panel('Einmalig angezeigte Codes',$h.'</ul><p><a class="button" href="./">Erneut anmelden</a></p>'));
+        return V::auth('Wiederherstellungscodes',$h.'</ul><p><a class="button" href="./">Erneut anmelden</a></p>',$s);
     }
 }

@@ -403,3 +403,10 @@ document.querySelectorAll('.dn-tree-toggle').forEach(button=>button.addEventList
   const tree=document.getElementById(button.getAttribute('aria-controls'));if(!tree)return;
   tree.hidden=!tree.hidden;button.setAttribute('aria-expanded',String(!tree.hidden));button.textContent=tree.hidden?'⌄':'⌃';
 }));
+
+// Authentication appearance is a local preview; it does not change company or account settings.
+document.querySelector?.('.auth-theme-toggle')?.addEventListener('click',()=>{
+ const root=document.documentElement;
+ const dark=root.dataset.theme==='dark'||(root.dataset.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
+ root.dataset.theme=dark?'light':'dark';
+});

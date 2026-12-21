@@ -83,6 +83,23 @@ final class PortalStore {
             $this->audit('modules.updated','organization',$this->org);
         });
     }
+    public function addModule(string $module):void {
+        $this->requireRole('administrator');
+        if(!in_array($module,self::MODULES,true))throw new \InvalidArgumentException('Unbekanntes Modul.');
+        $this->transaction(function()use($module){
+            if($this->one('SELECT module_code FROM organization_modules WHERE organization_id=? AND module_code=?',[$this->org,$module]))throw new \InvalidArgumentException('Modul bereits vorhanden.');
+            $this->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,0)',[$this->org,$module]);
+            $this->audit('module.added','organization',$this->org);
+        });
+    }
+    public function removeModule(string $module):void {
+        $this->requireRole('administrator');
+        if(!in_array($module,self::MODULES,true))throw new \InvalidArgumentException('Unbekanntes Modul.');
+        $this->transaction(function()use($module){
+            $this->run('DELETE FROM organization_modules WHERE organization_id=? AND module_code=?',[$this->org,$module]);
+            $this->audit('module.removed','organization',$this->org);
+        });
+    }
     public function setUser(int $id,bool $active):void {
         $this->requireRole('administrator');
         $this->transaction(function()use($id,$active){

@@ -56,7 +56,7 @@ check(request(admin,"",{"action":"login","email":"webadmin@example.invalid","pas
 post(admin, login, "login", 401, email="webadmin@example.invalid", password="wrong")
 dashboard=post(admin,get(admin)[1],"login",email="webadmin@example.invalid",password=PASS)
 check("Dashboard" in dashboard and "CI Webspace" in dashboard, "Admin authenticated")
-account=get(admin,"?page=account")[1]
+account=get(admin,"?page=account&section=profile")[1]
 check('"internal_avatar"' in account and '"public_avatar"' in account and 'Profilbild &amp; Avatar' in account,"Own images available with consultations disabled")
 personal=dict(name="CI Internal Name",mode="dark",colors="contrast",density="compact",motion="1")
 account=post(admin,account,"personal_preferences",**personal)
@@ -257,10 +257,10 @@ secure_row=next(row for row in re.findall(r'<tr>.*?</tr>',page,re.S) if 'websecu
 secure_id=re.search(r'href="\?reset_user=(\d+)"',secure_row).group(1)
 secure=browser()
 post(secure,get(secure)[1],"login",email="websecure@example.invalid",password=PASS)
-account=get(secure,"?page=account")[1]
+account=get(secure,"?page=account&section=profile")[1]
 check("Mehrfaktor-Anmeldung" in account,"MFA account control visible")
 post(secure,account,"mfa_begin",422,password="wrong")
-account=post(secure,get(secure,"?page=account")[1],"mfa_begin",password=PASS)
+account=post(secure,get(secure,"?page=account&section=profile")[1],"mfa_begin",password=PASS)
 secret=re.search(r'class="secret-value"><code>([A-Z2-7]{32})</code>',account).group(1)
 check(len(secret)==32,"Enrollment manual authenticator key")
 def authenticator(secret):
@@ -268,7 +268,7 @@ def authenticator(secret):
     off=digest[-1]&15
     return str((struct.unpack(">I",digest[off:off+4])[0]&0x7fffffff)%1000000).zfill(6)
 post(secure,account,"mfa_enable",422,password=PASS,second="invalid")
-account=get(secure,"?page=account")[1]
+account=get(secure,"?page=account&section=profile")[1]
 code_page=post(secure,account,"mfa_enable",password=PASS,second=authenticator(secret))
 codes=re.findall(r'<li><code>([a-f0-9]{8}-[a-f0-9]{8})</code></li>',code_page)
 check(len(codes)==10 and secret not in code_page,"Recovery codes one-time view")
@@ -279,7 +279,7 @@ check(get(secure,"?page=dashboard")[0]==401,"Password-stage direct dashboard den
 post(secure,get(secure,"?mfa=1")[1],"mfa_login",401,second="invalid")
 dashboard=post(secure,get(secure,"?mfa=1")[1],"mfa_login",second=codes[0])
 check("Dashboard" in dashboard,"Recovery code completes web login")
-account=get(secure,"?page=account")[1]
+account=get(secure,"?page=account&section=profile")[1]
 check("9 Wiederherstellungscodes verfügbar" in account and secret not in account,"Used recovery code removed; secret not shown")
 check(get(secure,"?reset_user="+secure_id)[0]==403,"Viewer cannot issue reset")
 check(get(browser(),"?reset_user="+secure_id)[0]==401,"Anonymous reset issuance denied")
@@ -302,14 +302,14 @@ challenge=post(secure,get(secure)[1],"login",email="websecure@example.invalid",p
 check("Zweitfaktor bestätigen" in challenge,"Reset leaves MFA enabled")
 post(secure,get(secure,"?mfa=1")[1],"mfa_login",401,second=codes[0])
 post(secure,get(secure,"?mfa=1")[1],"mfa_login",second=codes[1])
-check(get(secure,"?page=account")[0]==200,"Unused code works after reset")
-rotated=post(secure,get(secure,"?page=account")[1],"mfa_regenerate",password=replacement,second=codes[2])
+check(get(secure,"?page=account&section=profile")[0]==200,"Unused code works after reset")
+rotated=post(secure,get(secure,"?page=account&section=profile")[1],"mfa_regenerate",password=replacement,second=codes[2])
 new_codes=re.findall(r'<li><code>([a-f0-9]{8}-[a-f0-9]{8})</code></li>',rotated)
 check(len(new_codes)==10 and not set(codes).intersection(new_codes),"Codes rotated")
 post(secure,get(secure)[1],"login",email="websecure@example.invalid",password=replacement)
 post(secure,get(secure,"?mfa=1")[1],"mfa_login",401,second=codes[3])
 post(secure,get(secure,"?mfa=1")[1],"mfa_login",second=new_codes[0])
-post(secure,get(secure,"?page=account")[1],"mfa_disable",password=replacement,second=new_codes[1])
+post(secure,get(secure,"?page=account&section=profile")[1],"mfa_disable",password=replacement,second=new_codes[1])
 check(get(secure,"?page=dashboard")[0]==401,"Disable invalidates session")
 dashboard=post(secure,get(secure)[1],"login",email="websecure@example.invalid",password=replacement)
 check("Dashboard" in dashboard and "Zweitfaktor bestätigen" not in dashboard,"Authorized disable returns to password login")
@@ -338,13 +338,13 @@ try:
     check("Einrichtung verpflichtend" in account,"Mandatory admin MFA redirects to setup")
     check(get(admin,"?page=users")[0]==403,"Unenrolled mandatory admin denied users")
     check(get(admin,"?page=account&export=contacts")[0]==403,"Mixed route cannot bypass mandatory MFA")
-    post(admin,get(admin,"?page=account")[1],"user_create",403,email="blocked@example.invalid",password=PASS,role="viewer")
+    post(admin,get(admin,"?page=account&section=profile")[1],"user_create",403,email="blocked@example.invalid",password=PASS,role="viewer")
     check(True,"Unenrolled mandatory admin forged mutation denied")
 finally:
     cfg_path.write_text(original_cfg)
 check(get(admin,"?page=users")[0]==200,"Explicit staging policy restored")
 # Keep the synthetic MFA account enrolled for the actual isolated backup/restore test.
-account=post(secure,get(secure,"?page=account")[1],"mfa_begin",password=replacement)
+account=post(secure,get(secure,"?page=account&section=profile")[1],"mfa_begin",password=replacement)
 secret=re.search(r'class="secret-value"><code>([A-Z2-7]{32})</code>',account).group(1)
 post(secure,account,"mfa_enable",password=replacement,second=authenticator(secret))
 check(get(secure,"?page=dashboard")[0]==401,"MFA backup fixture enrolled")
