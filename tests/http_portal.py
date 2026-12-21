@@ -59,7 +59,7 @@ check("Dashboard" in dashboard and "CI Webspace" in dashboard, "Admin authentica
 account=get(admin,"?page=account&section=profile")[1]
 check('"internal_avatar"' in account and '"public_avatar"' in account and 'Profilbild &amp; Avatar' in account,"Own images available with consultations disabled")
 personal=dict(name="CI Internal Name",mode="dark",colors="contrast",density="compact",motion="1")
-account=post(admin,account,"personal_preferences",**personal)
+account=post(admin,get(admin,"?page=account")[1],"personal_preferences",**personal)
 check('data-theme="dark"' in account and 'data-density="compact"' in account and 'data-reduced-motion="1"' in account,"Personal choices applied independently")
 account=post(admin,account,"personal_preferences",name="",mode="organization",colors="organization",density="organization",motion="0")
 check('data-reduced-motion="0"' in account,"Personal default restored")

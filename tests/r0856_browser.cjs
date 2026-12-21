@@ -26,7 +26,7 @@ const initial=await page.locator('html').getAttribute('data-theme');await page.l
 await page.goto(base+'?recover=1');assert(await page.locator('.auth-card input[name=reset_token]').isVisible());await page.getByText('Zur Anmeldung',{exact:true}).click();
 await page.locator('input[name=email]').fill('webadmin@example.invalid');
 await page.locator('input[name=password]').fill('definitely-invalid-123');
-await page.locator('.auth-card button.save').click();assert(await page.getByRole('alert').getByText('Anmeldung fehlgeschlagen.').isVisible());
+await page.locator('.auth-card button.save').click();assert.equal(await page.getByRole('alert').innerText(),'Anmeldung fehlgeschlagen.');
 await page.locator('input[name=email]').fill('webadmin@example.invalid');
 await page.locator('input[name=password]').fill('CI-web-only-password-123!');
 await page.locator('form:has(input[name=action][value=login]) button.save').click();

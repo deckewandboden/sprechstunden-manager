@@ -79,7 +79,8 @@ final class PortalStore {
         $this->requireRole('administrator');
         if(!in_array($module,self::MODULES,true))throw new \InvalidArgumentException('Unbekanntes Modul.');
         $this->transaction(function()use($module,$enabled){
-            $this->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled)',[$this->org,$module,(int)$enabled]);
+            if(!$this->one('SELECT module_code FROM organization_modules WHERE organization_id=? AND module_code=?',[$this->org,$module]))throw new \InvalidArgumentException('Modul zuerst hinzufügen.');
+            $this->run('UPDATE organization_modules SET enabled=? WHERE organization_id=? AND module_code=?',[(int)$enabled,$this->org,$module]);
             $this->audit('modules.updated','organization',$this->org);
         });
     }
