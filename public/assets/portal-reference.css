@@ -20,7 +20,7 @@ html[data-portal-palette] .app-shell .sidebar{position:sticky;top:0;width:224px;
 html[data-portal-palette] .app-shell .sidebar .brand{height:80px;min-height:80px;flex-shrink:0;display:flex;align-items:center;padding:18px 23px;text-decoration:none}
 html[data-portal-palette] .app-shell .sidebar .brand-logo{width:100%;max-height:44px;object-fit:contain;object-position:center}
 html[data-portal-palette] .app-shell .sidebar .navigation{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:15px 12px;margin:0}
-html[data-portal-palette] .app-shell .sidebar .nav-item{min-height:40px;height:auto;display:flex;align-items:center;gap:12px;padding:7px 12px;font-weight:400;font-size:13px;border-radius:8px;line-height:1.35;color:var(--sidebar-ink);text-decoration:none}
+html[data-portal-palette] .app-shell .sidebar .nav-item{min-height:40px;height:auto;display:flex;align-items:center;gap:12px;padding:7px 12px;font-weight:400;font-size:calc(var(--portal-base-size,13px) - .5px);border-radius:8px;line-height:1.35;color:var(--sidebar-ink);text-decoration:none}
 html[data-portal-palette] .app-shell .sidebar .nav-item.active{color:var(--tp-nav-active-text,var(--primary-ink));background:var(--tp-nav-active-bg,var(--primary));font-weight:500}
 html[data-portal-palette] .app-shell .nav-icon{display:inline-grid;place-items:center;flex:0 0 18px;font-size:15px}
 html[data-portal-palette] .app-shell .nav-divider{height:1px;background:#ffffff16;margin:10px 8px}
@@ -30,7 +30,7 @@ html[data-portal-palette] .app-shell .dn-tree-toggle{flex:0 0 29px;min-height:32
 html[data-portal-palette] .app-shell .dn-tree-toggle:hover{background:#ffffff20}
 html[data-portal-palette] .app-shell .dn-subnav-tree{margin:4px 0 6px 21px;padding-left:9px;border-left:1px solid #ffffff50;display:flex;flex-direction:column;gap:2px}
 html[data-portal-palette] .app-shell .dn-subnav-tree[hidden]{display:none!important}
-html[data-portal-palette] .app-shell .sidebar .dn-subnav-tree>.nav-item{position:relative;font-size:13px;min-height:34px;padding:8px;line-height:1.3}
+html[data-portal-palette] .app-shell .sidebar .dn-subnav-tree>.nav-item{position:relative;font-size:calc(var(--portal-base-size,13px) - 1px);min-height:34px;padding:8px;line-height:1.3}
 html[data-portal-palette] .app-shell .dn-subnav-tree>.nav-item::before{content:"";position:absolute;left:-10px;top:50%;width:9px;border-top:1px solid #ffffff50}
 html[data-portal-palette] .app-shell .dn-subnav-tree>.nav-item .nav-icon{display:none}
 html[data-portal-palette] .app-shell .sidebar-footer{flex-shrink:0;padding:16px 21px 18px;font-size:11px;gap:3px}

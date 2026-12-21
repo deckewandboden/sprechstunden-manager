@@ -208,7 +208,8 @@ await check('Extended original R02 layout, patterns, gradients and components',a
  await shot('R08.42-Modular-Desktop');
 
  // R08.43: actual iframe styles and source-based portal geometry.
- detailCheck(await evaluate("getComputedStyle(document.documentElement).fontSize==='13px' && getComputedStyle(document.querySelector('main h1')).fontSize==='24px' && getComputedStyle(document.querySelector('.nav-item')).fontSize==='12.5px'"),'actual Technikportal master font sizes');
+ const fonts=await evaluate("(()=>[document.documentElement,document.querySelector('main h1'),document.querySelector('.nav-item')].map(e=>getComputedStyle(e).fontSize))()");
+ detailCheck(fonts.join('/')==='13px/24px/12.5px','actual Technikportal master font sizes '+fonts.join('/'));
  await field({question_section_style:'custom',question_bg:'#123456',question_ink:'#ffffff',question_field_style:'custom',question_field_bg:'#fefefe',question_field_radius:'19',question_field_height:'180',question_button_style:'custom',question_button_bg:'#112233',question_button_radius:'21',avatar_offset_x:'27',avatar_offset_y:'-15',nameplate_offset_x:'-10',nameplate_offset_y:'16',avatar_scale:'120'});
  await sleep(250); // CSS background-color transition must settle before measurement.
  const detail=await evaluate("(()=>{const d=document.querySelector('#theme-preview-frame').contentDocument,w=d.defaultView,g=q=>w.getComputedStyle(d.querySelector(q));return {bg:g('.ask').backgroundColor,field:g('.ask-form textarea').backgroundColor,r:g('.ask-form textarea').borderRadius,h:g('.ask-form textarea').minHeight,btn:g('.form-submit').backgroundColor,br:g('.form-submit').borderRadius,a:g('.portrait-image').translate,s:g('.portrait-image').scale,n:g('.portrait-caption').translate};})()");
