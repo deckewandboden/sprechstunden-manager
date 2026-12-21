@@ -93,7 +93,7 @@ await check('Every management entry is a table, dedicated editors and actual typ
   await page.goto(base+'?page='+route);
   if(await page.locator('.app-shell nav a[href="?page='+route+'"]').count()===0)continue;
   await page.locator('.workspace .table-scroll').first().waitFor();
-  assert.equal(await page.locator('main form:has(input[name=action][value='+action+'])').count(),0,route+' entry exposes editor');
+  assert.equal(await page.locator(route==='portal_design'?'.portal-profile-form':'main form:has(input[name=action][value='+action+'])').count(),0,route+' entry exposes editor');
  }
  for(const [route,label,action,name] of [['types','+ Typ anlegen','type','CI Browser Typ R0857'],['topics','+ Thema anlegen','topic','CI Browser Thema R0857']]){
   await page.goto(base+'?page='+route);
