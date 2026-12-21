@@ -30,3 +30,13 @@ ck(ThemeDesigner::global($s)['portal_light_primary']==='#164a80'&&ThemeDesigner:
 $c->act('portal_design_save',['operation'=>'delete','selected_profile'=>'CI Palette renamed']);
 ck(!str_contains($c->page('portal_design'),'CI Palette renamed'),'Delete named color profile');
 ck(Modules::effective(['consultations'=>true,'integrations'=>true],'integrations'),'Graph independent of appointments/calendar');
+
+// Independent numerical IDs may coincide; type deletion must never delete another page's style.
+$page=(int)$f['published'];
+ck(!$s->one('SELECT id FROM consultation_types WHERE id=?',[$page]),'Fixture page ID not yet used by a type');
+$s->run('INSERT INTO consultation_types(id,organization_id,name,duration_minutes) VALUES(?,?,?,?)',[$page,$org,'CI unrelated colliding type',30]);
+$key='public_layout_'.$admin.'_'.$page;
+$s->setting($key,'{"nameplate_bg":"#9254d4"}');
+OfferDemo::delete($s,$page);
+ck($s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$org,$key])['setting_value']==='{"nameplate_bg":"#9254d4"}','Type ID collision preserves independent page override');
+$s->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key=?',[$org,$key]);

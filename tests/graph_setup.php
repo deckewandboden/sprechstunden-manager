@@ -100,6 +100,30 @@ try{
     $s->setModules(array_values(array_diff(PortalStore::MODULES,['integrations'])));
     ck(str_contains($setup->render(),'Einrichtung und Test sind unabhängig möglich'),'configuration and connection test remain available when sync disabled');
     $s->setModules(PortalStore::MODULES);
+    // New production path: multiple Entra registrations and per-profile assignments.
+    $secondAdmin=Users::create($db,$org,'graph-multi-admin@example.invalid',$pass,'administrator');
+    $multiStore=$make($secondAdmin);
+    $multiPath=$dir.'/multi.json';Config::create($multiPath,$base);
+    $multi=new GraphSetup($multiStore,$multiPath,$transport);
+    try {
+        $fieldsA=array_replace($fields,['connection_id'=>'new','connection_name'=>'CI Tenant A','return_advisor'=>(string)$a,'mailboxes'=>[$a=>$mail],'mailbox_users'=>[$a=>$upn]]);
+        $multi->process('graph_save',$fieldsA);
+        $raw=Config::load($multiPath)['graph'];$idA=array_key_first($raw['connections']);
+        ck(count($raw['connections'])===1&&$raw['connections'][$idA]['mailboxes']===[$a=>$mail],'individual advisor connection A saved');
+        $fieldsB=array_replace($fields,['connection_id'=>'new','connection_name'=>'CI Tenant B','return_advisor'=>(string)$b,'revision'=>$raw['revision'],'tenant_id'=>'00000000-0000-0000-0000-000000000003','client_id'=>'00000000-0000-0000-0000-000000000004','mailboxes'=>[$b=>'calendar2@example.invalid'],'mailbox_users'=>[]]);
+        $multi->process('graph_save',$fieldsB);
+        $raw=Config::load($multiPath)['graph'];$idB=array_key_last($raw['connections']);
+        ck(count($raw['connections'])===2&&$raw['connections'][$idB]['mailboxes']===[$b=>'calendar2@example.invalid'],'second advisor separate tenant saved');
+        $editA=array_replace($fieldsA,['connection_id'=>$idA,'revision'=>$raw['revision'],'client_secret'=>'','mailboxes'=>[$a=>'modified@example.invalid'],'mailbox_users'=>[]]);
+        $beforeB=$raw['connections'][$idB];
+        $multi->process('graph_save',$editA);
+        $raw=Config::load($multiPath)['graph'];ck($raw['connections'][$idA]['mailboxes']===[$a=>'modified@example.invalid']&&$raw['connections'][$idB]===$beforeB,'profile edit cannot change other tenant');
+        $profileA=$multi->render([],$idA,$a,true);
+        ck(str_contains($profileA,'name="mailboxes['.$a.']"')&&!str_contains($profileA,'name="mailboxes['.$b.']"')&&!str_contains($profileA,$secret),'profile setup exposes only its own mapping and no secret');
+        denied(fn()=>$multi->process('graph_save',array_replace($fieldsB,['revision'=>$raw['revision'],'connection_id'=>$idB,'return_advisor'=>(string)$a,'mailboxes'=>[$a=>$mail],'mailbox_users'=>[]])),'cross-tenant duplicate advisor rejected');
+        $multi->process('graph_remove',['revision'=>$raw['revision'],'connection_id'=>$idA,'confirm'=>'1']);
+        $raw=Config::load($multiPath)['graph'];ck(count($raw['connections'])===1&&$raw['connections'][$idB]===$beforeB,'remove connection preserves other tenant');
+    }finally{unlink($multiPath);}
 }finally{
     unlink($path);rmdir($dir);session_destroy();
 }
