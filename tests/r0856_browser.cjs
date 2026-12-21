@@ -1,9 +1,10 @@
-const {chromium}=require('playwright'),fs=require('node:fs/promises'),assert=require('node:assert/strict');
+const {chromium,firefox}=require('playwright'),fs=require('node:fs/promises'),assert=require('node:assert/strict');
 const base='http://127.0.0.1:8765/';
 const f=require('/tmp/sm-r0856-fixture.json');
 const sizes=[[1920,1080],[1366,900],[960,800],[768,800],[390,844],[320,760]];
 (async()=>{
-const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
+const engine=process.env.QA_BROWSER||'chromium';
+const browser=engine==='firefox'?await firefox.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
 const page=await browser.newPage({viewport:{width:1920,height:1080}});
 const failures=[],errors=[],results=[];
 page.on('pageerror',err=>errors.push(err.message));

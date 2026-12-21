@@ -42,6 +42,12 @@ jobs:
           path: /tmp/sm-regression
   integrated-browser:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    env:
+      QA_BROWSER: ${{ matrix.browser }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +72,7 @@ jobs:
           python3 bin/package.py
           unzip -t dist/*.zip
           npm install --no-save playwright
-          command -v google-chrome || command -v chromium
+          if [ "$QA_BROWSER" = firefox ]; then npx playwright install --with-deps firefox; else command -v google-chrome || command -v chromium; fi
       - name: Actual release PHP application, seeded database and browser
         env:
           SM_TEST_ISOLATED: '1'
@@ -98,7 +104,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r0856-integrated-browser
+          name: r0856-integrated-browser-${{ matrix.browser }}
           path: |
             /tmp/sm-r0856-browser
             dist/*.zip
