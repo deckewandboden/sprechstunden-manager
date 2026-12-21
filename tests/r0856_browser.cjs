@@ -54,6 +54,39 @@ for(const scheme of ['light','dark']){
 await page.setViewportSize({width:1920,height:1080});
 await page.emulateMedia({colorScheme:'light'});
 async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){failures.push(name+' '+e.message)}}
+await check('Advisor invalid password stays in dialog; create, edit, publish, disable, enable, delete',async()=>{
+ await page.goto(base+'?page=profiles');
+ assert.equal(await page.locator('.table-scroll tbody tr').count(),11);
+ await page.getByRole('button',{name:'+ Berater anlegen'}).click();
+ const d=page.locator('#advisor-create');
+ await d.locator('[name=name]').fill('CI Browser Trainer');
+ await d.locator('[name=function]').fill('Trainer');
+ await d.locator('[name=email]').fill('browser-trainer@example.invalid');
+ await d.locator('[name=password]').fill('kurz');
+ await d.locator('[name=confirm_password]').fill('kurz');
+ assert(await d.locator('[data-password-error]').isVisible());
+ assert(!(await d.locator('[name=password]').evaluate(e=>e.validity.valid)));
+ await d.locator('[name=password]').fill('CI-Browser-trainer-password-123!');
+ await d.locator('[name=confirm_password]').fill('CI-Browser-trainer-password-123!');
+ await d.getByRole('button',{name:'Speichern',exact:true}).click();
+ const row=page.locator('tbody tr').filter({hasText:'browser-trainer@example.invalid'});
+ await row.waitFor();assert.equal(await page.locator('.table-scroll tbody tr').count(),12);
+ await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ const edit=page.locator('form:has(input[name=action][value=profile])');
+ await edit.locator('[name=function]').fill('Coach');
+ await edit.locator('[name=published]').check();
+ await edit.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.goto(base+'?page=profiles');
+ assert(await row.getByText('Coach',{exact:true}).isVisible());
+ assert(await row.getByText('Veröffentlicht',{exact:true}).isVisible());
+ await row.getByRole('button',{name:'Deaktivieren',exact:true}).click();
+ await row.getByText('Inaktiv',{exact:true}).waitFor();
+ await row.getByRole('button',{name:'Aktivieren',exact:true}).click();
+ await row.getByText('Aktiv',{exact:true}).waitFor();
+ await row.getByRole('button',{name:'Löschen',exact:true}).click();
+ await row.waitFor({state:'detached'});
+ assert.equal(await page.locator('.table-scroll tbody tr').count(),11);
+});
 await check('Independent landing creation in designer',async()=>{
  await page.goto(base+'?page=theme');await page.getByRole('link',{name:'+ Landingpage anlegen',exact:true}).click();
  const form=page.locator('form:has(input[name=action][value=landing_save])');
@@ -130,6 +163,70 @@ await check('Table search, clear, date validation, calendar picker and sort',asy
  assert.equal(await from.inputValue(),'');
  await table.locator('th').nth(1).locator('button').click();
  assert.equal(await table.locator('th').nth(1).getAttribute('aria-sort'),'ascending');
+});
+await check('Extended original R02 layout, patterns, gradients and components',async()=>{
+ await page.goto(base+'?page=theme&theme_type='+f.published);
+ await page.frameLocator('#theme-preview-frame').locator('.landing-hero').waitFor();
+ await page.waitForFunction(()=>document.querySelector('#theme-preview-frame')?.contentDocument?.querySelector('.portrait-image')?.naturalWidth>0);
+ const evaluate=expr=>page.evaluate(expr),sleep=ms=>page.waitForTimeout(ms);
+ const shot=name=>page.screenshot({path:'/tmp/sm-r0856-browser/'+name+'.png',fullPage:true});
+ let detailedChecks=0; const detailCheck=(ok,label)=>{assert(ok,label);console.log('PASS R02 '+(++detailedChecks)+' '+label)};
+ // The actual original portrait is available in this reference fixture. Exercise every source motif and surface on BOTH regions.
+ const field=(values)=>evaluate("(()=>{const e=document.getElementById('theme-editor');for(const [k,v] of Object.entries("+JSON.stringify(values)+"))e.elements.namedItem(k).value=v;e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ const styles=()=>evaluate("(()=>{const d=document.querySelector('#theme-preview-frame').contentDocument,h=d.querySelector('.landing-hero'),p=d.querySelector('.portrait-panel'),w=d.defaultView,a=w.getComputedStyle(h,'::before'),b=w.getComputedStyle(p,'::before');return {hero:a.backgroundImage,portrait:b.backgroundImage,hs:a.backgroundSize,ps:b.backgroundSize,ho:a.opacity,po:b.opacity,shadow:a.boxShadow,pshadow:b.boxShadow,hbg:w.getComputedStyle(h).backgroundImage,pbg:w.getComputedStyle(p).backgroundImage};})()");
+ await field({hero_pattern:'hotspot_circles',portrait_pattern:'hotspot_halo',hero_pattern_scale:'100',portrait_pattern_scale:'100'});
+ let st=await styles();detailCheck(st.hero.includes('repeating-radial-gradient')&&st.hero.includes('72% 40%')&&st.hero.includes('57px')&&st.hero.includes('88px')&&st.ho==='0.88','Hotspot original outer concentric rings geometry and opacity');
+ detailCheck(st.portrait.includes('radial-gradient')&&st.pshadow.includes('18px')&&st.pshadow.includes('42px')&&st.po==='1','Hotspot original stage glow');
+ await field({hero_pattern_scale:'200',portrait_pattern_scale:'50'});st=await styles();detailCheck(st.hero.includes('114px')&&st.hero.includes('176px')&&st.pshadow.includes('9px')&&st.pshadow.includes('21px'),'independent live motif scale');
+ detailCheck(await evaluate("document.querySelector('output[for=hero_pattern_scale]').value==='200 %'&&document.querySelector('output[for=portrait_pattern_scale]').value==='50 %'"),'slider outputs match live scales');
+ await field({hero_pattern_scale:'100',portrait_pattern_scale:'100',hero_background:'hotspot_outer',portrait_background:'hotspot_stage'});
+ for(const [pat,fragment,size] of [['hotspot_lines','repeating-linear-gradient','auto'],['hotspot_diagonal','135deg','auto'],['hotspot_triangles','315deg','70px 70px'],['hotspot_grid','linear-gradient','37px 37px'],['hotspot_dots','radial-gradient','28px 28px']]){
+   await field({hero_pattern:pat,portrait_pattern:pat});st=await styles();detailCheck(st.hero.includes(fragment)&&st.portrait.includes(fragment)&&st.hs.split(', ').every(x=>x===size||x===size+' auto')&&st.ps.split(', ').every(x=>x===size||x===size+' auto'),'actual Hotspot both surfaces '+pat);
+ }
+ for(const surface of ['hotspot_outer','hotspot_stage','hotspot_contact','hotspot_details']){
+   await field({hero_background:surface,portrait_background:surface});st=await styles();detailCheck(st.hbg!=='none'&&st.hbg===st.pbg,'original source background both surfaces '+surface);
+ }
+ await field({hero_hotspot_palette:'custom',portrait_hotspot_palette:'custom',hero_pattern:'hotspot_grid',portrait_pattern:'hotspot_grid',hero_pattern_color:'#ff0000',portrait_pattern_color:'#00ff00',hero_pattern_scale:'200',portrait_pattern_scale:'50'});st=await styles();detailCheck(st.hs.split(', ').every(x=>x==='74px 74px')&&st.ps.split(', ').every(x=>x==='18.5px 18.5px')&&st.hero!==st.portrait,'custom motif color and scaled original grid on both surfaces');
+ await field({hero_background:'gradient',portrait_background:'gradient',hero_color:'#123456',hero_end_color:'#081c30',portrait_color:'#123456',portrait_end_color:'#081c30'});
+ const seen=new Set();for(const dir of ['right','left','bottom','top','radial']){await field({hero_gradient_direction:dir,portrait_gradient_direction:dir});st=await styles();detailCheck(st.hbg===st.pbg&&!seen.has(st.hbg),'computed independent gradient direction '+dir);seen.add(st.hbg);}
+ await field({hero_background:'hotspot_outer',portrait_background:'hotspot_stage',hero_pattern:'hotspot_circles',portrait_pattern:'hotspot_halo',hero_pattern_scale:'100',portrait_pattern_scale:'100',hero_hotspot_palette:'original',portrait_hotspot_palette:'original'});
+ await shot('Hotspot-Original-Muster-ThemeDesigner');
+
+ // Modular arrangement on the real published-layout preview, including responsive variants.
+ const measure=()=>evaluate("(()=>{const d=document.querySelector('#theme-preview-frame').contentDocument,w=d.defaultView,h=d.querySelector('.hero-content'),p=d.querySelector('.portrait-panel'),a=d.querySelector('.portrait-image'),n=d.querySelector('.portrait-caption'),r=x=>{const b=x.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width,height:b.height};};return {h:r(h),p:r(p),a:r(a),n:r(n),hero:r(d.querySelector('.landing-hero')),hd:w.getComputedStyle(h.querySelector('h1')).textAlign,nd:w.getComputedStyle(n).textAlign,ad:w.getComputedStyle(a).display,nv:w.getComputedStyle(n).display,ps:w.getComputedStyle(p).display,ask:r(d.querySelector('.ask-form')),askTitle:r(d.querySelector('.ask-inner>div:first-child')),width:w.innerWidth,scroll:d.documentElement.scrollWidth};})()");
+ await field({avatar_position:'left',avatar_vertical:'center',nameplate_position:'center',nameplate_vertical:'top',hero_heading_align:'center',question_layout:'form-left'});
+ let lm=await measure();detailCheck(lm.p.left<lm.h.left&&lm.p.right<=lm.h.left+30,'left portrait and right content');detailCheck(lm.hd==='center'&&lm.nd==='center','individual content and nameplate alignment');detailCheck(lm.ask.left<lm.askTitle.left,'left question form');
+ await field({avatar_position:'center',nameplate_vertical:'bottom',question_layout:'form-top'});lm=await measure();detailCheck(lm.p.top>=lm.h.bottom-2&&Math.abs((lm.a.left+lm.a.right)/2-(lm.p.left+lm.p.right)/2)<3,'center portrait below main content');detailCheck(lm.ask.top<=lm.askTitle.top,'question form above heading');
+ await field({avatar_position:'off',nameplate_position:'right'});lm=await measure();detailCheck(lm.ad==='none'&&lm.nv!=='none'&&lm.nd==='right','avatar off retains independent nameplate');
+ await field({nameplate_position:'off'});lm=await measure();detailCheck(lm.ps==='none','both portrait and nameplate off');
+ await field({avatar_position:'right',nameplate_position:'left',avatar_mobile:'top',avatar_vertical:'top',question_layout:'form-bottom'});
+ await evaluate("document.getElementById('theme-preview-width').value='mobile';document.getElementById('theme-preview-width').dispatchEvent(new Event('change'))");await sleep(250);
+ lm=await measure();detailCheck(lm.p.top<lm.h.top&&lm.scroll<=lm.width+2,'mobile portrait top without overflow');detailCheck(lm.ask.top>lm.askTitle.top,'mobile form below title');
+ await shot('R08.42-Modular-Mobile');
+ await field({avatar_position:'left',avatar_mobile:'bottom',nameplate_position:'center',question_layout:'form-left'});lm=await measure();detailCheck(lm.p.top>=lm.h.bottom-2&&lm.scroll<=lm.width+2,'mobile portrait bottom without overflow');
+ await evaluate("document.getElementById('theme-preview-width').value='desktop';document.getElementById('theme-preview-width').dispatchEvent(new Event('change'))");await sleep(250);
+ await shot('R08.42-Modular-Desktop');
+
+ // R08.43: actual iframe styles and source-based portal geometry.
+ detailCheck(await evaluate("getComputedStyle(document.documentElement).fontSize==='13px' && getComputedStyle(document.querySelector('main h1')).fontSize==='24px' && getComputedStyle(document.querySelector('.nav-item')).fontSize==='12.5px'"),'actual Technikportal master font sizes');
+ await field({question_section_style:'custom',question_bg:'#123456',question_ink:'#ffffff',question_field_style:'custom',question_field_bg:'#fefefe',question_field_radius:'19',question_field_height:'180',question_button_style:'custom',question_button_bg:'#112233',question_button_radius:'21',avatar_offset_x:'27',avatar_offset_y:'-15',nameplate_offset_x:'-10',nameplate_offset_y:'16',avatar_scale:'120'});
+ await sleep(250); // CSS background-color transition must settle before measurement.
+ const detail=await evaluate("(()=>{const d=document.querySelector('#theme-preview-frame').contentDocument,w=d.defaultView,g=q=>w.getComputedStyle(d.querySelector(q));return {bg:g('.ask').backgroundColor,field:g('.ask-form textarea').backgroundColor,r:g('.ask-form textarea').borderRadius,h:g('.ask-form textarea').minHeight,btn:g('.form-submit').backgroundColor,br:g('.form-submit').borderRadius,a:g('.portrait-image').translate,s:g('.portrait-image').scale,n:g('.portrait-caption').translate};})()");
+ detailCheck(detail.bg==='rgb(18, 52, 86)'&&detail.field==='rgb(254, 254, 254)'&&detail.r==='19px'&&detail.h==='180px','actual question styling');
+ detailCheck(detail.btn==='rgb(17, 34, 51)'&&detail.br==='21px','actual question send button style '+JSON.stringify(detail));
+ detailCheck(detail.a.includes('27px')&&detail.s==='1.2'&&detail.n.includes('16px'),'actual signed positioning and avatar scale');
+ await field({dialog_style:'custom',dialog_bg:'#123456',dialog_ink:'#ffffff',dialog_button_bg:'#114411',dialog_radius:'22',dialog_width:'600'});
+ await evaluate("document.getElementById('theme-preview-dialog').click()");
+ await sleep(250);
+ detailCheck(await evaluate("(()=>{const d=document.querySelector('#theme-preview-frame').contentDocument,x=d.getElementById('theme-contact-preview'),w=d.defaultView;return x.open&&w.getComputedStyle(x).backgroundColor==='rgb(18, 52, 86)'&&w.getComputedStyle(x.querySelector('.save')).backgroundColor==='rgb(17, 68, 17)';})()"),'actual themed contact dialog in live preview');
+ await evaluate("document.getElementById('theme-preview-dialog').click()");
+ // R08.46: section-wide anchors and custom nameplate color must affect the real iframe.
+ await field({nameplate_area:'hero',nameplate_position:'right',nameplate_vertical:'center',nameplate_style:'custom',nameplate_bg:'#808080',nameplate_ink:'#000000',nameplate_offset_x:'0',nameplate_offset_y:'0'});
+ await sleep(250);
+ const globalName=await evaluate("(()=>{const d=document.querySelector('#theme-preview-frame').contentDocument,h=d.querySelector('.landing-hero'),n=d.querySelector('.hero-nameplate'),g=d.defaultView.getComputedStyle(n),a=h.getBoundingClientRect(),b=n.getBoundingClientRect();return {right:a.right-b.right,middle:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),bg:g.backgroundColor,shown:g.display,portrait:d.defaultView.getComputedStyle(d.querySelector('.portrait-panel .portrait-caption')).display};})()");
+ detailCheck(globalName.right>=14&&globalName.right<=18&&globalName.middle<=2&&globalName.bg==='rgb(128, 128, 128)'&&globalName.shown!=='none'&&globalName.portrait==='none','whole hero right/middle and exact custom gray '+JSON.stringify(globalName));
+ await shot('R08.46-Nameplate-Global');
+
 });
 await check('Public published page and private draft',async()=>{
  const guest=await browser.newPage();
