@@ -1,0 +1,31 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{Config,PortalStore,PortalAuth,PortalController,OfferDemo,ConsultationTypes,SessionWorkspace,ThemeDesigner,ThemeDesign,PortalPalette,PortalDesignWorkspace,Modules};
+if(getenv('CI')!=='true'||getenv('SM_TEST_ISOLATED')!=='1')throw new RuntimeException('CI only');
+$c=Config::load(dirname(__DIR__).'/private/config.json');$db=\SprechstundenManager\database($c['database']);$f=json_decode(file_get_contents('/tmp/sm-r0856-fixture.json'),true);
+$admin=$f['admin'];$org=(int)$db->query('SELECT id FROM organizations')->fetchColumn();$s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'webadmin@example.invalid','roles'=>PortalAuth::roles($db,$admin)]);$c=new PortalController($s);
+function ck($v,$msg){if(!$v)throw new RuntimeException($msg);echo "PASS $msg\n";}
+ck(count($s->rows('SELECT id FROM landing_page_records WHERE organization_id=?',[$org]))===5,'Five independent pages');
+ck(count($s->advisors())===11,'Eleven advisors');
+ck(count((new SessionWorkspace($s))->events())>=13,'Recurring calendar records');
+$copy=OfferDemo::duplicate($s,$f['type'],'Kopie – CI');
+ck(count($s->rows('SELECT id FROM landing_page_records WHERE organization_id=? AND type_id=?',[$org,$copy]))===2,'Type duplicate retains two independent drafts without ID collision');
+ck($s->landingRecord($f['unassigned'])['type_id']===null,'Independent unassigned page unchanged by duplicate');
+$c->act('landing_assign',['id'=>(string)$copy,'landing_id'=>(string)$f['unassigned']]);
+ck($s->landingType($f['unassigned'])===$copy,'Assign independent page');
+$c->act('landing_delete',['id'=>(string)$f['unassigned']]);
+ck(!$s->one('SELECT id FROM landing_page_records WHERE id=?',[$f['unassigned']]),'Delete draft');
+$profile=array_intersect_key(ThemeDesigner::global($s),array_flip(PortalDesignWorkspace::SETTINGS)+PortalPalette::DEFAULT);
+$profile['portal_light_primary']='#164a80';$profile['portal_dark_primary']='#74a5de';$profile['portal_palette']='custom';
+$c->act('portal_design_save',$profile+['operation'=>'profile','profile_name'=>'CI Palette']);
+ck(str_contains($c->page('portal_design'),'CI Palette'),'Save named colour profile');
+$c->act('portal_design_save',$profile+['operation'=>'duplicate','selected_profile'=>'CI Palette','profile_name'=>'CI Palette copy']);
+ck(str_contains($c->page('portal_design'),'CI Palette copy'),'Duplicate named colour profile');
+$c->act('portal_design_save',$profile+['operation'=>'rename','selected_profile'=>'CI Palette copy','profile_name'=>'CI Palette renamed']);
+ck(str_contains($c->page('portal_design'),'CI Palette renamed'),'Rename named colour profile');
+$c->act('portal_design_save',$profile+['operation'=>'save']);
+ck(ThemeDesigner::global($s)['portal_light_primary']==='#164a80'&&ThemeDesigner::global($s)['portal_dark_primary']==='#74a5de','Persist independent light and dark colors');
+$c->act('portal_design_save',['operation'=>'delete','selected_profile'=>'CI Palette renamed']);
+ck(!str_contains($c->page('portal_design'),'CI Palette renamed'),'Delete named color profile');
+ck(Modules::effective(['consultations'=>true,'integrations'=>true],'integrations'),'Graph independent of appointments/calendar');

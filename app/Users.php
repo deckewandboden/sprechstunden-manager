@@ -9,8 +9,8 @@ final class Users {
  }
  public static function create(\PDO $db,int $org,string $email,string $password,string $role): int {
   $email=ContactInput::email($email);
-  if(strlen($password)<14 || strlen($password)>72 || str_contains($password,"\0"))throw new \InvalidArgumentException('Invalid password');
-  if(!in_array($role,self::ROLES,true))throw new \InvalidArgumentException('Invalid role');
+  if(strlen($password)<14 || strlen($password)>72 || str_contains($password,"\0"))throw new \InvalidArgumentException('Das Passwort muss 14–72 UTF-8-Bytes umfassen und darf kein Nullzeichen enthalten.');
+  if(!in_array($role,self::ROLES,true))throw new \InvalidArgumentException('Ungültige Rolle.');
   $own=!$db->inTransaction();
   if($own)$db->beginTransaction();
   try{

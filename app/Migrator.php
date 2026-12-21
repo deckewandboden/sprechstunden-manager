@@ -37,6 +37,16 @@ final class Migrator {
                 foreach (explode(';', $sql) as $statement) {
                     if (trim($statement) !== '') $db->exec($statement);
                 }
+                if($version==='018_landingpage_records.sql'){
+                    // Verify every migrated legacy record and snapshot before recording the migration as applied.
+                    $missing=(int)$db->query('SELECT COUNT(*) FROM landing_pages o LEFT JOIN landing_page_records n ON n.id=o.type_id WHERE n.id IS NULL OR n.type_id<>o.type_id OR NOT (n.published_type_id <=> IF(o.published_json IS NULL,NULL,o.type_id)) OR NOT (BINARY n.draft_json <=> BINARY o.draft_json) OR NOT (BINARY n.published_json <=> BINARY o.published_json) OR NOT (n.published_at <=> o.published_at)')->fetchColumn();
+                    $history=(int)$db->query('SELECT COUNT(*) FROM landing_versions o LEFT JOIN landing_page_versions n ON n.id=o.id WHERE n.id IS NULL OR n.page_id<>o.type_id OR n.type_id<>o.type_id OR n.organization_id<>o.organization_id OR n.actor_id<>o.actor_id OR NOT (BINARY n.published_json <=> BINARY o.published_json) OR NOT (n.published_at <=> o.published_at)')->fetchColumn();
+                    if($missing||$history)throw new \RuntimeException('Landingpage migration verification failed.');
+                }
+                if($version==='019_independent_landingpages.sql'){
+                    $invalid=(int)$db->query('SELECT COUNT(*) FROM landing_page_records l LEFT JOIN organizations o ON o.id=l.organization_id LEFT JOIN consultation_types t ON t.id=l.type_id LEFT JOIN consultation_types p ON p.id=l.published_type_id WHERE o.id IS NULL OR (l.type_id IS NOT NULL AND (t.id IS NULL OR t.organization_id<>l.organization_id)) OR (l.published_type_id IS NOT NULL AND (p.id IS NULL OR p.organization_id<>l.organization_id))')->fetchColumn();
+                    if($invalid)throw new \RuntimeException('Landingpage organization migration verification failed.');
+                }
                 $db->prepare('INSERT INTO schema_migrations (version,checksum) VALUES (?,?)')
                     ->execute([$version,hash('sha256',$sql)]);
             }

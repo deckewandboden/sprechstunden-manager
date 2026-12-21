@@ -1,0 +1,86 @@
+/* R08.56: one intrinsic table action layout for every workspace list. */
+html[data-portal-palette] .workspace .table-scroll { overflow-x:auto; max-width:100%; min-width:0; }
+@media(min-width:851px){
+ html[data-portal-palette] .workspace .table-scroll table { table-layout:auto; width:100%; }
+ html[data-portal-palette] .workspace .table-scroll :is(th,td).action-cell { width:1%; min-width:0; white-space:nowrap; padding-inline:16px; }
+ html[data-portal-palette] .workspace .table-scroll td.action-cell > .cell-content { width:max-content; min-width:max-content; max-width:none; }
+ html[data-portal-palette] .workspace .table-scroll td.action-cell .r52-inline-actions,
+ html[data-portal-palette] .workspace .table-scroll td.action-cell .inline-actions { width:max-content; min-width:max-content; flex-wrap:nowrap; }
+}
+html[data-portal-palette] .workspace .table-scroll td.action-cell :is(.r52-inline-actions,.inline-actions)>form:not(dialog *),
+html[data-portal-palette] .workspace .table-scroll td.action-cell :is(.r52-inline-actions,.inline-actions)>form>.actions:not(dialog *) {
+ display:inline-flex!important; flex:0 0 auto!important; width:max-content!important; min-width:max-content!important; max-width:none!important;
+ margin:0!important; padding:0!important; gap:0;
+}
+html[data-portal-palette] .workspace .table-scroll td.action-cell .r52-inline-actions :is(a.button,button):not(dialog *) {
+ display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto!important;
+ width:max-content!important; min-width:max-content!important; max-width:none!important;
+ height:32px; min-height:32px; padding:0 13px; line-height:1; white-space:nowrap;
+}
+html[data-portal-palette] .workspace .table-scroll td.action-cell .r52-inline-actions { gap:8px; }
+html[data-portal-palette] .workspace .table-scroll td.status-cell { text-align:left; }
+html[data-portal-palette] .workspace .table-scroll td.status-cell .badge { white-space:nowrap; width:max-content; }
+html[data-portal-palette] .workspace .session-month-nav { align-items:flex-end; gap:8px; }
+html[data-portal-palette] .workspace .session-month-nav>strong { display:flex; align-items:center; min-height:40px; }
+html[data-portal-palette] .workspace .session-month-nav :is(a.button,button,input) { height:40px; min-height:40px; box-sizing:border-box; }
+html[data-portal-palette] .workspace .session-month-nav .month-picker { display:flex; align-items:flex-end; gap:8px; margin:0 0 0 auto; }
+html[data-portal-palette] .workspace .session-month-nav .month-picker label { display:grid; gap:6px; margin:0; }
+html[data-portal-palette] .workspace .configuration-file-row { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:end; gap:12px; }
+html[data-portal-palette] .workspace .configuration-file-row>label { display:grid; gap:6px; width:100%; max-width:none; margin:0; }
+html[data-portal-palette] .workspace .configuration-file-row :is(input[type=file],button) { height:44px; min-height:44px; box-sizing:border-box; margin:0; }
+@media(max-width:850px){
+ html[data-portal-palette] .workspace .table-scroll td.action-cell > .cell-content { max-width:100%; min-width:0; }
+ html[data-portal-palette] .workspace .table-scroll td.action-cell :is(.r52-inline-actions,.inline-actions){flex-wrap:wrap;justify-content:flex-start;max-width:100%;}
+ html[data-portal-palette] .workspace .session-month-nav .month-picker{margin-left:0;flex-wrap:wrap}
+ html[data-portal-palette] .workspace .configuration-file-row{grid-template-columns:1fr}
+}
+
+/* Original netstyle Technikportal UI master (R3329), localized component variables.
+   The original preset cards, palette editor and preview remain separate from landing design. */
+.portal-profile-form{--portal-border:var(--line);--portal-border-strong:var(--line);--portal-surface:var(--panel);--portal-surface-muted:var(--background);--portal-surface-raised:var(--panel);--portal-brand-accent:var(--primary);--portal-brand-primary:var(--primary);--portal-brand-on-primary:var(--primary-ink);--portal-text:var(--text);--portal-text-muted:var(--muted);display:grid;gap:20px;min-width:0}
+.portal-profile-form .branding-editor-block{display:grid;gap:14px;min-width:0}
+.portal-profile-form .branding-editor-block>h3{margin:0}
+.portal-profile-form .branding-preset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.portal-profile-form .branding-preset-card{position:relative;display:grid;gap:8px;min-height:78px;padding:11px;border:1px solid var(--portal-border);border-radius:10px;background:var(--portal-surface);color:var(--portal-text);cursor:pointer;box-sizing:border-box;text-align:left;width:100%;height:auto;white-space:normal}
+.portal-profile-form .branding-preset-card:hover{border-color:var(--portal-brand-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--portal-brand-accent) 12%,transparent)}
+.portal-profile-form .branding-preset-card[aria-pressed=true]{border-color:var(--portal-brand-primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--portal-brand-primary) 16%,transparent)}
+.portal-profile-form .branding-preset-swatches{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;height:18px}
+.portal-profile-form .branding-preset-swatches i{display:block;min-width:0;border-radius:5px;border:1px solid var(--portal-border-strong);background:var(--portal-surface-muted)}
+.portal-profile-form .branding-mode-toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:8px;border:1px solid var(--portal-border);border-radius:10px;background:var(--portal-surface-muted)}
+.portal-profile-form .branding-mode-toolbar button[aria-pressed=true],.portal-profile-form .branding-mode-toolbar button[aria-expanded=true]{background:var(--portal-brand-primary);color:var(--portal-brand-on-primary);border-color:var(--portal-brand-primary)}
+.portal-profile-form .branding-palette-panel{padding:14px;border:1px solid var(--portal-border);border-radius:12px;background:var(--portal-surface)}
+.portal-profile-form .branding-palette-panel h4{margin:0 0 12px}
+.portal-profile-form .branding-token-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.portal-profile-form .branding-token-grid+.branding-token-grid{margin-top:12px;padding-top:12px;border-top:1px solid var(--portal-border)}
+.portal-profile-form .branding-token-grid label{display:grid;grid-template-rows:minmax(28px,auto) auto;gap:5px;align-items:end;min-width:0;padding:9px;border:1px solid var(--portal-border);border-radius:9px;background:var(--portal-surface-muted);color:var(--portal-text);font-size:12px;font-weight:700}
+.portal-profile-form .branding-token-grid .sm-color-trigger{width:100%;min-width:0;height:36px;min-height:36px}
+.portal-profile-form .branding-token-grid label:has(.sm-color-trigger) output{display:none}
+.portal-profile-form .branding-live-preview{border:1px solid var(--pv-border);border-radius:12px;background:var(--pv-page);overflow:hidden}
+.portal-profile-form .branding-preview-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;color:var(--pv-heading);background:var(--pv-card);border-bottom:1px solid var(--pv-border)}
+.portal-profile-form .branding-preview-toolbar span{display:flex;gap:4px}
+.portal-profile-form .branding-preview-toolbar button{min-height:28px;height:32px;padding:0 9px;border:1px solid var(--pv-border);border-radius:6px;background:var(--pv-raised);color:var(--pv-text)}
+.portal-profile-form .branding-preview-toolbar button[aria-pressed=true]{background:var(--pv-primary);color:var(--pv-primary-text)}
+.portal-profile-form .branding-preview-shell{display:grid;grid-template-columns:160px minmax(0,1fr);min-height:185px}
+.portal-profile-form .branding-preview-shell aside{position:static;display:flex;flex-direction:column;gap:8px;padding:14px;background:var(--pv-nav);color:var(--pv-nav-text);width:auto}
+.portal-profile-form .branding-preview-shell aside span{padding:7px 8px;border-radius:6px}
+.portal-profile-form .branding-preview-shell aside .active{background:var(--pv-nav-active);color:var(--pv-nav-active-text)}
+.portal-profile-form .branding-preview-content{padding:16px;color:var(--pv-text);background:var(--pv-page);min-width:0}
+.portal-profile-form .branding-preview-content h4{margin:0 0 7px;color:var(--pv-heading)}
+.portal-profile-form .preview-link{color:var(--pv-link);text-decoration:underline}
+.portal-profile-form .preview-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.portal-profile-form .preview-actions span{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border-radius:7px;font-weight:700}
+.portal-profile-form .preview-primary{background:var(--pv-primary);color:var(--pv-primary-text);border:1px solid var(--pv-primary)}
+.portal-profile-form .preview-secondary{background:var(--pv-secondary);color:var(--pv-secondary-text);border:1px solid var(--pv-secondary-border)}
+.portal-profile-form :is(.preview-card,.preview-raised){padding:12px;border:1px solid var(--pv-border);border-radius:8px;background:var(--pv-card);color:var(--pv-text)}
+.portal-profile-form .preview-raised{background:var(--pv-raised);margin-top:8px}
+.portal-profile-form .branding-profile-transfer{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.portal-profile-form .profile-import-label{display:grid;gap:6px;min-width:0;flex:1}
+.portal-profile-form [hidden]{display:none!important}
+@media(max-width:1050px){.portal-profile-form .branding-token-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){.portal-profile-form .branding-preset-grid,.portal-profile-form .branding-token-grid{grid-template-columns:1fr}.portal-profile-form .branding-preview-shell{grid-template-columns:1fr}.portal-profile-form .branding-preview-shell aside{flex-direction:row;flex-wrap:wrap}}
+
+.portal-profile-form .branding-preview-shell{font-family:var(--pv-font);font-size:var(--pv-size)}
+.portal-profile-form .branding-preview-content h4{font-size:var(--pv-heading-size)}
+.portal-profile-form .branding-live-preview[data-preview-density=compact] :is(.branding-preview-content,.branding-preview-shell aside){padding:10px}
+html[data-portal-palette] .workspace .table-scroll th.status-cell{min-width:96px;white-space:nowrap}
+html[data-portal-palette] .workspace .table-scroll th .sort{word-break:normal;overflow-wrap:normal;white-space:nowrap}

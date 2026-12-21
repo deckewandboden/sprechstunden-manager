@@ -52,11 +52,11 @@ final class OfferDemo {
 
             if($branding){Organization::saveBranding($s->db,$s->org,['brand_name'=>$brand]);foreach($images as $kind=>$image)PortalImages::saveLocked($s,$kind,$image['owner'],$image['png'],$files);}
             $id=ConsultationTypes::create($s->db,$s->org,$name,$duration);$s->audit('type.created','type',$id);
-            $s->saveLandingLocked($id,$landing,false);
-            $row=$s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$id]);$draft=json_decode($row['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['design']=$design;
-            $s->run('UPDATE landing_pages SET draft_json=? WHERE type_id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$id]);
+            $pageId=$s->saveLandingLocked($id,$landing,false,0);
+            $row=$s->one('SELECT draft_json FROM landing_page_records WHERE id=?',[$pageId]);$draft=json_decode($row['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['design']=$design;
+            $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$pageId]);
             ThemeDesigner::insertLocked($s,['format'=>ThemeDesign::FORMAT,'name'=>$templateName,'design'=>$design]);
-            if($publish)$s->saveLandingLocked($id,$landing,true);
+            if($publish)$s->saveLandingLocked($id,$landing,true,$pageId);
             $s->audit('offer.demo_imported','type',$id);return $id;
         });
     }
@@ -65,9 +65,12 @@ final class OfferDemo {
         return $s->transaction(function()use($s,$id,$name){
             $r=$s->type($id);if($s->one('SELECT id FROM consultation_types WHERE organization_id=? AND name=?',[$s->org,$name]))throw new \InvalidArgumentException('Name existiert bereits.');
             $new=ConsultationTypes::create($s->db,$s->org,$name,(int)$r['duration_minutes']);$s->audit('type.created','type',$new);
-            if($l=$s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$id])){
-                $d=json_decode($l['draft_json'],true,16,JSON_THROW_ON_ERROR);$d['title']=$name;if(isset($d['open']))$d['open']['link']='';
-                $s->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?)',[$new,json_encode($d,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
+            $pages=$s->rows('SELECT draft_json FROM landing_page_records WHERE type_id=? ORDER BY id',[$id]);
+            foreach($pages as $n=>$l){
+                $d=json_decode($l['draft_json'],true,16,JSON_THROW_ON_ERROR);
+                $d['title']=count($pages)===1?$name:mb_substr($d['title'].' – Kopie',0,190,'UTF-8');
+                if(isset($d['open']))$d['open']['link']='';
+                $s->run('INSERT INTO landing_page_records(organization_id,type_id,draft_json) VALUES(?,?,?)',[$s->org,$new,json_encode($d,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
             }
             $s->run('INSERT INTO type_topics(type_id,topic_id) SELECT ?,topic_id FROM type_topics WHERE type_id=?',[$new,$id]);
             $s->run('INSERT INTO type_booking_policies(type_id,lead_hours,horizon_days,buffer_minutes,reminder_hours) SELECT ?,lead_hours,horizon_days,buffer_minutes,reminder_hours FROM type_booking_policies WHERE type_id=?',[$new,$id]);
@@ -79,6 +82,7 @@ final class OfferDemo {
         $s->transaction(function()use($s,$id){
             $s->type($id);
             foreach(['consultation_slots','questions','session_series','reminder_subscriptions'] as $table)if($s->one('SELECT type_id FROM '.$table.' WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Dieses Angebot hat Vorgänge. Bitte archivieren statt löschen.');
+            if($s->one('SELECT id FROM landing_page_records WHERE type_id=? OR published_type_id=? LIMIT 1',[$id,$id])||$s->one('SELECT id FROM landing_page_versions WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Landingpages zuerst entfernen; veröffentlichte Historie bleibt erhalten. Bitte archivieren.');
             foreach(['landing_versions','landing_pages','type_topics','type_booking_policies'] as $table)$s->run('DELETE FROM '.$table.' WHERE type_id=?',[$id]);
             // Delete only personal per-offer overrides for this organization, not global profiles.
             $s->run("DELETE FROM organization_settings WHERE organization_id=? AND setting_key REGEXP ?",[$s->org,'^public_layout_[0-9]+_'.$id.'$']);

@@ -8,8 +8,24 @@ final class GraphAvailability {
     private bool $configurationError=false;
     private ?string $token=null;
     private array $cache=[];
+    private array $delegates=[];
+    private bool $aggregate=false;
     private \Closure $transport;
     public function __construct(private array $config,?callable $transport=null) {
+        if(array_key_exists('connections',$config)){
+            $this->aggregate=true;
+            if(!is_array($config['connections'])||count($config['connections'])>20)throw new \InvalidArgumentException('Graph configuration invalid');
+            foreach($config['connections'] as $entry){
+                if(!is_array($entry)||array_key_exists('connections',$entry))throw new \InvalidArgumentException('Graph configuration invalid');
+                if(($entry['readonly_enabled']??false)!==true)continue;
+                $child=new self($entry,$transport);
+                foreach($entry['mailboxes'] as $id=>$email){
+                    if(isset($this->delegates[$id]))throw new \InvalidArgumentException('Graph mailbox assigned more than once');
+                    $this->delegates[$id]=$child;
+                }
+            }
+            return;
+        }
         foreach(['tenant_id','client_id'] as $k)if(!is_string($config[$k]??null)||!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD',$config[$k]))throw new \InvalidArgumentException('Graph configuration invalid');
         if(!is_string($config['client_secret']??null)||$config['client_secret']===''||!is_array($config['mailboxes']??null))throw new \InvalidArgumentException('Graph configuration invalid');
         foreach($config['mailboxes'] as $id=>$email)if(!preg_match('/^[1-9][0-9]*$/D',(string)$id)||!is_string($email)||!filter_var($email,FILTER_VALIDATE_EMAIL))throw new \InvalidArgumentException('Graph mailbox invalid');
@@ -38,8 +54,8 @@ final class GraphAvailability {
         }
     }
     public function configurationError():bool{return $this->configurationError;}
-    public function mapped(int $advisor):bool{return $this->configurationError||isset($this->config['mailboxes'][$advisor]);}
-    public function mappingCount():int{return count($this->config['mailboxes']);}
+    public function mapped(int $advisor):bool{return $this->configurationError||($this->aggregate?isset($this->delegates[$advisor]):isset($this->config['mailboxes'][$advisor]));}
+    public function mappingCount():int{return $this->aggregate?count($this->delegates):count($this->config['mailboxes']);}
     /** Classify only known codes; never return Microsoft error_description, response bodies or credentials. */
     public static function httpFailure(bool $oauth,int $status,array $payload):GraphConnectionError {
         if($oauth){
@@ -90,6 +106,7 @@ final class GraphAvailability {
     }
     public function authenticate():void {
         if($this->configurationError)throw new GraphConnectionError('Graph-Konfiguration ungültig.');
+        if($this->aggregate){foreach($this->delegates as $child)$child->authenticate();return;}
         $this->accessToken();
     }
     public static function scheduleTime(array $v):\DateTimeImmutable {
@@ -129,6 +146,7 @@ final class GraphAvailability {
         if($start>=$end||$end->getTimestamp()-$start->getTimestamp()>31*86400)throw new \InvalidArgumentException('Graph interval must be at most 31 days');
         if($this->configurationError)throw new \RuntimeException('Graph configuration unavailable');
         if(!$this->mapped($advisor))return;
+        if($this->aggregate){$this->delegates[$advisor]->warm($advisor,$start,$end);return;}
         $mailbox=$this->config['mailboxes'][$advisor];$user=$this->config['mailbox_users'][$advisor]??$mailbox;$utc=new \DateTimeZone('UTC');
         $format=static fn(\DateTimeImmutable $v)=>['dateTime'=>$v->setTimezone($utc)->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
         $response=($this->transport)('https://graph.microsoft.com/v1.0/users/'.rawurlencode($user).'/calendar/getSchedule',['Authorization: Bearer '.$this->accessToken(),'Content-Type: application/json','Prefer: outlook.timezone="UTC"'],json_encode(['schedules'=>[$mailbox],'startTime'=>$format($start),'endTime'=>$format($end),'availabilityViewInterval'=>5],JSON_THROW_ON_ERROR));
@@ -137,6 +155,7 @@ final class GraphAvailability {
     public function free(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
         if($start>=$end)return false;
         if(!$this->mapped($advisor))return true;
+        if($this->aggregate)return $this->delegates[$advisor]->free($advisor,$start,$end);
         try{
             $cached=$this->cache[$advisor]??null;
             if(!$cached||$cached[0]>$start||$cached[1]<$end){$this->warm($advisor,$start,$end);$cached=$this->cache[$advisor];}

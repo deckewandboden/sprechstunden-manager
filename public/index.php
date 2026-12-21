@@ -36,7 +36,7 @@ $failure=static function(string $title,string $message)use(&$s):string {
             $publicActions=['public_book','public_question','public_subscribe'];
             $raw=($_SERVER['REQUEST_METHOD']==='POST'&&in_array($_POST['action']??null,$publicActions,true))?($_POST['type']??null):($_SERVER['REQUEST_METHOD']!=='POST'?($_GET['public']??null):null);
             if(is_string($raw)){
-                $id=PortalStore::positive($raw);$d=$s->publicLanding($id);
+                $id=PortalStore::positive($raw);$s->publicPageId=$id;$d=$s->publicLanding($s->landingType($id,true));
                 $design=ThemeDesigner::effective($d,ThemeDesigner::global($s));
                 $legal=['privacy'=>PortalStore::legalUrl($d['privacy']),'imprint'=>PortalStore::legalUrl($d['imprint'])];$back='?public='.$id;
             }
@@ -98,7 +98,7 @@ try {
             PortalImages::save($s,$kind,$owner,$data);
         }else PortalImages::remove($s,$kind,$owner);
         $_SESSION['notice']='Bild aktualisiert.';$return=$input($_POST,'return_page');
-        $redirect('?page='.($kind==='organization_logo'?'organization':($return==='account'&&$owner===$s->actor()?'account':($s->enabled('consultations')?'profiles':'account'))));
+        $redirect($kind==='organization_logo'?'?page=organization&section=design':($return==='account'&&$owner===$s->actor()?'?page=account':($s->enabled('consultations')?'?page=profiles&advisor='.$owner.'#profile-edit':'?page=account')));
     }
 
     if($post&&$action==='login'){
@@ -128,6 +128,25 @@ try {
         PortalAuth::logout();$redirect('./');
     }
 
+    // Update gate: existing database and accounts are preserved. No automatic DDL on ordinary requests.
+    $migration=$db->prepare('SELECT checksum FROM schema_migrations WHERE version=?');$migration->execute(['019_independent_landingpages.sql']);$applied=$migration->fetchColumn();
+    $expected=hash_file('sha256',dirname(__DIR__).'/database/migrations/019_independent_landingpages.sql');
+    if($applied!==false&&!hash_equals($expected,(string)$applied))throw new \RuntimeException('Migration checksum mismatch.');
+    if($applied===false){
+        if(!$user){if(!$post&&!isset($_GET['public'])&&!isset($_GET['preview'])&&!isset($_GET['open_calendar'])){echo $login();exit;}http_response_code(503);echo $failure('Update ausstehend','Die Anwendung wird aktualisiert. Bitte später erneut versuchen.');exit;}
+        // Account enrollment is permitted under the normal MFA restriction; all ordinary mutations wait.
+        $accountFlow=!empty($user['mfa_setup_required'])&&((!$post&&($_GET['page']??'')==='account')||($post&&in_array($action,['mfa_begin','mfa_enable','mfa_cancel','password'],true)));
+        if(!$accountFlow){
+            $s->requireRole('administrator');
+            if($post){
+                if($action!=='update_r0856'||$input($_POST,'backup')!=='1')throw new PortalDenied('Vor der Datenbankmigration eine vollständige Sicherung bestätigen.');
+                require_once dirname(__DIR__).'/app/Migrator.php';
+                \SprechstundenManager\Migrator::apply($db);
+                $_SESSION['notice']='Datenbankupdate R08.56 abgeschlossen.';$redirect('?page=dashboard');
+            }
+            echo PortalView::shell('Datenbankupdate R08.56',PortalView::panel('Update durchführen','<p>Die neue Datenbankstruktur übernimmt alle bisherigen Landingpages und deren veröffentlichten Versionen. Bestehende URLs bleiben gleich. Führen Sie dieses Update nur auf einer gesicherten Testinstallation ohne parallele Nutzung durch.</p>'.PortalView::form('update_r0856','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
+        }
+    }
     if(!$post&&isset($_GET['design_preview'])){
         $s->requireRole('administrator');if(count($_GET)!==1)throw new PortalDenied('Ungültige Vorschau.');
         $raw=$input($_GET,'design_preview');$type=$raw==='0'?0:PortalStore::positive($raw);
@@ -137,7 +156,7 @@ try {
         echo $html;exit;
     }
     if(!$post&&isset($_GET['open_calendar'])){
-        $type=PortalStore::positive($input($_GET,'open_calendar'));$d=$s->publicSection($type,'appointment');
+        $pageId=PortalStore::positive($input($_GET,'open_calendar'));$s->publicPageId=$pageId;$type=$s->landingType($pageId,true);$d=$s->publicSection($type,'appointment');
         $event=OpenConsultation::event($s,$d);if(!$event)throw new PortalDenied('Kein bevorstehender Termin.');
         $uid=hash('sha256',$s->org.':'.$type.':'.$event['start']->getTimestamp());
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="sprechstunde.ics"');
@@ -158,7 +177,7 @@ try {
     if($post&&in_array($action,['public_book','public_question','public_subscribe'],true)){
         if(!PortalAuth::rate($db,'public:'.($_SERVER['REMOTE_ADDR']??''),20,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
         if($input($_POST,'privacy')!=='1')throw new \InvalidArgumentException('Bitte Datenschutzhinweise bestätigen.');
-        $type=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org,null,$graph,$configPath);
+        $pageId=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org,null,$graph,$configPath);$public->publicPageId=$pageId;$type=$public->landingType($pageId,true);
         if($action==='public_book')$public->book($type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
         elseif($action==='public_question'){
             $name=$input($_POST,'name');$body=$input($_POST,'body');
@@ -175,8 +194,8 @@ try {
             (new ReminderConsent($public))->request($type,$input($_POST,'email'),$input($_POST,'name'));
             // Token is not disclosed or sent in staging.
         }
-        $_SESSION['public_notice']=$action==='public_book'?'Termin wurde gespeichert. Im Staging wird keine E-Mail versendet.':($action==='public_question'?'Ihre Frage wurde gespeichert.':'Anfrage gespeichert. Im Staging wird keine Bestätigungsmail versendet.');
-        $redirect('?public='.$type);
+        $_SESSION['public_notice']=$action==='public_book'?'Termin wurde gespeichert. Es wurde keine E-Mail versendet.':($action==='public_question'?'Ihre Frage wurde gespeichert.':'Anfrage gespeichert. Es wurde keine Bestätigungsmail versendet.');
+        $redirect('?public='.$pageId);
     }
     if(!$post&&isset($_GET['public'])){$notice=$_SESSION['public_notice']??'';unset($_SESSION['public_notice']);echo $controller->publicPage(PortalStore::positive($input($_GET,'public')),false,$notice);exit;}
     if(!$user||(int)$user['organization_id']!==$org){
@@ -192,10 +211,11 @@ try {
         echo PortalView::shell('Abnahmedaten',$seed->page(),$s,$controller->nav());exit;
     }
     if($post&&in_array($action,['graph_save','graph_test','graph_disable','graph_remove'],true)){
-        $controller->guard('integrations');
+        $controller->guard('integrations');$advisor=$input($_POST,'return_advisor')!==''?PortalStore::positive($input($_POST,'return_advisor')):0;
+        if($advisor){$controller->guard('profiles');PortalController::profilePermit($s,$advisor);}
         try{$_SESSION['notice']=(new GraphSetup($s,$configPath))->process($action,$_POST);}
-        catch(\InvalidArgumentException $e){http_response_code(422);echo $controller->page('integrations',$e->getMessage(),true,$action==='graph_save'?['graph_draft'=>array_intersect_key($_POST,array_flip(['tenant_id','client_id','mailboxes','mailbox_users']))]:[]);exit;}
-        $redirect('?page=integrations');
+        catch(\InvalidArgumentException $e){http_response_code(422);echo $controller->page($advisor?'profiles':'integrations',$e->getMessage(),true,($advisor?['advisor'=>(string)$advisor]:[])+['graph_connection'=>$input($_POST,'connection_id'),'graph_draft'=>array_intersect_key($_POST,array_flip(['connection_name','tenant_id','client_id','mailboxes','mailbox_users']))]);exit;}
+        $redirect($advisor?'?page=profiles&advisor='.$advisor.'#graph-assignment':'?page=integrations');
     }
     if($post&&in_array($action,['theme_font_upload','theme_font_remove'],true)){
         $controller->guard('theme');$designer=new ThemeDesigner($s);$type=$input($_POST,'theme_type');$type=$type==='0'?0:PortalStore::positive($type);$designer->get($type);
@@ -277,7 +297,7 @@ try {
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="termin.ics"');echo $ics;exit;
     }
     if(!$post&&isset($_GET['question_detail'])){echo $controller->questionDetail(PortalStore::positive($input($_GET,'question_detail')));exit;}
-    if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');$page=$controller->act($action,$_POST);$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));$redirect('?page='.$page);}
+    if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');try{$page=$controller->act($action,$_POST);}catch(\InvalidArgumentException $e){if($action==='advisor_create'){$controller->guard('profiles');http_response_code(422);echo $controller->page('profiles',$e->getMessage(),true,['advisor_draft'=>array_intersect_key($_POST,array_flip(['name','email','function'])),'advisor_error'=>$e->getMessage()]);exit;}if(in_array($action,['advisor_active','advisor_delete','profile_state','profile','advisor_grant'],true)){http_response_code(422);echo $controller->page('profiles',$e->getMessage(),true);exit;}if(in_array($action,['landing_publish','landing_unpublish','landing_save','landing_delete','landing_restore'],true)){http_response_code(422);echo $controller->page('landing',$e->getMessage(),true,($action==='landing_save'?['edit'=>$input($_POST,'id')==='0'?'new':$input($_POST,'id'),'type'=>$input($_POST,'type'),'from'=>$input($_POST,'from'),'landing_draft'=>array_diff_key($_POST,array_flip(['csrf','action']))]:($action==='landing_delete'?[]:['edit'=>$input($_POST,'id')])));exit;}$returnPage=PortalController::actionPage($action);$controller->guard($returnPage);http_response_code(422);echo $controller->page($returnPage,$e->getMessage(),true,in_array($action,['type_create','type_update','type_policy','landing_assign'],true)?['edit'=>$action==='type_create'?'new':$input($_POST,'id')]:[]);exit;}$_SESSION['notice']='Änderungen gespeichert.';if(in_array($action,['question_note','question_answer'],true))$redirect('?question_detail='.PortalStore::positive($input($_POST,'id')));if($action==='landing_restore')$redirect('?page=landing&edit='.PortalStore::positive($input($_POST,'id')).'#landing-edit');if($action==='landing_save'&&$input($_POST,'from')==='theme'&&$s->role('administrator'))$redirect('?page=theme&theme_type='.$controller->savedLandingId);if(in_array($action,['landing_delete','landing_unpublish'],true)&&$input($_POST,'from')==='theme'&&$s->role('administrator'))$redirect('?page=theme');if(in_array($action,['landing_save','landing_unpublish','landing_publish','landing_delete'],true))$redirect('?page=landing');if(in_array($action,['type_policy','landing_assign'],true))$redirect('?page=types&edit='.PortalStore::positive($input($_POST,'id')));if(in_array($action,['profile','public_layout_admin','advisor_grant'],true))$redirect('?page=profiles&advisor='.PortalStore::positive($input($_POST,'id')).'#profile-edit');$redirect('?page='.$page);}
     if(isset($_GET['export'])){
         $export=$input($_GET,'export');
         if($export==='theme'){

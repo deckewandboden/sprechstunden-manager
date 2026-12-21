@@ -7,9 +7,12 @@ require_once __DIR__.'/ThemeDesigner.php';
 use SprechstundenManager\PortalView as V;
 /** Portable configuration only. No raw database export, users, visitors, private credentials, images or jobs. */
 final class ConfigurationTransfer {
-    const FORMAT='sprechstunden-manager/configuration/v2';
+    const FORMAT='sprechstunden-manager/configuration/v4';
+    const V3='sprechstunden-manager/configuration/v3';
+    const V2='sprechstunden-manager/configuration/v2';
     const LEGACY='sprechstunden-manager/configuration/v1';
     const MAX_BYTES=1048576;
+    private const COMPANY=['company_street','company_house_number','company_postal_code','company_city','company_country','company_region','company_phone','company_email','company_website'];
     private const BRANDING=['brand_name','primary_color','secondary_color','theme','density'];
     public function __construct(private PortalStore $s){}
     private function guard():void{$this->s->requireRole('administrator');}
@@ -22,7 +25,7 @@ final class ConfigurationTransfer {
     private static function object(mixed $v):array {if(!is_array($v)||array_is_list($v))throw new \InvalidArgumentException('Ungültiges Konfigurationsobjekt.');return $v;}
     private static function landing(mixed $v,bool $legacy=false):?array {
         if($v===null)return null;$d=self::object($v);$hasDesign=array_key_exists('design',$d);self::fields($d,['title','intro','privacy','imprint','sections',...array_keys(array_intersect_key($d,array_flip(['lead','claim',...array_keys(LandingReference::FIELDS)]))),...(!$legacy&&$hasDesign?['design']:[])]);
-        $out=['title'=>PortalStore::text(self::text($d['title']),190),'intro'=>PortalStore::text(self::text($d['intro']),5000),'privacy'=>PortalStore::legalUrl(self::text($d['privacy'])),'imprint'=>PortalStore::legalUrl(self::text($d['imprint'])),'sections'=>LandingSections::normalize(self::sequence($d['sections'],count(LandingSections::LABELS)))];
+        $out=['title'=>PortalStore::text(self::text($d['title']),190),'intro'=>PortalStore::text(self::text($d['intro']),5000,false),'privacy'=>$d['privacy']===''?'':PortalStore::legalUrl(self::text($d['privacy'])),'imprint'=>$d['imprint']===''?'':PortalStore::legalUrl(self::text($d['imprint'])),'sections'=>LandingSections::normalize(self::sequence($d['sections'],count(LandingSections::LABELS)))];
         foreach(['lead','claim'] as $field)if(array_key_exists($field,$d))$out[$field]=PortalStore::text(self::text($d[$field]),300,false);
         $out+=LandingReference::clean($d);if($hasDesign)$out['design']=ThemeDesign::validated($d['design']);return $out;
     }
@@ -49,8 +52,9 @@ final class ConfigurationTransfer {
     }
     public static function validate(mixed $doc):array {
         $d=self::object($doc);$legacy=($d['format']??null)===self::LEGACY;
-        if(!$legacy&&($d['format']??null)!==self::FORMAT)throw new \InvalidArgumentException('Konfigurationsformat wird nicht unterstützt.');
-        self::fields($d,['format','organization','branding','modules','topics','types',...($legacy?[]:['theme','templates'])]);
+        $v4=($d['format']??null)===self::FORMAT;$v3=$v4||($d['format']??null)===self::V3;
+        if(!$legacy&&!$v3&&($d['format']??null)!==self::V2)throw new \InvalidArgumentException('Konfigurationsformat wird nicht unterstützt.');
+        self::fields($d,['format','organization','branding','modules','topics','types',...($legacy?[]:['theme','templates']),...($v4?['unassigned_landings']:[])]);
         $branding=self::branding($d['branding']);
         $theme=$legacy?ThemeDesign::fromSettings($branding):ThemeDesign::validated($d['theme']);
         foreach(ThemeDesign::BASE as $key)if($branding[$key]!==$theme[$key])throw new \InvalidArgumentException('Widersprüchliche Designkonfiguration.');
@@ -60,7 +64,8 @@ final class ConfigurationTransfer {
             if(isset($templateNames[$nameKey]))throw new \InvalidArgumentException('Doppelter Vorlagenname.');
             $templateNames[$nameKey]=true;$templates[]=$t;
         }
-        $org=self::object($d['organization']);self::fields($org,['name','timezone']);
+        $org=self::object($d['organization']);self::fields($org,['name','timezone',...array_keys(array_intersect_key($org,array_flip(self::COMPANY)))]);
+        $company=[];foreach(self::COMPANY as $key)if(array_key_exists($key,$org)){$v=PortalStore::text(self::text($org[$key]),254,false);if($v!==''&&$key==='company_email')$v=ContactInput::email($v);if($v!==''&&$key==='company_website')$v=PortalStore::legalUrl($v);$company[$key]=$v;}
         $name=ContactInput::name(self::text($org['name']));$zone=CalendarRules::timezone(self::text($org['timezone']))->getName();
         $modules=self::sequence($d['modules'],count(PortalStore::MODULES));
         foreach($modules as $m)if(!is_string($m)||!in_array($m,PortalStore::MODULES,true)||$m==='integrations')throw new \InvalidArgumentException('Unzulässiges Modul im Konfigurationspaket.');
@@ -74,14 +79,14 @@ final class ConfigurationTransfer {
         }
         $types=[];
         foreach(self::sequence($d['types'],100) as $raw){
-            $t=self::object($raw);self::fields($t,['name','duration','active','policy','topic_refs','landing']);
+            $t=self::object($raw);self::fields($t,['name','duration','active','policy','topic_refs',$v3?'landings':'landing']);
             if(!is_int($t['duration']))throw new \InvalidArgumentException('Ungültige Termindauer.');
             $policy=self::object($t['policy']);self::fields($policy,array_keys(BookingPolicy::DEFAULT));
             foreach($policy as $v)if(!is_int($v))throw new \InvalidArgumentException('Buchungsregeln müssen ganze Zahlen sein.');
             $links=[];foreach(self::sequence($t['topic_refs'],200) as $v){$ref=self::ref($v);if(!isset($refs[$ref])||in_array($ref,$links,true))throw new \InvalidArgumentException('Fehlende oder doppelte Themenzuordnung.');$links[]=$ref;}
-            $types[]=['name'=>ContactInput::name(self::text($t['name'])),'duration'=>CalendarRules::duration($t['duration']),'active'=>self::boolean($t['active']),'policy'=>BookingPolicy::validated($policy),'topic_refs'=>$links,'landing'=>self::landing($t['landing'],$legacy)];
+            $types[]=['name'=>ContactInput::name(self::text($t['name'])),'duration'=>CalendarRules::duration($t['duration']),'active'=>self::boolean($t['active']),'policy'=>BookingPolicy::validated($policy),'topic_refs'=>$links,'landings'=>$v3?array_map(fn($v)=>self::landing($v)??throw new \InvalidArgumentException('Leere Landingpage.'),self::sequence($t['landings'],100)):($t['landing']===null?[]:[self::landing($t['landing'],$legacy)])];
         }
-        return ['format'=>self::FORMAT,'organization'=>['name'=>$name,'timezone'=>$zone],'branding'=>$branding,'modules'=>$modules,'topics'=>$topics,'types'=>$types,'theme'=>$theme,'templates'=>$templates];
+        return ['format'=>self::FORMAT,'organization'=>['name'=>$name,'timezone'=>$zone]+$company,'branding'=>$branding,'modules'=>$modules,'topics'=>$topics,'types'=>$types,'theme'=>$theme,'templates'=>$templates,'unassigned_landings'=>array_map(fn($v)=>self::landing($v)??throw new \InvalidArgumentException('Leere Landingpage.'),self::sequence($v4?$d['unassigned_landings']:[],1000))];
     }
     public function export():string {
         $this->guard();$s=$this->s;
@@ -92,12 +97,12 @@ final class ConfigurationTransfer {
             $topics=[];foreach($s->rows('SELECT id,name,active FROM consultation_topics WHERE organization_id=? ORDER BY id',[$s->org]) as $t)$topics[]=['ref'=>'topic-'.$t['id'],'name'=>$t['name'],'active'=>(bool)$t['active']];
             $types=[];foreach(ConsultationTypes::list($s->db,$s->org) as $t){
                 $id=(int)$t['id'];$links=array_map(fn($r)=>'topic-'.$r['topic_id'],$s->rows('SELECT x.topic_id FROM type_topics x JOIN consultation_topics c ON c.id=x.topic_id WHERE x.type_id=? AND c.organization_id=? ORDER BY x.topic_id',[$id,$s->org]));
-                $r=$s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$id]);$landing=$r?json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR):null;
-                if($landing!==null){$landing['sections']=LandingSections::get($landing);unset($landing['open']);}
-                $types[]=['name'=>$t['name'],'duration'=>(int)$t['duration_minutes'],'active'=>(bool)$t['active'],'policy'=>(new BookingPolicy($s))->get($id),'topic_refs'=>$links,'landing'=>$landing];
+                $landings=[];foreach($s->rows('SELECT draft_json FROM landing_page_records WHERE type_id=? ORDER BY id',[$id]) as $r){$landing=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$landing['sections']=LandingSections::get($landing);unset($landing['open']);$landings[]=$landing;}
+                $types[]=['name'=>$t['name'],'duration'=>(int)$t['duration_minutes'],'active'=>(bool)$t['active'],'policy'=>(new BookingPolicy($s))->get($id),'topic_refs'=>$links,'landings'=>$landings];
             }
             $templates=array_map(fn($r)=>['format'=>ThemeDesign::FORMAT,'name'=>$r['name'],'design'=>json_decode($r['design_json'],true,16,JSON_THROW_ON_ERROR)],(new ThemeDesigner($s))->templates());
-            $data=self::validate(['format'=>self::FORMAT,'organization'=>['name'=>$org['name'],'timezone'=>$org['timezone']],'branding'=>$b,'modules'=>$modules,'topics'=>$topics,'types'=>$types,'theme'=>ThemeDesigner::global($s),'templates'=>$templates]);
+            $unassigned=[];foreach($s->rows('SELECT draft_json FROM landing_page_records WHERE organization_id=? AND type_id IS NULL ORDER BY id',[$s->org]) as $r){$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['sections']=LandingSections::get($draft);unset($draft['open']);$unassigned[]=$draft;}
+            $data=self::validate(['format'=>self::FORMAT,'organization'=>['name'=>$org['name'],'timezone'=>$org['timezone']]+array_intersect_key(Organization::settings($s->db,$s->org),array_flip(self::COMPANY)),'branding'=>$b,'modules'=>$modules,'topics'=>$topics,'types'=>$types,'theme'=>ThemeDesigner::global($s),'templates'=>$templates,'unassigned_landings'=>$unassigned]);
             $json=json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT);
             if(strlen($json)>self::MAX_BYTES)throw new \InvalidArgumentException('Konfiguration überschreitet das Transferlimit.');
             $s->db->commit();return $json;
@@ -107,7 +112,7 @@ final class ConfigurationTransfer {
         $this->guard();$s=$this->s;
         if((int)$s->one('SELECT COUNT(*) n FROM users WHERE organization_id=?',[$s->org])['n']!==1)return false;
         if($s->one("SELECT id FROM audit_events WHERE event_code='configuration.imported' AND entity_type='organization' AND entity_id=? LIMIT 1",[$s->org]))return false;
-        foreach(['consultation_types','consultation_topics','contacts','consultation_slots','questions','working_hours','calendar_blocks','session_series','delivery_jobs','theme_templates'] as $table)
+        foreach(['consultation_types','consultation_topics','contacts','consultation_slots','questions','working_hours','calendar_blocks','session_series','delivery_jobs','theme_templates','landing_page_records'] as $table)
             if($s->one('SELECT 1 FROM '.$table.' WHERE organization_id=? LIMIT 1',[$s->org]))return false;
         return true;
     }
@@ -116,6 +121,7 @@ final class ConfigurationTransfer {
         return $s->transaction(function()use($s,$d){
             if(!$this->ready())throw new \InvalidArgumentException('Import nur in eine neue Installation ohne weitere Konten oder Vorgänge.');
             Organization::update($s->db,$s->org,$d['organization']['name'],$d['organization']['timezone']);
+            foreach(self::COMPANY as $key)if(array_key_exists($key,$d['organization']))$s->setting($key,$d['organization'][$key]);
             foreach($d['branding'] as $k=>$value)$s->setting($k,$value);
             ThemeDesigner::persistGlobal($s,$d['theme']);
             foreach($d['templates'] as $template)ThemeDesigner::insertLocked($s,$template);
@@ -125,8 +131,9 @@ final class ConfigurationTransfer {
                 $id=ConsultationTypes::create($s->db,$s->org,$t['name'],$t['duration']);ConsultationTypes::setActive($s->db,$s->org,$id,$t['active']);
                 $p=$t['policy'];$s->run('INSERT INTO type_booking_policies(type_id,lead_hours,horizon_days,buffer_minutes,reminder_hours) VALUES(?,?,?,?,?)',[$id,$p['lead_hours'],$p['horizon_days'],$p['buffer_minutes'],$p['reminder_hours']]);
                 foreach($t['topic_refs'] as $ref)$s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?)',[$id,$refs[$ref]]);
-                if($t['landing']!==null){$s->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?)',[$id,json_encode($t['landing'],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);$count++;}
+                foreach($t['landings'] as $j=>$landing){$s->run('INSERT INTO landing_page_records(organization_id,type_id,draft_json) VALUES(?,?,?)',[$s->org,$id,json_encode($landing,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);$count++;}
             }
+            foreach($d['unassigned_landings'] as $landing){$s->run('INSERT INTO landing_page_records(organization_id,type_id,draft_json) VALUES(?,NULL,?)',[$s->org,json_encode($landing,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);$count++;}
             $s->audit('configuration.imported','organization',$s->org);
             return ['types'=>count($d['types']),'topics'=>count($d['topics']),'drafts'=>$count];
         });
@@ -138,7 +145,7 @@ final class ConfigurationTransfer {
         return $p;
     }
     public function stage(string $json):void {
-        $this->guard();unset($_SESSION['config_import_preview']);$d=self::decode($json);$s=$this->s;
+        $this->guard();if(!$this->ready())throw new \InvalidArgumentException('Import nur in eine neue Installation möglich.');unset($_SESSION['config_import_preview']);$d=self::decode($json);$s=$this->s;
         $_SESSION['config_import_preview']=['actor'=>$s->actor(),'org'=>$s->org,'version'=>PortalAuth::version($s->db,$s->actor()),'expires'=>time()+900,'token'=>bin2hex(random_bytes(32)),'data'=>$d];
     }
     public function confirm(string $token,bool $approved):array {
@@ -148,11 +155,11 @@ final class ConfigurationTransfer {
     }
     public function render():string {
         $this->guard();$s=$this->s;$ready=$this->ready();
-        $h=V::panel('Konfiguration übertragen','<p>Exportiert werden Organisationsdaten, Design einschließlich Vorlagen, Modulkonfiguration, Themen, Typen, Buchungsregeln und aktuelle Landingpage-Entwürfe. Keine Benutzer, Kontaktdaten, Kalender, Einwilligungen, Bilder, Historie, Jobs, Zugangsdaten oder externe Integrationskonfiguration.</p>');
-        $h.=V::panel('Neue Installation einrichten',($ready?'<p>Dieser Installation können Konfigurationsdaten hinzugefügt werden. Bestehende Landingpages werden nie überschrieben. Importierte Seiten bleiben unveröffentlicht.</p>':'<p class="notice error">Import gesperrt: Diese Installation ist nicht leer. Für einen Transfer eine neue Installation mit eigenem Erstadministrator einrichten.</p>').'<form method="post" class="form configuration-file-row" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="configuration_preview"><label>JSON-Datei (max. 1 MB)<input type="file" name="configuration" accept=".json,application/json" required></label><div class="inline-actions"><a class="button" href="?export=configuration">JSON exportieren</a><button>Vorschau prüfen</button></div></form>');
+        $h=V::panel('Konfiguration exportieren','<p>Organisationsdaten, Design einschließlich Vorlagen, Module, Themen, Typen, Buchungsregeln und aktuelle Landingpage-Entwürfe. Keine Benutzer, Kontaktdaten, Kalender, Einwilligungen, Bilder, Historie, Jobs, Zugangsdaten oder externe Integrationskonfiguration.</p>','<a class="button" href="?export=configuration">JSON exportieren</a>');
+        $h.=V::panel('Neue Installation einrichten',$ready?'<p>Importierte Seiten bleiben unveröffentlicht. Bestehende Landingpages werden nie überschrieben.</p><form method="post" class="form configuration-file-row" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="configuration_preview"><label>JSON-Datei (max. 1 MB)<input type="file" name="configuration" accept=".json,application/json" required></label><button>Vorschau prüfen</button></form>':'<p class="notice error">Import gesperrt: Diese Installation ist nicht leer. Für einen Transfer eine neue Installation mit eigenem Erstadministrator einrichten.</p>');
         if($p=$this->preview()){
-            $d=$p['data'];$rows=array_map(fn($t)=>[V::e($t['name']),V::e($t['duration']),V::e(count($t['topic_refs'])),$t['landing']!==null?'Entwurf':'–'],$d['types']);
-            $h.=V::panel('Importvorschau','<p><strong>'.V::e($d['organization']['name']).'</strong> · '.V::e($d['organization']['timezone']).'</p><p>'.count($d['types']).' Typen · '.count($d['topics']).' Themen · '.count($d['modules']).' Module · '.count($d['templates']).' Designvorlagen. Externe Integrationen werden nicht aktiviert.</p>'.V::table(['Typ','Dauer (Min.)','Themen','Landingpage'],$rows).($ready?V::form('configuration_import','<label class="check"><input type="checkbox" name="approved" value="1" required> Konfiguration in diese neue Installation übernehmen.</label>','Importieren',['transfer_token'=>$p['token']]):'').V::form('configuration_cancel','','Vorschau verwerfen',[],true));
+            $d=$p['data'];$rows=array_map(fn($t)=>[V::e($t['name']),V::e($t['duration']),V::e(count($t['topic_refs'])),!empty($t['landings'])?'Entwurf':'–'],$d['types']);
+            $h.=V::panel('Importvorschau','<p><strong>'.V::e($d['organization']['name']).'</strong> · '.V::e($d['organization']['timezone']).'</p><p>'.count($d['types']).' Typen · '.count($d['topics']).' Themen · '.count($d['modules']).' Module · '.count($d['templates']).' Designvorlagen · '.count($d['unassigned_landings']).' nicht zugeordnete Landingpages. Externe Integrationen werden nicht aktiviert.</p>'.V::table(['Typ','Dauer (Min.)','Themen','Landingpage'],$rows).($ready?V::form('configuration_import','<label class="check"><input type="checkbox" name="approved" value="1" required> Konfiguration in diese neue Installation übernehmen.</label>','Importieren',['transfer_token'=>$p['token']]):'').V::form('configuration_cancel','','Vorschau verwerfen',[],true));
         }
         return $h;
     }

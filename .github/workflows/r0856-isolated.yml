@@ -1,0 +1,104 @@
+name: R08.56 independent quality gate
+on:
+  push:
+    branches: ['qa/r0856-integrated']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  php-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, gd, curl
+      - name: Syntax all
+        run: find app public tests bin -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Isolated MariaDB
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mariadb-server
+          sudo systemctl start mariadb
+          sudo mariadb -e "CREATE DATABASE sm_test CHARACTER SET utf8mb4; CREATE USER 'sm_test'@'127.0.0.1' IDENTIFIED BY 'ci-test-only'; GRANT ALL ON sm_test.* TO 'sm_test'@'127.0.0.1';"
+      - name: Full existing regression with individual results
+        env:
+          TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=sm_test;charset=utf8mb4
+          TEST_DB_USER: sm_test
+          TEST_DB_PASSWORD: ci-test-only
+        run: |
+          mkdir -p /tmp/sm-regression
+          rc=0
+          for name in foundation installer config security modules slots bookings questions calendar_rules calendar_boundaries contact_status booking_management organization_types users admin_view admin_controller portal graph_availability graph_setup delivery_formats advanced_workflows content_workflows booking_policies account_security reporting_monitor configuration_transfer code_audit theme_designer theme_fonts open_consultation acceptance_seed; do
+            if php "tests/$name.php" > "/tmp/sm-regression/$name.log" 2>&1; then echo "PASS $name"; else echo "FAIL $name"; cat "/tmp/sm-regression/$name.log"; rc=1; fi
+          done
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r0856-php-regression
+          path: /tmp/sm-regression
+  integrated-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, gd, curl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Node checks
+        run: |
+          node --check public/assets/portal.js
+          node tests/portal-logik.cjs
+          node tests/farbprofile.cjs
+      - name: MariaDB, executable package and browser
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mariadb-server
+          sudo systemctl start mariadb
+          sudo mariadb -e "CREATE DATABASE sm_web_test CHARACTER SET utf8mb4; CREATE USER 'sm_web_test'@'127.0.0.1' IDENTIFIED BY 'ci-web-db-only'; GRANT ALL ON sm_web_test.* TO 'sm_web_test'@'127.0.0.1';"
+          python3 bin/package.py
+          unzip -t dist/*.zip
+          npm install --no-save playwright
+          command -v google-chrome || command -v chromium
+      - name: Actual release PHP application, seeded database and browser
+        env:
+          SM_TEST_ISOLATED: '1'
+        run: |
+          mkdir -p /tmp/sm-r0856-browser
+          release_dir=$(mktemp -d)
+          unzip -q dist/*.zip -d "$release_dir"
+          cp -a tests "$release_dir/tests"
+          cp bin/verify_ui.php bin/verify_landing_records.php "$release_dir/bin/"
+          ln -s "$PWD/node_modules" "$release_dir/node_modules"
+          cd "$release_dir"
+          php tests/r0856_seed.php
+          rc=0
+          php bin/verify_ui.php || rc=1
+          php bin/verify_landing_records.php --test-database-confirmed || rc=1
+          SM_TEST_HTTP=1 php -S 127.0.0.1:8765 -t public > /tmp/sm-r0856-browser/http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          export CHROME_BIN=$(command -v google-chrome || command -v chromium)
+          php tests/r0856_workflows.php || rc=1
+          node tests/r0856_browser.cjs || rc=1
+          # Ensure private/runtime paths are not reachable.
+          for f in private/config.json private/mfa.key app/PortalStore.php database/migrations/019_independent_landingpages.sql; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8765/$f")" = 404 || rc=1
+          done
+          php bin/update.php --backup-confirmed || rc=1
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r0856-integrated-browser
+          path: |
+            /tmp/sm-r0856-browser
+            dist/*.zip

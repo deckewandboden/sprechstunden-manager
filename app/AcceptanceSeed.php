@@ -13,7 +13,7 @@ final class AcceptanceSeed {
     }
     public function page():string {
         $this->guard();
-        return V::panel('Abnahmedaten bereitstellen',$this->done()?'<p>Die Abnahmedaten wurden bereits angelegt.</p><a class="button" href="?page=sessions&amp;month=2027-01">Sprechstunden öffnen</a>':'<p>Ergänzt fehlende Angebote, Fragen, Kontakte, Arbeitszeiten, Kalenderdaten und zwei Beispielkonten. Bestehende Landingpages, Bilder, Kontaktdaten und Zugangsdaten bleiben unverändert. Das angemeldete Administratorkonto erhält zusätzlich die Beraterrolle. Neue Angebote bleiben Entwürfe. Kein Graph-Aufruf, E-Mail-Versand oder aktiver Erinnerungsauftrag.</p>'.V::form('acceptance_seed','<label class="check"><input type="checkbox" name="confirm" value="1" required> Ich habe ein Datenbank- und Dateibackup erstellt und möchte die Abnahmedaten einmalig anlegen.</label>','Abnahmedaten anlegen'));
+        return V::panel('Abnahmedaten bereitstellen',$this->done()?'<p>Die Abnahmedaten wurden bereits angelegt.</p><a class="button" href="?page=sessions&amp;month=2027-01">Sprechstunden öffnen</a>':'<p>Ergänzt fehlende Angebote, Fragen, Kontakte, Arbeitszeiten, Kalenderdaten und zwei Beispielkonten. Bestehende Landingpage-Texte, Bilder, Kontaktdaten und Zugangsdaten bleiben erhalten. Wenn bei einem Beispielangebot noch keine Terminserie hinterlegt ist, wird nur die fehlende Serie im Entwurf ergänzt. Das angemeldete Administratorkonto erhält zusätzlich die Beraterrolle. Neue Angebote bleiben Entwürfe. Kein Graph-Aufruf, E-Mail-Versand oder aktiver Erinnerungsauftrag.</p>'.V::form('acceptance_seed','<label class="check"><input type="checkbox" name="confirm" value="1" required> Ich habe ein Datenbank- und Dateibackup erstellt und möchte die Abnahmedaten einmalig anlegen.</label>','Abnahmedaten anlegen'));
     }
     public function apply():array {
         $this->guard();$s=$this->s;if($this->done())return ['already'=>true];
@@ -46,17 +46,34 @@ final class AcceptanceSeed {
             foreach($f['sessionTypes'] as $t){
                 $old=$s->one('SELECT id FROM consultation_types WHERE organization_id=? AND name=?',[$s->org,$t['name']]);
                 $id=$old?(int)$old['id']:ConsultationTypes::create($s->db,$s->org,$t['name'],60);$types[$t['id']]=$id;
-                if(!$s->one('SELECT type_id FROM landing_pages WHERE type_id=?',[$id])){
+                $existing=$s->one('SELECT id,draft_json FROM landing_page_records WHERE type_id=? AND organization_id=? ORDER BY id LIMIT 1',[$id,$s->org]);
+                if(!$existing){
                     $l=$base['landing'];$l['title']=$t['name'];$l['open_settings']['host']=(string)$users[$t['advisor']];
+                    if($t['id']===1){$dates=array_column(array_values(array_filter($f['sessions'],fn($e)=>$e['typeId']===1)),'date');$l['open_settings']['first']=min($dates);$l['open_settings']['last']=max($dates);}
                     if($t['id']!==1){
                         $l['lead']=$t['description'];$l['intro']=$t['description'];$l['question_label']='Was möchten Sie wissen?';$l['join_label']='Zur Sprechstunde';
                         $dates=array_column(array_values(array_filter($f['sessions'],fn($e)=>$e['typeId']===$t['id'])),'date');
                         $l['open_settings']['first']=min($dates);$l['open_settings']['last']=max($dates);$l['open_settings']['repeat']='once';
                         $l['open_settings']['start']=$t['start'];$l['open_settings']['end']=$t['end'];
                     }
-                    $s->saveLandingLocked($id,$l,false);
-                    $r=$s->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$id]);$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['design']=$design;
-                    $s->run('UPDATE landing_pages SET draft_json=? WHERE type_id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$id]);
+                    $pageId=$s->saveLandingLocked($id,$l,false,0);
+                    $r=$s->one('SELECT draft_json FROM landing_page_records WHERE id=?',[$pageId]);$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['design']=$design;
+                    $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$pageId]);
+                }
+                // Fill an absent draft schedule only; never change content or the published snapshot.
+                $existing=$s->one('SELECT id,draft_json FROM landing_page_records WHERE type_id=? AND organization_id=? ORDER BY id LIMIT 1',[$id,$s->org]);
+                if($existing){
+                    $draft=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);
+                    if(empty($draft['open'])){
+                        $open=$base['landing']['open_settings'];$open['host']=(string)$users[$t['advisor']];
+                        if($t['id']===1){$dates=array_column(array_values(array_filter($f['sessions'],fn($e)=>$e['typeId']===1)),'date');$open['first']=min($dates);$open['last']=max($dates);}
+                        if($t['id']!==1){
+                            $dates=array_column(array_values(array_filter($f['sessions'],fn($e)=>$e['typeId']===$t['id'])),'date');
+                            $open['first']=min($dates);$open['last']=max($dates);$open['repeat']='once';$open['start']=$t['start'];$open['end']=$t['end'];
+                        }
+                        $draft['open']=OpenConsultation::validated($s,$open);
+                        $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),(int)$existing['id']]);
+                    }
                 }
                 $template=$t['name'].' – Design';
                 if(!$s->one('SELECT id FROM theme_templates WHERE organization_id=? AND name=?',[$s->org,$template]))ThemeDesigner::insertLocked($s,['format'=>ThemeDesign::FORMAT,'name'=>$template,'design'=>$design]);

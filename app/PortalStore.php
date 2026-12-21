@@ -75,6 +75,14 @@ final class PortalStore {
             $this->audit('modules.updated','organization',$this->org);
         });
     }
+    public function setModule(string $module,bool $enabled):void {
+        $this->requireRole('administrator');
+        if(!in_array($module,self::MODULES,true))throw new \InvalidArgumentException('Unbekanntes Modul.');
+        $this->transaction(function()use($module,$enabled){
+            $this->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled)',[$this->org,$module,(int)$enabled]);
+            $this->audit('modules.updated','organization',$this->org);
+        });
+    }
     public function setUser(int $id,bool $active):void {
         $this->requireRole('administrator');
         $this->transaction(function()use($id,$active){
@@ -87,6 +95,22 @@ final class PortalStore {
             }
             $this->run('UPDATE users SET active=? WHERE organization_id=? AND id=?',[(int)$active,$this->org,$id]);$this->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($this->db,$id);
             $this->audit('user.activation','user',$id);
+        });
+    }
+    public function deleteUser(int $id):void {
+        $this->requireRole('administrator');
+        $this->transaction(function()use($id){
+            if($id===$this->actor()||!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Eigenes oder unbekanntes Konto kann nicht gelöscht werden.');
+            if($this->graphConfigPath!==null){$raw=Config::load($this->graphConfigPath)['graph']??null;$entries=is_array($raw)?($raw['connections']??[$raw]):[];foreach($entries as $entry)if(isset($entry['mailboxes'][$id]))throw new \InvalidArgumentException('Bitte zuerst die Graph-Postfachzuordnung entfernen.');}
+            if($this->graph&&$this->graph->mapped($id))throw new \InvalidArgumentException('Bitte zuerst die Graph-Postfachzuordnung entfernen.');
+            foreach($this->rows('SELECT l.draft_json,l.published_json FROM landing_page_records l WHERE l.organization_id=?',[$this->org]) as $r){
+                foreach(['draft_json','published_json'] as $k){$d=json_decode($r[$k]??'null',true,16,JSON_THROW_ON_ERROR);if((int)($d['open']['host']??0)===$id)throw new \InvalidArgumentException('Bitte zuerst den Gastgeber der verknüpften Landingpages ändern.');}
+            }
+            foreach(['portal_images','portal_image_files'] as $table)if($this->one("SELECT owner_id FROM ".$table." WHERE organization_id=? AND owner_id=? AND kind IN ('internal_avatar','public_avatar') LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Bitte zuerst Profilbild und Landingpage-Avatar entfernen.');
+            foreach(['user_recovery_codes','password_reset_tokens','user_mfa','user_security','advisor_profiles','user_roles'] as $table)$this->run('DELETE FROM '.$table.' WHERE user_id=?',[$id]);
+            try{$this->run('DELETE FROM users WHERE organization_id=? AND id=?',[$this->org,$id]);}catch(\PDOException $e){if($e->getCode()==='23000')throw new \InvalidArgumentException('Das Konto ist mit Vorgängen oder der Historie verknüpft. Bitte deaktivieren statt löschen.');throw $e;}
+            $this->run('DELETE FROM organization_settings WHERE organization_id=? AND (setting_key=? OR setting_key=? OR setting_key=? OR LEFT(setting_key,?)=?)',[$this->org,'advisor_function_'.$id,'personal_'.$id,'public_layout_'.$id,strlen('public_layout_'.$id.'_'),'public_layout_'.$id.'_']);
+            $this->audit('user.deleted','user',$id);
         });
     }
     public function changeRole(int $id,string $role):void {
@@ -102,17 +126,30 @@ final class PortalStore {
             $this->audit('user.role','user',$id);
         });
     }
-    public function saveLanding(int $type,array $draft,bool $publish):void {
-        $this->transaction(fn()=>$this->saveLandingLocked($type,$draft,$publish));
+    public int $publicPageId=0;
+    public function landingRecord(int $id):array {
+        return $this->one('SELECT l.*,t.name type_name FROM landing_page_records l LEFT JOIN consultation_types t ON t.id=l.type_id AND t.organization_id=l.organization_id WHERE l.id=? AND l.organization_id=?',[$id,$this->org])??throw new \InvalidArgumentException('Landingpage nicht vorhanden.');
     }
-    public function saveLandingLocked(int $type,array $draft,bool $publish):void {
+    public function landingType(int $id,bool $published=false):int {
+        $r=$this->landingRecord($id);
+        if($published&&empty($r['published_json']))throw new PortalDenied('Nicht veröffentlicht.');
+        $type=(int)($published?$r['published_type_id']:$r['type_id']);
+        if(!$type&&!$published)return 0;$this->type($type,$published);return $type;
+    }
+    public function saveLanding(int $type,array $draft,bool $publish,?int $pageId=null):int {
+        return $this->transaction(fn()=>$this->saveLandingLocked($type,$draft,$publish,$pageId));
+    }
+    public function saveLandingLocked(int $type,array $draft,bool $publish,?int $pageId=null):int {
+        if($pageId===null){$record=$type?$this->one('SELECT id FROM landing_page_records WHERE type_id=? AND organization_id=? ORDER BY (id=?) DESC,id LIMIT 1',[$type,$this->org,$type]):null;$pageId=$record?(int)$record['id']:($type&&!$this->one('SELECT id FROM landing_page_records WHERE id=?',[$type])?$type:0);}
+        elseif($pageId!==0)$this->landingRecord($pageId);
         if(!$this->db->inTransaction())throw new \LogicException('Landingpage transaction required');
         $this->requireRole('administrator','editor');$this->requireModule('consultations');
-        $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000),'privacy'=>self::legalUrl((string)($draft['privacy']??'')),'imprint'=>self::legalUrl((string)($draft['imprint']??'')),'sections'=>LandingSections::normalize($draft['sections']??LandingSections::DEFAULT)];
+        if($publish&&!$type)throw new \InvalidArgumentException('Vor der Veröffentlichung einen Sprechstundentyp zuordnen.');
+        if($type)$this->type($type,$publish);
+        $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000,$publish),'privacy'=>(!$publish&&empty($draft['privacy'])?'':self::legalUrl((string)($draft['privacy']??''))),'imprint'=>(!$publish&&empty($draft['imprint'])?'':self::legalUrl((string)($draft['imprint']??''))),'sections'=>LandingSections::normalize($draft['sections']??LandingSections::DEFAULT)];
         foreach(['lead','claim'] as $field)if(array_key_exists($field,$draft))$clean[$field]=self::text((string)$draft[$field],300,false);
         $clean+=LandingReference::clean($draft);
-        $this->type($type,true);
-            $existing=$this->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$type]);
+            $existing=$this->one('SELECT draft_json FROM landing_page_records WHERE id=?',[$pageId]);
             if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);if(isset($old['open']))$clean['open']=$old['open'];}
             if(array_key_exists('open_settings',$draft)){
                 $this->requireRole('administrator');
@@ -121,47 +158,52 @@ final class PortalStore {
             }
             if(isset($clean['open'])&&$publish&&!OpenConsultation::host($this,(int)$clean['open']['host']))throw new \InvalidArgumentException('Bitte das öffentliche Profil des Gastgebers zuerst veröffentlichen.');
             $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
-            $this->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json)',[$type,$json]);
+            if($pageId===0){
+                $this->run('INSERT INTO landing_page_records(organization_id,type_id,draft_json) VALUES(?,?,?)',[$this->org,$type?:null,$json]);$pageId=$this->id();
+            }else{
+                $this->run('INSERT INTO landing_page_records(id,organization_id,type_id,draft_json) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json),type_id=VALUES(type_id)',[$pageId,$this->org,$type?:null,$json]);
+            }
             if($publish){
-                $prior=$this->one('SELECT published_json,published_at FROM landing_pages WHERE type_id=?',[$type]);
-                $last=$this->one('SELECT published_json FROM landing_versions WHERE type_id=? AND organization_id=? ORDER BY id DESC LIMIT 1',[$type,$this->org]);
-                if(!$last&&!empty($prior['published_json'])&&$prior['published_json']!==$json){
-                    $this->run('INSERT INTO landing_versions(type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?)',[$type,$this->org,$this->actor(),$prior['published_json'],$prior['published_at']]);
-                }
-                $this->run('UPDATE landing_pages SET published_json=draft_json,published_at=UTC_TIMESTAMP() WHERE type_id=?',[$type]);
-                if(!$last||$last['published_json']!==$json)$this->run('INSERT INTO landing_versions(type_id,organization_id,actor_id,published_json) VALUES(?,?,?,?)',[$type,$this->org,$this->actor(),$json]);
+                $prior=$this->landingRecord($pageId);
+                $last=$this->one('SELECT type_id,published_json FROM landing_page_versions WHERE page_id=? AND organization_id=? ORDER BY id DESC LIMIT 1',[$pageId,$this->org]);
+                if(!$last&&!empty($prior['published_json']))$this->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?,?)',[$pageId,$prior['published_type_id'],$this->org,$this->actor(),$prior['published_json'],$prior['published_at']]);
+                $this->run('UPDATE landing_page_records SET published_type_id=?,published_json=draft_json,published_at=UTC_TIMESTAMP() WHERE id=?',[$type,$pageId]);
+                if(!$last||$last['published_json']!==$json||(int)$last['type_id']!==$type)$this->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json) VALUES(?,?,?,?,?)',[$pageId,$type,$this->org,$this->actor(),$json]);
             }
-            $this->audit($publish?'landing.published':'landing.saved','type',$type);
+            $this->audit($publish?'landing.published':'landing.saved','landingpage',$pageId);return $pageId;
     }
-    public function restoreLanding(int $type,int $version):void {
+    public function restoreLanding(int $pageId,int $version):void {
         $this->requireRole('administrator','editor');$this->requireModule('consultations');
-        $this->transaction(function()use($type,$version){
-            $this->requireModule('consultations');$this->type($type,true);
-            $v=$this->one('SELECT published_json FROM landing_versions WHERE id=? AND type_id=? AND organization_id=?',[$version,$type,$this->org])??throw new \InvalidArgumentException('Version fehlt.');
-            $json=$v['published_json'];
+        $this->transaction(function()use($pageId,$version){
+            $current=$this->landingRecord($pageId);
+            $v=$this->one('SELECT type_id,published_json FROM landing_page_versions WHERE id=? AND page_id=? AND organization_id=?',[$version,$pageId,$this->org])??throw new \InvalidArgumentException('Version fehlt.');
+            $type=(int)$v['type_id'];$this->type($type,true);$json=$v['published_json'];
             if(!$this->role('administrator')){
-                // Editorial restoration must not confer the administrator-only theme permission.
                 $restored=json_decode($json,true,16,JSON_THROW_ON_ERROR);unset($restored['design'],$restored['open']);
-                $current=$this->one('SELECT draft_json FROM landing_pages WHERE type_id=?',[$type]);
-                if($current){
-                    $draft=json_decode($current['draft_json'],true,16,JSON_THROW_ON_ERROR);
-                    if(isset($draft['design']))$restored['design']=ThemeDesign::validated($draft['design']);if(isset($draft['open']))$restored['open']=$draft['open'];
-                }
-                $json=json_encode($restored,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+                $draft=json_decode($current['draft_json'],true,16,JSON_THROW_ON_ERROR);
+                foreach(['design','open'] as $k)if(isset($draft[$k]))$restored[$k]=$draft[$k];
+                $json=json_encode($restored,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);$type=(int)$current['type_id'];
             }
-            $this->run('INSERT INTO landing_pages(type_id,draft_json) VALUES(?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json)',[$type,$json]);
-            $this->audit('landing.draft_restored','type',$type);
+            $this->run('UPDATE landing_page_records SET draft_json=?,type_id=? WHERE id=?',[$json,$type?:null,$pageId]);
+            $this->audit('landing.draft_restored','landingpage',$pageId);
         });
     }
     public function publicSection(int $type,string $section):array {
-        $d=$this->publicLanding($type);if(!in_array($section,LandingSections::get($d),true))throw new PortalDenied('Formular nicht verfügbar.');return $d;
+        if($this->publicPageId){$d=$this->publicLanding($type);if(in_array($section,LandingSections::get($d),true))return $d;}
+        else{
+            $this->requireModule('consultations');$this->type($type,true);
+            foreach($this->rows('SELECT published_json FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL ORDER BY id',[$type]) as $r){
+                $d=json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR);if(in_array($section,LandingSections::get($d),true))return $d;
+            }
+        }
+        throw new PortalDenied('Formular nicht verfügbar.');
     }
     public static function legalUrl(string $s):string {
         $s=trim($s);if(strlen($s)>2000||!filter_var($s,FILTER_VALIDATE_URL)||parse_url($s,PHP_URL_SCHEME)!=='https'||parse_url($s,PHP_URL_USER)!==null||parse_url($s,PHP_URL_PASS)!==null)throw new \InvalidArgumentException('Rechtslinks müssen gültige HTTPS-Adressen sein.');return $s;
     }
     public function publicLanding(int $type):array {
         $this->requireModule('consultations');$this->type($type,true);
-        $r=$this->one('SELECT published_json FROM landing_pages WHERE type_id=? AND published_json IS NOT NULL',[$type]);
+        $r=$this->publicPageId?$this->one('SELECT published_json FROM landing_page_records WHERE id=? AND published_type_id=? AND published_json IS NOT NULL',[$this->publicPageId,$type]):$this->one('SELECT published_json FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL ORDER BY (id=?) DESC,id LIMIT 1',[$type,$type]);
         if(!$r)throw new PortalDenied('Nicht veröffentlicht.');
         return json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR);
     }

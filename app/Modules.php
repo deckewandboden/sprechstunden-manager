@@ -2,10 +2,10 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 final class Modules {
-    private const DEPENDENCIES = [
+    public const DEPENDENCIES = [
         'consultations'=>[], 'appointments'=>['consultations'], 'contacts'=>[],
         'questions'=>['consultations','contacts'], 'calendar'=>['appointments'],
-        'reminders'=>['appointments','contacts'], 'integrations'=>['calendar'],
+        'reminders'=>['appointments','contacts'], 'integrations'=>['consultations'],
         'reports'=>['consultations']
     ];
     public static function effective(array $enabled,string $module): bool {

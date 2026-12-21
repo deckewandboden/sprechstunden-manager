@@ -46,7 +46,7 @@ final class LandingLayout {
                 if($v!=='')$out[$k]=$v;
                 continue;
             }
-            if(isset(LandingStyle::DEFAULT[$k])){if($v===''||$v==='inherit')continue;$out[$k]=LandingStyle::clean($k,$v);continue;}
+            if(isset(LandingStyle::DEFAULT[$k])&&!isset(LandingStyle::EXTENDED[$k])){if($v===''||$v==='inherit')continue;$out[$k]=LandingStyle::clean($k,$v);continue;}
             if(!in_array($k,self::PERSONAL_KEYS,true)||!is_string($v)||($v!=='inherit'&&!isset(self::OPTIONS[$k][$v])))throw new \InvalidArgumentException('Ungültige persönliche Layoutauswahl.');
             if($v!=='inherit')$out[$k]=$v;
         }return $out;
@@ -73,13 +73,13 @@ final class LandingLayout {
     public static function offers(PortalStore $s,int $id):array {
         if(!$s->enabled('consultations'))return [];
         $out=[];
-        foreach($s->rows('SELECT t.id,t.name,l.draft_json,l.published_json FROM consultation_types t JOIN landing_pages l ON l.type_id=t.id WHERE t.organization_id=? AND t.active=1 ORDER BY t.name',[$s->org]) as $r){
+        foreach($s->rows('SELECT l.id,t.id type_id,t.name,l.draft_json,l.published_json FROM consultation_types t JOIN landing_page_records l ON l.type_id=t.id WHERE t.organization_id=? AND t.active=1 ORDER BY t.name',[$s->org]) as $r){
             $offer=(int)$r['id'];$assigned=false;
             foreach(['draft_json','published_json'] as $k){
                 $doc=json_decode($r[$k]??'null',true);
                 if((int)($doc['open']['host']??0)===$id)$assigned=true;
             }
-            if($assigned||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND type_id=? AND advisor_id=? AND status<>'cancelled' LIMIT 1",[$s->org,$offer,$id]))$out[$offer]=$r['name'];
+            if($assigned||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND type_id=? AND advisor_id=? AND status<>'cancelled' LIMIT 1",[$s->org,$r['type_id'],$id]))$out[$offer]=(json_decode($r['draft_json'],true)['title']??$r['name']);
         }return $out;
     }
     public static function save(PortalStore $s,int $id,int $type,array $f):void {
@@ -90,7 +90,7 @@ final class LandingLayout {
             if(!in_array($mode,['default','individual'],true))throw new \InvalidArgumentException('Ungültiger Layoutmodus.');
             $values=[];
             if($mode==='individual'){
-                foreach([...self::PERSONAL_KEYS,...array_keys(LandingStyle::DEFAULT)] as $k)$values[$k]=$f[$k]??'inherit';
+                foreach([...self::PERSONAL_KEYS,...array_keys(array_diff_key(LandingStyle::DEFAULT,LandingStyle::EXTENDED))] as $k)$values[$k]=$f[$k]??'inherit';
                 $values['public_role_label']=$f['public_role_label']??'';
                 $values=self::clean($values);
             }
