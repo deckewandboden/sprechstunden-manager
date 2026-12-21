@@ -125,8 +125,14 @@ await check('Designer toolbar and advisor override fields aligned in two columns
  await page.goto(base+'?page=profiles&advisor='+f.admin);
  const fields=page.locator('#profile-design details').first();await fields.locator('summary').first().click();
  await fields.locator('details > summary').first().click();
- const grids=await fields.locator('.theme-field-grid').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().width>0).map(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length));
- assert(grids.length>0&&grids.every(x=>x===2),'personal design field groups have two columns');
+ // Inspect geometry of real opened field groups, not computed style serialization
+ // of collapsed details (Firefox may report the authored repeat() expression).
+ const grids=await fields.locator('.theme-field-grid').evaluateAll(nodes=>nodes.filter(n=>!n.closest('details:not([open])')).map(n=>{
+  const labels=[...n.querySelectorAll(':scope > label')];
+  const rects=labels.map(l=>l.getBoundingClientRect());
+  return {legend:n.parentElement.querySelector('legend,summary')?.textContent,columns:getComputedStyle(n).gridTemplateColumns,rects:rects.map(r=>({x:r.x,y:r.y,w:r.width,h:r.height})),aligned:rects.length<2||Math.abs(rects[0].width-rects[1].width)<=2&&rects[1].left>rects[0].right&&Math.abs(rects[0].bottom-rects[1].bottom)<=2};
+ }));
+ assert(grids.length>=2&&grids.every(x=>x.aligned),'personal design field groups have two fluchtende columns: '+JSON.stringify(grids));
 });
 await check('Independent landing creation in designer',async()=>{
  await page.goto(base+'?page=theme');await page.getByRole('link',{name:'+ Landingpage anlegen',exact:true}).click();
