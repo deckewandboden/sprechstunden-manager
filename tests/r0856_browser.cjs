@@ -65,7 +65,12 @@ await check('Independent landing creation in designer',async()=>{
 });
 await check('Profile color preset, mode, advanced, contrast and preview',async()=>{
  await page.goto(base+'?page=portal_design');
- await page.locator('[data-profile-preset]').first().click();
+ const cards=page.locator('[data-profile-preset]');
+ const bg=await cards.first().evaluate(e=>getComputedStyle(e).backgroundColor);
+ const surface=await page.locator('.portal-profile-form').evaluate(e=>getComputedStyle(e).getPropertyValue('--portal-surface').trim());
+ assert.equal(bg,await page.evaluate(v=>{const e=document.createElement('span');e.style.backgroundColor=v;document.body.append(e);const x=getComputedStyle(e).backgroundColor;e.remove();return x;},surface));
+ await cards.first().click();
+ assert.equal(await cards.first().getAttribute('aria-pressed'),'true');
  await page.locator('[data-palette-mode=dark]').click();
  await page.locator('[data-palette-advanced]').click();
  await page.locator('[data-palette-contrast]').click();

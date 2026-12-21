@@ -111,3 +111,32 @@ html[data-portal-palette] .workspace .table-scroll th .sort{word-break:normal;ov
   display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;flex-wrap:wrap!important;justify-content:flex-start!important;
  }
 }
+/* Portal master uses neutral preset cards and neutral color-field triggers.
+   The generic portal primary-button rules must not recolor these controls. */
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-card{
+ background:var(--portal-surface)!important;color:var(--portal-text)!important;
+ min-height:78px;text-align:left;border-color:var(--portal-border);padding:11px;
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-card:hover{
+ border-color:var(--portal-brand-accent);filter:none;
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-card[aria-pressed=true]{
+ border-color:var(--portal-brand-primary);
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-mode-toolbar button,
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preview-toolbar button{
+ color:var(--portal-text)!important;background:var(--portal-surface)!important;border-color:var(--portal-border);
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-mode-toolbar button:is([aria-pressed=true],[aria-expanded=true]),
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preview-toolbar button[aria-pressed=true]{
+ color:var(--primary-ink)!important;background:var(--primary)!important;border-color:var(--primary);
+}
+html[data-portal-palette] .app-shell .workspace button.sm-color-trigger{
+ background:var(--panel)!important;color:var(--text)!important;border:1px solid var(--line);filter:none;
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preview-toolbar button{
+ background:var(--pv-raised)!important;color:var(--pv-text)!important;border-color:var(--pv-border);
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preview-toolbar button[aria-pressed=true]{
+ background:var(--pv-primary)!important;color:var(--pv-primary-text)!important;border-color:var(--pv-primary);
+}

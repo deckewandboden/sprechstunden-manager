@@ -59,6 +59,7 @@ ck(str_contains($controller->page('sessions','',false,['month'=>'2027-02']),'CI 
 ck(str_contains($controller->page('landing'),'inline-actions'),'landing action row');
 ck(ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['portal_font_size'=>'10']))['portal_font_size']==='10','free font size');
 ck(str_contains(PortalView::table(['Aktion'],[[PortalView::badge('Bearbeitet')]]),'data-cell'),'audit value not action');
+\SprechstundenManager\Config::create($folder.'/graph.json',['database'=>['dsn'=>'mysql:test','username'=>'fixture','password'=>'fixture']]);
 $graphController=new PortalController($s,$folder.'/graph.json');
 ck(str_contains($graphController->page('integrations'),'Einrichtung und Test sind unabhängig möglich'),'visible inactive integration');
 $palette=\SprechstundenManager\ThemeDesigner::global($s);

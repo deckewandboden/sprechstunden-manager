@@ -70,7 +70,7 @@ if(editor&&preview){
     }
     for(const input of editor.querySelectorAll('.theme-pattern-scale input[type=range]')){const output=input.parentElement.querySelector('output');if(output)output.value=input.value+' %';}
     preview.style.backgroundColor=bg;layout();
-    document.getElementById('theme-contrast-note').textContent=(contrast(bg,text)<4.5||contrast(panel,text)<4.5)?'Die gewählte Textfarbe hat zu wenig Kontrast. Lesbare Textfarbe wird automatisch eingesetzt.':'Textkontrast im gewählten Modus ausreichend. Button-, Link- und Headerfarben werden automatisch kontrastiert.';
+    document.getElementById('theme-contrast-note').textContent=((contrast(bg,text)<4.5||contrast(panel,text)<4.5)?'Grundtext: zu wenig Kontrast, lesbare Grundtextfarbe wird eingesetzt.':'Grundtextkontrast im gewählten Modus ausreichend.')+' Individuell gewählte Bausteinfarben bleiben exakt erhalten.';
   };
   const selectMode=()=>{mode.value=get('theme')==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):get('theme');};
   selectMode();editor.addEventListener('input',e=>{if(e.target.name==='theme')selectMode();render();});editor.addEventListener('change',render);
