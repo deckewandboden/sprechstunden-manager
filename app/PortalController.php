@@ -166,7 +166,7 @@ final class PortalController {
         $s=$this->s;$values=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');
         $names=['consultations'=>'Sprechstunden','appointments'=>'Beratungstermine','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen','integrations'=>'Integrationen & Konnektoren','reports'=>'Auswertungen'];$rows=[];
         foreach(PortalStore::MODULES as $m){$configured=!empty($values[$m]);$effective=$s->enabled($m);$deps=Modules::DEPENDENCIES[$m]??[];$rows[]=[V::e($names[$m]),V::e(implode(', ',array_map(fn($k)=>$names[$k]??$k,$deps))?:'–'),V::badge($configured?'Aktiv':'Inaktiv'),V::badge($effective?'Verfügbar':($configured?'Voraussetzung fehlt':'Inaktiv')),V::form('module_toggle','',$configured?'Deaktivieren':'Aktivieren',['module'=>$m,'enabled'=>$configured?0:1],$configured)];}
-        return V::panel('Module','<p>Abhängigkeiten werden automatisch berücksichtigt. Beim Deaktivieren bleiben alle bestehenden Daten erhalten.</p>'.V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows));
+        return V::panel('Module','<p>Module sind fest installierte Systemfunktionen. Deaktivieren blendet die Funktion aus; bestehende Daten bleiben erhalten. Abhängigkeiten werden berücksichtigt.</p>'.V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows));
     }
     private function users(array $filters=[]):string{
         $roles=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Auswertung'];
@@ -332,15 +332,17 @@ final class PortalController {
             if($r['status']!=='cancelled'&&$future&&$s->enabled('calendar'))$action.=V::form('slot_reschedule',V::field('start','Neuer Beginn','','datetime-local'),'Termin verschieben',['id'=>$r['id']]);
             if($r['booking_id'])$action.='<p><a href="?calendar_export='.(int)$r['id'].'">Kalenderdatei (.ics)</a></p>';
             if($r['status']==='open'&&$s->enabled('contacts')&&$s->enabled('calendar')&&strtotime($r['starts_at'].' UTC')>time())$action.=V::form('book_internal',V::field('name','Kontaktname').V::field('email','E-Mail','','email'),'Buchen',['id'=>$r['id'],'type'=>$r['type_id']]);
+            if($edit!==''){if((int)$r['id']!==PortalStore::positive($edit))continue;return V::panel('Termin bearbeiten','<div class="record-context"><p>'.V::e($r['type_name']).' · '.V::e($r['advisor']).' · '.V::e($s->display($r['starts_at'])).' · '.V::badge($r['status']).'</p></div><div class="booking-edit-actions">'.$action.'</div>');}
+            $action='<a class="button" href="?page=bookings&amp;edit='.$r['id'].'">Bearbeiten</a>';
             $data[]=['<span id="slot-'.(int)$r['id'].'">'.V::e($s->display($r['starts_at'])).'</span>',V::e($s->display($r['ends_at'])).((int)$r['buffer']?' <small>+ '.(int)$r['buffer'].' Min. Puffer</small>':''),V::e($r['type_name']),V::e($r['advisor']),V::badge($r['status']),$s->enabled('contacts')?V::e($r['display_name']??'').' '.V::e($r['email']??''):'–',$action];}
+        if($edit!=='')throw new \InvalidArgumentException('Termin nicht gefunden.');
         $history=$s->rows('SELECT h.slot_id,h.change_kind,h.old_starts_at,h.new_starts_at,COALESCE(op.public_name,ou.email) old_advisor,COALESCE(np.public_name,nu.email) new_advisor,h.created_at FROM slot_revisions h JOIN consultation_slots s ON s.id=h.slot_id AND s.organization_id=h.organization_id JOIN users ou ON ou.id=h.old_advisor_id JOIN users nu ON nu.id=h.new_advisor_id LEFT JOIN advisor_profiles op ON op.user_id=ou.id LEFT JOIN advisor_profiles np ON np.user_id=nu.id WHERE h.organization_id=?'.$scope.' ORDER BY h.id DESC LIMIT 200',[$s->org,...$args]);
         return V::panel('Termine und Buchungen',V::table(['Beginn','Ende','Typ','Berater','Status','Kontakt','Aktion'],$data),$s->enabled('calendar')?'<a class="button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':'').$h.$this->list('Terminänderungen',['Termin-ID','Änderung','Alter Beginn (UTC)','Neuer Beginn (UTC)','Bisheriger Berater','Neuer Berater','Geändert (UTC)'],array_map(fn($r)=>self::plain($s->role('administrator')?$r:array_replace($r,['old_advisor'=>str_contains($r['old_advisor'],'@')?'Beratungsteam':$r['old_advisor'],'new_advisor'=>str_contains($r['new_advisor'],'@')?'Beratungsteam':$r['new_advisor']])),$history));
     }
     private function questions(array $filters=[]):string{
         $s=$this->s;[$scope,$args]=$s->scope('a.advisor_id');
         $rows=$s->rows('SELECT q.*,c.display_name,c.email,t.name type_name,a.advisor_id FROM questions q JOIN contacts c ON c.id=q.contact_id AND c.organization_id=q.organization_id JOIN consultation_types t ON t.id=q.type_id LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=?'.$scope.' ORDER BY q.id DESC LIMIT 300',[$s->org,...$args]);
-        return $this->list('Eingang',['Kontakt','Typ','Frage','Status','Aktion'],array_map(function($r)use($s){$f=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$r['status']);if($s->role('administrator'))$f.=V::select('advisor','Zuweisung',[0=>'Unverändert']+$this->advisors(),$r['advisor_id']??0);
-            return [V::e($r['display_name']).'<br>'.V::e($r['email']),V::e($r['type_name']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div><p><a href="?question_detail='.(int)$r['id'].'">Frage bearbeiten</a></p>',V::badge($r['status']),V::form('question',$f,'Speichern',['id'=>$r['id']])];},$rows));
+        return $this->list('Eingang',['Kontakt','Typ','Frage','Status','Aktionen'],array_map(fn($r)=>[V::e($r['display_name']).'<br>'.V::e($r['email']),V::e($r['type_name']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div>',V::badge($r['status']),'<a class="button" href="?question_detail='.(int)$r['id'].'">Bearbeiten</a>'.($s->role('administrator')?V::form('question_delete','','Löschen',['id'=>$r['id']],true):'')],$rows));
     }
     private function contacts(array $filters=[]):string{
         $s=$this->s;$q=$filters['q']??'';if(!is_string($q))throw new \InvalidArgumentException('Ungültige Suche.');$q=PortalStore::text($q,190,false);$query=$q!==''?' AND (LOCATE(?,c.display_name)>0 OR LOCATE(?,c.email)>0)':'';
@@ -351,8 +353,8 @@ final class PortalController {
         $active=[];$archived=[];
         foreach($rows as $r){
             $base=[V::e($r['display_name']),V::e($r['email']),V::e($r['bookings']),V::e($r['questions'])];
-            if($r['archived_at']!==null)$archived[]=[...$base,V::e($r['archived_at']),V::form('contact_restore','','Reaktivieren',['id'=>$r['id']])];
-            else $active[]=[...$base,'<a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true)];
+            if($r['archived_at']!==null)$archived[]=[...$base,V::e($r['archived_at']),V::form('contact_restore','','Reaktivieren',['id'=>$r['id']]).V::form('contact_delete','','Löschen',['id'=>$r['id']],true)];
+            else $active[]=[...$base,'<a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true).V::form('contact_delete','','Löschen',['id'=>$r['id']],true)];
         }
         return ($q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.count($rows).' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'')
         .$this->list('Aktive Kontakte',['Name','E-Mail','Buchungen','Fragen','Aktion'],$active)
@@ -454,7 +456,7 @@ final class PortalController {
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
             'landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences'=>'account',
             'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
-            'question','question_note','question_answer'=>'questions','contact_create','contact_rename','contact_archive','contact_restore'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
+            'question','question_note','question_answer','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
     }
     public function act(string $action,array $f):string {
@@ -571,9 +573,11 @@ final class PortalController {
             case 'slot_transfer':$s->transfer($i('id'),$i('advisor'));break;
             case 'slot_cancel':$s->cancelSlot($i('id'),$str('reason'));break;
             case 'book_internal':$s->book($i('type'),$i('id'),$str('email'),$str('name'),false);break;
+            case 'question_delete':(new QuestionWorkflow($s))->delete($i('id'));break;
             case 'question_note':(new QuestionWorkflow($s))->note($i('id'),$str('note'));break;
             case 'question_answer':(new QuestionWorkflow($s))->answer($i('id'),$str('answer'),$str('prepared')==='1');break;
             case 'contact_archive':(new ContactLifecycle($s))->archive($i('id'));break;
+            case 'contact_delete':(new ContactLifecycle($s))->delete($i('id'));break;
             case 'contact_restore':(new ContactLifecycle($s))->restore($i('id'));break;
             case 'question':$s->question($i('id'),$str('status'),in_array($str('advisor'),['','0'],true)?null:$i('advisor'));break;
             case 'contact_create':$s->transaction(function()use($s,$org,$str){$id=ContactLifecycle::findOrReactivate($s,$str('email'),$str('name'));$s->audit('contact.saved','contact',$id);});break;
@@ -589,6 +593,9 @@ final class PortalController {
     public function questionDetail(int $id):string {
         $this->guard('questions');$w=new QuestionWorkflow($this->s);$q=$w->question($id);$draft=$w->draft($id);
         $h=V::panel($q['subject'],'<p>'.V::e($q['display_name']).' · '.V::e($q['email']).'</p><p>'.V::e($q['type_name']).' · '.V::e($q['topic_name']??'Ohne Thema').' '.V::badge($q['status']).'</p><div class="prewrap">'.V::e($q['body']).'</div>');
+        $fields=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$q['status']);
+        if($this->s->role('administrator'))$fields.=V::select('advisor','Zuweisung',[0=>'Unverändert']+$this->advisors(),$q['advisor_id']??0);
+        $h.=V::panel('Bearbeitungsstatus',V::editorForm('questions','question',$fields,'Speichern',['id'=>$id]));
         $h.=V::panel('Interne Notizen',V::form('question_note',V::area('note','Notiz'),'Notiz hinzufügen',['id'=>$id]).V::table(['Zeit (UTC)','Bearbeiter','Notiz'],array_map(fn($r)=>[V::e($r['created_at']),V::e($r['actor_name']),'<div class="prewrap">'.V::e($r['note_body']).'</div>'],$w->notes($id))));
         $h.=V::panel('Antwort vorbereiten','<p>Interner Entwurf. Kein E-Mail-Versand und keine Veröffentlichung. '.V::badge($draft['state']??'draft').'</p>'.V::form('question_answer',V::area('answer','Antworttext',$draft['draft_body']??'').'<label class="check"><input type="checkbox" name="prepared" value="1"> Antwort bei diesem Speichervorgang zur späteren Zustellung vorbereiten</label>','Speichern',['id'=>$id]));
         return V::shell('Frage bearbeiten',$h.'<p><a href="?page=questions">Zurück zu Fragen</a></p>',$this->s,$this->nav(),'questions');

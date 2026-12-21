@@ -94,7 +94,7 @@ final class ThemeDesigner {
         if($type)$this->draft($type);
         $get=static function(string $k)use($fields):string{$value=$fields[$k]??'';if(!is_string($value))throw new \InvalidArgumentException('Ungültige Eingabe.');return $value;};
         if($action==='theme_inherit')$this->inherit($type);
-        elseif($action==='theme_template_delete')$this->delete(PortalStore::positive($get('template_id')));
+        elseif($action==='theme_template_delete'){$this->delete(PortalStore::positive($get('template_id')));return '?page=theme';}
         elseif($action==='theme_save'){
             $design=self::formDesign($fields);
             // Landingpage operations never reset the internal portal palette/typography.

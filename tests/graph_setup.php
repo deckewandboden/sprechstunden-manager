@@ -34,7 +34,7 @@ $transport=function($url,$headers,$body)use(&$requests,&$fail,&$failCalendar,$to
 };
 try{
     $setup=new GraphSetup($s,$path,$transport);
-    ck(str_contains($setup->render(),'Verbindung prüfen und speichern'),'setup rendered');
+    ck(str_contains($setup->render([],'new'),'Verbindung prüfen und speichern'),'setup rendered');
     ck(!str_contains($setup->render(),'db-private-only')&&!str_contains($setup->render(),'smtp-private-only'),'unrelated secrets not rendered');
     $candidate=GraphSetup::candidate($fields,null,[$a,$b]);
     ck($candidate['readonly_enabled']&&count($candidate['mailboxes'])===2,'validated multiple mappings');

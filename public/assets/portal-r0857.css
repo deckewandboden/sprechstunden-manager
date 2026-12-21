@@ -175,3 +175,7 @@ html[data-portal-palette] .workspace .theme-studio .theme-actions:first-child{ma
  html[data-portal-palette] .workspace .panel .inline-select-action{grid-template-columns:minmax(0,1fr);}
  html[data-portal-palette] .workspace .panel .inline-select-action>button{grid-column:1;justify-self:stretch;width:100%;}
 }
+
+.booking-edit-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:12px;}
+.booking-edit-actions>form{padding:12px;border:1px solid var(--line);border-radius:8px;}
+@media(max-width:850px){.booking-edit-actions{grid-template-columns:1fr;}}

@@ -22,6 +22,15 @@ final class ContactLifecycle {
             $s->run('INSERT INTO contact_archives(contact_id,actor_id) VALUES(?,?)',[$id,$s->actor()]);$s->audit('contact.archived','contact',$id);
         });
     }
+    public function delete(int $id):void {
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
+        $s->transaction(function()use($s,$id){
+            $s->requireModule('contacts');
+            if(!$s->one('SELECT id FROM contacts WHERE organization_id=? AND id=? FOR UPDATE',[$s->org,$id]))throw new \InvalidArgumentException('Kontakt fehlt.');
+            foreach(['bookings','questions','reminder_subscriptions'] as $table)if($s->one('SELECT id FROM '.$table.' WHERE contact_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Dieser Kontakt hat verknüpfte Termine, Fragen oder Einwilligungen. Bitte archivieren, statt die Historie zu löschen.');
+            $s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]);$s->run('DELETE FROM contacts WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('contact.deleted','contact',$id);
+        });
+    }
     public function restore(int $id):void {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
         $s->transaction(function()use($s,$id){

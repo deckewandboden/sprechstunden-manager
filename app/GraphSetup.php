@@ -171,7 +171,8 @@ final class GraphSetup {
             $mapping[]=[V::e($a['name']),V::e($assigned?:'–'),V::e($mail?:'–'),V::badge($status),'<a class="button" href="?page=profiles&amp;advisor='.$id.($conn?'&amp;graph_connection='.V::e($conn):'').'#graph-assignment">Zuordnen</a>'];
         }
         $h.=V::panel('Kalenderzuordnung',V::table(['Berater','Graph-Verbindung','Outlook-Postfach','Status','Aktionen'],$mapping));
-        if(!$explicit)return $h;
+        $status=V::panel('Verbindungsstatus',($this->s->enabled('integrations')?'<p>Integrationsmodul aktiv.</p>':'<p>Integrationsmodul separat deaktiviert oder Voraussetzung fehlt. Einrichtung und Test sind unabhängig möglich. <a href="?page=modules">Module verwalten</a></p>').'<p>Nur Kalender-Lesezugriff. Kein Outlook-Schreibzugriff, kein Teams-Link und kein SMTP-Versand.</p>');
+        if(!$explicit)return $h.$status;
         if(!$inProfile)$h='';
         if($inProfile){$h='';if(!in_array($advisor,$this->advisors(),true))return V::panel('Microsoft Graph','<p>Für die Kalenderzuordnung ist die Beraterrolle erforderlich. Diese kann in der Beraterübersicht ergänzt werden.</p>');}
         $choices=['new'=>'Neue Verbindung'];foreach($entries as $id=>$entry)$choices[$id]=$entry['name']??'Microsoft Graph';
@@ -187,6 +188,6 @@ final class GraphSetup {
         $h.=V::panel('Microsoft Graph – Einrichtung',V::form('graph_save',$form,'Verbindung prüfen und speichern',['revision'=>$revision,'connection_id'=>$selected]+($inProfile?['return_advisor'=>$advisor]:[])));
         if($inProfile&&isset($entries[$selected])&&!empty($g['readonly_enabled']))$h.=V::panel('Verbindung prüfen',V::form('graph_test','','Verbindung testen',['revision'=>$revision,'connection_id'=>$selected,'return_advisor'=>$advisor]));
         if($inProfile)$h.='<p><a href="?page=integrations">Gemeinsame Entra-App-Registrierungen verwalten</a></p>';
-        return $h.V::panel('Verbindungsstatus',($this->s->enabled('integrations')?'<p>Integrationsmodul aktiv.</p>':'<p>Integrationsmodul separat deaktiviert oder Voraussetzung fehlt. Einrichtung und Test sind unabhängig möglich. <a href="?page=modules">Module verwalten</a></p>').'<p>Nur Kalender-Lesezugriff. Kein Outlook-Schreibzugriff, kein Teams-Link und kein SMTP-Versand.</p>');
+        return $h.$status;
     }
 }

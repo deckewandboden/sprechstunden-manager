@@ -10,6 +10,15 @@ final class QuestionWorkflow {
         if(!$s->role('administrator')&&(int)$q['advisor_id']!==$s->actor())throw new PortalDenied('Nur zugewiesene Fragen.');
         return $q;
     }
+    public function delete(int $id):void {
+        $s=$this->s;$s->requireRole('administrator');
+        $s->transaction(function()use($s,$id){
+            $this->question($id);
+            if($this->notes($id)||$this->draft($id))throw new \InvalidArgumentException('Diese Frage enthält Notizen oder einen Antwortentwurf. Bitte abschließen, um die Bearbeitungshistorie zu erhalten.');
+            foreach(['question_topics','question_assignments'] as $table)$s->run('DELETE FROM '.$table.' WHERE question_id=?',[$id]);
+            $s->run('DELETE FROM questions WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('question.deleted','question',$id);
+        });
+    }
     public function note(int $id,string $body):int {
         $s=$this->s;$body=PortalStore::text($body,10000);
         return $s->transaction(function()use($s,$id,$body){
