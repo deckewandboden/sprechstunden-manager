@@ -258,7 +258,10 @@ foreach($LS::RANGES as $k=>[$lo,$hi]){
 $componentUi=$theme->render(['theme_type'=>'0']);foreach($LS::DEFAULT as $k=>$v)ck(str_contains($componentUi,'name="'.$k.'"'),'component control '.$k);
 $cd=array_replace(ThemeDesign::DEFAULT,['question_section_style'=>'custom','question_bg'=>'#ffffff','question_ink'=>'#ffffff','avatar_offset_x'=>'-25','avatar_scale'=>'120','portal_font_size'=>'12']);
 $vars=ThemeDesign::palette($cd,'light');
-ck($vars['--ls-question-ink']==='#000000','component auto contrast');
+// Explicit custom colors must be rendered exactly; automatic contrast is a separate action.
+ck($vars['--ls-question-ink']==='#ffffff','component explicit color preserved');
+ck($vars['--ls-question-bg']==='#ffffff','component explicit background preserved');
+ck(ThemeDesign::ink('#ffffff','#ffffff')==='#000000','contrast helper resolves unreadable colors');
 ck($vars['--ls-avatar-offset-x']==='-25px'&&$vars['--ls-avatar-scale']==='1.2','component server positioning tokens');
 ck($vars['--portal-base-size']==='12px'&&$vars['--base-size']==='15px','portal and landing typography independent');
 ck($L::merge($cd,['avatar_offset_x'=>'42','question_field_bg'=>'#112233'])['design']['avatar_offset_x']==='42','personal fine positioning');

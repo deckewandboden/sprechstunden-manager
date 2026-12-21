@@ -96,3 +96,18 @@ html[data-portal-palette] .workspace .table-scroll th .sort{word-break:normal;ov
   width:100%;min-width:0;max-width:100%;flex-wrap:wrap;justify-content:flex-start;white-space:normal;
  }
 }
+
+@media(max-width:850px){
+ /* Legacy desktop rule uses :has(.inline-actions), so explicitly override
+    the intrinsic width and ensure the mobile cell is a full-width block. */
+ html[data-portal-palette] .workspace .table-scroll tr:has(.inline-actions) td.action-cell,
+ html[data-portal-palette] .workspace .table-scroll td.action-cell{
+  display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;
+ }
+ html[data-portal-palette] .workspace .table-scroll td.action-cell>.cell-content{
+  width:100%;min-width:0;max-width:100%;box-sizing:border-box;
+ }
+ html[data-portal-palette] .workspace .table-scroll td.action-cell :is(.r52-inline-actions,.inline-actions){
+  display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;flex-wrap:wrap!important;justify-content:flex-start!important;
+ }
+}
