@@ -70,7 +70,7 @@ try{
     ck($old['readonly_enabled']&&$old['client_secret']===$secret&&isset($old['verified_at']),'successful connection stored');
     ck($stored['database']===$base['database']&&$stored['smtp']===$base['smtp']&&$stored['security']===$base['security'],'unrelated settings preserved');
     clearstatcache(true,$path);ck((fileperms($path)&0777)===0600,'private file mode');
-    $html=$setup->render();ck(!str_contains($html,$secret)&&!str_contains($html,$token)&&str_contains($html,'type="password" value=""'),'secret and token never echoed');
+    $html=$setup->render();$editor=$setup->render([],'legacy');ck(!str_contains($html.$editor,$secret)&&!str_contains($html.$editor,$token)&&!str_contains($html,'name="client_secret"')&&str_contains($editor,'type="password" value=""'),'secret and token never echoed; credentials only in separate editor');
     ck(str_contains($html,'Letzte erfolgreiche Prüfung')&&str_contains($html,'Gespeicherte Verbindung prüfen'),'last successful status and retest shown');
     ck(!str_contains((new ConfigurationTransfer($s))->export(),$secret),'portable configuration excludes credentials');
     ck((bool)$s->one("SELECT id FROM audit_events WHERE actor_id=? AND event_code='graph.save'",[$admin]),'activation audit event');
