@@ -54,6 +54,13 @@ ck(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id]),'de
 ck(count((new SessionWorkspace($s))->events())===1,'other plan unaffected');
 ck(!str_contains($c->page('sessions'),'session-month-grid'),'list and calendar distinct');
 ck(str_contains($c->page('calendar'),'Kalender'),'calendar route');
+$id3=$plans->save(0,$type,$page,array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]),'planned');
+$occ3=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? ORDER BY local_date LIMIT 1',[$id3])['id'];
+$plans->remove($id3,'cancel_occurrence',$occ3);
+deny(fn()=>$plans->save($id3,$type,$page,array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]),'planned'),'series edit cannot recreate cancelled occurrence');
+$plans->remove($id3,'cancel');
+deny(fn()=>$plans->save($id3,$type,$page,array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]),'planned'),'cancelled series cannot be silently reactivated');
+$plans->remove($id3,'delete');
 $plans->remove($id2,'delete');
 // Test restart-safe migration of an existing document without altering historical records.
 $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$f);

@@ -69,7 +69,16 @@ final class SessionWorkspace {
                 if($report)$summary.=V::form('session_attendance_delete','','Anwesenheitsbericht löschen',['id'=>$id,'occurrence'=>$oid],true);
                 $summary.='<a class="button" href="?page=reports&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">Zur Auswertung</a>';
             }
-            return V::panel('Einzeltermin bearbeiten','<div id="session-occurrence-fields">'.$summary.'</div>',$back.$series);
+            $detail=V::panel('Einzeltermin bearbeiten','<div id="session-occurrence-fields">'.$summary.'</div>',$back.$series);
+            if(isset($report)&&$report){
+                $seen=[];$attendees=[];
+                foreach($s->rows('SELECT record_key,participant_key,display_name,email FROM open_session_attendees WHERE occurrence_id=? ORDER BY display_name,record_key',[$oid]) as $at){
+                    $key=$at['participant_key']??('anon:'.$at['record_key']);if(isset($seen[$key]))continue;$seen[$key]=true;
+                    $attendees[]=[V::e($at['display_name']),V::e($at['email']??'Nicht identifizierbar')];
+                }
+                $detail.=V::panel('Teilnehmer dieser Sprechstunde',V::table(['Name','E-Mail'],$attendees));
+            }
+            return $detail;
         }
         $past=$r&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]);$individual=$r&&(!empty($cfg['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND individually_edited=1 LIMIT 1',[$id]));
         if(!$types||!$pages)return V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>',$back);

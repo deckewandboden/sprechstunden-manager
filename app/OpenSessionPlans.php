@@ -101,7 +101,7 @@ final class OpenSessionPlans {
                 if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]))throw new \InvalidArgumentException('Vergangene Termine müssen für die Historie erhalten bleiben.');
                 $s->run('DELETE FROM open_session_plans WHERE id=?',[$id]);
             }elseif($action==='cancel'){
-                $s->run('UPDATE open_session_occurrences SET cancelled=1 WHERE plan_id=? AND starts_at>UTC_TIMESTAMP()',[$id]);
+                $s->run('UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE plan_id=? AND starts_at>UTC_TIMESTAMP()',[$id]);
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND cancelled=0 LIMIT 1',[$id]))$s->run("UPDATE open_session_plans SET status='cancelled' WHERE id=?",[$id]);
             }elseif($action==='delete_occurrence'){
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id=? AND starts_at>UTC_TIMESTAMP()',[$id,$occurrence]))throw new \InvalidArgumentException('Nur einen zukünftigen Einzeltermin löschen.');
@@ -110,7 +110,7 @@ final class OpenSessionPlans {
                 else{$cfg=self::config($r);$cfg['locked']=true;$s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[json_encode($cfg,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$id]);}
             }elseif($action==='cancel_occurrence'){
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0',[$id,$occurrence]))throw new \InvalidArgumentException('Nur einen zukünftigen, nicht abgesagten Termin auswählen.');
-                $s->run('UPDATE open_session_occurrences SET cancelled=1 WHERE id=?',[$occurrence]);
+                $s->run('UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE id=?',[$occurrence]);
             }else throw new \InvalidArgumentException('Unbekannte Aktion.');
             $s->audit('open_session.'.$action,'open_session',$id);
         });

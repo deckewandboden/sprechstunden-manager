@@ -50,6 +50,10 @@ ck((new Reporting($make($v)))->data($f)['sessions']['participants']===[],'viewer
 deny(fn()=>(new OpenSessionAttendance($make($v)))->fetch((int)$ids[0]['id']),'viewer cannot retrieve attendance');
 foreach($requests as [$url,$body])if(str_starts_with($url,'https://graph.microsoft.com/'))ck($body==='','artifact requests are GET only');
 ck(str_contains($r->render($f),'CI Participant'),'administrator participant history displayed');
+$planId=$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$ids[0]['id']])['plan_id'];
+$detail=$c->page('sessions','',false,['edit'=>(string)$planId,'occurrence'=>(string)$ids[0]['id']]);
+ck(str_contains($detail,'Teilnehmer dieser Sprechstunde')&&str_contains($detail,'CI Participant'),'individual meeting displays identified attendees');
+ck(substr_count($detail,'person@example.invalid')===1,'individual meeting deduplicates identity and excludes organizer');
 $att->delete((int)$ids[0]['id']);
 ck($r->data($f)['sessions']['total']['missing']===1,'local report deletion preserves occurrence and removes attendance');
 ck(!$s->one('SELECT occurrence_id FROM open_session_attendees WHERE occurrence_id=?',[$ids[0]['id']]),'personal attendance rows deleted');
