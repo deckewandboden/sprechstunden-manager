@@ -25,6 +25,15 @@ final class OpenSessionAttendance {
         $s=$this->s;
         return $s->one("SELECT o.*,p.advisor_id,p.organization_id,p.status,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND o.id=? AND o.cancelled=0 AND p.status='planned' AND o.ends_at<=UTC_TIMESTAMP()",[$s->org,$id])??throw new \InvalidArgumentException('Nur abgeschlossene, nicht abgesagte Sprechstunden können abgefragt werden.');
     }
+    public function delete(int $id):void{
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('reports');$s->requireModule('consultations');
+        $s->transaction(function()use($id,$s){
+            $this->target($id);
+            if(!$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$id]))throw new \InvalidArgumentException('Kein gespeicherter Anwesenheitsbericht vorhanden.');
+            $s->run('DELETE FROM open_session_reports WHERE occurrence_id=?',[$id]);
+            $s->audit('open_session.attendance_deleted','open_session_occurrence',$id);
+        });
+    }
     public function fetch(int $id):int{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');$s->requireModule('reports');$s->requireModule('integrations');
         if(!$s->graph)throw new \InvalidArgumentException('Microsoft Graph ist nicht eingerichtet.');

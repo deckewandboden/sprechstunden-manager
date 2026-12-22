@@ -211,6 +211,26 @@ await check('Monthly calendar event opens editor',async()=>{
  await page.goto(base+'?page=sessions&month='+f.month);
  const e=page.locator('.month-event').first();await e.click();await page.locator('#session-occurrence-fields').waitFor();assert.match(page.url(),/page=sessions&edit=\d+&occurrence=\d+/);
 });
+await check('Independent session planning: conflict, input retention, single occurrence move and confirmed deletion',async()=>{
+ await page.goto(base+'?page=sessions');await page.getByRole('link',{name:'+ Sprechstunde planen'}).click();
+ const form=page.locator('form:has(input[name=action][value=session_save])');
+ await form.locator('select[name=type]').selectOption(String(f.type));await form.locator('select[name=landing_id]').selectOption(String(f.published));
+ await form.locator('select[name=open_host]').selectOption(String(f.admin));
+ assert.equal(await form.locator('select[name=open_repeat]').inputValue(),'once');
+ const date=f.date.split('-').reverse().join('.');
+ await form.locator('label:has(input[name=open_first]) .r52-date-display').fill(date);
+ await form.locator('input[name=open_start]').fill('11:00');await form.locator('input[name=open_end]').fill('12:00');
+ await form.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.getByText(/bereits für eine andere Sprechstunde eingeplant/).waitFor();
+ assert.equal(await form.locator('select[name=landing_id]').inputValue(),String(f.published));
+ assert.equal(await form.locator('input[name=open_first]').inputValue(),f.date);
+ await form.locator('input[name=open_start]').fill('12:00');await form.locator('input[name=open_end]').fill('13:00');await form.getByRole('button',{name:'Speichern',exact:true}).click();
+ const row=page.locator('tbody tr').filter({hasText:'12:00 – 13:00 Uhr'});await row.waitFor();await row.getByRole('link',{name:'Bearbeiten'}).click();
+ const edit=page.locator('form:has(input[name=action][value=session_move])');await edit.locator('input[name=start]').fill('13:00');await edit.locator('input[name=end]').fill('14:00');await edit.getByRole('button',{name:'Einzeltermin speichern'}).click();
+ await page.getByText(/13:00 – 14:00/).waitFor();await page.getByRole('link',{name:'Zurück zur Übersicht'}).click();
+ const changed=page.locator('tbody tr').filter({hasText:'13:00 – 14:00 Uhr'});await changed.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await changed.isVisible());
+ await changed.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await changed.waitFor({state:'detached'});
+});
 await check('Landing designer exact nameplate colors, reset and contact dialog',async()=>{
  await page.goto(base+'?page=theme&theme_type='+f.published);
  const studio=page.locator('#theme-editor'),group=studio.locator('details').filter({has:page.locator('summary').getByText('Namensschild',{exact:true})});

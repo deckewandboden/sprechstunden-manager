@@ -62,7 +62,7 @@ final class OpenSessionPlans {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         if(!in_array($status,['draft','planned'],true))throw new \InvalidArgumentException('Ungültiger Planungsstatus.');
         return $s->transaction(function()use($id,$type,$page,$fields,$status,$s,$topics){
-            if($id){$old=$this->find($id);if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND (starts_at<=UTC_TIMESTAMP() OR individually_edited=1) LIMIT 1',[$id]))throw new \InvalidArgumentException('Begonnene oder einzeln bearbeitete Serien bleiben für die Historie erhalten. Bitte zukünftige Termine absagen und neu planen.');}
+            if($id){$old=$this->find($id);if(!empty(self::config($old)['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND (starts_at<=UTC_TIMESTAMP() OR individually_edited=1) LIMIT 1',[$id]))throw new \InvalidArgumentException('Begonnene oder einzeln bearbeitete Serien bleiben für die Historie erhalten. Bitte zukünftige Termine absagen und neu planen.');}
             $s->type($type,true);$l=$s->landingRecord($page);
             if($l['type_id']!==null&&(int)$l['type_id']!==$type)throw new \InvalidArgumentException('Die Landingpage ist einem anderen Sprechstundentyp zugeordnet.');
             if($l['published_type_id']!==null&&(int)$l['published_type_id']!==$type)throw new \InvalidArgumentException('Veröffentlichte Landingpage hat einen anderen Sprechstundentyp.');
@@ -96,13 +96,18 @@ final class OpenSessionPlans {
     public function remove(int $id,string $action,int $occurrence=0):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         $s->transaction(function()use($s,$id,$action,$occurrence){
-            $this->find($id);
+            $r=$this->find($id);
             if($action==='delete'){
                 if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]))throw new \InvalidArgumentException('Vergangene Termine müssen für die Historie erhalten bleiben.');
                 $s->run('DELETE FROM open_session_plans WHERE id=?',[$id]);
             }elseif($action==='cancel'){
                 $s->run('UPDATE open_session_occurrences SET cancelled=1 WHERE plan_id=? AND starts_at>UTC_TIMESTAMP()',[$id]);
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND cancelled=0 LIMIT 1',[$id]))$s->run("UPDATE open_session_plans SET status='cancelled' WHERE id=?",[$id]);
+            }elseif($action==='delete_occurrence'){
+                if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id=? AND starts_at>UTC_TIMESTAMP()',[$id,$occurrence]))throw new \InvalidArgumentException('Nur einen zukünftigen Einzeltermin löschen.');
+                $s->run('DELETE FROM open_session_occurrences WHERE id=?',[$occurrence]);
+                if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? LIMIT 1',[$id]))$s->run('DELETE FROM open_session_plans WHERE id=?',[$id]);
+                else{$cfg=self::config($r);$cfg['locked']=true;$s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[json_encode($cfg,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$id]);}
             }elseif($action==='cancel_occurrence'){
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0',[$id,$occurrence]))throw new \InvalidArgumentException('Nur einen zukünftigen, nicht abgesagten Termin auswählen.');
                 $s->run('UPDATE open_session_occurrences SET cancelled=1 WHERE id=?',[$occurrence]);

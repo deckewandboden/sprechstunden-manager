@@ -410,3 +410,21 @@ document.querySelector?.('.auth-theme-toggle')?.addEventListener('click',()=>{
  const dark=root.dataset.theme==='dark'||(root.dataset.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
  root.dataset.theme=dark?'light':'dark';
 });
+
+// Planning editor: one date for a single occurrence, explicit end date for a series.
+document.addEventListener('DOMContentLoaded',()=>{
+ const form=document.querySelector('form:has(input[name=action][value=session_save])');if(!form)return;
+ const first=form.elements.open_first,last=form.elements.open_last,repeat=form.elements.open_repeat,format=form.elements.open_format,place=form.elements.open_place,link=form.elements.open_link;
+ if(!first||!last||!repeat||!format||!place||!link)return;
+ const sync=()=>{
+  const single=repeat.value==='once';
+  if(single){last.value=first.value;if(last.r52Sync)last.r52Sync(true);}
+  const endLabel=last.closest('label');if(endLabel){endLabel.hidden=single;endLabel.style.display=single?'none':'';}
+  if(last.r52Display){last.r52Display.required=!single;last.r52Display.disabled=single;}
+  else last.required=!single;
+  place.required=format.value!=='online';
+  // Keep the link visible but disabled for onsite; hidden inputs must not be required.
+  link.disabled=format.value==='onsite';
+ };
+ first.addEventListener('change',sync);repeat.addEventListener('change',sync);format.addEventListener('change',sync);sync();
+});

@@ -182,6 +182,7 @@ final class GraphAvailability {
         $matches=[];
         foreach($this->graphCollection($url) as $report){
             if(!is_string($report['id']??null)||$report['id']===''||!is_string($report['meetingStartDateTime']??null)||!is_string($report['meetingEndDateTime']??null))throw new GraphConnectionError('Microsoft-Anwesenheitsbericht enthält keine eindeutigen Zeitdaten.');
+            foreach(['meetingStartDateTime','meetingEndDateTime'] as $dateField)if(!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/D',$report[$dateField]))throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');
             try{$a=new \DateTimeImmutable($report['meetingStartDateTime']);$b=new \DateTimeImmutable($report['meetingEndDateTime']);}catch(\Exception){throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');}
             if($a>=$b)throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');
             if($a<$end&&$b>$start)$matches[]=[$report['id'],$a,$b];

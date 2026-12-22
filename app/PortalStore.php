@@ -270,6 +270,10 @@ final class PortalStore {
             $this->run('DELETE FROM working_hours WHERE id=?',[$id]);
             foreach($this->rows("SELECT sl.starts_at,sl.ends_at,COALESCE(b.minutes,0) buffer FROM consultation_slots sl LEFT JOIN slot_buffers b ON b.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(b.minutes,0) MINUTE)>UTC_TIMESTAMP()",[$this->org,$r['advisor_id']]) as $s)
                 if(!$this->withinWorkingHours((int)$r['advisor_id'],self::fromUtc($s['starts_at']),BookingPolicy::bufferedEnd(self::fromUtc($s['ends_at']),(int)$s['buffer'])))throw new \InvalidArgumentException('Bestehende Termine zuerst bearbeiten.');
+            foreach($this->rows("SELECT o.starts_at,o.ends_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP()",[$this->org,$r['advisor_id']]) as $o){
+                $zone=new \DateTimeZone($this->organization()['timezone']);$a=self::fromUtc($o['starts_at'])->setTimezone($zone);$b=self::fromUtc($o['ends_at'])->setTimezone($zone);
+                if((int)$a->format('N')===(int)$r['weekday']&&$a->format('H:i')>=substr($r['start_time'],0,5)&&$b->format('H:i')<=substr($r['end_time'],0,5)&&!$this->withinWorkingHours((int)$r['advisor_id'],$a,$b))throw new \InvalidArgumentException('Bestehende Sprechstunden zuerst verschieben oder absagen.');
+            }
             $this->audit('hours.removed','working_hours',$id);
         });
     }
