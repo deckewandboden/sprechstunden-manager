@@ -17,6 +17,7 @@ require_once __DIR__.'/LandingReference.php';
 require_once __DIR__.'/PersonalPortal.php';
 require_once __DIR__.'/OfferDemo.php';
 require_once __DIR__.'/SessionWorkspace.php';
+require_once __DIR__.'/OpenSessionAttendance.php';
 require_once __DIR__.'/PortalDesignWorkspace.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
@@ -464,7 +465,7 @@ final class PortalController {
         return match($action){
             'modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_delete'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
-            'session_save','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
+            'session_save','session_move','session_attendance','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
             'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
             'question','question_note','question_answer','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
@@ -520,7 +521,7 @@ final class PortalController {
                 if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=?',[$org,$id]))throw new \InvalidArgumentException('Thema fehlt.');
                 if($action==='topic_update')$s->run('UPDATE consultation_topics SET name=? WHERE organization_id=? AND id=?',[ContactInput::name($str('name')),$org,$id]);
                 else{
-                    if($s->one('SELECT topic_id FROM type_topics WHERE topic_id=? LIMIT 1',[$id])||$s->one('SELECT topic_id FROM question_topics WHERE topic_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Verknüpftes Thema archivieren oder Zuordnung entfernen.');
+                    if($s->one('SELECT topic_id FROM type_topics WHERE topic_id=? LIMIT 1',[$id])||$s->one('SELECT topic_id FROM question_topics WHERE topic_id=? LIMIT 1',[$id])||$s->one('SELECT topic_id FROM open_session_topics WHERE topic_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Verknüpftes Thema archivieren oder Zuordnung entfernen.');
                     $s->run('DELETE FROM consultation_topics WHERE organization_id=? AND id=?',[$org,$id]);
                 }$s->audit($action,'topic',$id);
             });break;
@@ -529,7 +530,9 @@ final class PortalController {
             case 'landing_assign':$s->transaction(function()use($s,$i){$type=$i('id');$id=$i('landing_id');$s->type($type,true);$r=$s->landingRecord($id);if($r['type_id']!==null)throw new \InvalidArgumentException('Landingpage ist bereits zugeordnet.');$s->run('UPDATE landing_page_records SET type_id=? WHERE id=? AND organization_id=?',[$type,$id,$s->org]);$s->audit('landing.assigned','landingpage',$id);});break;
             case 'session_save':
                 $fields=[];foreach(['host','first','last','start','end','repeat','format','place','link','exceptions'] as $k)$fields[$k]=$str('open_'.$k);
-                (new OpenSessionPlans($s))->save($str('id')==='0'?0:$i('id'),$i('type'),$i('landing_id'),$fields,$str('status'));break;
+                (new OpenSessionPlans($s))->save($str('id')==='0'?0:$i('id'),$i('type'),$i('landing_id'),$fields,$str('status'),is_array($f['topics']??null)?$f['topics']:[]);break;
+            case 'session_move':(new OpenSessionPlans($s))->move($i('id'),$i('occurrence'),$str('date'),$str('start'),$str('end'));break;
+            case 'session_attendance':(new OpenSessionAttendance($s))->fetch($i('occurrence'));break;
             case 'session_delete':case 'session_cancel':case 'session_cancel_occurrence':
                 (new OpenSessionPlans($s))->remove($i('id'),substr($action,8),$action==='session_cancel_occurrence'?$i('occurrence'):0);break;
             case 'landing_save':

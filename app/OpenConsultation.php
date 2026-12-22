@@ -55,21 +55,21 @@ final class OpenConsultation {
         }
         return $items;
     }
-    public static function reserved(PortalStore $s,?int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $excludePlan=0,int $legacyPage=0):bool {
-        $sql="SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.starts_at<? AND o.ends_at>? AND p.id<>?";
-        $args=[$s->org,PortalStore::utc($end),PortalStore::utc($start),$excludePlan];
+    public static function reserved(PortalStore $s,?int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $excludePlan=0,int $legacyPage=0,int $excludeOccurrence=0):bool {
+        $sql="SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.starts_at<? AND o.ends_at>? AND p.id<>? AND o.id<>?";
+        $args=[$s->org,PortalStore::utc($end),PortalStore::utc($start),$excludePlan,$excludeOccurrence];
         if($advisor!==null){$sql.=' AND p.advisor_id=?';$args[]=$advisor;}
         if($legacyPage){$sql.=' AND NOT (p.page_id=? AND p.legacy_kind IS NOT NULL)';$args[]=$legacyPage;}
         return (bool)$s->one($sql.' LIMIT 1',$args);
     }
     /** Called under PortalStore's organization lock before save/publish/restore.
      * No partial series write; cancelled slots do not reserve time. */
-    public static function assertUnoccupied(PortalStore $s,array $cfg,int $planId,int $legacyPage=0):void {
+    public static function assertUnoccupied(PortalStore $s,array $cfg,int $planId,int $legacyPage=0,int $excludeOccurrence=0):void {
         if(!$s->db->inTransaction())throw new \LogicException('Organisationstransaktion erforderlich.');
         $zone=$s->organization()['timezone'];$advisor=(int)$cfg['host'];$now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
         foreach(self::occurrences($cfg,$zone) as [$a,$b]){
             if($b<=$now)continue;
-            if(self::reserved($s,$advisor,$a,$b,$planId,$legacyPage))throw new \InvalidArgumentException('Berater bereits für eine andere Sprechstunde eingeplant: '.$a->format('d.m.Y H:i'));
+            if(self::reserved($s,$advisor,$a,$b,$planId,$legacyPage,$excludeOccurrence))throw new \InvalidArgumentException('Berater bereits für eine andere Sprechstunde eingeplant: '.$a->format('d.m.Y H:i'));
             if($s->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>? LIMIT 1',[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Sprechstunde kollidiert mit einer Sperrzeit: '.$a->format('d.m.Y H:i'));
             if($s->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Berater hat bereits ein reserviertes Beratungszeitfenster: '.$a->format('d.m.Y H:i'));
         }

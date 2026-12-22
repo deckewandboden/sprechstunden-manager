@@ -51,14 +51,36 @@ final class SessionWorkspace {
             $rows=array_values(array_filter($this->events(true),fn($e)=>$e['id']===$id));
             return V::panel('Termine der Sprechstunde',self::table($rows,$s),$back);
         }
-        $past=$r&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]);
+        if($id&&!empty($filters['occurrence'])){
+            $oid=PortalStore::positive($filters['occurrence']);
+            $o=$s->one('SELECT * FROM open_session_occurrences WHERE id=? AND plan_id=?',[$oid,$id])??throw new \InvalidArgumentException('Einzeltermin nicht gefunden.');
+            $zone=new \DateTimeZone($s->organization()['timezone']);$a=PortalStore::fromUtc($o['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($o['ends_at'])->setTimezone($zone);
+            $future=$a->getTimestamp()>time();$series='<a class="button" href="?page=sessions&amp;edit='.$id.'">Serie bearbeiten</a>';
+            $draft=$filters['session_draft']??[];
+            $fields=V::field('date','Datum',is_string($draft['date']??null)?$draft['date']:$o['local_date'],'date').V::field('start','Beginn',is_string($draft['start']??null)?$draft['start']:$a->format('H:i'),'time').V::field('end','Ende',is_string($draft['end']??null)?$draft['end']:$b->format('H:i'),'time');
+            $summary='<p>'.V::e($types[$type]??'Sprechstunde').' · '.V::e($pages[$page]??'Landingpage').' · '.V::e($a->format('d.m.Y H:i').' – '.$b->format('H:i')).' Uhr</p>';
+            if($future&&!$o['cancelled'])$summary.=V::editorForm('sessions','session_move',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid]).V::form('session_cancel_occurrence','','Einzeltermin absagen',['id'=>$id,'occurrence'=>$oid],true);
+            elseif($o['cancelled'])$summary.=V::badge('Abgesagt');
+            else $summary.=V::badge('Abgelaufen');
+            if(!$future&&!$o['cancelled']&&$b->getTimestamp()<=time()&&$status==='planned'&&$s->enabled('reports')){
+                $report=$s->one('SELECT received_at FROM open_session_reports WHERE occurrence_id=?',[$oid]);
+                $summary.='<p>'.($report?'Anwesenheitsbericht importiert.':'Kein Anwesenheitsbericht vorhanden.').'</p>';
+                if($s->enabled('integrations')&&$s->graph&&$s->graph->mapped((int)$r['advisor_id'])&&$cfg['link']!=='')$summary.=V::form('session_attendance','','Microsoft-Anwesenheitsbericht abrufen',['id'=>$id,'occurrence'=>$oid]);
+                $summary.='<a class="button" href="?page=reports&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">Zur Auswertung</a>';
+            }
+            return V::panel('Einzeltermin bearbeiten','<div id="session-occurrence-fields">'.$summary.'</div>',$back.$series);
+        }
+        $past=$r&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]);$individual=$r&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND individually_edited=1 LIMIT 1',[$id]);
         if(!$types||!$pages)return V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>',$back);
-        $fields=V::select('type','Sprechstundentyp',[''=>'Bitte auswählen']+$types,$type).V::select('landing_id','Landingpage',[''=>'Bitte auswählen']+$pages,$page).V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$status).OpenConsultation::fields($s,['open'=>$cfg],true);
-        $h=V::panel($id?'Sprechstunde bearbeiten':'Neue Sprechstunde planen',$past?'<p>Begonnene Serien bleiben für Auswertungen erhalten. Zukünftige Termine können unten abgesagt werden.</p>':V::editorForm('sessions','session_save',$fields,'Speichern',['id'=>$id]),$back);
+        $selected=$r?array_map('intval',array_column($s->rows('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$id]),'topic_id')):[];
+        if(is_array($posted))$selected=is_array($posted['topics']??null)?array_map('intval',array_filter($posted['topics'],'is_string')):[];
+        $topicFields='';foreach($s->rows('SELECT id,name FROM consultation_topics WHERE organization_id=? AND active=1 ORDER BY name',[$s->org]) as $t)$topicFields.='<label class="check"><input type="checkbox" name="topics[]" value="'.(int)$t['id'].'"'.(in_array((int)$t['id'],$selected,true)?' checked':'').'> '.V::e($t['name']).'</label>';
+        $fields=V::select('type','Sprechstundentyp',[''=>'Bitte auswählen']+$types,$type).V::select('landing_id','Landingpage',[''=>'Bitte auswählen']+$pages,$page).V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$status).($topicFields?'<fieldset class="form-wide"><legend>Beratungsthemen</legend>'.$topicFields.'</fieldset>':'').OpenConsultation::fields($s,['open'=>$cfg],true);
+        $h=V::panel($id?'Sprechstunde bearbeiten':'Neue Sprechstunde planen',($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten. Zukünftige Termine können unten abgesagt werden.</p>':V::editorForm('sessions','session_save',$fields,'Speichern',['id'=>$id]),$back);
         if($id){
             $rows=[];
             foreach($s->rows('SELECT id,local_date,starts_at,ends_at,cancelled FROM open_session_occurrences WHERE plan_id=? ORDER BY starts_at',[$id]) as $o){
-                $future=strtotime($o['starts_at'].' UTC')>time();$rows[]=[V::e(self::displayDate($o['local_date'])),V::badge($o['cancelled']?'Abgesagt':($future?'Geplant':'Begonnen / vergangen')),$future&&!$o['cancelled']?V::form('session_cancel_occurrence','','Absagen',['id'=>$id,'occurrence'=>$o['id']],true):'–'];
+                $future=strtotime($o['starts_at'].' UTC')>time();$rows[]=[V::e(self::displayDate($o['local_date'])),V::badge($o['cancelled']?'Abgesagt':($future?'Geplant':'Begonnen / vergangen')),'<a class="button" href="?page=sessions&amp;edit='.$id.'&amp;occurrence='.$o['id'].'">Öffnen</a>'.($future&&!$o['cancelled']?V::form('session_cancel_occurrence','','Absagen',['id'=>$id,'occurrence'=>$o['id']],true):'')];
             }
             $h.=V::panel('Einzeltermine',V::table(['Datum','Status','Aktionen'],$rows),V::form('session_cancel','','Zukünftige Termine absagen',['id'=>$id],true).(!$past?V::form('session_delete','','Löschen',['id'=>$id],true):''));
         }

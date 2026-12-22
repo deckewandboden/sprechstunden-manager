@@ -79,7 +79,8 @@ final class GraphAvailability {
     }
     private static function http(string $url,array $headers,string $body):array {
         $curl=curl_init($url);$response='';
-        curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,CURLOPT_HTTPHEADER=>$headers,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>10,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_WRITEFUNCTION=>static function($ch,string $chunk)use(&$response){if(strlen($response)+strlen($chunk)>2000000)return 0;$response.=$chunk;return strlen($chunk);}]);
+        curl_setopt_array($curl,[CURLOPT_CUSTOMREQUEST=>$body===''?'GET':'POST',CURLOPT_HTTPHEADER=>$headers,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>10,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_WRITEFUNCTION=>static function($ch,string $chunk)use(&$response){if(strlen($response)+strlen($chunk)>2000000)return 0;$response.=$chunk;return strlen($chunk);}]);
+        if($body!=='')curl_setopt($curl,CURLOPT_POSTFIELDS,$body);
         try{
             if(curl_exec($curl)===false){
                 $errno=curl_errno($curl);
@@ -151,6 +152,44 @@ final class GraphAvailability {
         $format=static fn(\DateTimeImmutable $v)=>['dateTime'=>$v->setTimezone($utc)->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
         $response=($this->transport)('https://graph.microsoft.com/v1.0/users/'.rawurlencode($user).'/calendar/getSchedule',['Authorization: Bearer '.$this->accessToken(),'Content-Type: application/json','Prefer: outlook.timezone="UTC"'],json_encode(['schedules'=>[$mailbox],'startTime'=>$format($start),'endTime'=>$format($end),'availabilityViewInterval'=>5],JSON_THROW_ON_ERROR));
         $this->cache[$advisor]=[$start,$end,self::parse($response,$mailbox)];
+    }
+    /** GET-only artifact retrieval. Fixed Graph origin, bounded pagination, no token in URLs. */
+    private function graphCollection(string $url):array {
+        $items=[];$path=parse_url($url,PHP_URL_PATH);$visited=[];
+        for($page=0;$page<30;$page++){
+            if(!str_starts_with($url,'https://graph.microsoft.com/v1.0/')||parse_url($url,PHP_URL_PATH)!==$path||isset($visited[$url]))throw new GraphConnectionError('Ungültige Microsoft-Folgeseite.');
+            $visited[$url]=true;
+            $r=($this->transport)($url,['Authorization: Bearer '.$this->accessToken(),'Accept: application/json'],'');
+            if(!isset($r['value'])||!is_array($r['value'])||!array_is_list($r['value']))throw new GraphConnectionError('Microsoft-Anwesenheitsdaten sind unvollständig.');
+            foreach($r['value'] as $item){if(!is_array($item))throw new GraphConnectionError('Ungültige Microsoft-Anwesenheitsdaten.');$items[]=$item;if(count($items)>10000)throw new GraphConnectionError('Anwesenheitsbericht überschreitet die Verarbeitungsgrenze.');}
+            if(!isset($r['@odata.nextLink']))return $items;
+            if(!is_string($r['@odata.nextLink']))throw new GraphConnectionError('Ungültige Microsoft-Folgeseite.');
+            $url=$r['@odata.nextLink'];
+        }
+        throw new GraphConnectionError('Microsoft-Anwesenheitsbericht ist nicht vollständig abrufbar.');
+    }
+    public function attendance(int $advisor,string $join,\DateTimeImmutable $start,\DateTimeImmutable $end):array {
+        if($this->configurationError||!$this->mapped($advisor))throw new GraphConnectionError('Kein prüfbarer Microsoft-Graph-Zugang für diesen Gastgeber.');
+        if($this->aggregate)return $this->delegates[$advisor]->attendance($advisor,$join,$start,$end);
+        $user=$this->config['mailbox_users'][$advisor]??'';
+        if(!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD',$user))throw new GraphConnectionError('Für Teams-Anwesenheit die Entra-Objekt-ID des Organisators im Beraterprofil hinterlegen.');
+        $join=OpenConsultation::url($join);
+        if($join==='')throw new GraphConnectionError('Teams-Besprechungslink fehlt.');
+        $base='https://graph.microsoft.com/v1.0/users/'.rawurlencode($user).'/onlineMeetings';
+        $meetings=$this->graphCollection($base.'?%24filter='.rawurlencode("JoinWebUrl eq '".str_replace("'","''",$join)."'"));
+        if(count($meetings)!==1||!is_string($meetings[0]['id']??null)||$meetings[0]['id']==='')throw new GraphConnectionError('Teams-Besprechung nicht eindeutig gefunden.');
+        $meeting=$meetings[0]['id'];$url=$base.'/'.rawurlencode($meeting).'/attendanceReports';
+        $matches=[];
+        foreach($this->graphCollection($url) as $report){
+            if(!is_string($report['id']??null)||$report['id']===''||!is_string($report['meetingStartDateTime']??null)||!is_string($report['meetingEndDateTime']??null))throw new GraphConnectionError('Microsoft-Anwesenheitsbericht enthält keine eindeutigen Zeitdaten.');
+            try{$a=new \DateTimeImmutable($report['meetingStartDateTime']);$b=new \DateTimeImmutable($report['meetingEndDateTime']);}catch(\Exception){throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');}
+            if($a>=$b)throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');
+            if($a<$end&&$b>$start)$matches[]=[$report['id'],$a,$b];
+        }
+        if(count($matches)!==1)throw new GraphConnectionError(!$matches?'Noch kein passender Anwesenheitsbericht verfügbar.':'Mehrere Anwesenheitsberichte überlappen den Termin. Keine automatische Zuordnung.');
+        [$report,$a,$b]=$matches[0];
+        $records=$this->graphCollection($url.'/'.rawurlencode($report).'/attendanceRecords');
+        return ['key'=>hash('sha256',$this->config['tenant_id']."\0".$meeting."\0".$report),'start'=>$a,'end'=>$b,'records'=>$records,'mailbox'=>strtolower($this->config['mailboxes'][$advisor])];
     }
     public function free(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
         if($start>=$end)return false;

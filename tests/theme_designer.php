@@ -291,7 +291,7 @@ denied(fn()=>$O::delete($s,$copied),'type with associated landing protected');
 $copiedPage=(int)$s->one('SELECT id FROM landing_page_records WHERE type_id=?',[$copied])['id'];$c->act('landing_delete',['id'=>(string)$copiedPage]);
 $O::delete($s,$copied);ck(!$s->one('SELECT id FROM consultation_types WHERE id=?',[$copied]),'copy deleted with landing data');
 denied(fn()=>$O::delete($s,$demoId),'published type protected');
-$demoPage=(int)$s->one('SELECT id FROM landing_page_records WHERE type_id=?',[$demoId])['id'];$c->act('landing_unpublish',['id'=>(string)$demoPage]);$c->act('landing_delete',['id'=>(string)$demoPage]);
+$demoPage=(int)$s->one('SELECT id FROM landing_page_records WHERE type_id=?',[$demoId])['id'];$c->act('landing_unpublish',['id'=>(string)$demoPage]);denied(fn()=>$c->act('landing_delete',['id'=>(string)$demoPage]),'planned sessions protected from landing deletion');foreach($s->rows('SELECT id FROM open_session_plans WHERE page_id=?',[$demoPage]) as $plan)(new \SprechstundenManager\OpenSessionPlans($s))->remove((int)$plan['id'],'delete');$c->act('landing_delete',['id'=>(string)$demoPage]);
 denied(fn()=>$O::delete($s,$demoId),'publication history preserved after page deletion');
 ck((bool)$s->one('SELECT id FROM users WHERE id=?',[$s->actor()]),'existing login survives demo deletion');
 session_destroy();

@@ -1,0 +1,53 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,OpenSessionPlans,OpenSessionAttendance,GraphAvailability,GraphConnectionError,ConsultationTypes,Users,Reporting};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+$n=0;function ck($v,$msg){global $n;if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.(++$n).' '.$msg.PHP_EOL;}
+function deny(callable $f,string $msg){try{$f();}catch(InvalidArgumentException|PortalDenied|GraphConnectionError){ck(true,$msg);return;}throw new RuntimeException('FAIL accepted '.$msg);}
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Attendance CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
+$a=Users::create($db,$org,'attendance-ci-admin@example.invalid','CI-open-only-password-123!','administrator');
+$v=Users::create($db,$org,'attendance-ci-viewer@example.invalid','CI-open-only-password-123!','viewer');
+$make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'test@example.invalid','roles'=>PortalAuth::roles($db,$id),'session_version'=>PortalAuth::version($db,$id)]);
+$s=$make($a);$s->setModules(PortalStore::MODULES);
+$c=new PortalController($s);$c->act('profile',['id'=>(string)$a,'name'=>'Host CI','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$type=ConsultationTypes::create($db,$org,'Attendance CI',60);
+$yesterday=new DateTimeImmutable('yesterday',new DateTimeZone('Europe/Berlin'));$date=$yesterday->format('Y-m-d');$next=$yesterday->modify('-1 day')->format('Y-m-d');
+$link='https://teams.microsoft.com/l/meetup-join/mock-only';
+$base=['title'=>'Attendance page','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']];
+$fields=['enabled'=>'1','host'=>(string)$a,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>$link,'exceptions'=>''];
+$page=$s->saveLanding($type,$base+['open_settings'=>$fields],true,0);
+$page2=$s->saveLanding($type,$base+['open_settings'=>array_replace($fields,['first'=>$next,'last'=>$next])],true,0);
+$ids=$s->rows('SELECT o.id,o.starts_at,o.ends_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? ORDER BY o.starts_at',[$org]);
+$reportFor=fn($i)=>['id'=>'report-'.$i,'meetingStartDateTime'=>PortalStore::fromUtc($ids[$i]['starts_at'])->format(DATE_ATOM),'meetingEndDateTime'=>PortalStore::fromUtc($ids[$i]['ends_at'])->format(DATE_ATOM)];
+$reports=[$reportFor(0),$reportFor(1)];
+$records=[['id'=>'organizer','role'=>'Organizer','emailAddress'=>'host@example.invalid','identity'=>['displayName'=>'Host'],'totalAttendanceInSeconds'=>3600],['id'=>'visitor','role'=>'Attendee','emailAddress'=>'person@example.invalid','identity'=>['displayName'=>'CI Participant'],'totalAttendanceInSeconds'=>1200],['id'=>'anonymous','role'=>'Attendee','emailAddress'=>'','identity'=>['displayName'=>'Guest'],'totalAttendanceInSeconds'=>600],['id'=>'duplicate','role'=>'Attendee','emailAddress'=>'PERSON@example.invalid','identity'=>['displayName'=>'CI Participant'],'totalAttendanceInSeconds'=>400]];
+$config=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture-only','mailboxes'=>[$a=>'host@example.invalid'],'mailbox_users'=>[$a=>'00000000-0000-0000-0000-000000000003']];
+$requests=[];$ambiguous=false;$evil=false;
+$s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$requests,$reports,$records,&$ambiguous,&$evil){
+    $requests[]=[$url,$body];
+    if(str_starts_with($url,'https://login.microsoftonline.com/'))return ['access_token'=>'mock-only'];
+    if(str_contains($url,'?%24filter='))return ['value'=>[['id'=>'meeting']]];
+    if(str_ends_with($url,'/attendanceReports'))return ['value'=>$ambiguous?[$reports[0],array_replace($reports[0],['id'=>'ambiguous']),$reports[1]]:$reports];
+    if(str_ends_with($url,'/attendanceRecords'))return $evil?['value'=>$records,'@odata.nextLink'=>'https://example.invalid/steal']:['value'=>$records];
+    throw new RuntimeException('Unexpected mocked URI');
+});
+$r=new Reporting($s);$f=['from'=>$next,'until'=>$date];
+ck($r->data($f)['sessions']['total']['missing']===2,'missing reports not zero attendees');
+$att=new OpenSessionAttendance($s);
+$ambiguous=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'ambiguous overlapping reports fail closed');$ambiguous=false;
+$evil=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'foreign pagination denied');$evil=false;
+ck($att->fetch((int)$ids[0]['id'])===3,'organizer excluded from report');
+ck($att->fetch((int)$ids[1]['id'])===3,'reused meeting link matched to correct occurrence');
+ck($att->fetch((int)$ids[1]['id'])===3,'same report import idempotent');
+$d=$r->data($f)['sessions'];
+ck($d['total']['reports']===2&&$d['total']['missing']===0&&$d['total']['participations']===4&&$d['total']['identified']===1,'distinct email per meeting; repeat guests not merged');
+ck(count($d['participants'])===3,'one recurring identified participant and two anonymous guests');
+ck(!str_contains($r->csv('sessions',$f),'person@example.invalid'),'aggregate export excludes personal attendee data');
+ck((new Reporting($make($v)))->data($f)['sessions']['participants']===[],'viewer sees aggregates only');
+deny(fn()=>(new OpenSessionAttendance($make($v)))->fetch((int)$ids[0]['id']),'viewer cannot retrieve attendance');
+foreach($requests as [$url,$body])if(str_starts_with($url,'https://graph.microsoft.com/'))ck($body==='','artifact requests are GET only');
+ck(str_contains($r->render($f),'CI Participant'),'administrator participant history displayed');
+echo "Attendance: $n checks PASS\n";
