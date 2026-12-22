@@ -305,12 +305,12 @@ final class PortalStore {
         $id=$this->id();if($buffer)$this->run('INSERT INTO slot_buffers(slot_id,minutes) VALUES(?,?)',[$id,$buffer]);$this->audit('slot.created','slot',$id);return $id;
     }
     public function createSlot(int $type,int $advisor,string $start):int {
-        $this->requireModule('calendar');return $this->transaction(function()use($type,$advisor,$start){$this->requireModule('calendar');return $this->insertSlot($type,$advisor,$this->local($start));});
+        $this->requireModule('appointments');$this->requireModule('calendar');return $this->transaction(function()use($type,$advisor,$start){$this->requireModule('appointments');$this->requireModule('calendar');return $this->insertSlot($type,$advisor,$this->local($start));});
     }
     public function series(int $type,int $advisor,string $start,string $until,int $weeks):int {
-        $this->requireModule('calendar');
+        $this->requireModule('appointments');$this->requireModule('calendar');
         return $this->transaction(function()use($type,$advisor,$start,$until,$weeks){
-            $this->requireModule('calendar');$this->advisorScope($advisor);$this->type($type,true);
+            $this->requireModule('appointments');$this->requireModule('calendar');$this->advisorScope($advisor);$this->type($type,true);
             $a=$this->local($start);$end=$this->local($until.'T23:59');
             if($weeks<1||$weeks>12||$end<$a||$end->getTimestamp()-$a->getTimestamp()>183*86400)throw new \InvalidArgumentException('Serie: höchstens sechs Monate und Intervall 1–12 Wochen.');
             $this->run('INSERT INTO session_series(organization_id,type_id,advisor_id,start_date,end_date,local_time,interval_weeks) VALUES(?,?,?,?,?,?,?)',[$this->org,$type,$advisor,$a->format('Y-m-d'),$end->format('Y-m-d'),$a->format('H:i'),$weeks]);
@@ -381,18 +381,18 @@ final class PortalStore {
         $this->audit('slot.'.$kind,'slot',(int)$r['id']);
     }
     public function transfer(int $slot,int $target):void {
-        $this->requireRole('administrator');$this->requireModule('calendar');
+        $this->requireRole('administrator');$this->requireModule('appointments');$this->requireModule('calendar');
         $this->transaction(function()use($slot,$target){
-            $this->requireModule('calendar');
+            $this->requireModule('appointments');$this->requireModule('calendar');
             $r=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND id=? AND status<>'cancelled' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$slot])??throw new \InvalidArgumentException('Termin nicht verfügbar.');
             if((int)$r['advisor_id']===$target)throw new \InvalidArgumentException('Bereits diesem Berater zugeordnet.');
             $this->moveLocked($r,$target,self::fromUtc($r['starts_at']),self::fromUtc($r['ends_at']),'transferred');
         });
     }
     public function reschedule(int $id,string $newStart):void {
-        $this->requireModule('calendar');
+        $this->requireModule('appointments');$this->requireModule('calendar');
         $this->transaction(function()use($id,$newStart){
-            $this->requireModule('calendar');
+            $this->requireModule('appointments');$this->requireModule('calendar');
             $r=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND id=? AND status<>'cancelled' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$id])??throw new \InvalidArgumentException('Termin nicht verfügbar.');
             $advisor=(int)$r['advisor_id'];$this->advisorScope($advisor);
             $start=$this->local($newStart);$seconds=self::fromUtc($r['ends_at'])->getTimestamp()-self::fromUtc($r['starts_at'])->getTimestamp();
@@ -402,9 +402,9 @@ final class PortalStore {
     }
     /** Generate a day's contiguous time windows; overlaps either fail atomically or are explicitly skipped. */
     public function generateDay(int $type,int $advisor,string $date,string $from,string $to,bool $skip=false):int {
-        $this->requireModule('calendar');$this->advisorScope($advisor);
+        $this->requireModule('appointments');$this->requireModule('calendar');$this->advisorScope($advisor);
         return $this->transaction(function()use($type,$advisor,$date,$from,$to,$skip){
-            $this->requireModule('calendar');$this->advisorScope($advisor);
+            $this->requireModule('appointments');$this->requireModule('calendar');$this->advisorScope($advisor);
             $a=$this->local($date.'T'.$from);$b=$this->local($date.'T'.$to);
             if($a>=$b||$a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400)throw new \InvalidArgumentException('Ungültiger Zeitraum.');
             $minutes=(int)$this->type($type,true)['duration_minutes'];$policy=new BookingPolicy($this);$buffer=$policy->get($type)['buffer_minutes'];$n=0;

@@ -31,6 +31,11 @@ await page.locator('input[name=email]').fill('webadmin@example.invalid');
 await page.locator('input[name=password]').fill('CI-web-only-password-123!');
 await page.locator('form:has(input[name=action][value=login]) button.save').click();
 await page.locator('.app-shell').waitFor();
+assert.equal(await page.locator('.dn-tree-toggle').getAttribute('aria-expanded'),'false');
+assert.equal(await page.locator('#dn-org-nav').isVisible(),false);
+await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#dn-org-nav').isVisible(),true);
+await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#dn-org-nav').isVisible(),false);
+
 const routes=new Set(await page.locator('.app-shell nav a[href*="?page="]').evaluateAll(as=>as.map(a=>a.getAttribute('href'))));
 for (const r of ['?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new'])routes.add(r);
 for(const scheme of ['light','dark']){
@@ -61,7 +66,7 @@ for(const scheme of ['light','dark']){
      }
      for(const form of document.querySelectorAll('.report-filter')){
        const fields=[...form.querySelectorAll('select,.r52-date-display,input[type=date],.report-filter-actions button,.report-filter-actions a')].filter(visible);
-       if(innerWidth>=1366&&fields.length&&Math.max(...fields.map(e=>r(e).bottom))-Math.min(...fields.map(e=>r(e).bottom))>t)out.push('report filter baseline not aligned');
+       if(innerWidth>=1366&&fields.length&&Math.max(...fields.map(e=>r(e).bottom))-Math.min(...fields.map(e=>r(e).bottom))>t)out.push('report filter baseline not aligned: '+JSON.stringify(fields.map(e=>[e.className,e.name,r(e).bottom])));
        for(const field of fields){const f=r(field),p=r(form);if(f.left<p.left-t||f.right>p.right+t)out.push('report filter overflow');}
      }
      return out;

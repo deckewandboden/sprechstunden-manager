@@ -55,3 +55,13 @@ deny(fn()=>$s->book($type,$b,$email,'CI Contact',false),'same contact cannot boo
 ck($s->book($type,$c2,$email,'CI Contact',false)>0,'non-overlapping contact booking succeeds');
 $s->cancelSlot($b,'CI release slot');
 deny(fn()=>$s->reschedule($c2,$date.'T15:00'),'reschedule cannot double-book contact');
+
+$s->setModule('appointments',false);
+ck($s->enabled('calendar')&&!$s->enabled('appointments'),'calendar remains independent of appointment module');
+deny(fn()=>$s->createSlot($type,$advisor,$date.'T16:00'),'disabled appointments deny slot creation');
+deny(fn()=>$s->series($type,$advisor,$date.'T16:00',$date,1),'disabled appointments deny series');
+deny(fn()=>$s->generateDay($type,$advisor,$date,'16:00','17:00'),'disabled appointments deny generation');
+deny(fn()=>$s->reschedule($c2,$date.'T16:30'),'disabled appointments deny rescheduling');
+deny(fn()=>$s->transfer($c2,$advisor),'disabled appointments deny transfer');
+ck(!str_contains((new SprechstundenManager\CalendarWorkspace($s))->render($date),'?page=bookings#slot-'),'inactive appointment module leaves reservations read-only in calendar');
+$s->setModule('appointments',true);
