@@ -55,13 +55,13 @@ final class OpenConsultation {
         }
         return $items;
     }
-    public static function reserved(PortalStore $s,int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $excludePage=0):bool {
+    public static function reserved(PortalStore $s,?int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $excludePage=0):bool {
         $zone=$s->organization()['timezone'];
         foreach($s->rows('SELECT id,draft_json,published_json FROM landing_page_records WHERE organization_id=? AND id<>?',[$s->org,$excludePage]) as $row){
             foreach(['draft_json','published_json'] as $source){
                 if(empty($row[$source]))continue;
                 $content=json_decode($row[$source],true,16,JSON_THROW_ON_ERROR);$cfg=$content['open']??null;
-                if(!$cfg||(int)$cfg['host']!==$advisor)continue;
+                if(!$cfg||($advisor!==null&&(int)$cfg['host']!==$advisor))continue;
                 foreach(self::occurrences($cfg,$zone) as [$a,$b])if($start<$b&&$end>$a)return true;
             }
         }
@@ -75,6 +75,7 @@ final class OpenConsultation {
         foreach(self::occurrences($cfg,$zone) as [$a,$b]){
             if($b<=$now)continue;
             if(self::reserved($s,$advisor,$a,$b,$pageId))throw new \InvalidArgumentException('Berater bereits für eine andere Sprechstunde eingeplant: '.$a->format('d.m.Y H:i'));
+            if($s->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>? LIMIT 1',[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Sprechstunde kollidiert mit einer Sperrzeit: '.$a->format('d.m.Y H:i'));
             if($s->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Berater hat bereits ein reserviertes Beratungszeitfenster: '.$a->format('d.m.Y H:i'));
         }
     }

@@ -108,6 +108,7 @@ final class PortalStore {
         $this->transaction(function()use($id,$active){
             if(!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Benutzer fehlt.');
             if(!$active){
+                if(OpenConsultation::reserved($this,$id,new \DateTimeImmutable('now',new \DateTimeZone('UTC')),new \DateTimeImmutable('2101-01-02',new \DateTimeZone('UTC'))))throw new \InvalidArgumentException('Zuerst künftige Sprechstunden bearbeiten.');
                 if($id===$this->actor())throw new \InvalidArgumentException('Eigenes Konto kann nicht deaktiviert werden.');
                 if(!$this->one("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.organization_id=? AND u.active=1 AND u.id<>? AND r.code='administrator' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Letzter Administrator.');
                 if($this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Zuerst künftige Termine bearbeiten.');
@@ -138,6 +139,7 @@ final class PortalStore {
         if(!in_array($role,['administrator','advisor','editor','viewer'],true))throw new \InvalidArgumentException('Ungültige Rolle.');
         $this->transaction(function()use($id,$role){
             if($id===$this->actor()||!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Eigenes oder unbekanntes Konto.');
+            if(!in_array($role,['administrator','advisor'],true)&&OpenConsultation::reserved($this,$id,new \DateTimeImmutable('now',new \DateTimeZone('UTC')),new \DateTimeImmutable('2101-01-02',new \DateTimeZone('UTC'))))throw new \InvalidArgumentException('Künftige Sprechstunden zuerst einem anderen Gastgeber zuweisen.');
             if($role!=='advisor'&&$this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Künftige Termine zuerst bearbeiten.');
             if($role!=='advisor'&&$this->one("SELECT q.id FROM questions q JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND a.advisor_id=? AND q.status<>'closed' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Offene Fragen zuerst übertragen oder abschließen.');
             $this->run('INSERT INTO roles(code) VALUES(?) ON DUPLICATE KEY UPDATE id=id',[$role]);
@@ -284,6 +286,7 @@ final class PortalStore {
             $a=$this->local($start);$b=$this->local($end);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Intervall.');
             $args=[$this->org,self::utc($b),self::utc($a)];$scope='';if($advisor!==null){$scope=' AND sl.advisor_id=?';$args[]=$advisor;}
             if($this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>?".$scope.' LIMIT 1',$args))throw new \InvalidArgumentException('Bestehende Termine zuerst stornieren.');
+            if(OpenConsultation::reserved($this,$advisor,$a,$b))throw new \InvalidArgumentException('Bestehende Sprechstunden zuerst verschieben oder absagen.');
             $this->run('INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,?,?)',[$this->org,$advisor,self::utc($a),self::utc($b),$kind,$label]);
             $id=$this->id();$this->audit('block.created','calendar_block',$id);return $id;
         });
@@ -439,6 +442,7 @@ final class PortalStore {
                 $old=$this->one("SELECT id,label FROM calendar_blocks WHERE organization_id=? AND advisor_id IS NULL AND kind='holiday' AND starts_at=? AND ends_at=?",[$this->org,$from,$to]);
                 if($old){if($old['label']===$label)continue;throw new \InvalidArgumentException('Feiertag bereits mit anderer Bezeichnung vorhanden.');}
                 if($this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$this->org,$to,$from]))throw new \InvalidArgumentException('Feiertag kollidiert mit Termin. Import vollständig zurückgesetzt.');
+                if(OpenConsultation::reserved($this,null,$a,$b))throw new \InvalidArgumentException('Feiertag kollidiert mit Sprechstunde. Import vollständig zurückgesetzt.');
                 $this->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,NULL,?,?,'holiday',?)",[$this->org,$from,$to,$label]);
                 $this->audit('holiday.imported','calendar_block',$this->id());$n++;
             }return $n;

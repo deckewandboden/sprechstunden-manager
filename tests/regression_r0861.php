@@ -36,6 +36,15 @@ $date=(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->modify
 foreach([$advisor,$other] as $u)$s->addHours($u,1,'09:00','17:00');
 $fields=['enabled'=>'1','host'=>(string)$advisor,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>''];
 $plan=$s->saveLanding($type,$base+['open_settings'=>$fields],false,0);
+deny(fn()=>$s->addBlock($advisor,$date.'T11:30',$date.'T12:30','absence','CI absence'),'absence cannot overlap open session');
+deny(fn()=>$s->addBlock(null,$date.'T10:00',$date.'T12:00','holiday','CI holiday'),'organization block cannot overlap open session');
+deny(fn()=>$s->importHolidays($date.';CI holiday'),'holiday import cannot overlap open session');
+$block=$s->addBlock($advisor,$date.'T12:00',$date.'T13:00','absence','CI adjacent absence');
+deny(fn()=>$s->saveLanding($type,$base+['open_settings'=>array_replace($fields,['start'=>'12:00','end'=>'13:00'])],false,$plan),'open session cannot overlap existing absence');
+$s->removeBlock($block);
+deny(fn()=>$s->changeRole($advisor,'editor'),'host with future open session cannot lose role');
+deny(fn()=>$s->setUser($advisor,false),'host with future open session cannot be deactivated');
+
 deny(fn()=>$s->saveLanding($type,$base+['open_settings'=>$fields],false,0),'second page cannot reserve same advisor and time');
 deny(fn()=>$s->createSlot($type,$advisor,$date.'T11:00'),'draft open session blocks personal slot');
 deny(fn()=>$s->createSlot($type,$advisor,$date.'T10:45'),'partial overlap blocked');
