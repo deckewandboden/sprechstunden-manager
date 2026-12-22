@@ -46,10 +46,9 @@ final class SessionWorkspace {
             foreach(['host','first','last','start','end','repeat','format','place','link'] as $k)$cfg[$k]=is_string($posted['open_'.$k]??null)?$posted['open_'.$k]:'';
             $cfg['exceptions']=preg_split('/[\s,;]+/',is_string($posted['open_exceptions']??null)?$posted['open_exceptions']:'',-1,PREG_SPLIT_NO_EMPTY);
         }
-        $back='<a class="button" href="?page='.($mine?'my_sessions':'sessions').'">Zurück zur Übersicht</a>';
         if(!$s->role('administrator')){
             $rows=array_values(array_filter($this->events(true),fn($e)=>$e['id']===$id));
-            return V::panel('Termine der Sprechstunde',self::table($rows,$s),$back);
+            return V::panel('Termine der Sprechstunde',self::table($rows,$s));
         }
         if($id&&!empty($filters['occurrence'])){
             $oid=PortalStore::positive($filters['occurrence']);
@@ -69,7 +68,7 @@ final class SessionWorkspace {
                 if($report)$summary.=V::form('session_attendance_delete','','Anwesenheitsbericht löschen',['id'=>$id,'occurrence'=>$oid],true);
                 $summary.='<a class="button" href="?page=reports&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">Zur Auswertung</a>';
             }
-            $detail=V::panel('Einzeltermin bearbeiten','<div id="session-occurrence-fields">'.$summary.'</div>',$back.$series);
+            $detail=V::panel('Einzeltermin bearbeiten','<div id="session-occurrence-fields">'.$summary.'</div>',$series);
             if(isset($report)&&$report){
                 $seen=[];$attendees=[];
                 foreach($s->rows('SELECT record_key,participant_key,display_name,email FROM open_session_attendees WHERE occurrence_id=? ORDER BY display_name,record_key',[$oid]) as $at){
@@ -81,12 +80,12 @@ final class SessionWorkspace {
             return $detail;
         }
         $past=$r&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]);$individual=$r&&(!empty($cfg['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND individually_edited=1 LIMIT 1',[$id]));
-        if(!$types||!$pages)return V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>',$back);
+        if(!$types||!$pages)return V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>');
         $selected=$r?array_map('intval',array_column($s->rows('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$id]),'topic_id')):[];
         if(is_array($posted))$selected=is_array($posted['topics']??null)?array_map('intval',array_filter($posted['topics'],'is_string')):[];
         $topicFields='';foreach($s->rows('SELECT id,name FROM consultation_topics WHERE organization_id=? AND active=1 ORDER BY name',[$s->org]) as $t)$topicFields.='<label class="check"><input type="checkbox" name="topics[]" value="'.(int)$t['id'].'"'.(in_array((int)$t['id'],$selected,true)?' checked':'').'> '.V::e($t['name']).'</label>';
         $fields=V::select('type','Sprechstundentyp',[''=>'Bitte auswählen']+$types,$type).V::select('landing_id','Landingpage',[''=>'Bitte auswählen']+$pages,$page).V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$status).($topicFields?'<fieldset class="form-wide"><legend>Beratungsthemen</legend>'.$topicFields.'</fieldset>':'').OpenConsultation::fields($s,['open'=>$cfg],true);
-        $h=V::panel($id?'Sprechstunde bearbeiten':'Neue Sprechstunde planen',($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten. Zukünftige Termine können unten abgesagt werden.</p>':V::editorForm('sessions','session_save',$fields,'Speichern',['id'=>$id]),$back);
+        $h=V::panel($id?'Sprechstunde bearbeiten':'Neue Sprechstunde planen',($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten. Zukünftige Termine können unten abgesagt werden.</p>':V::editorForm('sessions','session_save',$fields,'Speichern',['id'=>$id]));
         if($id){
             $rows=[];
             foreach($s->rows('SELECT id,local_date,starts_at,ends_at,cancelled FROM open_session_occurrences WHERE plan_id=? ORDER BY starts_at',[$id]) as $o){
