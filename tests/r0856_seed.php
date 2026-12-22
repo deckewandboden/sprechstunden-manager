@@ -24,6 +24,7 @@ $first=new DateTimeImmutable('next monday',new DateTimeZone('UTC'));
 $draft=['title'=>'Offene KI-Sprechstunde','intro'=>'CI Referenztext, Fragen zu KI und Automatisierung.','lead'=>'Wir nehmen uns Zeit für Sie.','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment','advisors','questions'],'open_settings'=>['enabled'=>'1','host'=>(string)$admin,'first'=>$first->format('Y-m-d'),'last'=>$first->modify('+12 weeks')->format('Y-m-d'),'start'=>'11:00','end'=>'12:00','repeat'=>'weekly','format'=>'online','place'=>'','link'=>'','exceptions'=>'']];
 $t=ConsultationTypes::create($db,$org,'Offene KI-Sprechstunde',60);
 $pid=$s->saveLanding($t,$draft,true,0);
+unset($draft['open_settings']); // Other drafts have no independent calendar reservation.
 foreach(['Offene Cybersicherheits-Sprechstunde','Offene ERP-Sprechstunde'] as $name){
  $id=ConsultationTypes::create($db,$org,$name,60);
  $s->saveLanding($id,array_replace($draft,['title'=>$name]),false,0);

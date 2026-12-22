@@ -44,6 +44,40 @@ final class OpenConsultation {
         }
         return compact('host','first','last','start','end','format','place','link','exceptions')+['repeat'=>$f['repeat']];
     }
+    /** Raw reservations are independent of publication and current host availability.
+     * Date comparisons are local; overlap comparisons use absolute instants. */
+    public static function occurrences(array $cfg,string $zone):array {
+        $items=[];
+        for($d=new \DateTimeImmutable(self::date($cfg['first']),new \DateTimeZone('UTC'));$d->format('Y-m-d')<=self::date($cfg['last']);$d=$d->modify('+7 days')){
+            $date=$d->format('Y-m-d');if(in_array($date,$cfg['exceptions']??[],true))continue;
+            $items[]=[CalendarRules::local($date,$cfg['start'],$zone),CalendarRules::local($date,$cfg['end'],$zone)];
+            if(($cfg['repeat']??'weekly')==='once')break;
+        }
+        return $items;
+    }
+    public static function reserved(PortalStore $s,int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $excludePage=0):bool {
+        $zone=$s->organization()['timezone'];
+        foreach($s->rows('SELECT id,draft_json,published_json FROM landing_page_records WHERE organization_id=? AND id<>?',[$s->org,$excludePage]) as $row){
+            foreach(['draft_json','published_json'] as $source){
+                if(empty($row[$source]))continue;
+                $content=json_decode($row[$source],true,16,JSON_THROW_ON_ERROR);$cfg=$content['open']??null;
+                if(!$cfg||(int)$cfg['host']!==$advisor)continue;
+                foreach(self::occurrences($cfg,$zone) as [$a,$b])if($start<$b&&$end>$a)return true;
+            }
+        }
+        return false;
+    }
+    /** Called under PortalStore's organization lock before save/publish/restore.
+     * No partial series write; cancelled slots do not reserve time. */
+    public static function assertUnoccupied(PortalStore $s,array $cfg,int $pageId):void {
+        if(!$s->db->inTransaction())throw new \LogicException('Organisationstransaktion erforderlich.');
+        $zone=$s->organization()['timezone'];$advisor=(int)$cfg['host'];$now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
+        foreach(self::occurrences($cfg,$zone) as [$a,$b]){
+            if($b<=$now)continue;
+            if(self::reserved($s,$advisor,$a,$b,$pageId))throw new \InvalidArgumentException('Berater bereits für eine andere Sprechstunde eingeplant: '.$a->format('d.m.Y H:i'));
+            if($s->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Berater hat bereits ein reserviertes Beratungszeitfenster: '.$a->format('d.m.Y H:i'));
+        }
+    }
     /** Returns the next non-excluded event, including an event already in progress. */
     public static function next(array $cfg,string $zone,?\DateTimeImmutable $now=null):?array {
         $now=$now??new \DateTimeImmutable('now',new \DateTimeZone('UTC'));

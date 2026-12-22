@@ -171,10 +171,10 @@ final class PortalController {
             if($catalog===array_key_exists($m,$values))continue;
             $configured=!empty($values[$m]);$effective=$s->enabled($m);$deps=Modules::DEPENDENCIES[$m]??[];
             $base=[V::e($names[$m]),V::e(implode(', ',array_map(fn($k)=>$names[$k]??$k,$deps))?:'–')];
-            $rows[]=$catalog?[...$base,V::form('module_add','','Hinzufügen',['module'=>$m])]:[...$base,V::badge($configured?'Aktiv':'Inaktiv'),V::badge($effective?'Verfügbar':($configured?'Voraussetzung fehlt':'Inaktiv')),V::form('module_toggle','',$configured?'Deaktivieren':'Aktivieren',['module'=>$m,'enabled'=>$configured?0:1],$configured).V::form('module_delete','','Löschen',['module'=>$m],true,'Modul aus der Installation entfernen? Vorhandene Fach- und Konfigurationsdaten bleiben erhalten. Abhängige Module werden unverfügbar. Das Modul kann später erneut hinzugefügt werden.')];
+            $rows[]=$catalog?[...$base,V::form('module_add','','Hinzufügen',['module'=>$m])]:[...$base,V::badge($effective?'Aktiv':($configured?'Blockiert':'Inaktiv')),V::badge($effective?'Verfügbar':($configured?'Fehlt: '.implode(', ',array_map(fn($k)=>$names[$k]??$k,array_filter(Modules::missing($values,$m),fn($k)=>$k!==$m))):'Inaktiv')),V::form('module_toggle','',$effective?'Deaktivieren':($configured?'Voraussetzungen aktivieren':'Aktivieren'),['module'=>$m,'enabled'=>$effective?0:1],$effective).V::form('module_delete','','Löschen',['module'=>$m],true,'Modul aus der Installation entfernen? Vorhandene Fach- und Konfigurationsdaten bleiben erhalten. Abhängige Module werden unverfügbar. Das Modul kann später erneut hinzugefügt werden.')];
         }
         if($catalog)return V::panel('Verfügbare Module',V::table(['Modul','Voraussetzungen','Aktionen'],$rows));
-        return V::panel('Module','<p>Abhängigkeiten werden automatisch berücksichtigt. Beim Deaktivieren oder Entfernen bleiben vorhandene Daten erhalten.</p>'.V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows));
+        return V::panel('Module','<p>Beim Aktivieren werden fehlende Voraussetzungen ebenfalls aktiviert. Beim Deaktivieren oder Entfernen bleiben vorhandene Daten erhalten.</p>'.V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows));
     }
     private function users(array $filters=[]):string{
         $roles=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Auswertung'];
@@ -452,7 +452,14 @@ final class PortalController {
             }elseif($section==='questions'&&($designer||$s->enabled('questions'))){
                 $topic=$topics?V::select('topic','Beratungsthema',[0=>'Ohne Zuordnung']+V::options($topics)):'';
                 $h.=LandingReference::question($pageId,$d,$topic,$preview);
-            }elseif($preview)$h.=V::panel(LandingSections::LABELS[$section],'<p>Organisationsmodul deaktiviert.</p>');
+            }elseif($preview){
+                $module=match($section){'bookings'=>'appointments','reminders'=>'reminders','questions'=>'questions',default=>null};
+                $flags=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');
+                $missing=$module?Modules::missing($flags,$module):[];
+                if($section==='bookings'&&!$s->enabled('calendar'))$missing=array_values(array_unique([...$missing,...Modules::missing($flags,'calendar')]));
+                $labels=['consultations'=>'Sprechstunden','appointments'=>'Beratungstermine','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen','integrations'=>'Integrationen & Konnektoren','reports'=>'Auswertungen'];
+                $h.=V::panel(LandingSections::LABELS[$section],'<p>'.V::e($missing?'Nicht verfügbar. Fehlende Module: '.implode(', ',array_map(fn($k)=>$labels[$k]??$k,$missing)).'.':'Formular derzeit nicht verfügbar.').'</p>');
+            }
         }
         $company=Organization::settings($s->db,$s->org);
         $companyAddress=implode(' · ',array_filter([$s->organization()['name'],trim(($company['company_street']??'').' '.($company['company_house_number']??'')),trim(($company['company_postal_code']??'').' '.($company['company_city']??''))]));

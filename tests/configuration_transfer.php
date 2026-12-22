@@ -66,6 +66,8 @@ denied(fn()=>ConfigurationTransfer::validate($doc+['password'=>'forged']),'unexp
 $bad=$doc;$bad['organization']['timezone']='Invalid/Zone';denied(fn()=>ConfigurationTransfer::validate($bad),'invalid timezone rejected');
 $bad=$doc;$bad['branding']['primary_color']='javascript:1';denied(fn()=>ConfigurationTransfer::validate($bad),'invalid color rejected');
 $bad=$doc;$bad['branding']['unknown']='value';denied(fn()=>ConfigurationTransfer::validate($bad),'unexpected branding key rejected');
+$partial=ConfigurationTransfer::validate(array_replace($doc,['modules'=>['questions']]));
+ck($partial['modules']===['consultations','contacts','questions'],'import activates required modules only');
 $bad=$doc;$bad['modules'][]='integrations';denied(fn()=>ConfigurationTransfer::validate($bad),'forged integration activation rejected');
 $bad=$doc;$bad['modules'][]=$bad['modules'][0];denied(fn()=>ConfigurationTransfer::validate($bad),'duplicate module rejected');
 $bad=$doc;$bad['topics'][1]['ref']=$bad['topics'][0]['ref'];denied(fn()=>ConfigurationTransfer::validate($bad),'duplicate topic reference rejected');

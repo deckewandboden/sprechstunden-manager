@@ -1,7 +1,7 @@
-name: R08.58 independent quality gate
+name: R08.62 regression quality gate
 on:
   push:
-    branches: ['qa/r0858-integrated']
+    branches: ['qa/r0862-audit']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p /tmp/sm-regression
           rc=0
-          for name in foundation installer config security modules slots bookings questions calendar_rules calendar_boundaries contact_status booking_management organization_types users admin_view admin_controller portal graph_availability graph_setup delivery_formats advanced_workflows content_workflows booking_policies account_security reporting_monitor configuration_transfer code_audit theme_designer theme_fonts open_consultation acceptance_seed; do
+          for name in foundation installer config security modules slots bookings questions calendar_rules calendar_boundaries contact_status booking_management organization_types users admin_view admin_controller portal graph_availability graph_setup delivery_formats advanced_workflows content_workflows booking_policies account_security reporting_monitor configuration_transfer code_audit theme_designer theme_fonts open_consultation acceptance_seed regression_r0861; do
             if php "tests/$name.php" > "/tmp/sm-regression/$name.log" 2>&1; then echo "PASS $name"; else echo "FAIL $name"; cat "/tmp/sm-regression/$name.log"; rc=1; fi
           done
           exit "$rc"
@@ -61,6 +61,7 @@ jobs:
       - name: Node checks
         run: |
           node --check public/assets/portal.js
+          node --check tests/r0856_browser.cjs
           node tests/portal-logik.cjs
           node tests/farbprofile.cjs
       - name: MariaDB, executable package and browser

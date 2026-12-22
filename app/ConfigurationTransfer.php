@@ -70,6 +70,7 @@ final class ConfigurationTransfer {
         $modules=self::sequence($d['modules'],count(PortalStore::MODULES));
         foreach($modules as $m)if(!is_string($m)||!in_array($m,PortalStore::MODULES,true)||$m==='integrations')throw new \InvalidArgumentException('Unzulässiges Modul im Konfigurationspaket.');
         if(count(array_unique($modules))!==count($modules))throw new \InvalidArgumentException('Doppeltes Modul.');
+        $closure=[];foreach($modules as $m)$closure=array_merge($closure,Modules::activationPlan($m));$modules=array_values(array_unique($closure));
         $topics=[];$refs=[];$names=[];
         foreach(self::sequence($d['topics'],200) as $raw){
             $t=self::object($raw);self::fields($t,['ref','name','active']);

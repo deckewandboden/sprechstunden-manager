@@ -554,3 +554,13 @@ html[data-portal-palette] .workspace .primary-action{background:var(--primary);c
 /* Public page panel compatibility: no extra layout box. */
 html:not([data-portal-palette]) .panel-header,html:not([data-portal-palette]) .panel-header>div:first-child{display:contents}
 
+
+/* Report filters use the same bottom baseline; actions never occupy an isolated row on desktop. */
+html[data-portal-palette] .workspace .panel>.form.report-filter{grid-template-columns:repeat(4,minmax(0,1fr)) auto;align-items:end;gap:12px}
+html[data-portal-palette] .workspace .panel>.report-filter>label{align-self:end}
+html[data-portal-palette] .workspace .report-filter-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:1200px){
+ html[data-portal-palette] .workspace .panel>.form.report-filter{grid-template-columns:repeat(2,minmax(0,1fr))}
+ html[data-portal-palette] .workspace .report-filter-actions{grid-column:1/-1}
+}
+@media(max-width:650px){html[data-portal-palette] .workspace .panel>.form.report-filter{grid-template-columns:minmax(0,1fr)}}

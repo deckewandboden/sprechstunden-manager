@@ -69,7 +69,7 @@ final class OfferDemo {
             foreach($pages as $n=>$l){
                 $d=json_decode($l['draft_json'],true,16,JSON_THROW_ON_ERROR);
                 $d['title']=count($pages)===1?$name:mb_substr($d['title'].' – Kopie',0,190,'UTF-8');
-                if(isset($d['open']))$d['open']['link']='';
+                unset($d['open']); // A duplicate is content only, never another calendar reservation.
                 $s->run('INSERT INTO landing_page_records(organization_id,type_id,draft_json) VALUES(?,?,?)',[$s->org,$new,json_encode($d,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
             }
             $s->run('INSERT INTO type_topics(type_id,topic_id) SELECT ?,topic_id FROM type_topics WHERE type_id=?',[$new,$id]);

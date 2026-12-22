@@ -70,7 +70,7 @@ final class PortalStore {
     public function setModules(array $enabled):void {
         $this->requireRole('administrator');
         $this->transaction(function()use($enabled){
-            foreach($enabled as $code)if(!in_array($code,self::MODULES,true))throw new \InvalidArgumentException('Unbekanntes Modul.');
+            $requested=[];foreach($enabled as $code){if(!is_string($code)||!in_array($code,self::MODULES,true))throw new \InvalidArgumentException('Unbekanntes Modul.');$requested=array_merge($requested,Modules::activationPlan($code));}$enabled=array_values(array_unique($requested));
             foreach(self::MODULES as $code)$this->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled)',[$this->org,$code,(int)in_array($code,$enabled,true)]);
             $this->audit('modules.updated','organization',$this->org);
         });
@@ -80,7 +80,9 @@ final class PortalStore {
         if(!in_array($module,self::MODULES,true))throw new \InvalidArgumentException('Unbekanntes Modul.');
         $this->transaction(function()use($module,$enabled){
             if(!$this->one('SELECT module_code FROM organization_modules WHERE organization_id=? AND module_code=?',[$this->org,$module]))throw new \InvalidArgumentException('Modul zuerst hinzufügen.');
-            $this->run('UPDATE organization_modules SET enabled=? WHERE organization_id=? AND module_code=?',[(int)$enabled,$this->org,$module]);
+            if($enabled){
+                foreach(Modules::activationPlan($module) as $code)$this->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,1) ON DUPLICATE KEY UPDATE enabled=1',[$this->org,$code]);
+            }else $this->run('UPDATE organization_modules SET enabled=0 WHERE organization_id=? AND module_code=?',[$this->org,$module]);
             $this->audit('modules.updated','organization',$this->org);
         });
     }
@@ -174,6 +176,7 @@ final class PortalStore {
                 $open=OpenConsultation::validated($this,$draft['open_settings']);
                 if($open!==null)$clean['open']=$open;else unset($clean['open']);
             }
+            if(isset($clean['open'])&&($publish||array_key_exists('open_settings',$draft)))OpenConsultation::assertUnoccupied($this,$clean['open'],(int)$pageId);
             if(isset($clean['open'])&&$publish&&!OpenConsultation::host($this,(int)$clean['open']['host']))throw new \InvalidArgumentException('Bitte das öffentliche Profil des Gastgebers zuerst veröffentlichen.');
             $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if($pageId===0){
@@ -202,6 +205,7 @@ final class PortalStore {
                 foreach(['design','open'] as $k)if(isset($draft[$k]))$restored[$k]=$draft[$k];
                 $json=json_encode($restored,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);$type=(int)$current['type_id'];
             }
+            $candidate=json_decode($json,true,16,JSON_THROW_ON_ERROR);if(isset($candidate['open']))OpenConsultation::assertUnoccupied($this,$candidate['open'],$pageId);
             $this->run('UPDATE landing_page_records SET draft_json=?,type_id=? WHERE id=?',[$json,$type?:null,$pageId]);
             $this->audit('landing.draft_restored','landingpage',$pageId);
         });
@@ -238,6 +242,7 @@ final class PortalStore {
     }
     public function availability(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
         if(!$this->withinWorkingHours($advisor,$start,$end))return false;
+        if(OpenConsultation::reserved($this,$advisor,$start,$end))return false;
         if($this->enabled('integrations')&&$this->graph&&!$this->graph->free($advisor,$start,$end))return false;
         return !$this->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>? LIMIT 1',[$this->org,$advisor,self::utc($end),self::utc($start)]);
     }
@@ -356,10 +361,17 @@ final class PortalStore {
             return $n;
         });
     }
+    private function assertContactAvailable(int $contact,\DateTimeImmutable $start,\DateTimeImmutable $end,int $except=0):void {
+        if($this->one("SELECT b.id FROM bookings b JOIN consultation_slots x ON x.id=b.slot_id WHERE x.organization_id=? AND b.contact_id=? AND x.status='booked' AND x.id<>? AND x.starts_at<? AND x.ends_at>? LIMIT 1",[$this->org,$contact,$except,self::utc($end),self::utc($start)]))throw new \InvalidArgumentException('Der Kontakt hat bereits einen zeitgleichen Beratungstermin.');
+    }
     private function moveLocked(array $r,int $target,\DateTimeImmutable $start,\DateTimeImmutable $end,string $kind):void {
         $this->advisor($target);
         $policy=new BookingPolicy($this);$buffer=$policy->minutes((int)$r['id']);
         if($start->getTimestamp()<=time()||$start->getTimestamp()>time()+366*86400||!$policy->available($target,$start,$end,$buffer,(int)$r['id']))throw new \InvalidArgumentException('Vertretung oder Zeit inklusive Terminpuffer nicht verfügbar.');
+        if($r['status']==='booked'){
+            $b=$this->one('SELECT contact_id FROM bookings WHERE slot_id=?',[$r['id']])??throw new \RuntimeException('Buchung fehlt.');
+            $this->assertContactAvailable((int)$b['contact_id'],$start,$end,(int)$r['id']);
+        }
         $this->run('UPDATE consultation_slots SET advisor_id=?,starts_at=?,ends_at=? WHERE id=?',[$target,self::utc($start),self::utc($end),$r['id']]);
         $this->recordRevision($r,$target,self::utc($start),self::utc($end),$kind);
         if($r['status']==='booked'){
@@ -472,6 +484,7 @@ final class PortalStore {
             }
             if(!$policy->available((int)$s['advisor_id'],$start,$end,$buffer,$slot))throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
             $contact=ContactLifecycle::findOrReactivate($this,$email,$name);
+            $this->assertContactAvailable($contact,$start,$end,$slot);
             $this->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$id=$this->id();
             $this->run("UPDATE consultation_slots SET status='booked' WHERE id=?",[$slot]);
             DeliveryQueue::identity($this,$id);

@@ -1,0 +1,57 @@
+<?php
+declare(strict_types=1);
+// Only on an isolated, migrated CI database. Never use a production database.
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,Users,ConsultationTypes};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+function ck(bool $b,string $label):void{if(!$b)throw new RuntimeException('FAIL '.$label);echo 'PASS '.$label.PHP_EOL;}
+function deny(callable $f,string $label):void{try{$f();}catch(InvalidArgumentException|PortalDenied){ck(true,$label);return;}throw new RuntimeException('FAIL accepted '.$label);}
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('R0861 CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
+$prefix='r0861-'.$org.'-';
+$admin=Users::create($db,$org,$prefix.'admin@example.invalid','CI-only-R0861-password-123!','administrator');
+$advisor=Users::create($db,$org,$prefix.'advisor@example.invalid','CI-only-R0861-password-123!','advisor');
+$other=Users::create($db,$org,$prefix.'other@example.invalid','CI-only-R0861-password-123!','advisor');
+$s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>$prefix.'admin@example.invalid','roles'=>PortalAuth::roles($db,$admin),'session_version'=>PortalAuth::version($db,$admin)]);
+$c=new PortalController($s);$guest=new PortalStore($db,$org);$pc=new PortalController($guest);
+$s->setModules(['questions']);
+ck($s->enabled('questions')&&$s->enabled('contacts')&&$s->enabled('consultations'),'activation enables recursive prerequisites');
+$type=ConsultationTypes::create($db,$org,'R0861 type',30);
+$base=['title'=>'R0861 landing','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['questions']];
+$page=$s->saveLanding($type,$base,true,0);
+ck(str_contains($pc->publicPage($page),'reference-question-form'),'activated questions visible on published page');
+ck($guest->intake($type,$prefix.'question1@example.invalid','CI Guest','Question','Question body')>0,'question submitted');
+$s->setModule('contacts',false);
+ck(!$s->enabled('questions'),'missing contact dependency blocks questions');
+ck(str_contains($c->page('modules'),'Blockiert'),'module list reports blocked state');
+ck(str_contains($c->publicPage($page,true),'Fehlende Module: Kontakte'),'draft explains missing prerequisites');
+ck(!str_contains($pc->publicPage($page),'reference-question-form'),'unavailable public form hidden');
+deny(fn()=>$guest->intake($type,$prefix.'question2@example.invalid','CI Guest','Question','Question body'),'blocked form endpoint denies intake');
+$s->setModule('questions',true);
+ck(str_contains($pc->publicPage($page),'reference-question-form'),'public form returns immediately after repair');
+ck($guest->intake($type,$prefix.'question2@example.invalid','CI Guest','Question','Question body')>0,'submission works after repair');
+$s->setModules(PortalStore::MODULES);
+$date=(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->modify('next Monday')->modify('+7 days')->format('Y-m-d');
+foreach([$advisor,$other] as $u)$s->addHours($u,1,'09:00','17:00');
+$fields=['enabled'=>'1','host'=>(string)$advisor,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>''];
+$plan=$s->saveLanding($type,$base+['open_settings'=>$fields],false,0);
+deny(fn()=>$s->saveLanding($type,$base+['open_settings'=>$fields],false,0),'second page cannot reserve same advisor and time');
+deny(fn()=>$s->createSlot($type,$advisor,$date.'T11:00'),'draft open session blocks personal slot');
+deny(fn()=>$s->createSlot($type,$advisor,$date.'T10:45'),'partial overlap blocked');
+ck($s->createSlot($type,$advisor,$date.'T10:30')>0,'adjacent boundary allowed');
+ck($s->createSlot($type,$other,$date.'T11:00')>0,'different advisor allowed');
+$slot=$s->createSlot($type,$advisor,$date.'T13:00');
+deny(fn()=>$s->saveLanding($type,$base+['open_settings'=>array_replace($fields,['start'=>'13:00','end'=>'14:00'])],false,$plan),'reverse conflict blocks plan edit');
+$s->cancelSlot($slot,'CI cancel');
+ck($s->saveLanding($type,$base+['open_settings'=>array_replace($fields,['start'=>'13:00','end'=>'14:00'])],false,$plan)===$plan,'cancelled slot releases time');
+ck($s->createSlot($type,$advisor,$date.'T11:00')>0,'moving open session releases previous time');
+$a=$s->createSlot($type,$advisor,$date.'T15:00');
+$b=$s->createSlot($type,$other,$date.'T15:00');
+$c2=$s->createSlot($type,$other,$date.'T16:00');
+$email=$prefix.'booking@example.invalid';
+ck($s->book($type,$a,$email,'CI Contact',false)>0,'first booking succeeds');
+deny(fn()=>$s->book($type,$b,$email,'CI Contact',false),'same contact cannot book concurrent advisors');
+ck($s->book($type,$c2,$email,'CI Contact',false)>0,'non-overlapping contact booking succeeds');
+$s->cancelSlot($b,'CI release slot');
+deny(fn()=>$s->reschedule($c2,$date.'T15:00'),'reschedule cannot double-book contact');

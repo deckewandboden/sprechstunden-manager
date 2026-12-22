@@ -11,6 +11,7 @@ ck(count($s->advisors())===11,'Eleven advisors');
 ck(count((new SessionWorkspace($s))->events())>=13,'Recurring calendar records');
 $copy=OfferDemo::duplicate($s,$f['type'],'Kopie – CI');
 ck(count($s->rows('SELECT id FROM landing_page_records WHERE organization_id=? AND type_id=?',[$org,$copy]))===2,'Type duplicate retains two independent drafts without ID collision');
+foreach($s->rows('SELECT draft_json FROM landing_page_records WHERE type_id=?',[$copy]) as $r)ck(!isset(json_decode($r['draft_json'],true)['open']),'duplicate does not copy calendar reservation');
 ck($s->landingRecord($f['unassigned'])['type_id']===null,'Independent unassigned page unchanged by duplicate');
 $c->act('landing_assign',['id'=>(string)$copy,'landing_id'=>(string)$f['unassigned']]);
 ck($s->landingType($f['unassigned'])===$copy,'Assign independent page');

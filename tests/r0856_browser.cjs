@@ -59,6 +59,11 @@ for(const scheme of ['light','dark']){
        const a=nav.querySelector('.month-picker button'),b=nav.querySelector('a:last-child');
        if(a&&b&&b!==nav.querySelector('.month-picker a')&&innerWidth>=1366&&Math.abs(r(a).bottom-r(b).bottom)>t)out.push('calendar buttons not aligned');
      }
+     for(const form of document.querySelectorAll('.report-filter')){
+       const fields=[...form.querySelectorAll('select,.r52-date-display,input[type=date],.report-filter-actions button,.report-filter-actions a')].filter(visible);
+       if(innerWidth>=1366&&fields.length&&Math.max(...fields.map(e=>r(e).bottom))-Math.min(...fields.map(e=>r(e).bottom))>t)out.push('report filter baseline not aligned');
+       for(const field of fields){const f=r(field),p=r(form);if(f.left<p.left-t||f.right>p.right+t)out.push('report filter overflow');}
+     }
      return out;
     });
     for(const i of issues)failures.push(label+' '+i);
@@ -320,6 +325,17 @@ await check('Public published page and private draft',async()=>{
  const guest=await browser.newPage();
  assert.equal((await guest.goto(base+'?public='+f.published)).status(),200);
  assert(await guest.locator('.landing-hero').count());
+ assert(await guest.locator('#reference-question-form').isVisible());
+ await page.goto(base+'?page=modules');
+ const contacts=page.locator('tbody tr').filter({has:page.locator('td').filter({hasText:/^Kontakte$/})});
+ const questions=page.locator('tbody tr').filter({has:page.locator('td').filter({hasText:/^Fragen$/})});
+ await contacts.getByRole('button',{name:'Deaktivieren',exact:true}).click();
+ await page.locator('.record-confirm-dialog .danger').click();
+ await questions.getByText('Blockiert',{exact:true}).waitFor();
+ await guest.reload();assert.equal(await guest.locator('#reference-question-form').count(),0);
+ await questions.getByRole('button',{name:'Voraussetzungen aktivieren'}).click();
+ await questions.getByText('Aktiv',{exact:true}).waitFor();
+ await guest.reload();assert(await guest.locator('#reference-question-form').isVisible());
  assert.notEqual((await guest.goto(base+'?public='+f.unassigned)).status(),200);
  await guest.close();
 });

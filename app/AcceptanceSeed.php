@@ -73,6 +73,7 @@ final class AcceptanceSeed {
                             $open['first']=min($dates);$open['last']=max($dates);$open['repeat']='once';$open['start']=$t['start'];$open['end']=$t['end'];
                         }
                         $draft['open']=OpenConsultation::validated($s,$open);
+                        OpenConsultation::assertUnoccupied($s,$draft['open'],(int)$existing['id']);
                         $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),(int)$existing['id']]);
                     }
                 }
