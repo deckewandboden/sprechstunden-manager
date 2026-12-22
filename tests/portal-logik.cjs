@@ -25,7 +25,7 @@ s.value='Bearbeiten';s.fire('input');visible(0);
 reset.fire('click');col.value='1';val.value='Mark';val.fire('input');visible(2);
 body.rows.reverse();reset.fire('click');assert.deepEqual(body.rows,rows);count++;
 const tree={hidden:false},button={textContent:'⌃',attrs:{'aria-controls':'tree','aria-expanded':'true'},getAttribute(k){return this.attrs[k]},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){this.click=f}};
-vm.runInNewContext(src.slice(src.indexOf("document.querySelectorAll('.dn-tree-toggle')")),{document:{querySelectorAll:()=>[button],getElementById:()=>tree}});
+vm.runInNewContext(src.slice(src.indexOf("document.querySelectorAll('.dn-tree-toggle')"),src.indexOf("// Authentication appearance")),{document:{querySelectorAll:()=>[button],getElementById:()=>tree}});
 button.click();assert.equal(tree.hidden,true);assert.equal(button.attrs['aria-expanded'],'false');count++;
 button.click();assert.equal(tree.hidden,false);assert.equal(button.attrs['aria-expanded'],'true');count++;
 console.log('PASS '+count+' JavaScript-Logikprüfungen gesamt (einschließlich Filter, Reset, Datumsbereich und Menübaum; kein Browser)');
