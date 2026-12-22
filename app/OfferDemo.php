@@ -81,7 +81,7 @@ final class OfferDemo {
         $s->requireRole('administrator');
         $s->transaction(function()use($s,$id){
             $s->type($id);
-            foreach(['consultation_slots','questions','session_series','reminder_subscriptions'] as $table)if($s->one('SELECT type_id FROM '.$table.' WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Dieses Angebot hat Vorgänge. Bitte archivieren statt löschen.');
+            foreach(['consultation_slots','questions','session_series','reminder_subscriptions','open_session_plans'] as $table)if($s->one('SELECT type_id FROM '.$table.' WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Dieses Angebot hat Vorgänge. Bitte archivieren statt löschen.');
             if($s->one('SELECT id FROM landing_page_records WHERE type_id=? OR published_type_id=? LIMIT 1',[$id,$id])||$s->one('SELECT id FROM landing_page_versions WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Landingpages zuerst entfernen; veröffentlichte Historie bleibt erhalten. Bitte archivieren.');
             foreach(['landing_versions','landing_pages','type_topics','type_booking_policies'] as $table)$s->run('DELETE FROM '.$table.' WHERE type_id=?',[$id]);
             // Per-page overrides belong to independent page IDs, not type IDs.

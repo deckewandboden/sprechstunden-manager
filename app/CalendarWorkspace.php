@@ -43,7 +43,7 @@ final class CalendarWorkspace {
             $hasEvents=false;foreach($w['days'] as $day)if($day['sessions']||$day['slots']||$day['blocks']){$hasEvents=true;break;}
             if(!$hasEvents){
                 $today=(new \DateTimeImmutable('today',new \DateTimeZone($s->organization()['timezone'])))->format('Y-m-d');
-                foreach((new SessionWorkspace($s))->events() as $candidate)if($candidate['date']>=$today&&(!in_array($candidate['status'],['Archiviert','Gastgeber inaktiv'],true))&&(!$w['advisor']||$candidate['host_id']===$w['advisor'])){$w=$this->week($candidate['date'],$advisor);break;}
+                foreach((new SessionWorkspace($s))->events() as $candidate)if($candidate['date']>=$today&&(!in_array($candidate['status'],['Archiviert','Gastgeber inaktiv','Abgesagt'],true))&&(!$w['advisor']||$candidate['host_id']===$w['advisor'])){$w=$this->week($candidate['date'],$advisor);break;}
             }
         }
         $m=$w['monday'];$selected=$w['advisor'];$dayNames=['Mo','Di','Mi','Do','Fr','Sa','So'];

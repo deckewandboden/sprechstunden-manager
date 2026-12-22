@@ -74,11 +74,7 @@ final class LandingLayout {
         if(!$s->enabled('consultations'))return [];
         $out=[];
         foreach($s->rows('SELECT l.id,t.id type_id,t.name,l.draft_json,l.published_json FROM consultation_types t JOIN landing_page_records l ON l.type_id=t.id WHERE t.organization_id=? AND t.active=1 ORDER BY t.name',[$s->org]) as $r){
-            $offer=(int)$r['id'];$assigned=false;
-            foreach(['draft_json','published_json'] as $k){
-                $doc=json_decode($r[$k]??'null',true);
-                if((int)($doc['open']['host']??0)===$id)$assigned=true;
-            }
+            $offer=(int)$r['id'];$assigned=(bool)$s->one("SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? AND advisor_id=? AND status<>'cancelled' LIMIT 1",[$s->org,$offer,$id]);
             if($assigned||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND type_id=? AND advisor_id=? AND status<>'cancelled' LIMIT 1",[$s->org,$r['type_id'],$id]))$out[$offer]=(json_decode($r['draft_json'],true)['title']??$r['name']);
         }return $out;
     }

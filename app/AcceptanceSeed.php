@@ -65,16 +65,14 @@ final class AcceptanceSeed {
                 $existing=$s->one('SELECT id,draft_json FROM landing_page_records WHERE type_id=? AND organization_id=? ORDER BY id LIMIT 1',[$id,$s->org]);
                 if($existing){
                     $draft=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);
-                    if(empty($draft['open'])){
+                    if(!$s->one('SELECT id FROM open_session_plans WHERE page_id=? LIMIT 1',[$existing['id']])){
                         $open=$base['landing']['open_settings'];$open['host']=(string)$users[$t['advisor']];
                         if($t['id']===1){$dates=array_column(array_values(array_filter($f['sessions'],fn($e)=>$e['typeId']===1)),'date');$open['first']=min($dates);$open['last']=max($dates);}
                         if($t['id']!==1){
                             $dates=array_column(array_values(array_filter($f['sessions'],fn($e)=>$e['typeId']===$t['id'])),'date');
                             $open['first']=min($dates);$open['last']=max($dates);$open['repeat']='once';$open['start']=$t['start'];$open['end']=$t['end'];
                         }
-                        $draft['open']=OpenConsultation::validated($s,$open);
-                        OpenConsultation::assertUnoccupied($s,$draft['open'],(int)$existing['id']);
-                        $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),(int)$existing['id']]);
+                        (new OpenSessionPlans($s))->legacy($id,(int)$existing['id'],OpenConsultation::validated($s,$open),false);
                     }
                 }
                 $template=$t['name'].' – Design';

@@ -6,6 +6,7 @@ require_once __DIR__.'/Config.php';
 require_once __DIR__.'/DeliveryQueue.php';
 require_once __DIR__.'/LandingSections.php';
 require_once __DIR__.'/OpenConsultation.php';
+require_once __DIR__.'/OpenSessionPlans.php';
 require_once __DIR__.'/LandingReference.php';
 require_once __DIR__.'/ThemeDesign.php';
 require_once __DIR__.'/BookingPolicy.php';
@@ -124,9 +125,7 @@ final class PortalStore {
             if($id===$this->actor()||!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Eigenes oder unbekanntes Konto kann nicht gelöscht werden.');
             if($this->graphConfigPath!==null){$raw=Config::load($this->graphConfigPath)['graph']??null;$entries=is_array($raw)?($raw['connections']??[$raw]):[];foreach($entries as $entry)if(isset($entry['mailboxes'][$id]))throw new \InvalidArgumentException('Bitte zuerst die Graph-Postfachzuordnung entfernen.');}
             if($this->graph&&$this->graph->mapped($id))throw new \InvalidArgumentException('Bitte zuerst die Graph-Postfachzuordnung entfernen.');
-            foreach($this->rows('SELECT l.draft_json,l.published_json FROM landing_page_records l WHERE l.organization_id=?',[$this->org]) as $r){
-                foreach(['draft_json','published_json'] as $k){$d=json_decode($r[$k]??'null',true,16,JSON_THROW_ON_ERROR);if((int)($d['open']['host']??0)===$id)throw new \InvalidArgumentException('Bitte zuerst den Gastgeber der verknüpften Landingpages ändern.');}
-            }
+            if($this->one('SELECT id FROM open_session_plans WHERE organization_id=? AND advisor_id=? LIMIT 1',[$this->org,$id]))throw new \InvalidArgumentException('Konto ist mit Sprechstunden verknüpft. Bitte deaktivieren statt löschen.');
             foreach(['portal_images','portal_image_files'] as $table)if($this->one("SELECT owner_id FROM ".$table." WHERE organization_id=? AND owner_id=? AND kind IN ('internal_avatar','public_avatar') LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Bitte zuerst Profilbild und Landingpage-Avatar entfernen.');
             foreach(['user_recovery_codes','password_reset_tokens','user_mfa','user_security','advisor_profiles','user_roles'] as $table)$this->run('DELETE FROM '.$table.' WHERE user_id=?',[$id]);
             try{$this->run('DELETE FROM users WHERE organization_id=? AND id=?',[$this->org,$id]);}catch(\PDOException $e){if($e->getCode()==='23000')throw new \InvalidArgumentException('Das Konto ist mit Vorgängen oder der Historie verknüpft. Bitte deaktivieren statt löschen.');throw $e;}
@@ -172,20 +171,17 @@ final class PortalStore {
         foreach(['lead','claim'] as $field)if(array_key_exists($field,$draft))$clean[$field]=self::text((string)$draft[$field],300,false);
         $clean+=LandingReference::clean($draft);
             $existing=$this->one('SELECT draft_json FROM landing_page_records WHERE id=?',[$pageId]);
-            if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);if(isset($old['open']))$clean['open']=$old['open'];}
-            if(array_key_exists('open_settings',$draft)){
-                $this->requireRole('administrator');
-                $open=OpenConsultation::validated($this,$draft['open_settings']);
-                if($open!==null)$clean['open']=$open;else unset($clean['open']);
-            }
-            if(isset($clean['open'])&&($publish||array_key_exists('open_settings',$draft)))OpenConsultation::assertUnoccupied($this,$clean['open'],(int)$pageId);
-            if(isset($clean['open'])&&$publish&&!OpenConsultation::host($this,(int)$clean['open']['host']))throw new \InvalidArgumentException('Bitte das öffentliche Profil des Gastgebers zuerst veröffentlichen.');
+            if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);}
+            if($pageId&&$this->one('SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? AND type_id<>? LIMIT 1',[$this->org,$pageId,$type]))throw new \InvalidArgumentException('Zuerst verknüpfte Sprechstunden bearbeiten. Der Sprechstundentyp kann nicht geändert werden.');
+            $legacy=array_key_exists('open_settings',$draft);
+            if($legacy){$this->requireRole('administrator');$open=OpenConsultation::validated($this,$draft['open_settings']);}
             $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if($pageId===0){
                 $this->run('INSERT INTO landing_page_records(organization_id,type_id,draft_json) VALUES(?,?,?)',[$this->org,$type?:null,$json]);$pageId=$this->id();
             }else{
                 $this->run('INSERT INTO landing_page_records(id,organization_id,type_id,draft_json) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json),type_id=VALUES(type_id)',[$pageId,$this->org,$type?:null,$json]);
             }
+            if($legacy)(new OpenSessionPlans($this))->legacy($type,$pageId,$open,$publish);
             if($publish){
                 $prior=$this->landingRecord($pageId);
                 $last=$this->one('SELECT type_id,published_json FROM landing_page_versions WHERE page_id=? AND organization_id=? ORDER BY id DESC LIMIT 1',[$pageId,$this->org]);
@@ -204,10 +200,10 @@ final class PortalStore {
             if(!$this->role('administrator')){
                 $restored=json_decode($json,true,16,JSON_THROW_ON_ERROR);unset($restored['design'],$restored['open']);
                 $draft=json_decode($current['draft_json'],true,16,JSON_THROW_ON_ERROR);
-                foreach(['design','open'] as $k)if(isset($draft[$k]))$restored[$k]=$draft[$k];
+                foreach(['design'] as $k)if(isset($draft[$k]))$restored[$k]=$draft[$k];
                 $json=json_encode($restored,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);$type=(int)$current['type_id'];
             }
-            $candidate=json_decode($json,true,16,JSON_THROW_ON_ERROR);if(isset($candidate['open']))OpenConsultation::assertUnoccupied($this,$candidate['open'],$pageId);
+            $candidate=json_decode($json,true,16,JSON_THROW_ON_ERROR);unset($candidate['open']);$json=json_encode($candidate,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);if($this->one('SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? AND type_id<>? LIMIT 1',[$this->org,$pageId,$type]))throw new \InvalidArgumentException('Zuerst verknüpfte Sprechstunden bearbeiten.');
             $this->run('UPDATE landing_page_records SET draft_json=?,type_id=? WHERE id=?',[$json,$type?:null,$pageId]);
             $this->audit('landing.draft_restored','landingpage',$pageId);
         });
@@ -216,8 +212,8 @@ final class PortalStore {
         if($this->publicPageId){$d=$this->publicLanding($type);if(in_array($section,LandingSections::get($d),true))return $d;}
         else{
             $this->requireModule('consultations');$this->type($type,true);
-            foreach($this->rows('SELECT published_json FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL ORDER BY id',[$type]) as $r){
-                $d=json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR);if(in_array($section,LandingSections::get($d),true))return $d;
+            foreach($this->rows('SELECT id,published_json FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL ORDER BY id',[$type]) as $r){
+                $d=json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR);if(in_array($section,LandingSections::get($d),true))return (new OpenSessionPlans($this))->attach($d,(int)$r['id'],$type);
             }
         }
         throw new PortalDenied('Formular nicht verfügbar.');
@@ -227,11 +223,11 @@ final class PortalStore {
     }
     public function publicLanding(int $type):array {
         $this->requireModule('consultations');$this->type($type,true);
-        $r=$this->publicPageId?$this->one('SELECT published_json FROM landing_page_records WHERE id=? AND published_type_id=? AND published_json IS NOT NULL',[$this->publicPageId,$type]):$this->one('SELECT published_json FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL ORDER BY (id=?) DESC,id LIMIT 1',[$type,$type]);
+        $r=$this->publicPageId?$this->one('SELECT id,published_json FROM landing_page_records WHERE id=? AND published_type_id=? AND published_json IS NOT NULL',[$this->publicPageId,$type]):$this->one('SELECT id,published_json FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL ORDER BY (id=?) DESC,id LIMIT 1',[$type,$type]);
         if(!$r)throw new PortalDenied('Nicht veröffentlicht.');
-        return json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR);
+        return (new OpenSessionPlans($this))->attach(json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR),(int)$r['id'],$type);
     }
-    private function withinWorkingHours(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
+    public function withinWorkingHours(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
         if($start>=$end)return false;
         $z=CalendarRules::timezone($this->organization()['timezone']);$a=$start->setTimezone($z);$b=$end->setTimezone($z);
         if($a->format('Y-m-d')!==$b->format('Y-m-d'))return false;

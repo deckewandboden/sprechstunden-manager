@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 /** Editorial schedule for a public, unbooked event. No external writes or attendee registration.
- * Stored with the draft/published page; the Teams URL is emitted only in the participation window. */
+ * Stored independently of landingpages; the Teams URL is emitted only in the participation window. */
 final class OpenConsultation {
     public static function host(PortalStore $s,int $id,bool $published=true):?array {
         return $s->one("SELECT u.id, p.public_name,p.public_email,p.public_phone,p.bio,p.published FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.id=? AND u.active=1 AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code IN ('administrator','advisor'))".($published?' AND p.published=1':''),[$s->org,$id]);
@@ -55,26 +55,21 @@ final class OpenConsultation {
         }
         return $items;
     }
-    public static function reserved(PortalStore $s,?int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $excludePage=0):bool {
-        $zone=$s->organization()['timezone'];
-        foreach($s->rows('SELECT id,draft_json,published_json FROM landing_page_records WHERE organization_id=? AND id<>?',[$s->org,$excludePage]) as $row){
-            foreach(['draft_json','published_json'] as $source){
-                if(empty($row[$source]))continue;
-                $content=json_decode($row[$source],true,16,JSON_THROW_ON_ERROR);$cfg=$content['open']??null;
-                if(!$cfg||($advisor!==null&&(int)$cfg['host']!==$advisor))continue;
-                foreach(self::occurrences($cfg,$zone) as [$a,$b])if($start<$b&&$end>$a)return true;
-            }
-        }
-        return false;
+    public static function reserved(PortalStore $s,?int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $excludePlan=0,int $legacyPage=0):bool {
+        $sql="SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.starts_at<? AND o.ends_at>? AND p.id<>?";
+        $args=[$s->org,PortalStore::utc($end),PortalStore::utc($start),$excludePlan];
+        if($advisor!==null){$sql.=' AND p.advisor_id=?';$args[]=$advisor;}
+        if($legacyPage){$sql.=' AND NOT (p.page_id=? AND p.legacy_kind IS NOT NULL)';$args[]=$legacyPage;}
+        return (bool)$s->one($sql.' LIMIT 1',$args);
     }
     /** Called under PortalStore's organization lock before save/publish/restore.
      * No partial series write; cancelled slots do not reserve time. */
-    public static function assertUnoccupied(PortalStore $s,array $cfg,int $pageId):void {
+    public static function assertUnoccupied(PortalStore $s,array $cfg,int $planId,int $legacyPage=0):void {
         if(!$s->db->inTransaction())throw new \LogicException('Organisationstransaktion erforderlich.');
         $zone=$s->organization()['timezone'];$advisor=(int)$cfg['host'];$now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
         foreach(self::occurrences($cfg,$zone) as [$a,$b]){
             if($b<=$now)continue;
-            if(self::reserved($s,$advisor,$a,$b,$pageId))throw new \InvalidArgumentException('Berater bereits für eine andere Sprechstunde eingeplant: '.$a->format('d.m.Y H:i'));
+            if(self::reserved($s,$advisor,$a,$b,$planId,$legacyPage))throw new \InvalidArgumentException('Berater bereits für eine andere Sprechstunde eingeplant: '.$a->format('d.m.Y H:i'));
             if($s->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>? LIMIT 1',[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Sprechstunde kollidiert mit einer Sperrzeit: '.$a->format('d.m.Y H:i'));
             if($s->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Berater hat bereits ein reserviertes Beratungszeitfenster: '.$a->format('d.m.Y H:i'));
         }
@@ -91,9 +86,9 @@ final class OpenConsultation {
         }
         return null;
     }
-    public static function fields(PortalStore $s,array $d):string {
+    public static function fields(PortalStore $s,array $d,bool $planning=false):string {
         $o=$d['open']??[];$v=static fn($k,$default='')=>(string)($o[$k]??$default);$opts=self::hosts($s);
-        return '<fieldset id="open-session-fields" class="form-wide open-session-fields"><legend>Offene Sprechstunde · ohne Terminbuchung</legend><label class="check"><input type="checkbox" name="open_enabled" value="1"'.($o?' checked':'').'> Offene Veranstaltung aktivieren</label><p class="muted">Die Teilnahme ist ohne Anmeldung möglich. Teams-Link manuell hinterlegen; er erscheint öffentlich nur während des Termins. Bei Vor-Ort-Terminen den Veranstaltungsort angeben. Die Serie ist unabhängig von Einzelterminbuchungen.</p><div class="theme-field-grid">'.PortalView::select('open_host','Gastgeber',$opts,$v('host',(string)$s->actor())).PortalView::select('open_repeat','Wiederholung',['weekly'=>'Wöchentlich','once'=>'Einmalig'],$v('repeat','weekly')).PortalView::field('open_first','Erster Termin',$v('first'),'date',false).PortalView::field('open_last','Letzter Termin (einschließlich)',$v('last'),'date',false).PortalView::field('open_start','Beginn',$v('start','11:00'),'time',false).PortalView::field('open_end','Ende',$v('end','12:00'),'time',false).PortalView::select('open_format','Format',['online'=>'Online','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).PortalView::field('open_place','Veranstaltungsort',$v('place'),'text',false).'</div>'.PortalView::field('open_link','Teams-Besprechungslink (optional)',$v('link'),'url',false).'<label>Ausfalltage (JJJJ-MM-TT, ein Datum pro Zeile)<textarea name="open_exceptions" rows="3">'.PortalView::e(implode("\n",$o['exceptions']??[])).'</textarea></label></fieldset>';
+        return '<fieldset id="open-session-fields" class="form-wide open-session-fields"><legend>Offene Sprechstunde · ohne Terminbuchung</legend><input type="hidden" name="open_enabled" value="1"><p class="muted">Die Teilnahme ist ohne Anmeldung möglich. Teams-Link manuell hinterlegen; er erscheint öffentlich nur während des Termins. Bei Vor-Ort-Terminen den Veranstaltungsort angeben. Die Serie ist unabhängig von Einzelterminbuchungen.</p><div class="theme-field-grid">'.PortalView::select('open_host','Gastgeber',$opts,$v('host',(string)$s->actor())).PortalView::select('open_repeat','Wiederholung',['weekly'=>'Wöchentlich','once'=>'Einmalig'],$v('repeat','weekly')).PortalView::field('open_first','Erster Termin',$v('first'),'date',false).PortalView::field('open_last','Letzter Termin (einschließlich)',$v('last'),'date',false).PortalView::field('open_start','Beginn',$v('start','11:00'),'time',false).PortalView::field('open_end','Ende',$v('end','12:00'),'time',false).PortalView::select('open_format','Format',['online'=>'Online','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).PortalView::field('open_place','Veranstaltungsort',$v('place'),'text',false).'</div>'.PortalView::field('open_link','Teams-Besprechungslink (optional)',$v('link'),'url',false).'<label>Ausfalltage (JJJJ-MM-TT, ein Datum pro Zeile)<textarea name="open_exceptions" rows="3">'.PortalView::e(implode("\n",$o['exceptions']??[])).'</textarea></label></fieldset>';
     }
     public static function event(PortalStore $s,array $d,bool $preview=false):?array {
         $o=$d['open']??null;

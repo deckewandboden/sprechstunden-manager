@@ -48,7 +48,7 @@ final class PortalController {
     public function allowed(string $page):bool {if(!empty($this->s->user['mfa_setup_required'])&&$page!=='account')return false;if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
     public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
     public function nav():array {
-        $groups=['Arbeitsbereich'=>['dashboard','sessions','bookings','calendar','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','topics','landing','profiles','organization','theme','portal_design','configuration','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
+        $groups=['Arbeitsbereich'=>['dashboard','sessions','bookings','calendar','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','topics','landing','profiles','organization','portal_design','configuration','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
         $out=[];foreach($groups as $g=>$pages)foreach($pages as $p)if($this->allowed($p))$out[$g][$p]=self::PAGES[$p][0];return $out;
     }
     private static function plain(array $r):array{return array_map([V::class,'e'],array_values($r));}
@@ -77,7 +77,7 @@ final class PortalController {
             'types'=>$this->typePage($filters),
             'topics'=>$this->topicsPage($filters),
             'landing'=>$this->landing($filters),
-            'sessions','my_sessions'=>(new SessionWorkspace($s))->render($p==='my_sessions',is_string($filters['month']??'')?($filters['month']??''):''),
+            'sessions','my_sessions'=>(new SessionWorkspace($s))->page($p==='my_sessions',$filters),
             'profiles'=>$this->profiles($filters),
             'calendar'=>$this->calendar($filters),
             'bookings'=>$this->bookings($filters),
@@ -89,6 +89,7 @@ final class PortalController {
             'account'=>$accountProfile?AccountSecurityView::account($s):PersonalPortal::render($s),
         };
         $headingActions='';
+        if($p==='sessions'&&$s->role('administrator')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=sessions&amp;edit=new">+ Sprechstunde planen</a>';
         if($p==='types'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=types&amp;edit=new">+ Typ anlegen</a>';
         if($p==='theme'&&!isset($filters['theme_type'])&&$s->enabled('consultations'))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new&amp;from=theme">+ Landingpage anlegen</a>';
         if($p==='landing'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new">+ Landingpage anlegen</a>';
@@ -110,7 +111,7 @@ final class PortalController {
         $admin=$s->role('administrator');
         $events=$canSessions?(new SessionWorkspace($s))->events():[];
         $now=new \DateTimeImmutable('now',new \DateTimeZone($s->organization()['timezone']));
-        $future=array_values(array_filter($events,fn($e)=>!in_array($e['status'],['Archiviert','Gastgeber inaktiv'],true)&&$e['date'].' '.$e['end']>$now->format('Y-m-d H:i')));
+        $future=array_values(array_filter($events,fn($e)=>!in_array($e['status'],['Archiviert','Gastgeber inaktiv','Abgesagt'],true)&&$e['date'].' '.$e['end']>$now->format('Y-m-d H:i')));
         $next=$future[0]??null;
         $counts=$this->counts();
         $canBookingAggregate=isset($counts['Buchungen gesamt']);
@@ -230,11 +231,11 @@ final class PortalController {
             $rows=[];
             foreach($s->rows('SELECT l.*,t.name type_name FROM landing_page_records l LEFT JOIN consultation_types t ON t.id=l.type_id AND t.organization_id=l.organization_id WHERE l.organization_id=? ORDER BY t.name,l.id',[$s->org]) as $r){
                 $d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$id=(int)$r['id'];$live=!empty($r['published_json']);
-                $host=isset($d['open'])?OpenConsultation::host($s,(int)$d['open']['host'],false):null;
+                $plans=$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=? AND page_id=?',[$s->org,$id])['n'];
                 $actions='<a class="button" href="?page=landing&amp;edit='.$id.'">Bearbeiten</a><a class="button" href="?preview='.$id.'" target="_blank" rel="noopener">Vorschau</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Live öffnen</a>':'').($live||!empty($r['type_id'])?V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live):'').($live&&!empty($r['type_id'])&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true);
-                $rows[]=[V::e($d['title']),V::e($r['type_name']??'Nicht zugeordnet'),V::e($host['public_name']??'–'),V::badge($live?($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id']?'Änderungen offen':'Veröffentlicht'):'Entwurf'),$actions];
+                $rows[]=[V::e($d['title']),V::e($r['type_name']??'Nicht zugeordnet'),V::e($plans),V::badge($live?($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id']?'Änderungen offen':'Veröffentlicht'):'Entwurf'),$actions];
             }
-            return V::panel('Landingpages verwalten',V::table(['Landingpage','Sprechstundentyp','Gastgeber','Status','Aktionen'],$rows));
+            return V::panel('Landingpages verwalten',V::table(['Landingpage','Sprechstundentyp','Planungen','Status','Aktionen'],$rows));
         }
         $id=$edit==='new'?0:PortalStore::positive($edit);$r=$id?$s->landingRecord($id):null;
         $type=$r?(int)$r['type_id']:(!empty($filters['type'])&&$filters['type']!=='0'?PortalStore::positive($filters['type']):0);
@@ -247,12 +248,6 @@ final class PortalController {
             foreach(['title','lead','intro','claim','privacy','imprint',...array_keys(LandingReference::FIELDS)] as $key)if(isset($submitted[$key])&&is_string($submitted[$key]))$d[$key]=$submitted[$key];
             $postedSections=[];for($j=0;$j<count(LandingSections::LABELS);$j++)if(is_string($submitted['section_'.$j]??null)&&isset(LandingSections::LABELS[$submitted['section_'.$j]]))$postedSections[]=$submitted['section_'.$j];
             $d['sections']=$postedSections;
-            if($s->role('administrator')){
-                if(($submitted['open_enabled']??'')==='1'){
-                    $o=[];foreach(['host','first','last','start','end','repeat','format','place','link'] as $k)$o[$k]=is_string($submitted['open_'.$k]??null)?$submitted['open_'.$k]:'';
-                    $o['exceptions']=preg_split('/[\s,;]+/',is_string($submitted['open_exceptions']??null)?$submitted['open_exceptions']:'',-1,PREG_SPLIT_NO_EMPTY);$d['open']=$o;
-                }else unset($d['open']);
-            }
             if(isset($types[(int)($submitted['type']??0)]))$type=(int)$submitted['type'];
         }
         $h='';
@@ -267,7 +262,6 @@ final class PortalController {
             $fields.=LandingReference::fields($d);
             $ordered=($r||$submitted)?($d['sections']??LandingSections::DEFAULT):['appointment','advisors','questions'];$fields.='<p class="form-wide">Reihenfolge der öffentlichen Module. Nicht benötigte Positionen auf „Ausblenden“ setzen. Jedes Modul höchstens einmal.</p>';
             for($i=0;$i<count(LandingSections::LABELS);$i++)$fields.=V::select('section_'.$i,'Position '.($i+1),['none'=>'Ausblenden']+LandingSections::LABELS,$ordered[$i]??'none');
-            if($s->role('administrator'))$fields.=OpenConsultation::fields($s,$d);
             $fields.='<label class="check"><input type="checkbox" name="publish" value="1"> Änderungen jetzt veröffentlichen (Sprechstundentyp, Einleitung und Rechtslinks erforderlich)</label>';
         return $h.'<div id="landing-edit">'.V::panel($id?'Landingpage bearbeiten':'Landingpage anlegen',$links.V::editorForm(($filters['from']??'')==='theme'?'theme':'landing','landing_save',$fields,'Speichern',['id'=>$id,'from'=>($filters['from']??'')==='theme'?'theme':'landing'])).'</div>';
     }
@@ -390,6 +384,7 @@ final class PortalController {
             else $d=['title'=>'Offene KI-Sprechstunde','lead'=>'Sie haben Fragen zu KI? Wir nehmen uns Zeit für Sie.','intro'=>'Stellen Sie Ihre Fragen rund um künstliche Intelligenz – von den ersten Schritten über den Einsatz im Unternehmen bis hin zur Automatisierung von Prozessen. Auch Unsicherheiten und Bedenken haben hier ihren Platz.','claim'=>'Kostenlos, unverbindlich und ohne Anmeldung.','question_label'=>'Was möchten Sie über KI wissen?','join_label'=>'Zur KI-Sprechstunde','sections'=>['appointment','advisors','questions'],'privacy'=>'','imprint'=>''];
         }elseif($preview){$this->guard('landing');$r=$s->landingRecord($pageId);$d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);}
         else $d=$s->publicLanding($type);
+        if($pageId&&($preview||$designer))$d=(new OpenSessionPlans($s))->attach($d,$pageId,$type,true);
         $h=$preview&&!$designer?'<div class="notice" role="status">Entwurf (nicht öffentlich) – keine Übermittlung möglich.</div>':'';
         // Verified R02 landing design, 16 December 2026: asymmetric blue hero, portrait and question-first form.
         $profiles=[];
@@ -469,7 +464,7 @@ final class PortalController {
         return match($action){
             'modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_delete'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
-            'landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
+            'session_save','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
             'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
             'question','question_note','question_answer','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
@@ -490,7 +485,7 @@ final class PortalController {
             case 'modules':$values=$f['modules']??[];if(!is_array($values))throw new \InvalidArgumentException('Ungültige Module.');$s->setModules($values);break;
             case 'organization':$s->transaction(function()use($s,$org,$str,$f){
                 // Timezone changes cannot silently reinterpret working hours or booked intervals.
-                if($str('timezone')!==$s->organization()['timezone']&&($s->one('SELECT id FROM working_hours WHERE organization_id=? LIMIT 1',[$org])||$s->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND ends_at>UTC_TIMESTAMP() LIMIT 1',[$org])||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$org])))throw new \InvalidArgumentException('Vor Zeitzonenwechsel Arbeitszeiten, künftige Termine und Sperren bereinigen.');
+                if($str('timezone')!==$s->organization()['timezone']&&($s->one("SELECT p.id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() LIMIT 1",[$org])||$s->one('SELECT id FROM working_hours WHERE organization_id=? LIMIT 1',[$org])||$s->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND ends_at>UTC_TIMESTAMP() LIMIT 1',[$org])||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$org])))throw new \InvalidArgumentException('Vor Zeitzonenwechsel Arbeitszeiten, künftige Termine und Sperren bereinigen.');
                 Organization::update($s->db,$org,$str('name'),$str('timezone'));
                 if(array_key_exists('brand_name',$f))Organization::saveBranding($s->db,$org,['brand_name'=>$str('brand_name')]);
                 foreach(['company_street','company_house_number','company_postal_code','company_city','company_country','company_region','company_phone','company_email','company_website'] as $key)if(array_key_exists($key,$f)){
@@ -509,11 +504,11 @@ final class PortalController {
             case 'offer_duplicate':OfferDemo::duplicate($s,$i('id'),$str('name'));break;
             case 'offer_delete':OfferDemo::delete($s,$i('id'));break;
             case 'type_create':$s->transaction(function()use($s,$org,$str,$i){$id=ConsultationTypes::create($s->db,$org,$str('name'),$i('duration'));$s->audit('type.created','type',$id);});break;
-            case 'type_update':case 'type_active':$s->transaction(function()use($s,$org,$str,$i,$action,$bool){$id=$i('id');$s->type($id);if($action==='type_update')ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));else {if(!$bool('active')&&$s->one('SELECT id FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL LIMIT 1',[$id]))throw new \InvalidArgumentException('Bitte veröffentlichte Landingpages zuerst zurückziehen.');ConsultationTypes::setActive($s->db,$org,$id,$bool('active'));}$s->audit($action,'type',$id);});break;
+            case 'type_update':case 'type_active':$s->transaction(function()use($s,$org,$str,$i,$action,$bool){$id=$i('id');$s->type($id);if($action==='type_update')ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));else {if(!$bool('active')&&$s->one("SELECT p.id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.type_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() LIMIT 1",[$id]))throw new \InvalidArgumentException('Bitte künftige Sprechstunden zuerst absagen.');if(!$bool('active')&&$s->one('SELECT id FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL LIMIT 1',[$id]))throw new \InvalidArgumentException('Bitte veröffentlichte Landingpages zuerst zurückziehen.');ConsultationTypes::setActive($s->db,$org,$id,$bool('active'));}$s->audit($action,'type',$id);});break;
             case 'type_delete':$s->transaction(function()use($s,$org,$i){
                 $id=$i('id');$s->type($id);
                 if($s->one('SELECT id FROM landing_page_records WHERE type_id=? OR published_type_id=? LIMIT 1',[$id,$id])||$s->one('SELECT id FROM landing_page_versions WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Verknüpfte Landingpages zuerst entfernen; bei veröffentlichter Historie bitte deaktivieren.');
-                foreach(['consultation_slots','questions','session_series','reminder_subscriptions','type_topics'] as $table)
+                foreach(['consultation_slots','questions','session_series','reminder_subscriptions','type_topics','open_session_plans'] as $table)
                     if($s->one('SELECT type_id FROM '.$table.' WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Verknüpften Sprechstundentyp archivieren statt löschen.');
                 $s->run('DELETE FROM landing_versions WHERE type_id=?',[$id]);$s->run('DELETE FROM landing_pages WHERE type_id=?',[$id]);$s->run('DELETE FROM type_booking_policies WHERE type_id=?',[$id]);
                 $s->run('DELETE FROM consultation_types WHERE id=? AND organization_id=?',[$id,$org]);$s->audit('type.deleted','type',$id);
@@ -532,13 +527,15 @@ final class PortalController {
             case 'topic_active':$s->transaction(function()use($s,$org,$bool,$i){$id=$i('id');if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=?',[$org,$id]))throw new \InvalidArgumentException('Thema fehlt.');$s->run('UPDATE consultation_topics SET active=? WHERE organization_id=? AND id=?',[(int)$bool('active'),$org,$id]);$s->audit('topic.updated','topic',$id);});break;
             case 'topic_link':case 'topic_unlink':$s->transaction(function()use($s,$org,$i,$action){$t=$i('type');$c=$i('topic');$s->type($t,$action==='topic_link');if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=?'.($action==='topic_link'?' AND active=1':''),[$org,$c]))throw new \InvalidArgumentException('Thema fehlt.');if($action==='topic_link')$s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?) ON DUPLICATE KEY UPDATE topic_id=VALUES(topic_id)',[$t,$c]);else $s->run('DELETE FROM type_topics WHERE type_id=? AND topic_id=?',[$t,$c]);$s->audit($action,'type',$t);});break;
             case 'landing_assign':$s->transaction(function()use($s,$i){$type=$i('id');$id=$i('landing_id');$s->type($type,true);$r=$s->landingRecord($id);if($r['type_id']!==null)throw new \InvalidArgumentException('Landingpage ist bereits zugeordnet.');$s->run('UPDATE landing_page_records SET type_id=? WHERE id=? AND organization_id=?',[$type,$id,$s->org]);$s->audit('landing.assigned','landingpage',$id);});break;
+            case 'session_save':
+                $fields=[];foreach(['host','first','last','start','end','repeat','format','place','link','exceptions'] as $k)$fields[$k]=$str('open_'.$k);
+                (new OpenSessionPlans($s))->save($str('id')==='0'?0:$i('id'),$i('type'),$i('landing_id'),$fields,$str('status'));break;
+            case 'session_delete':case 'session_cancel':case 'session_cancel_occurrence':
+                (new OpenSessionPlans($s))->remove($i('id'),substr($action,8),$action==='session_cancel_occurrence'?$i('occurrence'):0);break;
             case 'landing_save':
                 $sections=LandingSections::DEFAULT;if(array_key_exists('section_0',$f)){$sections=[];for($j=0;$j<count(LandingSections::LABELS);$j++)$sections[]=array_key_exists('section_'.$j,$f)?$str('section_'.$j):'none';}
                 $draft=['title'=>$str('title'),'intro'=>$str('intro'),'lead'=>$str('lead'),'claim'=>$str('claim'),'privacy'=>$str('privacy'),'imprint'=>$str('imprint'),'sections'=>$sections];
                 foreach(LandingReference::FIELDS as $key=>$label)if(array_key_exists($key,$f))$draft[$key]=$str($key);
-                if($s->role('administrator')&&array_key_exists('open_host',$f)){
-                    $draft['open_settings']=[];foreach(['enabled','host','first','last','start','end','repeat','format','place','link','exceptions'] as $k)$draft['open_settings'][$k]=$str('open_'.$k);
-                }
                 $this->savedLandingId=$s->saveLanding($str('type')==='0'?0:$i('type'),$draft,$str('publish')==='1',$str('id')==='0'?0:$i('id'));break;
             case 'landing_restore':$s->restoreLanding($i('id'),$i('version'));break;
             case 'landing_unpublish':$s->transaction(function()use($s,$i){
@@ -549,6 +546,7 @@ final class PortalController {
             case 'landing_delete':$s->transaction(function()use($s,$i){
                 $id=$i('id');$r=$s->landingRecord($id);
                 if(!empty($r['published_json']))throw new \InvalidArgumentException('Bitte die Landingpage zuerst zurückziehen.');
+                if($s->one('SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? LIMIT 1',[$s->org,$id]))throw new \InvalidArgumentException('Landingpage ist mit Sprechstunden verknüpft. Bitte zuerst die Planungen bearbeiten.');
                 $s->run('DELETE FROM landing_page_records WHERE id=?',[$id]);
                 $s->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key REGEXP ?',[$s->org,'^public_layout_[0-9]+_'.$id.'$']);
                 $s->audit('landing.deleted','landingpage',$id);

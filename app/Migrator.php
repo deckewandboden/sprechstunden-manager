@@ -47,6 +47,7 @@ final class Migrator {
                     $invalid=(int)$db->query('SELECT COUNT(*) FROM landing_page_records l LEFT JOIN organizations o ON o.id=l.organization_id LEFT JOIN consultation_types t ON t.id=l.type_id LEFT JOIN consultation_types p ON p.id=l.published_type_id WHERE o.id IS NULL OR (l.type_id IS NOT NULL AND (t.id IS NULL OR t.organization_id<>l.organization_id)) OR (l.published_type_id IS NOT NULL AND (p.id IS NULL OR p.organization_id<>l.organization_id))')->fetchColumn();
                     if($invalid)throw new \RuntimeException('Landingpage organization migration verification failed.');
                 }
+                if($version==='020_open_session_plans.sql'){require_once __DIR__.'/OpenSessionPlans.php';OpenSessionPlans::migrateLegacy($db);}
                 $db->prepare('INSERT INTO schema_migrations (version,checksum) VALUES (?,?)')
                     ->execute([$version,hash('sha256',$sql)]);
             }
