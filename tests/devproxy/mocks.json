@@ -1,0 +1,481 @@
+{
+  "mocks": [
+    {
+      "request": {
+        "url": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000001/oauth2/v2.0/token",
+        "method": "POST",
+        "bodyFragment": "grant_type=client_credentials"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "access_token": "synthetic-ci-tenant-a"
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000002/oauth2/v2.0/token",
+        "method": "POST",
+        "bodyFragment": "grant_type=client_credentials"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "access_token": "synthetic-ci-tenant-b"
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000003/oauth2/v2.0/token",
+        "method": "POST",
+        "bodyFragment": "grant_type=client_credentials"
+      },
+      "response": {
+        "statusCode": 400,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": "invalid_client",
+          "error_codes": [
+            7000222
+          ],
+          "error_description": "NEVER-LEAK-THIS-FIXTURE"
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000004/oauth2/v2.0/token",
+        "method": "POST",
+        "bodyFragment": "grant_type=client_credentials"
+      },
+      "response": {
+        "statusCode": 400,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": "invalid_client",
+          "error_codes": [
+            7000215
+          ],
+          "error_description": "NEVER-LEAK-THIS-FIXTURE"
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000005/oauth2/v2.0/token",
+        "method": "POST",
+        "bodyFragment": "grant_type=client_credentials"
+      },
+      "response": {
+        "statusCode": 400,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": "invalid_client",
+          "error_codes": [
+            65001
+          ],
+          "error_description": "NEVER-LEAK-THIS-FIXTURE"
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/ci-proxy-canary",
+        "method": "GET"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "fixture": "sm-r0863-devproxy-only"
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/calendar/getSchedule",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "value": [
+            {
+              "scheduleId": "a@example.invalid",
+              "scheduleItems": [
+                {
+                  "start": {
+                    "dateTime": "2027-01-15T10:00:00",
+                    "timeZone": "UTC"
+                  },
+                  "end": {
+                    "dateTime": "2027-01-15T10:30:00",
+                    "timeZone": "UTC"
+                  },
+                  "status": "busy",
+                  "subject": "PRIVATE-FIXTURE"
+                },
+                {
+                  "start": {
+                    "dateTime": "2027-01-15T11:00:00",
+                    "timeZone": "UTC"
+                  },
+                  "end": {
+                    "dateTime": "2027-01-15T11:30:00",
+                    "timeZone": "UTC"
+                  },
+                  "status": "free",
+                  "subject": "PRIVATE-FIXTURE"
+                },
+                {
+                  "start": {
+                    "dateTime": "2027-01-15T12:00:00",
+                    "timeZone": "UTC"
+                  },
+                  "end": {
+                    "dateTime": "2027-01-15T12:30:00",
+                    "timeZone": "UTC"
+                  },
+                  "status": "tentative",
+                  "subject": "PRIVATE-FIXTURE"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000012/calendar/getSchedule",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "value": [
+            {
+              "scheduleId": "b@example.invalid",
+              "scheduleItems": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000013/calendar/getSchedule",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 401,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": {
+            "message": "NEVER-LEAK-THIS-FIXTURE"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000014/calendar/getSchedule",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 403,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": {
+            "message": "NEVER-LEAK-THIS-FIXTURE"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000015/calendar/getSchedule",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 429,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": {
+            "message": "NEVER-LEAK-THIS-FIXTURE"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000016/calendar/getSchedule",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 503,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": {
+            "message": "NEVER-LEAK-THIS-FIXTURE"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000017/calendar/getSchedule",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "value": [
+            {
+              "scheduleId": "wrong@example.invalid",
+              "scheduleItems": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000018/calendar/getSchedule",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "value": [
+            {
+              "error": {
+                "responseCode": "ErrorMailRecipientNotFound",
+                "message": "NEVER-LEAK-THIS-FIXTURE"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/onlineMeetings?*",
+        "method": "GET"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "value": [
+            {
+              "id": "ci-meeting"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/onlineMeetings/ci-meeting/attendanceReports",
+        "method": "GET"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "value": [
+            {
+              "id": "rep-1",
+              "meetingStartDateTime": "2027-01-15T10:00:00Z",
+              "meetingEndDateTime": "2027-01-15T11:00:00Z"
+            },
+            {
+              "id": "rep-2",
+              "meetingStartDateTime": "2027-01-22T10:00:00Z",
+              "meetingEndDateTime": "2027-01-22T11:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/onlineMeetings/ci-meeting/attendanceReports/rep-1/attendanceRecords?*",
+        "method": "GET"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "value": [
+            {
+              "id": "guest-2",
+              "role": "Attendee",
+              "emailAddress": "",
+              "identity": {
+                "displayName": "Guest 2"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/onlineMeetings/ci-meeting/attendanceReports/rep-1/attendanceRecords",
+        "method": "GET"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "value": [
+            {
+              "id": "guest-1",
+              "role": "Attendee",
+              "emailAddress": "guest@example.invalid"
+            }
+          ],
+          "@odata.nextLink": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/onlineMeetings/ci-meeting/attendanceReports/rep-1/attendanceRecords?page=2"
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/onlineMeetings/ci-meeting/attendanceReports/rep-2/attendanceRecords",
+        "method": "GET"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "value": []
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000014/onlineMeetings?*",
+        "method": "GET"
+      },
+      "response": {
+        "statusCode": 403,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": {
+            "message": "NEVER-LEAK-THIS-FIXTURE"
+          }
+        }
+      }
+    }
+  ]
+}

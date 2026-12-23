@@ -37,6 +37,16 @@ $s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$reque
 $r=new Reporting($s);$f=['from'=>$next,'until'=>$date];
 ck($r->data($f)['sessions']['total']['missing']===2,'missing reports not zero attendees');
 $att=new OpenSessionAttendance($s);
+$strictDates=new GraphAvailability($config,function($url)use(&$badDate,$reports){
+    if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'mock-only'];
+    if(str_contains($url,'?%24filter='))return ['value'=>[['id'=>'meeting']]];
+    return ['value'=>[array_replace($reports[0],['meetingStartDateTime'=>$badDate])]];
+});
+foreach(['2027-02-30T10:00:00Z','2027-01-15T24:00:00Z','2027-01-15T10:00:00+15:00','2027-01-15T10:00:00+01:60'] as $badDate){
+    try{$strictDates->attendance($a,$link,new DateTimeImmutable('2027-01-01'),new DateTimeImmutable('2028-01-01'));throw new LogicException('invalid report date accepted');}
+    catch(GraphConnectionError $e){ck($e->getMessage()==='Ungültige Microsoft-Zeitdaten.','invalid report timestamp rejected, not normalized');}
+}
+deny(fn()=>$strictDates->attendance($a,$link,new DateTimeImmutable('2027-01-02'),new DateTimeImmutable('2027-01-01')),'reversed attendance interval rejected');
 $ambiguous=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'ambiguous overlapping reports fail closed');$ambiguous=false;
 $evil=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'foreign pagination denied');$evil=false;
 ck($att->fetch((int)$ids[0]['id'])===3,'organizer excluded from report');

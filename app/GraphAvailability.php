@@ -57,7 +57,7 @@ final class GraphAvailability {
     public function mapped(int $advisor):bool{return $this->configurationError||($this->aggregate?isset($this->delegates[$advisor]):isset($this->config['mailboxes'][$advisor]));}
     public function mappingCount():int{return $this->aggregate?count($this->delegates):count($this->config['mailboxes']);}
     /** Classify only known codes; never return Microsoft error_description, response bodies or credentials. */
-    public static function httpFailure(bool $oauth,int $status,array $payload):GraphConnectionError {
+    public static function httpFailure(bool $oauth,int $status,array $payload,bool $teams=false):GraphConnectionError {
         if($oauth){
             $codes=is_array($payload['error_codes']??null)?$payload['error_codes']:[];
             if(in_array(7000222,$codes,true))return new GraphConnectionError('Client Secret abgelaufen. Einen neuen geheimen Clientschlüssel erstellen.');
@@ -70,8 +70,8 @@ final class GraphAvailability {
         return new GraphConnectionError(match($status){
             400=>'Microsoft weist die Anfrage zurück. App- und Postfachdaten prüfen (HTTP 400).',
             401=>'Microsoft akzeptiert die Anmeldung nicht (HTTP 401).',
-            403=>'Kalenderzugriff verweigert (HTTP 403). Anwendungsberechtigungen, Administratorzustimmung und Exchange-Postfachfreigabe prüfen.',
-            404=>'Postfach oder Benutzer nicht gefunden (HTTP 404). Primäre SMTP-Adresse und UPN bzw. Objekt-ID prüfen.',
+            403=>$teams?'Teams-Zugriff verweigert (HTTP 403). Anwendungsberechtigungen, Administratorzustimmung und Teams-Anwendungszugriffsrichtlinie prüfen.':'Kalenderzugriff verweigert (HTTP 403). Anwendungsberechtigungen, Administratorzustimmung und Exchange-Postfachfreigabe prüfen.',
+            404=>$teams?'Teams-Besprechung oder Bericht nicht gefunden (HTTP 404). Organisator, Besprechung und Bericht prüfen.':'Postfach oder Benutzer nicht gefunden (HTTP 404). Primäre SMTP-Adresse und UPN bzw. Objekt-ID prüfen.',
             429=>'Microsoft begrenzt derzeit die Anfragen (HTTP 429). Bitte später erneut testen.',
             500,502,503,504=>'Microsoft-Dienst vorübergehend nicht verfügbar (HTTP '.$status.').',
             default=>'Microsoft-Anfrage fehlgeschlagen (HTTP '.$status.').'
@@ -95,7 +95,7 @@ final class GraphAvailability {
             $status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
         }finally{curl_close($curl);}
         $payload=json_decode($response,true,64);
-        if($status!==200)throw self::httpFailure(str_starts_with($url,'https://login.microsoftonline.com/'),$status,is_array($payload)?$payload:[]);
+        if($status!==200)throw self::httpFailure(str_starts_with($url,'https://login.microsoftonline.com/'),$status,is_array($payload)?$payload:[],str_contains((string)parse_url($url,PHP_URL_PATH),'/onlineMeetings'));
         if(!is_array($payload))throw new GraphConnectionError('Microsoft hat keine gültige JSON-Antwort geliefert.');
         return $payload;
     }
@@ -148,6 +148,8 @@ final class GraphAvailability {
         if($this->configurationError)throw new \RuntimeException('Graph configuration unavailable');
         if(!$this->mapped($advisor))return;
         if($this->aggregate){$this->delegates[$advisor]->warm($advisor,$start,$end);return;}
+        // Explicit refresh must invalidate stale data even if Microsoft returns an error.
+        unset($this->cache[$advisor]);
         $mailbox=$this->config['mailboxes'][$advisor];$user=$this->config['mailbox_users'][$advisor]??$mailbox;$utc=new \DateTimeZone('UTC');
         $format=static fn(\DateTimeImmutable $v)=>['dateTime'=>$v->setTimezone($utc)->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
         $response=($this->transport)('https://graph.microsoft.com/v1.0/users/'.rawurlencode($user).'/calendar/getSchedule',['Authorization: Bearer '.$this->accessToken(),'Content-Type: application/json','Prefer: outlook.timezone="UTC"'],json_encode(['schedules'=>[$mailbox],'startTime'=>$format($start),'endTime'=>$format($end),'availabilityViewInterval'=>5],JSON_THROW_ON_ERROR));
@@ -168,7 +170,16 @@ final class GraphAvailability {
         }
         throw new GraphConnectionError('Microsoft-Anwesenheitsbericht ist nicht vollständig abrufbar.');
     }
+    private static function attendanceTime(string $value):\DateTimeImmutable {
+        if(!preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,7})?(?:Z|[+-]([0-9]{2}):([0-9]{2}))$/D',$value,$m)
+          ||!checkdate((int)$m[2],(int)$m[3],(int)$m[1])||(int)$m[4]>23||(int)$m[5]>59||(int)$m[6]>59
+          ||(isset($m[7])&&((int)$m[7]>14||(int)$m[8]>59||((int)$m[7]===14&&(int)$m[8]!==0))))throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');
+        try{$t=new \DateTimeImmutable($value);$errors=\DateTimeImmutable::getLastErrors();}catch(\Exception){throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');}
+        if($errors!==false&&($errors['warning_count']||$errors['error_count']))throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');
+        return $t;
+    }
     public function attendance(int $advisor,string $join,\DateTimeImmutable $start,\DateTimeImmutable $end):array {
+        if($start>=$end)throw new GraphConnectionError('Ungültiger Sprechstundenzeitraum.');
         if($this->configurationError||!$this->mapped($advisor))throw new GraphConnectionError('Kein prüfbarer Microsoft-Graph-Zugang für diesen Gastgeber.');
         if($this->aggregate)return $this->delegates[$advisor]->attendance($advisor,$join,$start,$end);
         $user=$this->config['mailbox_users'][$advisor]??'';
@@ -182,8 +193,7 @@ final class GraphAvailability {
         $matches=[];
         foreach($this->graphCollection($url) as $report){
             if(!is_string($report['id']??null)||$report['id']===''||!is_string($report['meetingStartDateTime']??null)||!is_string($report['meetingEndDateTime']??null))throw new GraphConnectionError('Microsoft-Anwesenheitsbericht enthält keine eindeutigen Zeitdaten.');
-            foreach(['meetingStartDateTime','meetingEndDateTime'] as $dateField)if(!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/D',$report[$dateField]))throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');
-            try{$a=new \DateTimeImmutable($report['meetingStartDateTime']);$b=new \DateTimeImmutable($report['meetingEndDateTime']);}catch(\Exception){throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');}
+            $a=self::attendanceTime($report['meetingStartDateTime']);$b=self::attendanceTime($report['meetingEndDateTime']);
             if($a>=$b)throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');
             if($a<$end&&$b>$start)$matches[]=[$report['id'],$a,$b];
         }

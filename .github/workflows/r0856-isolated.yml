@@ -109,3 +109,34 @@ jobs:
           path: |
             /tmp/sm-r0856-browser
             dist/*.zip
+  graph-proxy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: curl, mbstring
+      - name: Microsoft Dev Proxy (isolated synthetic fixtures)
+        id: proxy
+        uses: dev-proxy-tools/actions/setup@v1
+        with:
+          config-file: tests/devproxy/devproxyrc.json
+          auto-record: false
+          log-file: devproxy-graph.log
+      - name: Native TLS verified Graph cURL regression
+        env:
+          SM_GRAPH_MOCK_ONLY: '1'
+          https_proxy: ${{ steps.proxy.outputs.proxy-url }}
+          HTTPS_PROXY: ${{ steps.proxy.outputs.proxy-url }}
+          no_proxy: ''
+          NO_PROXY: ''
+        run: |
+          php -l tests/graph_devproxy.php
+          php -d curl.cainfo=/etc/ssl/certs/ca-certificates.crt tests/graph_devproxy.php
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r0863-graph-devproxy
+          path: devproxy-graph.log

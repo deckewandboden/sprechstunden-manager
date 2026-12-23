@@ -41,4 +41,19 @@ foreach([['10:00:00.9','10:00:00.8'],['10:00:00.1','10:00:00.1000000'],['10:00:0
  try{$parse($start,$end);throw new LogicException('invalid fraction accepted');}catch(RuntimeException){ck(true,'reversed or empty precise interval rejected');}
 }
 ck($parse('10:00:00.1','10:00:00.2','free')===[],'free fractional interval ignored');
+
+$refreshFail=false;$refreshes=0;
+$refresh=new G($config,function($url)use(&$refreshFail,&$refreshes,$mail){
+    if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'fixture.test.token'];
+    $refreshes++;
+    if($refreshFail)throw new RuntimeException('fixture outage');
+    return ['value'=>[['scheduleId'=>$mail,'scheduleItems'=>[]]]];
+});
+$refresh->warm(2,$when('09:00:00'),$when('14:00:00'));
+ck($refresh->free(2,$when('10:00:00'),$when('11:00:00')),'initial free calendar');
+$refreshFail=true;
+try{$refresh->warm(2,$when('09:00:00'),$when('14:00:00'));throw new LogicException('failed refresh accepted');}catch(RuntimeException){ck(true,'refresh failure detected');}
+ck(!$refresh->free(2,$when('10:00:00'),$when('11:00:00')) && $refreshes===3,'failed refresh invalidates stale availability');
+ck(str_contains(G::httpFailure(false,403,[],true)->getMessage(),'Teams-Zugriff'),'Teams permissions diagnostic distinct');
+ck(str_contains(G::httpFailure(false,404,[],true)->getMessage(),'Bericht nicht gefunden'),'Teams missing report diagnostic distinct');
 echo "Graph fixture $n checks PASS\n";

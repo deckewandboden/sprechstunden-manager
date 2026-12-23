@@ -13,3 +13,9 @@
 - GitHub CI: vollständige PHP-Syntax, vorhandene Regression, neue Planungs- und Teilnehmerregression, Browser Chromium und Firefox, 6 Auflösungen und hell/dunkel, Login, Fehlerdialoge, Planen/Kollision/Verschieben/Löschen, Installation/Migration.
 - Reale Testtenant-Prüfung mit expliziter Freigabe und ohne Schreibvorgänge; kein Produktivzugriff. Insbesondere authentische Teams-Berichte, echte Kalenderblockierung und App-only-Berechtigungen.
 - Keine automatische Produktionsbereitstellung; kein Installationspaket für Endanwender vor Freigabe.
+
+## Automatisierte Microsoft-Graph-HTTP-Prüfung
+- Zusätzlicher CI-Job mit Microsoft Dev Proxy: echter PHP-cURL-Transport über einen ausschließlich lokalen Proxy, TLS-Prüfung aktiv, synthetische Mandanten, Postfächer und Tokens. Keine produktiven Daten oder echten Schreibzugriffe.
+- Testfälle: OAuth-Fehler, Zuordnung zweier Mandanten, Outlook-Frei/Gebucht-Intervalle, HTTP 401/403/429/503, falsche Postfachantwort, Teams-Berichte mit wiederverwendetem Link und Folgeseite, fehlende Berichte und Rechtefehler.
+- Explizite Kalenderaktualisierung verwirft veraltete Cache-Daten bei Fehler; Teams-Zeitdaten und -Diagnosen werden separat geprüft.
+- Keine Behauptung einer echten Microsoft-365-Anbindung durch Mocking. Insbesondere Kalender-/Teams-Anlage und Mailversand bleiben gesperrt; Live-Berechtigungen, tatsächliche Zustellung und reale Anwesenheitsberichte sind nicht durch diese Tests nachgewiesen.
