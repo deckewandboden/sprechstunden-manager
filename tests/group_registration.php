@@ -68,4 +68,12 @@ try {
  $plans->remove($plan2,'cancel_occurrence',$oid2);ck($groups->manage($md)['status']==='event_cancelled','event cancellation retains history');
  ck($out->dispatch($cfg,$connector)===1,'stale promotion superseded, event cancellation sent');
  deny(fn()=>$groups->request($page,$oid2,'c@example.invalid','C'),'cancelled event registration blocked');
+ (new ContactLifecycle($s))->archive($contact);
+ $plan3=$plans->save(0,$type,$page,$fields,'planned');$oid3=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan3])['id'];
+ $groups->request($page,$oid3,'a@example.invalid','A');
+ ck((bool)$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$contact]),'unverified registration cannot reactivate archived contact');
+ $i=count($channels);ck($out->dispatch($cfg,$connector)===1,'verification mail for returning participant');
+ $mr=$groups->confirm($channels[$i]->token('confirm'));
+ ck(!$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$contact])&&(int)$groups->manage($mr)['contact_id']===$contact,'verified returning participant reactivates immutable contact identity');
+ ck($groups->manage($ma)['status']==='cancelled','previous cancellation retained for new occurrence');
 } finally {@unlink($dir.'/mfa.key');@unlink($path);@rmdir($dir);}

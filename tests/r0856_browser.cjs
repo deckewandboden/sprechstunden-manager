@@ -47,6 +47,7 @@ for(const scheme of ['light','dark']){
    try{
     const response=await page.goto(url.href);assert.equal(response.status(),200);
     await page.locator('.app-shell').waitFor({timeout:5000});
+    if(url.searchParams.get('page')==='sessions'&&url.searchParams.get('edit')) await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
     const issues=await page.evaluate(()=>{
      const out=[],t=3,r=e=>e.getBoundingClientRect(),visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
      if(document.documentElement.scrollWidth>innerWidth+t)out.push('document horizontal overflow');
@@ -387,7 +388,8 @@ await check('Independent session planning: conflict, input retention, single occ
  for(const heading of ['Berater','Landingpage','Wiederholung'])await page.getByRole('columnheader',{name:new RegExp(heading)}).first().waitFor();
  await page.getByRole('link',{name:'+ Sprechstunde planen'}).click();
  const form=page.locator('form:has(input[name=action][value=session_save])');
- assert(await page.locator('#session-plan-dialog').isVisible());
+ await page.waitForURL(/page=sessions&edit=new/);
+ await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
  assert(await page.locator('#session-plan-dialog').evaluate(x=>x.open));
  await form.locator('select[name=type]').selectOption(String(f.type));await form.locator('select[name=landing_id]').selectOption(String(f.published));
  await form.locator('select[name=open_host]').selectOption(String(f.admin));
@@ -412,6 +414,7 @@ await check('Independent session planning: conflict, input retention, single occ
  assert.equal(await form.locator('input[name=open_first]').inputValue(),f.date);
  await form.locator('input[name=open_start]').fill('12:00');await form.locator('input[name=open_end]').fill('13:00');await form.locator('input[name=open_capacity]').fill('5');await form.getByRole('button',{name:'Speichern',exact:true}).click();
  const row=page.locator('tbody tr').filter({hasText:'12:00 – 13:00 Uhr'});await row.waitFor();await row.getByRole('link',{name:'Bearbeiten'}).click();
+ await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
  const edit=page.locator('form:has(input[name=action][value=session_edit_occurrence])');assert.equal(await edit.locator('input[name=open_capacity]').inputValue(),'5');await page.locator('#session-plan-dialog').getByRole('heading',{name:'Gruppenanmeldungen'}).waitFor();await edit.locator('input[name=start]').fill('13:00');await edit.locator('input[name=end]').fill('14:00');await edit.getByRole('button',{name:'Einzeltermin speichern'}).click();
  await page.locator('#session-occurrence-fields').getByText(/13:00 – 14:00/).waitFor();await page.locator('#session-plan-dialog').getByRole('link',{name:'Zurück zur Übersicht'}).click();
  const changed=page.locator('tbody tr').filter({hasText:'13:00 – 14:00 Uhr'});await changed.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await changed.isVisible());
