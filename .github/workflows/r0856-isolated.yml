@@ -118,22 +118,40 @@ jobs:
         with:
           php-version: '8.2'
           extensions: curl, mbstring
-      - name: Microsoft Dev Proxy (isolated synthetic fixtures)
-        id: proxy
+      - name: Install Microsoft Dev Proxy 4.1.0
+        timeout-minutes: 3
         uses: dev-proxy-tools/actions/setup@v1
         with:
-          config-file: tests/devproxy/devproxyrc.json
-          auto-record: 'false'
-          log-file: devproxy-graph.log
+          version: v4.1.0
+          auto-start: 'false'
       - name: Native TLS verified Graph cURL regression
+        timeout-minutes: 4
         env:
           SM_GRAPH_MOCK_ONLY: '1'
-          SM_PROXY_URL: ${{ steps.proxy.outputs.proxy-url }}
         run: |
-          export https_proxy="$SM_PROXY_URL" HTTPS_PROXY="$SM_PROXY_URL"
+          set -euo pipefail
+          export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+          proxy="$PWD/devproxy/devproxy"
+          test -x "$proxy"
+          "$proxy" --version
+          mkdir -p "$HOME/.config/dev-proxy/rootCert"
+          "$proxy" cert export --file "$RUNNER_TEMP/dev-proxy-ca.crt" --format pem
+          # Trust only in the isolated test PHP process, not in the host or production.
+          cat /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/dev-proxy-ca.crt" > "$RUNNER_TEMP/graph-ca.pem"
+          "$proxy" -c "$PWD/tests/devproxy/devproxyrc.json" --as-system-proxy false --install-cert false --no-first-run --no-watch --port 8000 > devproxy-graph.log 2>&1 &
+          proxy_pid=$!
+          trap 'kill "$proxy_pid" 2>/dev/null || true; cat devproxy-graph.log' EXIT
+          ready=0
+          for i in $(seq 1 30); do
+            kill -0 "$proxy_pid" 2>/dev/null || break
+            if (echo >/dev/tcp/127.0.0.1/8000) 2>/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          export https_proxy=http://127.0.0.1:8000 HTTPS_PROXY=http://127.0.0.1:8000
           unset no_proxy NO_PROXY
           php -l tests/graph_devproxy.php
-          php -d curl.cainfo=/etc/ssl/certs/ca-certificates.crt tests/graph_devproxy.php
+          php -d curl.cainfo="$RUNNER_TEMP/graph-ca.pem" tests/graph_devproxy.php
       - uses: actions/upload-artifact@v4
         if: always()
         with:
