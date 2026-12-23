@@ -46,7 +46,8 @@ final class AccountSecurityView {
         return V::auth('Zweitfaktor bestätigen',V::authForm('mfa_login',self::second(),'Anmelden').V::authForm('logout','','Abbrechen'),$s,$message,'Geben Sie Ihren Authenticator- oder einen unbenutzten Wiederherstellungscode ein.');
     }
     public static function recover(?PortalStore $s,string $message=''):string {
-        return V::auth('Passwort wiederherstellen',V::authForm('password_recover','<label>Wiederherstellungscode<input name="reset_token" type="password" autocomplete="off" maxlength="64" required></label>'.self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen'),'Passwort setzen').'<p><a href="./">Zur Anmeldung</a></p>',$s,$message,'Fordern Sie einen Wiederherstellungscode bei Ihrer Administration an. Er ist 30 Minuten gültig.');
+        $email=$s&&(new MessageOutbox($s))->configured()?V::authForm('password_request','<label>E-Mail<input type="email" name="email" autocomplete="email" required></label>','Link anfordern').'<hr>':'';
+        return V::auth('Passwort wiederherstellen',$email.V::authForm('password_recover','<label>Wiederherstellungscode<input name="reset_token" type="password" autocomplete="off" maxlength="64" required></label>'.self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen'),'Passwort setzen').'<p><a href="./">Zur Anmeldung</a></p>',$s,$message,'Fordern Sie einen Wiederherstellungscode an oder wenden Sie sich an Ihre Administration. Er ist 30 Minuten gültig.');
     }
     public static function issuePage(PortalStore $s,int $id):string {
         $s->requireRole('administrator');

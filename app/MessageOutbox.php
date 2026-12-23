@@ -1,0 +1,110 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+require_once __DIR__.'/SmtpProbe.php';
+require_once __DIR__.'/MfaKey.php';
+
+/** Durable, approval-gated communications. Tokens and message bodies are encrypted at rest.
+ * A committed sending claim is never automatically repeated after an uncertain SMTP result. */
+final class MessageOutbox {
+    public function __construct(private PortalStore $s){}
+    public static function base(?array $cfg):?string {
+        if(!$cfg)return null;
+        try{if(!SmtpProbe::deliverySettings($cfg))return null;}catch(\Throwable){return null;}
+        $url=$cfg['public_base_url']??null;
+        if(!is_string($url)||strlen($url)>500||!filter_var($url,FILTER_VALIDATE_URL)||preg_match('/[\x00-\x20\x7f]/',$url))return null;
+        $p=parse_url($url);
+        return ($p['scheme']??'')==='https'&&!isset($p['user'],$p['pass'])&&!isset($p['user'])&&!isset($p['pass'])&&!isset($p['query'])&&!isset($p['fragment'])?rtrim($url,'/').'/':null;
+    }
+    public function configured():bool{return self::base($this->s->privateConfig())!==null;}
+    private function key():string{return hash_hmac('sha256','sm-notification-v1',MfaKey::load($this->s->privateFile('mfa.key'),true),true);}
+    private function seal(string $plain,string $context):string {
+        $iv=random_bytes(12);$tag='';$body=openssl_encrypt($plain,'aes-256-gcm',$this->key(),OPENSSL_RAW_DATA,$iv,$tag,$context,16);
+        if($body===false)throw new \RuntimeException('Nachricht konnte nicht verschlüsselt werden.');
+        return $iv.$tag.$body;
+    }
+    private function open(string $blob,string $context):string {
+        $body=openssl_decrypt(substr($blob,28),'aes-256-gcm',$this->key(),OPENSSL_RAW_DATA,substr($blob,0,12),substr($blob,12,16),$context);
+        if($body===false)throw new \RuntimeException('Nachricht konnte nicht entschlüsselt werden.');
+        return $body;
+    }
+    private function context(string $id):string{return 'sm-message-v1:'.$this->s->org.':'.$id;}
+    public function queue(string $kind,int $id,string $recipient,string $subject,string $body,string $guard,?int $occurrence=null,?string $occurrenceStart=null):bool {
+        $s=$this->s;
+        if(!$s->db->inTransaction())throw new \LogicException('Queue requires transaction');
+        if(!$this->configured())return false;
+        $mail=new MailMessage($recipient,$subject,$body);
+        $dedupe=hash('sha256',json_encode([$kind,$id,$guard,$occurrence,$occurrenceStart],JSON_THROW_ON_ERROR));
+        if($s->one('SELECT id FROM message_outbox WHERE organization_id=? AND dedupe=?',[$s->org,$dedupe]))return false;
+        $s->run('INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,sealed_body,guard_hash,occurrence_id,occurrence_start) VALUES(?,?,?,?,?,?,?,?,?,?)',[$s->org,$kind,$id,$dedupe,$mail->to,$mail->subject,$this->seal($body,$this->context($dedupe)),$guard,$occurrence,$occurrenceStart]);
+        return true;
+    }
+    private function subscription(int $id):?array {
+        return $this->s->one('SELECT r.id,r.status,r.type_id,c.email,k.purpose,k.token_hash,k.expires_at FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id LEFT JOIN subscription_tokens k ON k.subscription_id=r.id WHERE c.organization_id=? AND r.id=?',[$this->s->org,$id]);
+    }
+    public function subscriptionMail(int $id,string $token,bool $confirm):void {
+        $base=self::base($this->s->privateConfig());if(!$base)return;
+        $r=$this->subscription($id);if(!$r)return;
+        $purpose=$confirm?'confirm':'revoke';$hash=hash('sha256',$token);
+        if(!$confirm)$this->s->run('INSERT INTO subscription_mail_tokens(subscription_id,sealed_token) VALUES(?,?) ON DUPLICATE KEY UPDATE sealed_token=VALUES(sealed_token)',[$id,$this->seal($token,$this->context('subscription:'.$id))]);
+        $this->queue($confirm?'consent_confirm':'consent_ack',$id,$r['email'],$confirm?'Terminankündigungen bestätigen':'Terminankündigungen aktiviert',($confirm?'Bitte bestätigen Sie Ihre Einwilligung über diesen Link:':'Ihre Einwilligung wurde bestätigt. Sie können sie jederzeit hier widerrufen:')."\n\n".$base.'?consent='.$purpose.'#'.$token,$hash);
+    }
+    public function scheduleAnnouncements():void {
+        $s=$this->s;$base=self::base($s->privateConfig());if(!$base||!$s->enabled('reminders')||!$s->enabled('consultations'))return;
+        $s->transaction(function()use($s,$base){
+            $rows=$s->rows("SELECT r.id,r.token_hash,c.email,m.sealed_token,o.id occurrence_id,o.starts_at,p.page_id,t.name FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id JOIN subscription_mail_tokens m ON m.subscription_id=r.id JOIN subscription_tokens k ON k.subscription_id=r.id AND k.purpose='revoke' AND k.expires_at>UTC_TIMESTAMP() JOIN consultation_types t ON t.id=r.type_id AND t.active=1 JOIN open_session_plans p ON p.type_id=r.type_id AND p.status='planned' AND p.organization_id=c.organization_id JOIN open_session_occurrences o ON o.plan_id=p.id AND o.cancelled=0 JOIN landing_page_records l ON l.id=p.page_id AND l.published_json IS NOT NULL JOIN users u ON u.id=p.advisor_id AND u.active=1 LEFT JOIN message_outbox n ON n.organization_id=c.organization_id AND n.kind='announcement' AND n.entity_id=r.id AND n.occurrence_id=o.id AND n.guard_hash=r.token_hash AND n.occurrence_start=o.starts_at WHERE c.organization_id=? AND r.status='active' AND o.starts_at>UTC_TIMESTAMP() AND o.starts_at<=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR) AND n.id IS NULL ORDER BY o.starts_at,r.id LIMIT 200",[$s->org]);
+            $zone=new \DateTimeZone($s->organization()['timezone']);
+            foreach($rows as $r){
+                $token=$this->open($r['sealed_token'],$this->context('subscription:'.$r['id']));
+                if(!hash_equals($r['token_hash'],hash('sha256',$token)))continue;
+                $date=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone)->format('d.m.Y H:i');
+                $this->queue('announcement',(int)$r['id'],$r['email'],'Nächste Sprechstunde: '.mb_substr($r['name'],0,180),$r['name']."\n".$date." Uhr (".$zone->getName().")\n".$base.'?public='.$r['page_id']."\n\nEinwilligung widerrufen: ".$base.'?consent=revoke#'.$token,$r['token_hash'],(int)$r['occurrence_id'],$r['starts_at']);
+            }
+        });
+    }
+    private function valid(array $r):bool {
+        $s=$this->s;$id=(int)$r['entity_id'];$hash=$r['guard_hash'];
+        if($r['kind']==='password_reset'){
+            $u=$s->one('SELECT u.email,t.token_hash,t.session_version FROM users u JOIN password_reset_tokens t ON t.user_id=u.id WHERE u.organization_id=? AND u.id=? AND u.active=1 AND t.expires_at>UTC_TIMESTAMP()',[$s->org,$id]);
+            return $u&&$u['email']===$r['recipient']&&hash_equals($u['token_hash'],$hash)&&(int)$u['session_version']===PortalAuth::version($s->db,$id);
+        }
+        if($r['kind']==='question_reply'){
+            if(!$s->enabled('questions'))return false;
+            $q=$s->one("SELECT c.email,a.draft_body,a.state FROM questions q JOIN contacts c ON c.id=q.contact_id JOIN question_answers a ON a.question_id=q.id WHERE q.organization_id=? AND q.id=?",[$s->org,$id]);
+            return $q&&$q['email']===$r['recipient']&&$q['state']==='prepared'&&hash_equals(hash('sha256',$q['draft_body']),$hash);
+        }
+        if(!$s->enabled('reminders'))return false;
+        $sub=$this->subscription($id);
+        if(!$sub||$sub['email']!==$r['recipient']||!hash_equals((string)$sub['token_hash'],$hash)||$sub['expires_at']<=gmdate('Y-m-d H:i:s'))return false;
+        if($r['kind']==='consent_confirm')return $sub['status']==='pending'&&$sub['purpose']==='confirm';
+        if($sub['status']!=='active'||$sub['purpose']!=='revoke')return false;
+        if($r['kind']==='consent_ack')return true;
+        if($r['kind']!=='announcement'||!$s->enabled('consultations'))return false;
+        return (bool)$s->one("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN landing_page_records l ON l.id=p.page_id AND l.published_json IS NOT NULL JOIN consultation_types t ON t.id=p.type_id AND t.active=1 JOIN users u ON u.id=p.advisor_id AND u.active=1 WHERE p.organization_id=? AND p.type_id=? AND p.status='planned' AND o.id=? AND o.starts_at=? AND o.cancelled=0 AND o.starts_at>UTC_TIMESTAMP() AND o.starts_at<=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[$s->org,$sub['type_id'],$r['occurrence_id'],$r['occurrence_start']]);
+    }
+    public function dispatch(array $cfg,?callable $connector=null,int $limit=40):int {
+        $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Versanddienst.');
+        if(!$this->configured()||!self::base($cfg))return 0;
+        $this->scheduleAnnouncements();
+        $s->transaction(fn()=>$s->run("UPDATE message_outbox SET state='unknown',sealed_body=NULL,error_code='acceptance_unknown',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND state='sending' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]));
+        $sent=0;$limit=max(1,min(100,$limit));
+        foreach($s->rows("SELECT id FROM message_outbox WHERE organization_id=? AND state='queued' ORDER BY id LIMIT ".$limit,[$s->org]) as $item){
+            $id=(int)$item['id'];
+            $claim=$s->transaction(fn()=>$s->run("UPDATE message_outbox SET state='sending',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND id=? AND state='queued'",[$s->org,$id]));
+            if(!$claim)continue;
+            $sent+=$s->transaction(function()use($s,$cfg,$connector,$id){
+                $r=$s->one("SELECT * FROM message_outbox WHERE organization_id=? AND id=? AND state='sending'",[$s->org,$id]);if(!$r)return 0;
+                $state='superseded';$code=null;
+                if($s->privateConfig()!==$cfg||!$this->configured()){$s->run("UPDATE message_outbox SET state='queued',updated_at=UTC_TIMESTAMP() WHERE id=?",[$id]);return 0;}
+                if($this->valid($r)){
+                    try{$payload=$this->open($r['sealed_body'],$this->context($r['dedupe']));SmtpProbe::deliver($cfg,new MailMessage($r['recipient'],$r['subject'],$payload),$r['dedupe'],$connector);$state='sent';}
+                    catch(SmtpFailure $e){$code=$e->getMessage();$state=$code==='acceptance_unknown'?'unknown':'failed';}
+                    catch(\Throwable){$code='delivery_error';$state='unknown';}
+                }
+                $s->run('UPDATE message_outbox SET state=?,error_code=?,sealed_body=NULL,updated_at=UTC_TIMESTAMP() WHERE id=?',[$state,$code,$id]);
+                return $state==='sent'?1:0;
+            });
+        }
+        return $sent;
+    }
+}

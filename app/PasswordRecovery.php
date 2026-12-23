@@ -21,6 +21,18 @@ final class PasswordRecovery {
             return $this->issueLocked($target);
         });
     }
+    public function requestEmail(string $email):void {
+        $s=$this->s;$outbox=new MessageOutbox($s);$base=MessageOutbox::base($s->privateConfig());
+        if(!$base)return;
+        try{$email=ContactInput::email($email);}catch(\InvalidArgumentException){return;}
+        $s->transaction(function()use($s,$outbox,$base,$email){
+            $u=$s->one('SELECT id,email FROM users WHERE organization_id=? AND email=? AND active=1',[$s->org,$email]);if(!$u)return;
+            $id=(int)$u['id'];
+            if($s->one('SELECT user_id FROM password_reset_tokens WHERE user_id=? AND expires_at>UTC_TIMESTAMP()',[$id]))return;
+            $token=$this->issueLocked($id);
+            $outbox->queue('password_reset',$id,$u['email'],'Passwort wiederherstellen',"Sie haben einen Wiederherstellungscode angefordert. Er ist 30 Minuten gültig. Falls Sie diese Anfrage nicht gestellt haben, ignorieren Sie die Nachricht.\n\n".$base.'?recover=1#'.$token,hash('sha256',$token));
+        });
+    }
     public function issueOperator(int $target):string {
         if(PHP_SAPI!=='cli'||$this->s->user!==null)throw new PortalDenied('Nur Betreiber-CLI.');
         return $this->s->transaction(fn()=>$this->issueLocked($target));

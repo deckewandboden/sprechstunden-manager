@@ -135,7 +135,7 @@ function sortKey(text){
   return text;
 }
 document.querySelectorAll('th .sort').forEach(button=>button.addEventListener('click',()=>{const th=button.closest('th'),table=th.closest('table'),index=th.cellIndex,asc=th.getAttribute('aria-sort')!=='ascending';for(const h of table.querySelectorAll('th')){h.removeAttribute('aria-sort');const arrow=h.querySelector('.sort span');if(arrow)arrow.textContent='↕';}th.setAttribute('aria-sort',asc?'ascending':'descending');button.querySelector('span').textContent=asc?'↑':'↓';const rows=[...table.tBodies[0].rows];rows.sort((a,b)=>(asc?1:-1)*sortKey(a.cells[index].textContent.trim()).localeCompare(sortKey(b.cells[index].textContent.trim()),'de',{numeric:true}));rows.forEach(r=>table.tBodies[0].append(r));}));
-const consentToken=document.querySelector('form input[name="token"]');
+const consentToken=document.querySelector('form input[name="token"], form input[name="reset_token"]');
 if(consentToken&&/^#[a-f0-9]{64}$/.test(location.hash)){
   consentToken.value=location.hash.slice(1);
   history.replaceState(null,'',location.pathname+location.search);

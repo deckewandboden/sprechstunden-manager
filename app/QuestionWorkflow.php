@@ -34,6 +34,16 @@ final class QuestionWorkflow {
             $s->audit($prepared?'question.answer_prepared':'question.answer_draft','question',$id);
         });
     }
+    public function send(int $id):void {
+        $s=$this->s;$s->transaction(function()use($s,$id){
+            $q=$this->question($id);$draft=$this->draft($id);
+            if(!$draft||$draft['state']!=='prepared')throw new \InvalidArgumentException('Bitte Antwort zuerst zur Zustellung vorbereiten.');
+            $outbox=new MessageOutbox($s);
+            if(!$outbox->configured())throw new \InvalidArgumentException('E-Mail-Versand noch nicht freigegeben oder öffentliche URL fehlt.');
+            if(!$outbox->queue('question_reply',$id,$q['email'],'Antwort auf Ihre Frage: '.mb_substr(preg_replace('/[\r\n\x00-\x1f]/',' ',$q['subject']),0,200),$draft['draft_body'],hash('sha256',$draft['draft_body'])))throw new \InvalidArgumentException('Diese Antwort wurde bereits zur Zustellung vorgemerkt. Versandstatus prüfen.');
+            $s->audit('question.answer_queued','question',$id);
+        });
+    }
     public function notes(int $id):array{$this->question($id);return $this->s->rows('SELECT n.note_body,n.created_at,COALESCE(p.public_name,\'Team\') actor_name FROM question_notes n LEFT JOIN advisor_profiles p ON p.user_id=n.actor_id WHERE n.question_id=? ORDER BY n.id DESC LIMIT 200',[$id]);}
     public function draft(int $id):?array{$this->question($id);return $this->s->one('SELECT draft_body,state,updated_at FROM question_answers WHERE question_id=?',[$id]);}
 }

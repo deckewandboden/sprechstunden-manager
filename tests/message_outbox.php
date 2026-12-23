@@ -1,0 +1,48 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,QuestionWorkflow,ReminderConsent,PasswordRecovery,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
+final class NotificationChannel implements SmtpChannel{
+ public array $writes=[];public function __construct(private array $replies){} public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);} public function write(string $data):void{$this->writes[]=$data;} public function startTls():void{} public function close():void{}
+}
+$reply=['220 ready','250 STARTTLS','220 go','250 AUTH PLAIN','235 accepted','250 sender','250 recipient','354 data','250 accepted','221 bye'];
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Message CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
+$email='notifications@example.invalid';$admin=Users::create($db,$org,$email,'CI-notifications123!','administrator');
+$user=['id'=>$admin,'organization_id'=>$org,'email'=>$email,'roles'=>PortalAuth::roles($db,$admin)];
+$dir=sys_get_temp_dir().'/sm-message-'.bin2hex(random_bytes(8));mkdir($dir,0700);$path=$dir.'/config.json';
+$cfg=['mode'=>'staging','public_base_url'=>'https://example.invalid/sm/','database'=>['dsn'=>'mysql:dbname=sm_test','username'=>'test','password'=>'test'],'smtp_delivery'=>['enabled'=>true,'live_approved'=>true,'host'=>'smtp.example.invalid','port'=>587,'username'=>'fixture','password'=>'fixture-secret','sender'=>'stage@example.invalid','test_recipient'=>$email]];
+Config::create($path,$cfg);
+try{
+$s=new PortalStore($db,$org,$user,null,$path);$public=new PortalStore($db,$org,null,null,$path);$out=new MessageOutbox($public);
+$s->setModules(PortalStore::MODULES);
+$type=ConsultationTypes::create($db,$org,'Mail CI',30);
+$s->saveLanding($type,['title'=>'Mail CI','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true);
+$consent=new ReminderConsent($public);$token=$consent->request($type,$email,'CI recipient');
+$r=$s->one("SELECT * FROM message_outbox WHERE organization_id=? AND kind='consent_confirm'",[$org]);
+ck($r&&$r['state']==='queued'&&!str_contains($r['sealed_body'],$token),'confirmation queued encrypted');
+$ch=new NotificationChannel($reply);ck($out->dispatch($cfg,fn()=>$ch)===1,'confirmation SMTP accepted');
+$revoke=$consent->confirm($token);
+ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'withdrawal link email accepted');
+ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'no duplicate delivery');
+$consent->revoke($revoke);ck(!$s->one('SELECT m.subscription_id FROM subscription_mail_tokens m JOIN reminder_subscriptions r ON r.id=m.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=?',[$org]),'withdrawal removes encrypted capability');
+$q=$public->intake($type,$email,'CI recipient','Test question','Body');$w=new QuestionWorkflow($s);$w->answer($q,'First prepared reply',true);$w->send($q);$w->answer($q,'Changed draft',false);
+ck($out->dispatch($cfg,fn()=>throw new RuntimeException('stale'))===0,'edited reply superseded');
+$w->answer($q,'Final reply',true);$w->send($q);
+ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'prepared reply sent');
+try{$w->send($q);throw new RuntimeException('duplicate accepted');}catch(InvalidArgumentException){ck(true,'duplicate reply denied');}
+$recover=new PasswordRecovery($public);$recover->requestEmail($email);$recover->requestEmail($email);
+ck(count($s->rows("SELECT id FROM message_outbox WHERE organization_id=? AND kind='password_reset'",[$org]))===1,'recovery deduplicated');
+ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'recovery mail accepted');
+$recover->requestEmail('absent@example.invalid');
+ck(count($s->rows("SELECT id FROM message_outbox WHERE organization_id=? AND kind='password_reset'",[$org]))===1,'unknown recovery account ignored');
+$w->answer($q,'Ambiguous delivery',true);$w->send($q);
+ck($out->dispatch($cfg,fn()=>new NotificationChannel(array_slice($reply,0,8)))===0,'unknown delivery not accepted');
+ck((bool)$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND state='unknown' AND sealed_body IS NULL",[$org]),'unknown outcome retained without token or payload');
+ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'unknown outcome never retried');
+ck(MessageOutbox::base(array_replace($cfg,['public_base_url'=>'https://user@example.invalid/']))===null,'unsafe public base rejected');
+ck(MessageOutbox::base(array_replace($cfg,['public_base_url'=>'https://example.invalid/?redirect=evil']))===null,'query in base rejected');
+}finally{@unlink($dir.'/mfa.key');@unlink($path);@rmdir($dir);}

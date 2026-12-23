@@ -4,6 +4,7 @@ namespace SprechstundenManager;
 require_once __DIR__.'/GraphAvailability.php';
 require_once __DIR__.'/Config.php';
 require_once __DIR__.'/DeliveryQueue.php';
+require_once __DIR__.'/MessageOutbox.php';
 require_once __DIR__.'/LandingSections.php';
 require_once __DIR__.'/OpenConsultation.php';
 require_once __DIR__.'/OpenSessionPlans.php';
@@ -29,6 +30,7 @@ final class PortalStore {
     public function enabled(string $module):bool {return Modules::enabled($this->db,$this->org,$module);}
     public function requireModule(string $m):void {if(!$this->enabled($m))throw new PortalDenied('Modul nicht verfügbar.');}
     public function privateConfig():?array {return $this->graphConfigPath===null?null:Config::load($this->graphConfigPath);}
+    public function privateFile(string $name):string {if($this->graphConfigPath===null||$name!=='mfa.key')throw new \LogicException('Private key unavailable');return dirname($this->graphConfigPath).'/'.$name;}
     public function smtpDispatchConfigured():bool {return ($this->privateConfig()['smtp_delivery']['enabled']??false)===true;}
     public function organization():array {return Organization::get($this->db,$this->org)??throw new \RuntimeException('Organisation fehlt.');}
     public function audit(string $event,string $type,int $id):void {$this->run('INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(?,?,?,?)',[$this->actor()?:null,$event,$type,$id]);}

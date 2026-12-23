@@ -17,6 +17,7 @@ final class ReminderConsent {
             else{$s->run("INSERT INTO reminder_subscriptions(contact_id,type_id,status,token_hash) VALUES(?,?,'pending',?)",[$contact,$type,$hash]);$id=$s->id();}
             $s->run("INSERT INTO subscription_tokens(subscription_id,purpose,token_hash,expires_at) VALUES(?,'confirm',?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR)) ON DUPLICATE KEY UPDATE purpose='confirm',token_hash=VALUES(token_hash),expires_at=VALUES(expires_at)",[$id,$hash]);
             $s->audit('subscription.requested','subscription',$id);
+            (new MessageOutbox($s))->subscriptionMail($id,$token,true);
             // Return token only to internal caller for an approved mail adapter; never display or log it.
             return $token;
         });
@@ -31,6 +32,7 @@ final class ReminderConsent {
             $s->run("UPDATE reminder_subscriptions SET status='active',consent_at=UTC_TIMESTAMP(),token_hash=? WHERE id=?",[$hash,$r['id']]);
             $s->run("UPDATE subscription_tokens SET purpose='revoke',token_hash=?,expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 YEAR) WHERE subscription_id=?",[$hash,$r['id']]);
             $s->audit('subscription.confirmed','subscription',(int)$r['id']);
+            (new MessageOutbox($s))->subscriptionMail((int)$r['id'],$revoke,false);
             return $revoke;
         });
     }
@@ -40,6 +42,7 @@ final class ReminderConsent {
             // Withdrawal remains available even when the reminder module is disabled.
             $r=$s->one("SELECT r.id FROM subscription_tokens k JOIN reminder_subscriptions r ON r.id=k.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=? AND k.token_hash=? AND k.purpose='revoke' AND r.status IN ('active','paused') FOR UPDATE",[$s->org,hash('sha256',$token)])??throw new \InvalidArgumentException('Link ungültig.');
             $s->run("UPDATE reminder_subscriptions SET status='revoked' WHERE id=?",[$r['id']]);
+            $s->run('DELETE FROM subscription_mail_tokens WHERE subscription_id=?',[$r['id']]);
             $s->run('DELETE FROM subscription_tokens WHERE subscription_id=?',[$r['id']]);$s->audit('subscription.revoked','subscription',(int)$r['id']);
         });
     }
@@ -57,6 +60,7 @@ final class ReminderConsent {
         $s->transaction(function()use($s,$id){
             if(!$s->one('SELECT r.id FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id WHERE r.id=? AND c.organization_id=?',[$id,$s->org]))throw new \InvalidArgumentException('Eintrag fehlt.');
             $s->run("UPDATE reminder_subscriptions SET status='revoked' WHERE id=?",[$id]);
+            $s->run('DELETE FROM subscription_mail_tokens WHERE subscription_id=?',[$id]);
             $s->run('DELETE FROM subscription_tokens WHERE subscription_id=?',[$id]);$s->audit('subscription.revoked','subscription',$id);
         });
     }

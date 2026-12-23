@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,PortalStore,WorkerMonitor,GraphAvailability,OpenSessionAttendance,Migrator,DeliveryQueue,SmtpProbe,GraphCalendarWriter,OpenSessionGraphSync};
+use SprechstundenManager\{Config,PortalStore,WorkerMonitor,GraphAvailability,OpenSessionAttendance,Migrator,DeliveryQueue,SmtpProbe,GraphCalendarWriter,OpenSessionGraphSync,MessageOutbox};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/Config.php';
 require dirname(__DIR__).'/app/PortalStore.php';
@@ -19,7 +19,7 @@ try {
     $failed=false;
     try{
         if(SmtpProbe::deliverySettings($cfg)){
-            $sent=0;(new WorkerMonitor($store))->run('cron',function()use($store,$cfg,&$sent){$sent=(new DeliveryQueue($store))->dispatch($cfg);return 0;});echo 'SMTP accepted: '.$sent.PHP_EOL;
+            $sent=0;(new WorkerMonitor($store))->run('cron',function()use($store,$cfg,&$sent){$sent=(new DeliveryQueue($store))->dispatch($cfg)+(new MessageOutbox($store))->dispatch($cfg);return 0;});echo 'SMTP accepted: '.$sent.PHP_EOL;
         }else{
             $count=(new WorkerMonitor($store))->run('cron');
             echo $store->enabled('reminders')?'Test jobs: '.$count.PHP_EOL:"Reminders disabled\n";
