@@ -1,0 +1,122 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+use SprechstundenManager\PortalView as V;
+/** Capacity and waiting-list state belong to the occurrence, never the landingpage.
+ * All mutations run under the same organization lock as planning and bookings. */
+final class GroupRegistration {
+    public function __construct(private PortalStore $s){}
+    public static function capacity(array $cfg):int{return (int)($cfg['capacity']??0);}
+    public function event(int $occurrence):array {
+        $s=$this->s;
+        return $s->one('SELECT p.*,o.id occurrence_id,o.starts_at,o.ends_at,o.cancelled,t.name,t.active,l.published_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id JOIN landing_page_records l ON l.id=p.page_id WHERE p.organization_id=? AND o.id=?',[$s->org,$occurrence])??throw new PortalDenied('Sprechstunde nicht verfügbar.');
+    }
+    private function available(array $e):bool {
+        return $this->s->enabled('consultations')&&$this->s->enabled('contacts')&&self::capacity(OpenSessionPlans::config($e))>0&&$e['status']==='planned'&&!$e['cancelled']&&$e['active']&&$e['published_json']&&in_array('appointment',LandingSections::get(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)),true)&&OpenConsultation::host($this->s,(int)$e['advisor_id'])&&$e['starts_at']>gmdate('Y-m-d H:i:s');
+    }
+    public function occupied(int $oid):int {
+        return (int)$this->s->one("SELECT COUNT(*) n FROM group_registrations WHERE occurrence_id=? AND (status='confirmed' OR (status='pending' AND hold_seat=1 AND verify_until>UTC_TIMESTAMP()))",[$oid])['n'];
+    }
+    private function base():?string{return MessageOutbox::base($this->s->privateConfig());}
+    private function enqueue(array $r,array $e,string $kind,string $subject,string $body,string $guard):void {
+        (new MessageOutbox($this->s))->queue($kind,(int)$r['id'],$r['email'],$subject,$body,$guard,(int)$e['occurrence_id'],$e['starts_at']);
+    }
+    private function date(array $e):string{return $e['name'].' · '.$this->s->display($e['starts_at']);}
+    private function promote(array $e):void {
+        $s=$this->s;$oid=(int)$e['occurrence_id'];
+        $s->run("UPDATE group_registrations SET status='expired',verify_hash=NULL,hold_seat=0,updated_at=UTC_TIMESTAMP() WHERE occurrence_id=? AND status='pending' AND verify_until<=UTC_TIMESTAMP()",[$oid]);
+        if(!$this->available($e)||!$this->base())return;
+        $n=self::capacity(OpenSessionPlans::config($e))-$this->occupied($oid);
+        if($n<=0)return;
+        foreach($s->rows("SELECT * FROM group_registrations WHERE occurrence_id=? AND status='waiting' ORDER BY verified_at,id LIMIT ".$n,[$oid]) as $r){
+            $s->run("UPDATE group_registrations SET status='confirmed',updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);
+            $this->enqueue($r,$e,'group_promoted','Ihr Platz ist frei geworden',$this->date($e)."\nIhre Anmeldung ist bestätigt. Verwenden Sie Ihren bereits erhaltenen persönlichen Verwaltungslink.",$r['manage_hash']);
+            $s->audit('group.promoted','group_registration',(int)$r['id']);
+        }
+    }
+    public function request(int $page,int $oid,string $email,string $name):void {
+        $s=$this->s;$email=ContactInput::email($email);$name=ContactInput::name($name);
+        $s->transaction(function()use($s,$page,$oid,$email,$name){
+            $e=$this->event($oid);$base=$this->base();if(!$base||!$this->available($e)||(int)$e['page_id']!==$page)throw new PortalDenied('Anmeldung derzeit nicht verfügbar.');
+            $cfg=$s->privateConfig();$smtp=SmtpProbe::deliverySettings($cfg);if($smtp['staging']&&strcasecmp($smtp['test_recipient'],$email)!==0)throw new PortalDenied('In dieser Testinstallation sind nur freigegebene Testadressen möglich.');
+            $this->promote($e);
+            $old=$s->one('SELECT * FROM group_registrations WHERE occurrence_id=? AND email=?',[$oid,$email]);
+            if($old&&in_array($old['status'],['pending','confirmed','waiting'],true))return; // do not reveal identity or replace tokens
+            $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$hold=(int)($this->occupied($oid)<self::capacity(OpenSessionPlans::config($e)));
+            $privacy=PortalStore::legalUrl(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']);
+            if($old){$id=(int)$old['id'];$s->run("UPDATE group_registrations SET contact_id=NULL,display_name=?,status='pending',hold_seat=?,verify_hash=?,verify_until=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE),manage_hash=NULL,verified_at=NULL,attendance='unknown',privacy_url=?,requested_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=?",[$name,$hold,$hash,$privacy,$id]);}
+            else{$s->run("INSERT INTO group_registrations(occurrence_id,email,display_name,status,hold_seat,verify_hash,verify_until,privacy_url) VALUES(?,?,?,'pending',?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE),?)",[$oid,$email,$name,$hold,$hash,$privacy]);$id=$s->id();}
+            $this->enqueue(['id'=>$id,'email'=>$email],$e,'group_verify','Anmeldung bestätigen',$this->date($e)."\nBestätigen Sie Ihre Adresse innerhalb von 30 Minuten:\n".$base.'?group=confirm#'.$token,$hash);
+            $s->audit('group.requested','group_registration',$id);
+        });
+    }
+    private function token(string $token,string $column):array {
+        if(!preg_match('/^[a-f0-9]{64}$/D',$token)||!in_array($column,['verify_hash','manage_hash'],true))throw new PortalDenied('Link ungültig oder abgelaufen.');
+        return $this->s->one('SELECT g.* FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.'.$column.'=?',[$this->s->org,hash('sha256',$token)])??throw new PortalDenied('Link ungültig oder abgelaufen.');
+    }
+    public function confirm(string $token):string {
+        $s=$this->s;
+        return $s->transaction(function()use($s,$token){
+            $r=$this->token($token,'verify_hash');$e=$this->event((int)$r['occurrence_id']);$base=$this->base();
+            if(!$base||!$this->available($e)||$r['status']!=='pending'||$r['verify_until']<=gmdate('Y-m-d H:i:s'))throw new PortalDenied('Link ungültig oder abgelaufen.');
+            $this->promote($e);$status=($r['hold_seat']||$this->occupied((int)$r['occurrence_id'])<self::capacity(OpenSessionPlans::config($e)))?'confirmed':'waiting';
+            $manage=bin2hex(random_bytes(32));$hash=hash('sha256',$manage);
+            $contact=Contacts::createOrFind($s->db,$s->org,$r['email'],$r['display_name']);
+            $s->run('UPDATE group_registrations SET contact_id=?,status=?,hold_seat=0,verify_hash=NULL,verify_until=NULL,manage_hash=?,verified_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=?',[$contact,$status,$hash,$r['id']]);
+            $this->enqueue($r,$e,'group_ack',$status==='confirmed'?'Anmeldung bestätigt':'Warteliste bestätigt',$this->date($e)."\n".($status==='confirmed'?'Ihr Platz ist reserviert.':'Sie stehen auf der Warteliste.')."\nIhr persönlicher Verwaltungslink:\n".$base.'?group=manage#'.$manage,$hash);
+            $s->audit('group.verified','group_registration',(int)$r['id']);return $manage;
+        });
+    }
+    public function manage(string $token):array {
+        $r=$this->token($token,'manage_hash');$e=$this->event((int)$r['occurrence_id']);
+        if($e['ends_at']<gmdate('Y-m-d H:i:s',time()-30*86400))throw new PortalDenied('Verwaltungslink abgelaufen.');
+        $r['event']=$e;$r['join']='';
+        if($r['status']==='confirmed'&&$this->s->enabled('consultations')&&$e['status']==='planned'&&!$e['cancelled']&&$e['active']&&$e['published_json']&&OpenConsultation::host($this->s,(int)$e['advisor_id'])&&in_array('appointment',LandingSections::get(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)),true)&&$e['starts_at']<=gmdate('Y-m-d H:i:s')&&$e['ends_at']>gmdate('Y-m-d H:i:s'))$r['join']=OpenSessionGraphSync::link($this->s,(int)$e['occurrence_id'],OpenSessionPlans::config($e));
+        return $r;
+    }
+    public function cancel(string $token):void {
+        $s=$this->s;$s->transaction(function()use($s,$token){$r=$this->token($token,'manage_hash');$e=$this->event((int)$r['occurrence_id']);if($r['status']==='cancelled')return;if(!in_array($r['status'],['confirmed','waiting'],true)||$e['starts_at']<=gmdate('Y-m-d H:i:s'))throw new PortalDenied('Absage nicht mehr möglich.');$s->run("UPDATE group_registrations SET status='cancelled',updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);$this->enqueue($r,$e,'group_cancelled','Anmeldung abgesagt',$this->date($e)."\nIhre Anmeldung wurde abgesagt.",$r['manage_hash']);$this->promote($e);$s->audit('group.cancelled','group_registration',(int)$r['id']);});
+    }
+    /** Called under the planning transaction. Retain all participants and send only to verified identities. */
+    public function cancelEvent(int $oid):void {
+        $s=$this->s;$e=$this->event($oid);
+        foreach($s->rows("SELECT * FROM group_registrations WHERE occurrence_id=? AND status IN ('pending','confirmed','waiting')",[$oid]) as $r){
+            $s->run("UPDATE group_registrations SET status='event_cancelled',hold_seat=0,verify_hash=NULL,updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);
+            if($r['manage_hash'])$this->enqueue($r,$e,'group_event_cancelled','Sprechstunde abgesagt',$this->date($e)."\nDie Veranstaltung wurde abgesagt.",$r['manage_hash']);
+        }
+    }
+    public function guardMail(array $mail):bool {
+        $s=$this->s;$r=$s->one('SELECT g.* FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.id=?',[$s->org,$mail['entity_id']]);
+        if(!$r||$r['email']!==$mail['recipient'])return false;$e=$this->event((int)$r['occurrence_id']);
+        if($mail['kind']==='group_verify')return $this->available($e)&&$r['status']==='pending'&&$r['verify_until']>gmdate('Y-m-d H:i:s')&&hash_equals((string)$r['verify_hash'],$mail['guard_hash'])&&$e['starts_at']===$mail['occurrence_start'];
+        if(!$r['manage_hash']||!hash_equals($r['manage_hash'],$mail['guard_hash']))return false;
+        return match($mail['kind']){'group_ack'=>in_array($r['status'],['confirmed','waiting'],true)&&$this->available($e),'group_promoted'=>$r['status']==='confirmed'&&$this->available($e),'group_cancelled'=>$r['status']==='cancelled','group_event_cancelled'=>$r['status']==='event_cancelled',default=>false};
+    }
+    public function sweep():void {
+        $s=$this->s;if(!$s->enabled('consultations')||!$s->enabled('contacts'))return;
+        $s->transaction(function()use($s){$rows=$s->rows("SELECT DISTINCT g.occurrence_id FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND (g.status='pending' OR (g.status='waiting' AND o.starts_at>UTC_TIMESTAMP())) ORDER BY g.occurrence_id LIMIT 200",[$s->org]);foreach($rows as $r)$this->promote($this->event((int)$r['occurrence_id']));});
+    }
+    public static function label(string $state):string{return match($state){'pending'=>'Bestätigung ausstehend','confirmed'=>'Bestätigt','waiting'=>'Warteliste','cancelled'=>'Abgesagt','event_cancelled'=>'Termin abgesagt','expired'=>'Abgelaufen',default=>'Unbekannt'};}
+    public function publicForm(array $d,int $page,bool $preview):string {
+        $o=$d['open'];$oid=(int)$o['occurrence_id'];$capacity=self::capacity($o);$e=$this->event($oid);$n=max(0,$capacity-$this->occupied($oid));
+        $h='<p>'.V::e($n.' von '.$capacity.' Plätzen verfügbar').'. Bei voller Belegung ist eine Wartelistenanmeldung möglich.</p>';
+        if($preview)return V::panel('Anmeldung zur Sprechstunde',$h.'<p>Vorschau – keine Anmeldung möglich.</p>');
+        if(!$this->available($e)||!$this->base())return V::panel('Anmeldung zur Sprechstunde','<p>Die Anmeldung ist derzeit geschlossen.</p>');
+        return V::panel('Anmeldung zur Sprechstunde',$h.V::form('group_request',V::field('name','Name').V::field('email','E-Mail','','email').'<label class="check"><input type="checkbox" name="privacy" value="1" required> Datenschutzhinweise zur Kenntnis genommen.</label>','Anmeldung anfragen',['type'=>$page,'occurrence'=>$oid]));
+    }
+    public function screen(string $purpose,string $token='',string $message=''):string {
+        $title=match($purpose){'confirm'=>'Anmeldung bestätigen','manage'=>'Meine Anmeldung',default=>throw new PortalDenied('Link ungültig.')};
+        $h=$message?'<p class="notice">'.V::e($message).'</p>':'';
+        if($token===''||$purpose==='confirm')$h.=V::form('group_'.$purpose,V::field('token','Persönlicher Code',$token,'password'),$purpose==='confirm'?'Anmeldung bestätigen':'Anmeldung öffnen');
+        else{$r=$this->manage($token);$e=$r['event'];$h.='<p>'.V::e($this->date($e)).'</p><p>Status: '.V::e(self::label($r['status'])).'</p>';if($r['join'])$h.='<p><a class="button primary-action" href="'.V::e(OpenConsultation::url($r['join'])).'" target="_blank" rel="noopener noreferrer">Teilnehmen</a></p>';if(in_array($r['status'],['confirmed','waiting'],true)&&$e['starts_at']>gmdate('Y-m-d H:i:s'))$h.=V::form('group_cancel','','Anmeldung absagen',['token'=>$token],true,'Möchten Sie Ihren Platz verbindlich freigeben?');}
+        return V::shell($title,V::panel($title,$h),$this->s);
+    }
+    public function adminTable(int $oid):string {
+        $s=$this->s;$e=$this->event($oid);$s->requireRole('administrator','advisor');if(!$s->role('administrator')&&(int)$e['advisor_id']!==$s->actor())throw new PortalDenied('Nur eigene Vorgänge.');
+        $rows=[];foreach($s->rows('SELECT * FROM group_registrations WHERE occurrence_id=? ORDER BY requested_at,id',[$oid]) as $r)$rows[]=[V::e($r['display_name']),V::e($r['email']),V::e(self::label($r['status'])),V::e(match($r['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'}),$e['ends_at']<=gmdate('Y-m-d H:i:s')&&$r['status']==='confirmed'?V::form('group_attendance',V::select('attendance','Anwesenheit',['unknown'=>'Nicht erfasst','present'=>'Teilgenommen','absent'=>'Nicht erschienen'],$r['attendance']),'Speichern',['id'=>$r['id'],'occurrence'=>$oid,'plan'=>$e['id']]):''];
+        return V::panel('Gruppenanmeldungen',V::table(['Name','E-Mail','Anmeldestatus','Anwesenheit','Aktionen'],$rows));
+    }
+    public function attendance(int $id,int $oid,string $state):void {
+        $s=$this->s;if(!in_array($state,['unknown','present','absent'],true))throw new \InvalidArgumentException('Ungültiger Status.');$s->transaction(function()use($s,$id,$oid,$state){$e=$this->event($oid);$s->requireRole('administrator','advisor');if(!$s->role('administrator')&&(int)$e['advisor_id']!==$s->actor())throw new PortalDenied('Nur eigene Vorgänge.');if($e['cancelled']||$e['ends_at']>gmdate('Y-m-d H:i:s')||!$s->one("SELECT id FROM group_registrations WHERE id=? AND occurrence_id=? AND status='confirmed'",[$id,$oid]))throw new PortalDenied('Anwesenheit nicht verfügbar.');$s->run('UPDATE group_registrations SET attendance=?,updated_at=UTC_TIMESTAMP() WHERE id=?',[$state,$id]);$s->audit('group.attendance','group_registration',$id);});
+    }
+}

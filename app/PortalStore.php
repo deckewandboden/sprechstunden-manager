@@ -8,6 +8,7 @@ require_once __DIR__.'/MessageOutbox.php';
 require_once __DIR__.'/LandingSections.php';
 require_once __DIR__.'/OpenConsultation.php';
 require_once __DIR__.'/OpenSessionPlans.php';
+require_once __DIR__.'/GroupRegistration.php';
 require_once __DIR__.'/OpenSessionGraphSync.php';
 require_once __DIR__.'/BookingGraphSync.php';
 require_once __DIR__.'/LandingReference.php';

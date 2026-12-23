@@ -1,0 +1,67 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,GroupRegistration,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config,PortalDenied,ContactLifecycle};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
+function deny(callable $f,string $msg){try{$f();}catch(InvalidArgumentException|PortalDenied){ck(true,$msg);return;}throw new RuntimeException('FAIL accepted '.$msg);}
+final class GroupFixtureChannel implements SmtpChannel{
+ public array $writes=[];private array $replies=['220 ready','250 STARTTLS','220 go','250 AUTH PLAIN','235 accepted','250 sender','250 recipient','354 data','250 accepted','221 bye'];
+ public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);} public function write(string $data):void{$this->writes[]=$data;} public function startTls():void{} public function close():void{}
+ public function token(string $kind):string{$mime=implode('',$this->writes);if(!preg_match('/Content-Transfer-Encoding: base64\r\n\r\n(.*?)\r\n\.\r\n/s',$mime,$m)||!preg_match('/\?group='.$kind.'#([a-f0-9]{64})/',base64_decode($m[1]),$matches))throw new RuntimeException('Missing token in captured MIME');return $matches[1];}
+}
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Groups CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
+$admin=Users::create($db,$org,'group-admin@example.invalid','CI-group-password-123!','administrator');
+$dir=sys_get_temp_dir().'/sm-group-'.bin2hex(random_bytes(8));mkdir($dir,0700);$path=$dir.'/config.json';
+$cfg=['mode'=>'production','public_base_url'=>'https://example.invalid/sm/','database'=>['dsn'=>'mysql:dbname=sm_test','username'=>'test','password'=>'test'],'smtp_delivery'=>['enabled'=>true,'live_approved'=>true,'host'=>'smtp.example.invalid','port'=>587,'username'=>'fixture','password'=>'fixture-secret','sender'=>'stage@example.invalid']];
+Config::create($path,$cfg);
+try {
+ $s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'group-admin@example.invalid','roles'=>PortalAuth::roles($db,$admin)],null,$path);
+ $guest=new PortalStore($db,$org,null,null,$path);$groups=new GroupRegistration($guest);$plans=new OpenSessionPlans($s);$out=new MessageOutbox($guest);$c=new PortalController($s);
+ $s->setModules(PortalStore::MODULES);
+ $c->act('profile',['id'=>(string)$admin,'name'=>'Group Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+ $type=ConsultationTypes::create($db,$org,'Groups CI',60);
+ $page=$s->saveLanding(0,['title'=>'Independent group landing','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']],true,0);
+ $date=(new DateTimeImmutable('next monday',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
+ $fields=['host'=>(string)$admin,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'https://teams.microsoft.com/l/meetup-join/group-private','exceptions'=>'','capacity'=>'1'];
+ $plan=$plans->save(0,$type,$page,$fields,'planned');$oid=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];
+ $html=(new PortalController($guest))->publicPage($page);ck(str_contains($html,'group_request')&&str_contains($html,'1 von 1')&&!str_contains($html,'group-private'),'public form without private meeting link');
+ deny(fn()=>$groups->request($page+1000,$oid,'a@example.invalid','A'),'wrong landingpage rejected');
+ $groups->request($page,$oid,'a@example.invalid','A');$groups->request($page,$oid,'a@example.invalid','A');$groups->request($page,$oid,'b@example.invalid','B');
+ ck($groups->occupied($oid)===1,'one temporary seat only');ck(!$s->one('SELECT id FROM contacts WHERE organization_id=?',[$org]),'unverified identities not in contact directory');
+ $channels=[];$connector=function()use(&$channels){$ch=new GroupFixtureChannel();$channels[]=$ch;return $ch;};
+ ck($out->dispatch($cfg,$connector)===2&&count($channels)===2,'confirmation mail deduplicated and dispatched');
+ $a=$channels[0]->token('confirm');$b=$channels[1]->token('confirm');
+ $mb=$groups->confirm($b);$ma=$groups->confirm($a);
+ ck($groups->manage($ma)['status']==='confirmed'&&$groups->manage($mb)['status']==='waiting','reserved seat and waitlist even on reversed confirmation order');
+ deny(fn()=>$groups->confirm($a),'confirmation token single use');
+ deny(fn()=>$groups->manage(str_repeat('a',64)),'invalid management token');
+ ck($groups->manage($ma)['join']==='','no link before start');
+ ck($out->dispatch($cfg,$connector)===2,'management emails dispatched');
+ $contact=(int)$s->one("SELECT id FROM contacts WHERE organization_id=? AND email='a@example.invalid'",[$org])['id'];
+ ck(str_contains($c->page('contacts','',false,['contact'=>(string)$contact]),'Gruppenanmeldungen'),'contact history links group registration');
+ deny(fn()=>(new ContactLifecycle($s))->delete($contact),'linked contact protected');
+ deny(fn()=>$plans->remove($plan,'delete_occurrence',$oid),'registered event cannot be deleted');
+ deny(fn()=>$plans->move($plan,$oid,$date,'13:00','14:00'),'registered event cannot be silently moved');
+ $groups->cancel($ma);
+ ck($groups->manage($mb)['status']==='confirmed'&&$groups->occupied($oid)===1,'waiting list promoted after cancellation');
+ ck($out->dispatch($cfg,$connector)===2,'cancellation and promotion mails dispatched');
+ $s->run("UPDATE open_session_occurrences SET starts_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE),ends_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) WHERE id=?",[$oid]);
+ ck(str_contains($groups->manage($mb)['join'],'group-private'),'confirmed guest obtains link only during meeting');
+ ck(!str_contains((new PortalController($guest))->publicPage($page),'group-private'),'meeting link withheld even during meeting');
+ $s->run("UPDATE open_session_occurrences SET starts_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 2 HOUR),ends_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 HOUR) WHERE id=?",[$oid]);
+ $bid=(int)$s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND email='b@example.invalid'",[$oid])['id'];
+ (new GroupRegistration($s))->attendance($bid,$oid,'present');
+ ck($groups->manage($mb)['attendance']==='present'&&$groups->manage($mb)['join']==='','manual attendance stored after event, link expired');
+ ck(str_contains((new GroupRegistration($s))->adminTable($oid),'Teilgenommen'),'attendance rendered for administrator');
+ $plan2=$plans->save(0,$type,$page,$fields,'planned');$oid2=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan2])['id'];
+ $groups->request($page,$oid2,'c@example.invalid','C');$groups->request($page,$oid2,'d@example.invalid','D');$i=count($channels);ck($out->dispatch($cfg,$connector)===2,'new group confirmation mail');
+ $md=$groups->confirm($channels[$i+1]->token('confirm'));ck($groups->manage($md)['status']==='waiting','new waiting guest');
+ $s->run("UPDATE group_registrations SET verify_until=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE occurrence_id=? AND status='pending'",[$oid2]);$groups->sweep();
+ ck($groups->manage($md)['status']==='confirmed','expired holds promote verified waiting guest');
+ $plans->remove($plan2,'cancel_occurrence',$oid2);ck($groups->manage($md)['status']==='event_cancelled','event cancellation retains history');
+ ck($out->dispatch($cfg,$connector)===1,'stale promotion superseded, event cancellation sent');
+ deny(fn()=>$groups->request($page,$oid2,'c@example.invalid','C'),'cancelled event registration blocked');
+} finally {@unlink($dir.'/mfa.key');@unlink($path);@rmdir($dir);}

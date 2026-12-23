@@ -57,7 +57,9 @@ final class OpenConsultation {
             if(in_array($date,$exceptions,true))continue;
             $a=CalendarRules::local($date,$start,$zone);$b=CalendarRules::local($date,$end,$zone);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Zeitfenster.');
         }
-        return compact('host','first','last','start','end','format','place','link','exceptions')+['repeat'=>$f['repeat'],'meeting_mode'=>$mode];
+        $raw=$f['capacity']??'0';if($raw==='')$raw='0';$capacity=filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>500]]);if($capacity===false)throw new \InvalidArgumentException('Teilnehmerlimit: 0 (offen) oder 1–500 Plätze.');
+        if($capacity>0&&!$s->enabled('contacts'))throw new \InvalidArgumentException('Für Gruppenanmeldungen muss das Modul Kontakte aktiv sein.');
+        return compact('host','first','last','start','end','format','place','link','exceptions')+['repeat'=>$f['repeat'],'meeting_mode'=>$mode]+($capacity?['capacity'=>$capacity]:[]);
     }
     /** Raw reservations are independent of publication and current host availability.
      * Date comparisons are local; overlap comparisons use absolute instants. */
@@ -118,6 +120,7 @@ final class OpenConsultation {
         $h.='<div class="appt-date">'.PortalView::e($days[(int)$a->format('N')-1].', '.$a->format('j').'. '.$months[(int)$a->format('n')-1].' '.$a->format('Y')).'</div><div class="appt-time">'.PortalView::e($a->format('H:i').'–'.$b->format('H:i').' Uhr · '.$format.' ('.$a->format('T').')').'</div>';
         if($o['place']!==''&&$o['format']!=='online')$h.='<div class="appt-time">'.PortalView::e($o['place']).'</div>';
         $h.='</div></div><div class="count" data-start="'.$a->getTimestamp().'" data-end="'.$b->getTimestamp().'" data-live="'.($a->getTimestamp()<=time()?'1':'0').'"'.($preview?' data-preview="1"':'').'><div class="count-label">Noch</div><div class="count-value">–</div><div class="count-detail">bis zum Start</div></div></div><div class="actions">';
+        if(GroupRegistration::capacity($o)>0){$h.=$preview?'<button type="button" disabled class="btn btn-primary">Anmelden</button>':'<a class="btn btn-primary" href="#group-register">Anmeldung / Warteliste</a>';return $h.'</div><p class="availability">Teilnahme nur mit bestätigter Anmeldung.</p>';}
         if($event['join']&&!$preview)$h.='<a class="btn btn-primary" href="'.PortalView::e(self::url($o['link'])).'" target="_blank" rel="noopener noreferrer">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></a>';
         elseif($o['format']!=='onsite')$h.='<button type="button" disabled class="btn btn-primary">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></button>';
         if(!$preview)$h.='<a class="btn btn-secondary" href="?open_calendar='.$type.'">'.$calendarLabel.'</a>';else $h.='<button type="button" disabled class="btn btn-secondary">'.$calendarLabel.'</button>';

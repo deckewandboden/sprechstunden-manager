@@ -19,6 +19,7 @@ final class ContactLifecycle {
             if($s->one("SELECT b.id FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE sl.organization_id=? AND b.contact_id=? AND sl.status='booked' AND sl.ends_at>UTC_TIMESTAMP() LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Kontakt besitzt einen zukünftigen gebuchten Termin.');
             if($s->one("SELECT id FROM questions WHERE organization_id=? AND contact_id=? AND status<>'closed' LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Offene Fragen zuerst abschließen.');
             if($s->one("SELECT id FROM reminder_subscriptions WHERE contact_id=? AND status<>'revoked' LIMIT 1",[$id]))throw new \InvalidArgumentException('Einwilligungen zuerst widerrufen.');
+            if($s->one("SELECT g.id FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id WHERE g.contact_id=? AND g.status IN ('confirmed','waiting') AND o.ends_at>UTC_TIMESTAMP() LIMIT 1",[$id]))throw new \InvalidArgumentException('Kontakt besitzt eine zukünftige Gruppenanmeldung.');
             $s->run('INSERT INTO contact_archives(contact_id,actor_id) VALUES(?,?)',[$id,$s->actor()]);$s->audit('contact.archived','contact',$id);
         });
     }
@@ -27,7 +28,7 @@ final class ContactLifecycle {
         $s->transaction(function()use($s,$id){
             $s->requireModule('contacts');
             if(!$s->one('SELECT id FROM contacts WHERE organization_id=? AND id=? FOR UPDATE',[$s->org,$id]))throw new \InvalidArgumentException('Kontakt fehlt.');
-            foreach(['bookings','questions','reminder_subscriptions'] as $table)if($s->one('SELECT id FROM '.$table.' WHERE contact_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Dieser Kontakt hat verknüpfte Termine, Fragen oder Einwilligungen. Bitte archivieren, statt die Historie zu löschen.');
+            foreach(['bookings','questions','reminder_subscriptions','group_registrations'] as $table)if($s->one('SELECT id FROM '.$table.' WHERE contact_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Dieser Kontakt hat verknüpfte Termine, Fragen oder Einwilligungen. Bitte archivieren, statt die Historie zu löschen.');
             $s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]);$s->run('DELETE FROM contacts WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('contact.deleted','contact',$id);
         });
     }

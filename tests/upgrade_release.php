@@ -55,12 +55,12 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
-    ck(count(Migrator::pending($db))===7,'migration gate detects all seven pending migrations');
+    ck(count(Migrator::pending($db))===8,'migration gate detects all eight pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db),'all 26 migrations valid and applied');
+ck(!Migrator::pending($db),'all 27 migrations valid and applied');
 ck(snapshots($db)===$e['snapshot'],'16 business tables retain exact original rows');
 ck(hash_file('sha256',$root.'/private/config.json')===$e['config'],'private DB/Graph configuration byte identical');
 ck(hash_file('sha256',$root.'/private/mfa.key')===$e['mfa'],'MFA key byte identical');

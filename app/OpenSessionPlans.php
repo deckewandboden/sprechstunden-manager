@@ -62,7 +62,7 @@ final class OpenSessionPlans {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         if(!in_array($status,['draft','planned'],true))throw new \InvalidArgumentException('Ungültiger Planungsstatus.');
         return $s->transaction(function()use($id,$type,$page,$fields,$status,$s,$topics){
-            if($id){$old=$this->find($id);if(!empty(self::config($old)['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND (starts_at<=UTC_TIMESTAMP() OR individually_edited=1) LIMIT 1',[$id]))throw new \InvalidArgumentException('Begonnene oder einzeln bearbeitete Serien bleiben für die Historie erhalten. Bitte zukünftige Termine absagen und neu planen.');}
+            if($id){$old=$this->find($id);$this->assertNoRegistrations($id);if(!empty(self::config($old)['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND (starts_at<=UTC_TIMESTAMP() OR individually_edited=1) LIMIT 1',[$id]))throw new \InvalidArgumentException('Begonnene oder einzeln bearbeitete Serien bleiben für die Historie erhalten. Bitte zukünftige Termine absagen und neu planen.');}
             $s->type($type,true);$l=$s->landingRecord($page);
             $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$fields);
             OpenConsultation::assertUnoccupied($s,$cfg,$id);
@@ -73,6 +73,9 @@ final class OpenSessionPlans {
             foreach($ids as $topic)$s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$id,$topic]);
             $s->audit('open_session.saved','open_session',$id);return $id;
         });
+    }
+    private function assertNoRegistrations(int $plan,int $oid=0):void {
+        if($this->s->one('SELECT g.id FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id WHERE o.plan_id=? AND (?=0 OR o.id=?) LIMIT 1',[$plan,$oid,$oid]))throw new \InvalidArgumentException('Anmeldungen vorhanden. Termin absagen statt ändern oder löschen, damit Teilnahmehistorie und Benachrichtigungen erhalten bleiben.');
     }
     private function graphFree(int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b,int $plan=0,int $occurrence=0):bool {
         $s=$this->s;if(!$s->enabled('integrations')||!$s->graph)return true;
@@ -90,7 +93,7 @@ final class OpenSessionPlans {
     public function move(int $id,int $occurrence,string $date,string $start,string $end):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         $s->transaction(function()use($s,$id,$occurrence,$date,$start,$end){
-            $r=$this->find($id);$cfg=self::config($r);
+            $r=$this->find($id);$this->assertNoRegistrations($id,$occurrence);$cfg=self::config($r);
             if(!$s->one('SELECT id FROM open_session_occurrences WHERE id=? AND plan_id=? AND cancelled=0 AND starts_at>UTC_TIMESTAMP()',[$occurrence,$id]))throw new \InvalidArgumentException('Nur zukünftige, nicht abgesagte Einzeltermine können verschoben werden.');
             $cfg=OpenConsultation::validated($s,['enabled'=>'1','host'=>(string)$r['advisor_id'],'first'=>$date,'last'=>$date,'start'=>$start,'end'=>$end,'repeat'=>'once','format'=>$cfg['format'],'place'=>$cfg['place'],'link'=>$cfg['link'],'exceptions'=>'']);
             [$a,$b]=OpenConsultation::occurrences($cfg,$s->organization()['timezone'])[0];
@@ -109,7 +112,7 @@ final class OpenSessionPlans {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         if(!in_array($status,['draft','planned'],true))throw new \InvalidArgumentException('Ungültiger Planungsstatus.');
         return $s->transaction(function()use($s,$id,$occurrence,$type,$page,$fields,$status,$topics){
-            $prior=$this->find($id);
+            $prior=$this->find($id);$this->assertNoRegistrations($id,$occurrence);
             if(!$s->one('SELECT id FROM open_session_occurrences WHERE id=? AND plan_id=? AND cancelled=0 AND starts_at>UTC_TIMESTAMP()',[$occurrence,$id]))throw new \InvalidArgumentException('Nur zukünftige, nicht abgesagte Einzeltermine können bearbeitet werden.');
             $s->type($type,true);$l=$s->landingRecord($page);
             $cfg=OpenConsultation::validated($s,['enabled'=>'1','repeat'=>'once','last'=>$fields['first']??'','exceptions'=>'']+$fields);
@@ -139,18 +142,22 @@ final class OpenSessionPlans {
         $s->transaction(function()use($s,$id,$action,$occurrence){
             $r=$this->find($id);
             if($action==='delete'){
+                $this->assertNoRegistrations($id);
                 if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]))throw new \InvalidArgumentException('Vergangene Termine müssen für die Historie erhalten bleiben.');
                 $s->run('DELETE FROM open_session_plans WHERE id=?',[$id]);
             }elseif($action==='cancel'){
+                foreach($s->rows('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0',[$id]) as $o)(new GroupRegistration($s))->cancelEvent((int)$o['id']);
                 $s->run('UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE plan_id=? AND starts_at>UTC_TIMESTAMP()',[$id]);
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND cancelled=0 LIMIT 1',[$id]))$s->run("UPDATE open_session_plans SET status='cancelled' WHERE id=?",[$id]);
             }elseif($action==='delete_occurrence'){
+                $this->assertNoRegistrations($id,$occurrence);
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id=? AND starts_at>UTC_TIMESTAMP()',[$id,$occurrence]))throw new \InvalidArgumentException('Nur einen zukünftigen Einzeltermin löschen.');
                 $s->run('DELETE FROM open_session_occurrences WHERE id=?',[$occurrence]);
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? LIMIT 1',[$id]))$s->run('DELETE FROM open_session_plans WHERE id=?',[$id]);
                 else{$cfg=self::config($r);$cfg['locked']=true;$s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[json_encode($cfg,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$id]);}
             }elseif($action==='cancel_occurrence'){
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0',[$id,$occurrence]))throw new \InvalidArgumentException('Nur einen zukünftigen, nicht abgesagten Termin auswählen.');
+                (new GroupRegistration($s))->cancelEvent($occurrence);
                 $s->run('UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE id=?',[$occurrence]);
             }else throw new \InvalidArgumentException('Unbekannte Aktion.');
             $s->audit('open_session.'.$action,'open_session',$id);
