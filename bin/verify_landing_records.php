@@ -22,10 +22,13 @@ try{
     $draft=['title'=>'Prüfung A','intro'=>'Testdaten','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['questions']];
     $independent=$s->saveLandingLocked(0,['title'=>'Eigenständiger Entwurf','intro'=>'','privacy'=>'','imprint'=>''],false,0);
     if($s->landingType($independent)!==0||$s->landingRecord($independent)['type_id']!==null)throw new RuntimeException('Entwurf ohne Typ nicht möglich.');
-    try{$s->saveLandingLocked(0,$draft,true,$independent);throw new RuntimeException('Veröffentlichung ohne Zuordnung erlaubt.');}catch(\InvalidArgumentException){}
+    $s->saveLandingLocked(0,$draft,true,$independent);
+    $s->publicPageId=$independent;
+    if($s->landingType($independent,true)!==0||$s->publicLanding(0)['title']!=='Prüfung A')throw new RuntimeException('Typunabhängige Veröffentlichung fehlgeschlagen.');
+    $s->publicPageId=0;
     $s->saveLandingLocked($a,$draft,false,$independent);
     if($s->landingType($independent)!==$a)throw new RuntimeException('Nachträgliche Zuordnung fehlgeschlagen.');
-    echo "OK unabhängiger Entwurf, Sperre ohne Zuordnung und nachträgliche Zuordnung\n";
+    echo "OK unabhängiger Entwurf, Veröffentlichung ohne Typ und nachträgliche optionale Zuordnung\n";
     $one=$s->saveLandingLocked($a,$draft,true,0);
     $two=$s->saveLandingLocked($a,array_replace($draft,['title'=>'Prüfung B']),false,0);
     if($one===$two||$s->landingType($one,true)!==$a||$s->landingType($two)!==$a)throw new RuntimeException('Unabhängige IDs fehlgeschlagen.');
@@ -44,4 +47,4 @@ try{
     if(json_decode($s->landingRecord($two)['draft_json'],true)['title']!=='Prüfung B')throw new RuntimeException('Zweite Seite überschrieben.');
     echo "OK erneute Veröffentlichung, Versionshistorie, unabhängiger zweiter Entwurf\n";
     $db->rollBack();echo "PASS (Transaktion zurückgesetzt; IDs können übersprungen werden).\n";
-}catch(Throwable $e){if($db&&$db->inTransaction())$db->rollBack();fwrite(STDERR,"FAIL: ".get_class($e)."\n");exit(1);}
+}catch(Throwable $e){if($db&&$db->inTransaction())$db->rollBack();fwrite(STDERR,"FAIL: ".get_class($e)." in ".basename($e->getFile()).":".$e->getLine()."\n");exit(1);}
