@@ -1,4 +1,4 @@
-name: R08.63 regression quality gate
+name: R08.64 regression quality gate
 on:
   push:
     branches: ['qa/r0862-audit']
@@ -157,3 +157,56 @@ jobs:
         with:
           name: r0863-graph-devproxy
           path: devproxy-graph.log
+  upgrade-preservation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      SM_TEST_ISOLATED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, gd, curl
+      - name: Clean release upgrade from existing schema 019 and backup restore
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y mariadb-server
+          sudo systemctl start mariadb
+          sudo mariadb -e "CREATE DATABASE sm_upgrade_test CHARACTER SET utf8mb4; CREATE DATABASE sm_upgrade_restore CHARACTER SET utf8mb4; CREATE USER 'sm_upgrade_test'@'127.0.0.1' IDENTIFIED BY 'ci-upgrade-only'; GRANT ALL ON sm_upgrade_test.* TO 'sm_upgrade_test'@'127.0.0.1'; GRANT ALL ON sm_upgrade_restore.* TO 'sm_upgrade_test'@'127.0.0.1';"
+          python3 bin/package.py
+          old=$(mktemp -d)
+          new=$(mktemp -d)
+          unzip -q dist/*.zip -d "$old"
+          unzip -q dist/*.zip -d "$new"
+          cp -a tests "$old/tests"
+          cp -a tests "$new/tests"
+          # Exact previously shipped migration prefix. Existing data fixture has R08.56/58 schema.
+          rm "$old/database/migrations/020_open_session_plans.sql" "$old/database/migrations/021_open_session_attendance.sql" "$old/database/migrations/022_attendance_archive.sql"
+          touch "$old/public/assets/old-stale.js" "$old/public/old-stale.php"
+          php "$old/tests/upgrade_release.php" seed
+          sudo mariadb-dump --single-transaction sm_upgrade_test > /tmp/sm-upgrade-backup.sql
+          sudo mariadb sm_upgrade_restore < /tmp/sm-upgrade-backup.sql
+          php "$old/tests/upgrade_release.php" restore
+          cp -a "$old/private/config.json" "$old/private/mfa.key" "$old/private/uploads" "$new/private/"
+          test ! -e "$new/public/assets/old-stale.js"
+          test ! -e "$new/public/old-stale.php"
+          cmp "$old/private/config.json" "$new/private/config.json"
+          diff -r "$old/private/uploads" "$new/private/uploads"
+          echo "PASS clean code tree and preserved private files"
+          php "$new/tests/upgrade_release.php" pending
+          if php "$new/bin/process-jobs.php"; then echo "FAIL cron executed with pending migration"; exit 1; fi
+          SM_TEST_HTTP=1 php -S 127.0.0.1:8766 -t "$new/public" > /tmp/sm-upgrade-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8766/ >/dev/null && break; sleep 1; done
+          python3 tests/upgrade_http.py
+          php "$new/tests/upgrade_release.php" verify
+          php "$new/bin/update.php" --backup-confirmed
+          echo "PASS clean update, backup restore, authenticated migration, retained data"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r0864-upgrade-preservation
+          path: /tmp/sm-upgrade-http.log

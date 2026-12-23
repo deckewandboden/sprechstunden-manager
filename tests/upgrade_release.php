@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/Installer.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{Config,Installer,Migrator,PortalStore,PortalAuth,ConsultationTypes,PortalImages,Users,Contacts,Questions,OpenConsultation};
+if(getenv('CI')!=='true'||getenv('SM_TEST_ISOLATED')!=='1'||PHP_SAPI!=='cli')throw new RuntimeException('CI only');
+$mode=$argv[1]??'';$root=dirname(__DIR__);
+$c=['database'=>['dsn'=>'mysql:host=127.0.0.1;port=3306;dbname=sm_upgrade_test;charset=utf8mb4','username'=>'sm_upgrade_test','password'=>'ci-upgrade-only']];
+if($mode==='restore')$c['database']['dsn']=str_replace('sm_upgrade_test','sm_upgrade_restore',$c['database']['dsn']);
+$db=SprechstundenManager\database($c['database']);
+if(!in_array($db->query('SELECT DATABASE()')->fetchColumn(),['sm_upgrade_test','sm_upgrade_restore'],true))throw new RuntimeException('CI database only');
+function ck(bool $b,string $label):void{if(!$b)throw new RuntimeException('FAIL '.$label);echo "PASS $label\n";}
+function snapshots(PDO $db):array{
+    $tables=['organizations','users','roles','user_roles','organization_settings','organization_modules','consultation_types','contacts','questions','consultation_slots','bookings','advisor_profiles','consultation_topics','type_topics','landing_page_versions','portal_image_files'];
+    $ret=[];foreach($tables as $t){$rows=[];foreach($db->query('SELECT * FROM '.$t)->fetchAll() as $r)$rows[]=hash('sha256',serialize($r));sort($rows);$ret[$t]=$rows;}return $ret;
+}
+if($mode==='seed'){
+    Installer::initialize($db,'CI existing organization','upgrade-admin@example.invalid','CI-upgrade-admin-password-123!');
+    Config::create($root.'/private/config.json',$c);
+    $org=(int)$db->query('SELECT id FROM organizations')->fetchColumn();$admin=(int)$db->query('SELECT id FROM users')->fetchColumn();
+    $s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'upgrade-admin@example.invalid','roles'=>PortalAuth::roles($db,$admin)]);
+    $s->setModules(PortalStore::MODULES);
+    $advisor=Users::create($db,$org,'upgrade-advisor@example.invalid','CI-upgrade-advisor-password-123!','advisor');
+    $viewer=Users::create($db,$org,'upgrade-viewer@example.invalid','CI-upgrade-viewer-password-123!','viewer');
+    $s->run('INSERT INTO advisor_profiles(user_id,public_name,bio,published) VALUES(?,?,?,1)',[$advisor,'Existing advisor','Existing bio']);
+    $s->setting('company_phone','+49 0000 123');$s->setting('brand_name','Existing brand');
+    $type=ConsultationTypes::create($db,$org,'Existing KI type',60);
+    $contact=Contacts::createOrFind($db,$org,'upgrade-contact@example.invalid','Existing customer');
+    Questions::create($db,$org,$contact,$type,'Existing subject','Existing question');
+    $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,'2026-01-05 13:00:00','2026-01-05 14:00:00','booked')",[$org,$type,$advisor]);
+    $slot=$s->id();$s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);
+    $s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,'Existing topic']);
+    $s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?)',[$type,$s->id()]);
+    $cfg=['host'=>$advisor,'first'=>'2027-01-11','last'=>'2027-04-05','start'=>'11:00','end'=>'12:00','repeat'=>'weekly','format'=>'online','place'=>'','link'=>'https://teams.microsoft.com/l/meetup-join/mock-only','exceptions'=>[]];
+    $doc=['title'=>'Existing published page','intro'=>'Existing content','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment'],'open'=>$cfg];
+    $json=json_encode($doc,JSON_THROW_ON_ERROR);
+    $s->run('INSERT INTO landing_page_records(id,organization_id,type_id,published_type_id,draft_json,published_json,published_at) VALUES(?,?,?,?,?,?,UTC_TIMESTAMP())',[$type,$org,$type,$type,$json,$json]);
+    $s->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json) VALUES(?,?,?,?,?)',[$type,$type,$org,$admin,$json]);
+    $s->run('INSERT INTO landing_page_records(organization_id,draft_json) VALUES(?,?)',[$org,json_encode(['title'=>'Independent draft'])]);$draft=$s->id();
+    $logo=base64_decode(trim(file_get_contents(__DIR__.'/reference_logo.webp.b64')),true);
+    PortalImages::save($s,'organization_logo',$org,$logo);
+    $mfa=random_bytes(32);file_put_contents($root.'/private/mfa.key',$mfa);chmod($root.'/private/mfa.key',0600);
+    $expected=['snapshot'=>snapshots($db),'page'=>$type,'draft'=>$draft,'doc'=>$doc,'org'=>$org,'admin'=>$admin,'advisor'=>$advisor,'config'=>hash_file('sha256',$root.'/private/config.json'),'mfa'=>hash_file('sha256',$root.'/private/mfa.key'),'logo'=>hash('sha256',PortalImages::read($s,'organization_logo',$org)['bytes'])];
+    file_put_contents('/tmp/sm-upgrade-data.json',json_encode($expected,JSON_THROW_ON_ERROR));
+    ck((int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===19,'R08.56/58 schema 001–019 initialized with existing records');
+    exit;
+}
+$e=json_decode(file_get_contents('/tmp/sm-upgrade-data.json'),true,512,JSON_THROW_ON_ERROR);
+$org=$e['org'];$admin=$e['admin'];
+$s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'upgrade-admin@example.invalid','roles'=>PortalAuth::roles($db,$admin)]);
+if($mode==='restore'){
+    ck((int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===19,'original backup restored into separate database');
+    ck(snapshots($db)===$e['snapshot'],'restored backup row fingerprints exact');
+    exit;
+}
+if($mode==='pending'){
+    ck(count(Migrator::pending($db))===3,'migration gate detects all three pending migrations');
+    ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
+    exit;
+}
+if($mode!=='verify')throw new RuntimeException('Unknown test mode');
+ck(!Migrator::pending($db),'all 22 migrations valid and applied');
+ck(snapshots($db)===$e['snapshot'],'16 business tables retain exact original rows');
+ck(hash_file('sha256',$root.'/private/config.json')===$e['config'],'private DB/Graph configuration byte identical');
+ck(hash_file('sha256',$root.'/private/mfa.key')===$e['mfa'],'MFA key byte identical');
+ck(hash('sha256',PortalImages::read($s,'organization_logo',$org)['bytes'])===$e['logo'],'stored logo byte identical');
+$page=$s->landingRecord($e['page']);$doc=$e['doc'];unset($doc['open']);
+ck(json_decode($page['published_json'],true)===$doc&&json_decode($page['draft_json'],true)===$doc,'published and draft landing content, ID and URL preserved');
+ck(json_decode($s->landingRecord($e['draft'])['draft_json'],true)['title']==='Independent draft','unassigned draft retained');
+$plans=$s->rows('SELECT * FROM open_session_plans WHERE organization_id=?',[$org]);
+ck(count($plans)===1&&(int)$plans[0]['advisor_id']===$e['advisor']&&(int)$plans[0]['page_id']===$e['page']&&$plans[0]['status']==='planned','published schedule and relationships migrated');
+ck((int)$s->one('SELECT COUNT(*) n FROM open_session_occurrences WHERE plan_id=?',[$plans[0]['id']])['n']===13,'all 13 recurring dates migrated');
+ck((int)$db->query('SELECT COUNT(*) FROM open_session_reports')->fetchColumn()===0,'no fabricated historical attendance');
+Migrator::apply($db);ck((int)$db->query('SELECT COUNT(*) FROM open_session_occurrences')->fetchColumn()===13,'second update idempotent, no duplicate dates');
+echo "Upgrade preservation PASS\n";

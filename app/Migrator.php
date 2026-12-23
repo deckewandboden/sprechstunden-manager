@@ -3,6 +3,25 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 
 final class Migrator {
+    /** Validate all shipped and applied checksums without mutating the database. */
+    public static function pending(\PDO $db): array {
+        $files = glob(dirname(__DIR__) . '/database/migrations/*.sql');
+        if (!$files) throw new \RuntimeException('No migrations found');
+        sort($files, SORT_STRING);
+        $known = $db->query('SELECT version,checksum FROM schema_migrations')->fetchAll(\PDO::FETCH_KEY_PAIR);
+        if (array_diff(array_keys($known), array_map('basename', $files))) throw new \RuntimeException('Unknown applied migration');
+        $pending = [];
+        foreach ($files as $file) {
+            $version = basename($file);
+            $checksum = hash_file('sha256', $file);
+            if ($checksum === false) throw new \RuntimeException('Migration unreadable');
+            if (isset($known[$version])) {
+                if ($pending || !hash_equals($known[$version], $checksum)) throw new \RuntimeException('Applied migration checksum mismatch');
+            } else $pending[] = $file;
+        }
+        return $pending;
+    }
+
     public static function apply(\PDO $db): void {
         if ((int)$db->query("SELECT GET_LOCK('sm_migrate', 10)")->fetchColumn() !== 1) {
             throw new \RuntimeException('Migration lock unavailable');
@@ -13,24 +32,9 @@ final class Migrator {
                 checksum CHAR(64) NOT NULL,
                 applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            $files = glob(dirname(__DIR__) . '/database/migrations/*.sql');
-            if (!$files) throw new \RuntimeException('No migrations found');
-            sort($files, SORT_STRING);
-            $known = $db->query('SELECT version,checksum FROM schema_migrations')->fetchAll(\PDO::FETCH_KEY_PAIR);
-            $available = array_map('basename', $files);
-            if (array_diff(array_keys($known), $available)) throw new \RuntimeException('Unknown applied migration');
+            $files = self::pending($db);
             foreach ($files as $file) {
                 $version = basename($file);
-                $sql = file_get_contents($file);
-                if ($sql === false) throw new \RuntimeException('Migration unreadable');
-                $checksum = hash('sha256', $sql);
-                if (isset($known[$version]) && !hash_equals($known[$version], $checksum)) {
-                    throw new \RuntimeException('Applied migration checksum mismatch');
-                }
-            }
-            foreach ($files as $file) {
-                $version = basename($file);
-                if (isset($known[$version])) continue;
                 $sql = file_get_contents($file);
                 if ($sql === false) throw new \RuntimeException('Migration unreadable');
                 // Restricted format: simple, restart-safe DDL without embedded semicolons.

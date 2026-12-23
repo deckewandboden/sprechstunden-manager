@@ -56,7 +56,9 @@ try {
         WebInstall::install($private,$_POST);$redirect('./');
     }
     $config=Config::load($configPath);$db=\SprechstundenManager\database($config['database']);
-    PortalImages::upgrade($db);
+    require_once dirname(__DIR__).'/app/Migrator.php';
+    $pendingMigrations=\SprechstundenManager\Migrator::pending($db);
+    if(!$pendingMigrations)PortalImages::upgrade($db);
     $orgs=$db->query('SELECT id FROM organizations LIMIT 2')->fetchAll();
     if(count($orgs)!==1)throw new \RuntimeException('Expected exactly one organization');
     $org=(int)$orgs[0]['id'];$user=PortalAuth::user($db);
@@ -88,7 +90,7 @@ try {
         if(!$image){http_response_code(404);exit;}
         header('Content-Type: '.$image['mime']);header('Content-Length: '.strlen($image['bytes']));echo $image['bytes'];exit;
     }
-    if($post&&in_array($action,['image_upload','image_remove'],true)){
+    if(!$pendingMigrations&&$post&&in_array($action,['image_upload','image_remove'],true)){
         $kind=$input($_POST,'kind');$owner=PortalStore::positive($input($_POST,'owner'));
         PortalImages::permitted($s,$kind,$owner);
         if($action==='image_upload'){
@@ -129,22 +131,20 @@ try {
     }
 
     // Update gate: existing database and accounts are preserved. No automatic DDL on ordinary requests.
-    $migration=$db->prepare('SELECT checksum FROM schema_migrations WHERE version=?');$migration->execute(['019_independent_landingpages.sql']);$applied=$migration->fetchColumn();
-    $expected=hash_file('sha256',dirname(__DIR__).'/database/migrations/019_independent_landingpages.sql');
-    if($applied!==false&&!hash_equals($expected,(string)$applied))throw new \RuntimeException('Migration checksum mismatch.');
-    if($applied===false){
+    if($pendingMigrations){
         if(!$user){if(!$post&&!isset($_GET['public'])&&!isset($_GET['preview'])&&!isset($_GET['open_calendar'])){echo $login();exit;}http_response_code(503);echo $failure('Update ausstehend','Die Anwendung wird aktualisiert. Bitte später erneut versuchen.');exit;}
         // Account enrollment is permitted under the normal MFA restriction; all ordinary mutations wait.
         $accountFlow=!empty($user['mfa_setup_required'])&&((!$post&&($_GET['page']??'')==='account')||($post&&in_array($action,['mfa_begin','mfa_enable','mfa_cancel','password'],true)));
         if(!$accountFlow){
             $s->requireRole('administrator');
             if($post){
-                if($action!=='update_r0856'||$input($_POST,'backup')!=='1')throw new PortalDenied('Vor der Datenbankmigration eine vollständige Sicherung bestätigen.');
+                if($action!=='update_database'||$input($_POST,'backup')!=='1')throw new PortalDenied('Vor der Datenbankmigration eine vollständige Sicherung bestätigen.');
                 require_once dirname(__DIR__).'/app/Migrator.php';
                 \SprechstundenManager\Migrator::apply($db);
-                $_SESSION['notice']='Datenbankupdate R08.56 abgeschlossen.';$redirect('?page=dashboard');
+                PortalImages::upgrade($db);
+                $_SESSION['notice']='Datenbankupdate R08.64 abgeschlossen.';$redirect('?page=dashboard');
             }
-            echo PortalView::shell('Datenbankupdate R08.56',PortalView::panel('Update durchführen','<p>Die neue Datenbankstruktur übernimmt alle bisherigen Landingpages und deren veröffentlichten Versionen. Bestehende URLs bleiben gleich. Führen Sie dieses Update nur auf einer gesicherten Testinstallation ohne parallele Nutzung durch.</p>'.PortalView::form('update_r0856','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
+            echo PortalView::shell('Datenbankupdate R08.64',PortalView::panel('Update durchführen','<p>Ausstehende Migrationen: '.count($pendingMigrations).'. Bestehende Konten, Landingpages, Termine, Konfiguration und Historie werden übernommen. Führen Sie das Update ausschließlich nach geprüfter vollständiger Sicherung und ohne parallele Nutzung durch.</p>'.PortalView::form('update_database','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
         }
     }
     if(!$post&&isset($_GET['design_preview'])){

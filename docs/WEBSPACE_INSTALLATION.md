@@ -1,4 +1,6 @@
-# R08.38 – IONOS / Hetzner Staging (keine Produktivfreigabe)
+# IONOS / Hetzner Staging (keine Produktivfreigabe)
+
+Für einen vollständigen Dateiaustausch mit Bestandsdaten siehe **UPDATE_R08.64.md**. Die alte Anleitung zu R08.43 betrifft nur historische Releases; R08.64 erkennt sämtliche offenen Migrationen und verlangt eine Sicherungsbestätigung.
 
 ## Erstinstallation
 1. Separate Testsubdomain mit HTTPS und eigener leerer MariaDB anlegen. PHP 8.2 oder neuer auswählen, PDO MySQL, mbstring, OpenSSL, Session sicherstellen. PHP CLI und Cron-Zugang prüfen.
