@@ -92,4 +92,11 @@ $before=$calls;ck($worker->run()['imported']===0&&$calls===$before,'no network w
 ck($archive->status()['result']==='unmapped','missing Graph mapping visible in admin archive status');
 ck(str_contains((new Reporting($s))->render($f),'Archivierung deaktivieren'),'admin sees archive control');
 ck(!str_contains((new Reporting($make($v)))->render($f),'Archivierung deaktivieren'),'viewer does not see archive control');
+$workerStore->graph=new GraphAvailability($config,$transport);
+$legacy=$insert(57);
+$s->audit('open_session.attendance_deleted','open_session_occurrence',$legacy);
+// Re-execute restart-safe migration statements to simulate an upgrade from pre-archive deletion history.
+foreach(explode(';',file_get_contents(dirname(__DIR__).'/database/migrations/022_attendance_archive.sql')) as $sql)if(trim($sql)!=='')$db->exec($sql);
+ck($s->one('SELECT state FROM open_session_attendance_state WHERE occurrence_id=?',[$legacy])['state']==='deleted','previously deleted reports protected during migration');
+$before=$calls;ck($worker->run()['imported']===0&&$calls===$before&&$stored()===57,'historical deletion never reimported automatically');
 echo "Attendance archive: $n checks PASS\n";

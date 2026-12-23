@@ -63,10 +63,17 @@ final class SessionWorkspace {
             else $summary.=V::badge('Abgelaufen');
             if(!$future&&!$o['cancelled']&&$b->getTimestamp()<=time()&&$status==='planned'&&$s->enabled('reports')){
                 $report=$s->one('SELECT received_at FROM open_session_reports WHERE occurrence_id=?',[$oid]);
-                $summary.='<p>'.($report?'Anwesenheitsbericht importiert.':'Kein Anwesenheitsbericht vorhanden.').'</p>';
-                if($s->enabled('integrations')&&$s->graph&&$s->graph->mapped((int)$r['advisor_id'])&&$cfg['link']!=='')$summary.=V::form('session_attendance','','Microsoft-Anwesenheitsbericht abrufen',['id'=>$id,'occurrence'=>$oid]);
-                if($report)$summary.=V::form('session_attendance_delete','','Anwesenheitsbericht löschen',['id'=>$id,'occurrence'=>$oid],true);
-                $summary.='<a class="button" href="?page=reports&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">Zur Auswertung</a>';
+                $archiveState=$s->one('SELECT state,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$oid]);
+                $teams=$cfg['format']!=='onsite'&&$cfg['link']!=='';
+                $message=$report?'Anwesenheitsbericht lokal archiviert.':(!$teams?'Kein Teams-Anwesenheitsbericht vorgesehen.':match($archiveState['state']??''){
+                    'deleted'=>'Bericht bewusst gelöscht. Kein automatischer Wiederimport.',
+                    'retry'=>'Bericht ausstehend. Nächster Abrufversuch: '.($archiveState['next_attempt_at']??'–').' UTC.',
+                    default=>'Kein Anwesenheitsbericht vorhanden.'
+                });
+                $summary.='<p>'.V::e($message).'</p><div class="panel-actions">';
+                if($report)$summary.=V::form('session_attendance_delete','','Anwesenheitsbericht löschen',['id'=>$id,'occurrence'=>$oid],true,'Anwesenheitsbericht und Teilnehmerdaten löschen? Ein automatischer Wiederimport bleibt gesperrt.');
+                if($s->enabled('integrations')&&$s->graph?->attendanceIdentity((int)$r['advisor_id'])!==null&&$teams)$summary.=V::form('session_attendance','',($archiveState['state']??'')==='deleted'?'Bericht erneut importieren':'Microsoft-Anwesenheitsbericht abrufen',['id'=>$id,'occurrence'=>$oid]);
+                $summary.='<a class="button" href="?page=reports&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">Zur Auswertung</a></div>';
             }
             $detail=V::panel('Einzeltermin bearbeiten','<div id="session-occurrence-fields">'.$summary.'</div>',$series);
             if(isset($report)&&$report){
