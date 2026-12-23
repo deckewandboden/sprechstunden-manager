@@ -19,6 +19,7 @@ require_once __DIR__.'/OfferDemo.php';
 require_once __DIR__.'/SessionWorkspace.php';
 require_once __DIR__.'/OpenSessionAttendance.php';
 require_once __DIR__.'/PortalDesignWorkspace.php';
+require_once __DIR__.'/MailWorkspace.php';
 use SprechstundenManager\PortalView as V;
 final class PortalController {
     const PAGES=[
@@ -41,6 +42,7 @@ final class PortalController {
         'users'=>['Benutzer & Rollen','',['administrator']],
         'modules'=>['Module','',['administrator']],
         'reminders'=>['Erinnerungen','reminders',['administrator']],
+        'mail'=>['E-Mail-Versand','',['administrator']],
         'integrations'=>['Integrationen & Konnektoren','',['administrator']],
         'audit'=>['Änderungsprotokoll','',['administrator']],
         'account'=>['Mein Konto','',['administrator','advisor','editor','viewer']]
@@ -49,7 +51,7 @@ final class PortalController {
     public function allowed(string $page):bool {if(!empty($this->s->user['mfa_setup_required'])&&$page!=='account')return false;if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
     public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
     public function nav():array {
-        $groups=['Arbeitsbereich'=>['dashboard','sessions','bookings','calendar','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','topics','landing','profiles','organization','portal_design','configuration','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
+        $groups=['Arbeitsbereich'=>['dashboard','sessions','bookings','calendar','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','topics','landing','profiles','organization','portal_design','configuration','users','modules','reminders','mail','integrations','audit'],'Konto'=>['account']];
         $out=[];foreach($groups as $g=>$pages)foreach($pages as $p)if($this->allowed($p)||($p==='reports'&&$this->s->role('administrator')&&empty($this->s->user['mfa_setup_required'])))$out[$g][$p]=self::PAGES[$p][0];return $out;
     }
     private static function plain(array $r):array{return array_map([V::class,'e'],array_values($r));}
@@ -91,6 +93,7 @@ final class PortalController {
             'questions'=>$this->questions($filters),
             'contacts'=>$this->contacts($filters),
             'reminders'=>$this->reminders(),
+            'mail'=>(new MailWorkspace($s))->render($filters),
             'integrations'=>($this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',is_string($filters['graph_advisor']??null)?(int)$filters['graph_advisor']:0):V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>')),
             'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
             'account'=>$accountProfile?AccountSecurityView::account($s).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
@@ -103,10 +106,10 @@ final class PortalController {
         if($p==='profiles'&&$s->role('administrator')&&empty($filters['advisor'])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=profiles&amp;edit=new">+ Berater anlegen</a><a class="button secondary-button" href="?page=users">Benutzer &amp; Rollen</a>';
         $newLabels=['topics'=>'Thema anlegen','users'=>'Benutzer anlegen','contacts'=>'Kontakt anlegen','portal_design'=>'Farbprofil anlegen'];
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.$newLabels[$p].'</a>';
-        if($p==='contacts'&&empty($filters['edit']))$headingActions.='<a class="button" href="?export=contacts">CSV exportieren</a>';
+        if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions.='<a class="button" href="?export=contacts">CSV exportieren</a>';
         if($p==='bookings'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=bookings&amp;edit=new">+ Termin anlegen</a>';
         if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=calendar&amp;edit=hours">+ Arbeitszeit anlegen</a><a class="button" href="?page=calendar&amp;edit=block">+ Sperrzeit anlegen</a>';
-        if(!empty($filters['edit'])||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&!empty($filters['graph_connection'])))$headingActions='<a class="button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
+        if(($p==='contacts'&&isset($filters['contact']))||!empty($filters['edit'])||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&!empty($filters['graph_connection'])))$headingActions='<a class="button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button" href="?page=dashboard">‹ Zurück</a>';
         return V::shell($p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0],$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null);
@@ -382,17 +385,31 @@ final class PortalController {
         $s=$this->s;$q=$filters['q']??'';if(!is_string($q))throw new \InvalidArgumentException('Ungültige Suche.');$q=PortalStore::text($q,190,false);$query=$q!==''?' AND (LOCATE(?,c.display_name)>0 OR LOCATE(?,c.email)>0)':'';
         $rows=$s->rows('SELECT c.id,c.display_name,c.email,a.archived_at,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=?'.$query.' ORDER BY c.display_name LIMIT 500',[$s->org,...($q!==''?[$q,$q]:[])]);
         $edit=$filters['edit']??'';
+        if(isset($filters['contact']))return $this->contactHistory(PortalStore::positive($filters['contact']));
         if($edit==='new')return V::panel('Kontakt anlegen',V::editorForm('contacts','contact_create',V::field('name','Name').V::field('email','E-Mail','','email')));
         if($edit!==''){$id=PortalStore::positive($edit);$r=array_column($rows,null,'id')[$id]??throw new \InvalidArgumentException('Kontakt nicht gefunden.');if($r['archived_at']!==null)throw new \InvalidArgumentException('Archivierten Kontakt zuerst reaktivieren.');return V::panel('Kontakt bearbeiten',V::editorForm('contacts','contact_rename',V::field('name','Name',$r['display_name']).'<label>E-Mail<input readonly value="'.V::e($r['email']).'"></label>','Speichern',['id'=>$id]));}
         $active=[];$archived=[];
         foreach($rows as $r){
             $base=[V::e($r['display_name']),V::e($r['email']),V::e($r['bookings']),V::e($r['questions'])];
-            if($r['archived_at']!==null)$archived[]=[...$base,V::e($r['archived_at']),V::form('contact_restore','','Reaktivieren',['id'=>$r['id']]).V::form('contact_delete','','Löschen',['id'=>$r['id']],true)];
-            else $active[]=[...$base,'<a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true).V::form('contact_delete','','Löschen',['id'=>$r['id']],true)];
+            if($r['archived_at']!==null)$archived[]=[...$base,V::e($r['archived_at']),'<a class="button" href="?page=contacts&amp;contact='.$r['id'].'">Verlauf</a>'.V::form('contact_restore','','Reaktivieren',['id'=>$r['id']]).V::form('contact_delete','','Löschen',['id'=>$r['id']],true)];
+            else $active[]=[...$base,'<a class="button" href="?page=contacts&amp;contact='.$r['id'].'">Verlauf</a><a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true).V::form('contact_delete','','Löschen',['id'=>$r['id']],true)];
         }
         return ($q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.count($rows).' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'')
         .$this->list('Aktive Kontakte',['Name','E-Mail','Buchungen','Fragen','Aktion'],$active)
         .$this->list('Archivierte Kontakte',['Name','E-Mail','Buchungen','Fragen','Archiviert (UTC)','Aktion'],$archived);
+    }
+    private function contactHistory(int $id):string {
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
+        $c=$s->one('SELECT c.display_name,c.email,a.archived_at FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');
+        $h=V::panel('Kontaktakte','<p><strong>'.V::e($c['display_name']).'</strong></p><p>'.V::e($c['email']).' · '.V::badge($c['archived_at']?'Archiviert':'active').'</p>');
+        $bookings=$s->rows("SELECT sl.id,sl.status,sl.starts_at,sl.ends_at,t.name,COALESCE(p.public_name,'Beratungsteam') advisor FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id LEFT JOIN advisor_profiles p ON p.user_id=sl.advisor_id WHERE sl.organization_id=? AND b.contact_id=? ORDER BY sl.starts_at DESC",[$s->org,$id]);
+        $h.=$this->list('Beratungstermine',['Beginn','Ende','Typ','Berater','Status','Aktion'],array_map(fn($r)=>[V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['name']),V::e($r['advisor']),V::badge($r['status']),$this->allowed('bookings')?'<a class="button" href="?page=bookings&amp;edit='.$r['id'].'">Bearbeiten</a>':'–'],$bookings));
+        $questions=$s->rows('SELECT q.id,q.subject,q.status,t.name FROM questions q JOIN consultation_types t ON t.id=q.type_id WHERE q.organization_id=? AND q.contact_id=? ORDER BY q.id DESC',[$s->org,$id]);
+        $h.=$this->list('Fragen',['Betreff','Typ','Status','Aktion'],array_map(fn($r)=>[V::e($r['subject']),V::e($r['name']),V::badge($r['status']),$this->allowed('questions')?'<a class="button" href="?question_detail='.$r['id'].'">Bearbeiten</a>':'–'],$questions));
+        $consents=$s->rows('SELECT r.status,r.consent_at,t.name FROM reminder_subscriptions r JOIN consultation_types t ON t.id=r.type_id AND t.organization_id=? WHERE r.contact_id=? ORDER BY r.id DESC',[$s->org,$id]);
+        $h.=$this->list('Einwilligungen',['Typ','Status','Bestätigt (UTC)'],array_map(fn($r)=>[V::e($r['name']),V::badge($r['status']),V::e($r['consent_at'])],$consents));
+        $attendance=$s->rows("SELECT o.starts_at,t.name,a.seconds_attended FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id WHERE p.organization_id=? AND a.email=? ORDER BY o.starts_at DESC",[$s->org,$c['email']]);
+        return $h.$this->list('Teilnahmen an offenen Sprechstunden',['Beginn','Typ','Sekunden anwesend'],array_map(fn($r)=>[V::e($s->display($r['starts_at'])),V::e($r['name']),V::e($r['seconds_attended'])],$attendance));
     }
     private function reminders():string{
         $h=(new WorkerMonitor($this->s))->render().V::panel('Testwarteschlange','<p>Dieser manuelle Testlauf versendet keine Nachrichten. Der getrennte SMTP-Dienst verarbeitet ausschließlich ausdrücklich freigegebene Versandaufträge.</p>'.($this->s->smtpDispatchConfigured()?'<p>SMTP-Versand konfiguriert. Manuelle Testverarbeitung ist gesperrt.</p>':V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten')));
@@ -500,7 +517,7 @@ final class PortalController {
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
             'session_save','session_move','session_edit_occurrence','session_attendance','session_attendance_delete','session_occurrence_delete','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
             'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
-            'question','question_note','question_answer','question_send','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
+            'mail_template_save','mail_template_reset'=>'mail','question','question_note','question_answer','question_send','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
     }
     public function act(string $action,array $f):string {
@@ -642,6 +659,8 @@ final class PortalController {
             case 'book_internal':$s->book($i('type'),$i('id'),$str('email'),$str('name'),false);break;
             case 'question_delete':(new QuestionWorkflow($s))->delete($i('id'));break;
             case 'question_note':(new QuestionWorkflow($s))->note($i('id'),$str('note'));break;
+            case 'mail_template_save':(new MailTemplates($s))->save($str('kind'),$str('subject'),$str('body'));break;
+            case 'mail_template_reset':(new MailTemplates($s))->reset($str('kind'));break;
             case 'question_send':(new QuestionWorkflow($s))->send($i('id'));break;
             case 'question_answer':(new QuestionWorkflow($s))->answer($i('id'),$str('answer'),$str('prepared')==='1');break;
             case 'contact_archive':(new ContactLifecycle($s))->archive($i('id'));break;

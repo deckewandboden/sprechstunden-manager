@@ -9,7 +9,7 @@ $n=0;function ck($v,$msg){global $n;if(!$v)throw new RuntimeException('FAIL '.$m
 $db->exec("INSERT INTO organizations(name,timezone) VALUES('Dispatch CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
 $admin=Users::create($db,$org,'dispatch-admin@example.invalid','CI-dispatch-password-123!','administrator');
 $entry=['readonly_enabled'=>true,'tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture','mailboxes'=>[$admin=>'organizer@example.invalid']];
-$read=new GraphAvailability($entry,static fn($url)=>str_contains($url,'oauth2')?['access_token'=>'fixture-token']:['value'=>[['scheduleId'=>'organizer@example.invalid','scheduleItems'=>[]]]]);
+$read=new GraphAvailability($entry,static fn($url)=>str_contains($url,'oauth2')?['access_token'=>'fixture-token']:(str_contains($url,'calendarView')?['value'=>[]]:['value'=>[['scheduleId'=>'organizer@example.invalid','scheduleItems'=>[]]] ]));
 $s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'dispatch-admin@example.invalid','roles'=>PortalAuth::roles($db,$admin)],$read);
 $worker=new PortalStore($db,$org);$s->setModules(PortalStore::MODULES);
 (new PortalController($s))->act('profile',['id'=>(string)$admin,'name'=>'Dispatch Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);

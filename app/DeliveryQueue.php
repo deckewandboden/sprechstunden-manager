@@ -4,6 +4,7 @@ namespace SprechstundenManager;
 require_once __DIR__.'/CalendarInvitation.php';
 require_once __DIR__.'/MailMessage.php';
 require_once __DIR__.'/SmtpProbe.php';
+require_once __DIR__.'/MailTemplates.php';
 /** Render-only web queue; approved SMTP delivery is a separate CLI worker. */
 final class DeliveryQueue {
     const KINDS=['confirmation','reminder','reschedule','cancellation'];
@@ -48,10 +49,10 @@ final class DeliveryQueue {
         // Never include private cancellation notes or private advisor email addresses.
         $uid=self::identity($s,(int)$r['booking_id']);
         $link=$kind==='cancellation'?'':BookingGraphSync::link($s,(int)$r['booking_id']);
-        if($kind==='cancellation'&&$s->one('SELECT booking_id FROM booking_graph_events WHERE organization_id=? AND booking_id=? AND event_id IS NOT NULL',[$s->org,$r['booking_id']]))return new MailMessage($r['email'],$subject,$text);
-        if($link!=='')return new MailMessage($r['email'],$subject,$text."\nMicrosoft Teams: ".$link."\n");
+        if($kind==='cancellation'&&$s->one('SELECT booking_id FROM booking_graph_events WHERE organization_id=? AND booking_id=? AND event_id IS NOT NULL',[$s->org,$r['booking_id']]))return (new MailTemplates($s))->apply($kind,new MailMessage($r['email'],$subject,$text));
+        if($link!=='')return (new MailTemplates($s))->apply($kind,new MailMessage($r['email'],$subject,$text."\nMicrosoft Teams: ".$link."\n"));
         $ics=CalendarInvitation::ics($uid,(int)$r['revision'],$r['type_name'],PortalStore::fromUtc($r['starts_at']),PortalStore::fromUtc($r['ends_at']),$kind==='cancellation');
-        return new MailMessage($r['email'],$subject,$text,$ics);
+        return (new MailTemplates($s))->apply($kind,new MailMessage($r['email'],$subject,$text,$ics));
     }
     public function preview(int $id):MailMessage {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');

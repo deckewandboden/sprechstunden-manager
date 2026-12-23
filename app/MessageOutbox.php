@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/SmtpProbe.php';
 require_once __DIR__.'/MfaKey.php';
+require_once __DIR__.'/MailTemplates.php';
 
 /** Durable, approval-gated communications. Tokens and message bodies are encrypted at rest.
  * A committed sending claim is never automatically repeated after an uncertain SMTP result. */
@@ -33,10 +34,10 @@ final class MessageOutbox {
         $s=$this->s;
         if(!$s->db->inTransaction())throw new \LogicException('Queue requires transaction');
         if(!$this->configured())return false;
-        $mail=new MailMessage($recipient,$subject,$body);
+        $mail=(new MailTemplates($s))->apply($kind,new MailMessage($recipient,$subject,$body));
         $dedupe=hash('sha256',json_encode([$kind,$id,$guard,$occurrence,$occurrenceStart],JSON_THROW_ON_ERROR));
         if($s->one('SELECT id FROM message_outbox WHERE organization_id=? AND dedupe=?',[$s->org,$dedupe]))return false;
-        $s->run('INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,sealed_body,guard_hash,occurrence_id,occurrence_start) VALUES(?,?,?,?,?,?,?,?,?,?)',[$s->org,$kind,$id,$dedupe,$mail->to,$mail->subject,$this->seal($body,$this->context($dedupe)),$guard,$occurrence,$occurrenceStart]);
+        $s->run('INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,sealed_body,guard_hash,occurrence_id,occurrence_start) VALUES(?,?,?,?,?,?,?,?,?,?)',[$s->org,$kind,$id,$dedupe,$mail->to,$mail->subject,$this->seal($mail->text,$this->context($dedupe)),$guard,$occurrence,$occurrenceStart]);
         return true;
     }
     private function subscription(int $id):?array {

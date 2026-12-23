@@ -37,7 +37,7 @@ await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#
 await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#dn-org-nav').isVisible(),false);
 
 const routes=new Set(await page.locator('.app-shell nav a[href*="?page="]').evaluateAll(as=>as.map(a=>a.getAttribute('href'))));
-for (const r of ['?page=sessions&edit=new','?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=users&edit='+f.admin,'?page=account','?page=portal_design&edit=profile&profile=netstyle%20Blau','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new'])routes.add(r);
+for (const r of ['?page=sessions&edit=new','?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=users&edit='+f.admin,'?page=account','?page=portal_design&edit=profile&profile=netstyle%20Blau','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new','?page=mail&edit=confirmation','?page=contacts&contact='+f.contact])routes.add(r);
 for(const scheme of ['light','dark']){
  await page.emulateMedia({colorScheme:scheme});
  for(const [w,h] of sizes){
@@ -103,6 +103,32 @@ await check('Personal settings reference layout and persisted choices, separate 
  await page.locator('input[name=mode][value=light]').check();await page.locator('input[name=colors][value=organization]').check();await page.locator('input[name=density][value=comfortable]').check();await page.locator('input[name=motion]').uncheck();await page.locator('.personal-save button').click();
  await page.goto(base+'?page=account&section=profile');assert(await page.locator('input[name=old]').isVisible());assert.equal(await page.locator('.personal-settings-form').count(),0);
 });
+await check('Mail templates and contact history: edit, save, reset, modal, return',async()=>{
+ await page.goto(base+'?page=mail&edit=confirmation');
+ const form=page.locator('form:has(input[name=action][value=mail_template_save])');
+ await form.locator('input[name=subject]').fill('CI {{betreff}}');
+ await form.locator('textarea[name=body]').fill('Guten Tag,\n{{inhalt}}');
+ await form.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.waitForURL(/page=mail$/);
+ const row=page.locator('tbody tr').filter({hasText:'Buchungsbestätigung'}).filter({hasText:'Individuell'});
+ await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ await page.waitForURL(/edit=confirmation/);
+ assert.equal(await form.locator('input[name=subject]').inputValue(),'CI {{betreff}}');
+ await form.locator('input[name=subject]').fill('Fehler');
+ await form.getByRole('button',{name:'Speichern',exact:true}).click();
+ await form.locator('input[name=subject]').waitFor();
+ assert.equal(await form.locator('input[name=subject]').inputValue(),'Fehler');
+ await page.goto(base+'?page=mail');
+ await row.getByRole('button',{name:'Zurücksetzen',exact:true}).click();
+ await page.locator('dialog[open]').waitFor();
+ await page.locator('dialog[open]').getByRole('button',{name:'Abbrechen',exact:true}).click();
+ assert(await row.isVisible());
+ await page.goto(base+'?page=contacts&contact='+f.contact);
+ assert(await page.getByText('Kontaktakte',{exact:true}).isVisible());
+ assert(await page.getByText('CI Kontakt',{exact:true}).isVisible());
+ await page.getByRole('link',{name:'‹ Zurück zur Übersicht',exact:true}).click();
+ await page.waitForURL(/page=contacts$/);
+});
 await check('User management: own and other accounts, identity, roles, images, profile and Graph context',async()=>{
  await page.goto(base+'?page=users');
  const self=page.locator('tbody tr').filter({hasText:'webadmin@example.invalid'});
@@ -119,8 +145,8 @@ await check('User management: own and other accounts, identity, roles, images, p
  assert.equal(await page.locator('select[name=graph_connection]').count(),0);
  await page.locator('#graph-edit').getByRole('link',{name:'Abbrechen'}).click();
  assert.equal(await page.locator('#graph-edit').count(),0);
- await page.locator('nav a[href="?page=account&section=profile"]').click();
- assert(await page.locator('input[name=old]').isVisible());
+ await Promise.all([page.waitForURL(/page=account&section=profile/),page.locator('nav a[href="?page=account&section=profile"]').click()]);
+ await page.locator('input[name=old]').waitFor({state:'visible'});
  assert.equal(await page.locator('form:has(input[name=action][value=personal_name]) input[name=name]').inputValue(),'CI Eigenes Konto');
  await page.goto(base+'?page=users');await page.getByRole('link',{name:'+ Benutzer anlegen'}).click();
  const create=page.locator('form:has(input[name=action][value=user_create])');

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
-use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,QuestionWorkflow,ReminderConsent,PasswordRecovery,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config};
+use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,QuestionWorkflow,ReminderConsent,PasswordRecovery,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config,MailTemplates,MailMessage};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
@@ -29,10 +29,21 @@ $revoke=$consent->confirm($token);
 ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'withdrawal link email accepted');
 ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'no duplicate delivery');
 $consent->revoke($revoke);ck(!$s->one('SELECT m.subscription_id FROM subscription_mail_tokens m JOIN reminder_subscriptions r ON r.id=m.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=?',[$org]),'withdrawal removes encrypted capability');
+$templates=new MailTemplates($s);$templates->save('question_reply','CI {{betreff}}',"Hallo,\n{{inhalt}}\nCI Organisation");
+$custom=$templates->apply('question_reply',new MailMessage($email,'Test','Text'));
+ck($custom->subject==='CI Test'&&str_contains($custom->text,'Text'),'template preserves operation content');
+try{$templates->save('question_reply','No mandatory placeholder','{{inhalt}}');throw new RuntimeException('invalid template accepted');}catch(InvalidArgumentException){ck(true,'required template placeholder enforced');}
+ck(str_contains((new PortalController($s))->page('mail','',false,['edit'=>'question_reply']),'CI {{betreff}}'),'template persisted in editor');
 $q=$public->intake($type,$email,'CI recipient','Test question','Body');$w=new QuestionWorkflow($s);$w->answer($q,'First prepared reply',true);$w->send($q);$w->answer($q,'Changed draft',false);
 ck($out->dispatch($cfg,fn()=>throw new RuntimeException('stale'))===0,'edited reply superseded');
 $w->answer($q,'Final reply',true);$w->send($q);
-ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'prepared reply sent');
+$ch=new NotificationChannel($reply);ck($out->dispatch($cfg,fn()=>$ch)===1,'prepared reply sent');
+$mime=implode('', $ch->writes);ck(str_contains($mime,chunk_split(base64_encode("Hallo,\nFinal reply\nCI Organisation"),76,"\r\n")),'custom template used on actual send');
+$templates->reset('question_reply');ck(!$templates->get('question_reply')['custom'],'template reset');
+$contact=(int)$s->one('SELECT id FROM contacts WHERE organization_id=? AND email=?',[$org,$email])['id'];
+$history=(new PortalController($s))->page('contacts','',false,['contact'=>(string)$contact]);
+ck(str_contains($history,'Kontaktakte')&&str_contains($history,'Test question')&&str_contains($history,'Einwilligungen'),'contact timeline linked to stored data');
+ck(str_contains((new PortalController($s))->page('mail'),'Nachrichtenverlauf'),'mail archive rendered');
 try{$w->send($q);throw new RuntimeException('duplicate accepted');}catch(InvalidArgumentException){ck(true,'duplicate reply denied');}
 $recover=new PasswordRecovery($public);$recover->requestEmail($email);$recover->requestEmail($email);
 ck(count($s->rows("SELECT id FROM message_outbox WHERE organization_id=? AND kind='password_reset'",[$org]))===1,'recovery deduplicated');
