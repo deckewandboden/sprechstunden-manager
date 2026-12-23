@@ -10,20 +10,21 @@ final class SessionWorkspace {
         return '?page='.($s->role('administrator')?'sessions':'my_sessions').'&amp;edit='.(int)$e['id'].'&amp;occurrence='.(int)$e['occurrence_id'];
     }
     public static function table(array $events,PortalStore $s):string{
-        $rows=array_map(fn($e)=>[V::e($e['name']),'<span id="session-'.(int)$e['occurrence_id'].'">'.V::e(self::displayDate($e['date'])).'</span>',V::e($e['start'].' – '.$e['end'].' Uhr'),V::e($e['host']),V::badge($e['status']),$s->role('administrator')?'<div class="inline-actions"><a class="button" href="'.self::link($e,$s).'">Bearbeiten</a><a class="button" href="?preview='.(int)$e['page_id'].'" target="_blank" rel="noopener">Vorschau</a>'.($e['future']?V::form('session_occurrence_delete','','Löschen',['id'=>$e['id'],'occurrence'=>$e['occurrence_id']],true):'').'</div>':($e['published']?'<a class="button" href="?public='.(int)$e['page_id'].'" target="_blank" rel="noopener">Landingpage</a>':'–')],$events);
-        return V::table(['Sprechstundentyp','Datum','Uhrzeit','Eingeplant','Status','Aktionen'],$rows);
+        $rows=array_map(fn($e)=>[V::e($e['name']),'<span id="session-'.(int)$e['occurrence_id'].'">'.V::e(self::displayDate($e['date'])).'</span>',V::e($e['start'].' – '.$e['end'].' Uhr'),V::e($e['host']),V::e($e['landing']),V::e($e['repeat']),V::badge($e['status']),$s->role('administrator')?'<div class="inline-actions"><a class="button" href="'.self::link($e,$s).'">Bearbeiten</a><a class="button" href="?preview='.(int)$e['page_id'].'" target="_blank" rel="noopener">Vorschau</a>'.($e['future']?V::form('session_occurrence_delete','','Löschen',['id'=>$e['id'],'occurrence'=>$e['occurrence_id']],true):'').'</div>':($e['published']?'<a class="button" href="?public='.(int)$e['page_id'].'" target="_blank" rel="noopener">Landingpage</a>':'–')],$events);
+        return V::table(['Sprechstundentyp','Datum','Uhrzeit','Berater','Landingpage','Wiederholung','Status','Aktionen'],$rows);
     }
     public function events(bool $mine=false):array {
         $s=$this->s;$s->requireModule('consultations');$s->requireRole('administrator','advisor');
         $out=[];$zone=new \DateTimeZone($s->organization()['timezone']);
-        $sql="SELECT p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at,o.cancelled,t.name,t.active,l.published_json,l.published_type_id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id JOIN consultation_types t ON t.id=p.type_id JOIN landing_page_records l ON l.id=p.page_id WHERE p.organization_id=?";
+        $sql="SELECT p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at,o.cancelled,t.name,t.active,l.draft_json,l.published_json,l.published_type_id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id JOIN consultation_types t ON t.id=p.type_id JOIN landing_page_records l ON l.id=p.page_id WHERE p.organization_id=?";
         $args=[$s->org];if($mine||!$s->role('administrator')){$sql.=' AND p.advisor_id=?';$args[]=$s->actor();}
         foreach($s->rows($sql.' ORDER BY o.starts_at,p.id',$args) as $r){
             $owner=(int)$r['advisor_id'];$host=OpenConsultation::host($s,$owner,false);
             $published=$r['status']==='planned'&&!$r['cancelled']&&$r['active']&&$host&&!empty($host['published'])&&$r['published_json']&&(int)$r['published_type_id']===(int)$r['type_id'];
             $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':(!$r['active']?'Archiviert':(!$host?'Gastgeber inaktiv':($r['status']==='draft'?'Entwurf':($b->getTimestamp()<=time()?'Abgelaufen':'Geplant'))));
-            $out[]=['id'=>(int)$r['id'],'page_id'=>(int)$r['page_id'],'occurrence_id'=>(int)$r['occurrence_id'],'name'=>$r['name'],'date'=>$r['local_date'],'start'=>$a->format('H:i'),'end'=>$b->format('H:i'),'host_id'=>$owner,'host'=>$host?($host['public_name']?:'Beratungsteam'):'Gastgeber nicht verfügbar','published'=>(bool)$published,'future'=>$a->getTimestamp()>time(),'status'=>$status];
+            $cfg=OpenSessionPlans::config($r);$landing=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);
+            $out[]=['landing'=>$landing['title']??'Landingpage','repeat'=>match($cfg['repeat']??'once'){'weekly'=>'Wöchentlich','biweekly'=>'14-tägig','monthly'=>'Monatlich',default=>'Einmalig'},'id'=>(int)$r['id'],'page_id'=>(int)$r['page_id'],'occurrence_id'=>(int)$r['occurrence_id'],'name'=>$r['name'],'date'=>$r['local_date'],'start'=>$a->format('H:i'),'end'=>$b->format('H:i'),'host_id'=>$owner,'host'=>$host?($host['public_name']?:'Beratungsteam'):'Gastgeber nicht verfügbar','published'=>(bool)$published,'future'=>$a->getTimestamp()>time(),'status'=>$status];
         }
         return $out;
     }

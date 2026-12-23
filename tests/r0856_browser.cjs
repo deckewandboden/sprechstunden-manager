@@ -356,7 +356,9 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
 
 });
 await check('Independent session planning: conflict, input retention, single occurrence move and confirmed deletion',async()=>{
- await page.goto(base+'?page=sessions');await page.getByRole('link',{name:'+ Sprechstunde planen'}).click();
+ await page.goto(base+'?page=sessions');
+ for(const heading of ['Berater','Landingpage','Wiederholung'])await page.getByRole('columnheader',{name:new RegExp(heading)}).first().waitFor();
+ await page.getByRole('link',{name:'+ Sprechstunde planen'}).click();
  const form=page.locator('form:has(input[name=action][value=session_save])');
  assert(await page.locator('#session-plan-dialog').isVisible());
  assert(await page.locator('#session-plan-dialog').evaluate(x=>x.open));

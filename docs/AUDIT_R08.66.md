@@ -4,7 +4,7 @@ Quellen: sichtbarer Projektchat, die verbindliche AGENTS.md, R08.59_WORKFLOW_DES
 
 | Sollpunkt | Befund R08.65 / Korrektur R08.66 |
 |---|---|
-| Sprechstundenplanung separat von Stammdaten | Datentrennung bereits seit Migration 020. Planung war irrtümlich eine eigene Seite. Dialog über der Liste wiederhergestellt. |
+| Sprechstundenplanung separat von Stammdaten | Datentrennung bereits seit Migration 020. Planung war irrtümlich eine eigene Seite. Dialog über der Liste wiederhergestellt, Tabellenfelder Landingpage und Wiederholung ergänzt. Die bisherige typgebundene öffentliche Landingpage-Auflösung bleibt erhalten; ein Einzeltermin kann zeitlich verschoben werden, Änderungen der Zuordnungen einer begonnenen Serie bleiben gesperrt. Abweichung vom frei bearbeitbaren R08.59-Einzeltermin. |
 | Serien & Ausnahmen | Einmalig/Wöchentlich vorhanden; 14-tägig und monatlich ergänzt, Vorschau und Auswahl. Datumsklemme am Monatsende. |
 | Zeitliche Kollision | Berater, Sperrzeiten, Buchungen und Outlook vorhanden. Gleichzeitige Nutzung derselben Landingpage durch anderen Berater jetzt ebenfalls serverseitig ausgeschlossen. |
 | Landingpages, Typen, Themen, Profile, Nutzer | Eigenständige Listen und Editoren vorhanden; vorhandene Regressionen erneut ausführen. |
