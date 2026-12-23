@@ -210,6 +210,41 @@ final class GraphAvailability {
         $records=$this->graphCollection($url.'/'.rawurlencode($report).'/attendanceRecords');
         return ['key'=>hash('sha256',$this->config['tenant_id']."\0".$meeting."\0".$report),'start'=>$a,'end'=>$b,'records'=>$records,'mailbox'=>strtolower($this->config['mailboxes'][$advisor])];
     }
+    /** Same mapping as writer; no credentials included in the persisted key. */
+    public function calendarIdentity(int $advisor):?string {
+        if($this->configurationError||!$this->mapped($advisor))return null;
+        if($this->aggregate)return $this->delegates[$advisor]->calendarIdentity($advisor);
+        return hash('sha256',json_encode([$this->config['tenant_id'],$this->config['client_id'],$this->config['mailbox_users'][$advisor]??$this->config['mailboxes'][$advisor]],JSON_THROW_ON_ERROR));
+    }
+    /** A getSchedule response has no event identity. Use calendarView with immutable IDs
+     * only when excluding an owned, previously confirmed calendar object. */
+    public function freeExcept(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,array $ids):bool {
+        if(!$ids)return $this->free($advisor,$start,$end);
+        if($this->configurationError||$start>=$end||!$this->mapped($advisor))return false;
+        if($this->aggregate)return $this->delegates[$advisor]->freeExcept($advisor,$start,$end,$ids);
+        try{
+            $utc=new \DateTimeZone('UTC');$user=$this->config['mailbox_users'][$advisor]??$this->config['mailboxes'][$advisor];
+            $path='/v1.0/users/'.rawurlencode($user).'/calendarView';
+            $url='https://graph.microsoft.com'.$path.'?'.http_build_query(['startDateTime'=>$start->setTimezone($utc)->format('c'),'endDateTime'=>$end->setTimezone($utc)->format('c'),'$select'=>'id,start,end,showAs,isCancelled','$top'=>100]);
+            $visited=[];
+            for($page=0;$page<30;$page++){
+                if(!str_starts_with($url,'https://graph.microsoft.com/v1.0/')||parse_url($url,PHP_URL_PATH)!==$path||isset($visited[$url]))return false;
+                $visited[$url]=true;
+                $r=($this->transport)($url,['Authorization: Bearer '.$this->accessToken(),'Accept: application/json','Prefer: IdType="ImmutableId", outlook.timezone="UTC"'],'');
+                if(!is_array($r['value']??null)||!array_is_list($r['value']))return false;
+                foreach($r['value'] as $event){
+                    if(!is_array($event)||!is_string($event['id']??null)||$event['id']===''||!is_bool($event['isCancelled']??null)||!is_string($event['showAs']??null))return false;
+                    if(in_array($event['id'],$ids,true)||$event['isCancelled']||$event['showAs']==='free')continue;
+                    $a=self::scheduleTime($event['start']);$b=self::scheduleTime($event['end']);
+                    if(preg_match('/\.\d*[1-9]\d*Z?$/D',$event['end']['dateTime']))$b=$b->modify('+1 second');
+                    if($a>=$b||($start<$b&&$end>$a))return false;
+                }
+                if(!isset($r['@odata.nextLink']))return true;
+                if(!is_string($r['@odata.nextLink']))return false;$url=$r['@odata.nextLink'];
+            }
+        }catch(\Throwable){}
+        return false;
+    }
     public function free(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
         if($start>=$end)return false;
         if(!$this->mapped($advisor))return true;

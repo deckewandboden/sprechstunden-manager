@@ -9,6 +9,7 @@ require_once __DIR__.'/LandingSections.php';
 require_once __DIR__.'/OpenConsultation.php';
 require_once __DIR__.'/OpenSessionPlans.php';
 require_once __DIR__.'/OpenSessionGraphSync.php';
+require_once __DIR__.'/BookingGraphSync.php';
 require_once __DIR__.'/LandingReference.php';
 require_once __DIR__.'/ThemeDesign.php';
 require_once __DIR__.'/BookingPolicy.php';
@@ -255,10 +256,14 @@ final class PortalStore {
         }
         return $allowed;
     }
-    public function availability(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
+    public function availability(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $except=0):bool {
         if(!$this->withinWorkingHours($advisor,$start,$end))return false;
         if(OpenConsultation::reserved($this,$advisor,$start,$end))return false;
-        if($this->enabled('integrations')&&$this->graph&&!$this->graph->free($advisor,$start,$end))return false;
+        if($this->enabled('integrations')&&$this->graph){
+            $ids=[];$key=$this->graph->calendarIdentity($advisor);
+            if($except&&$key){$r=$this->one("SELECT g.event_id FROM booking_graph_events g JOIN bookings b ON b.id=g.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id WHERE g.organization_id=? AND sl.organization_id=? AND sl.id=? AND g.advisor_id=? AND g.mapping_key=? AND g.state='synced' AND g.event_id IS NOT NULL",[$this->org,$this->org,$except,$advisor,$key]);if($r)$ids[]=$r['event_id'];}
+            if(!$this->graph->freeExcept($advisor,$start,$end,$ids))return false;
+        }
         return !$this->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>? LIMIT 1',[$this->org,$advisor,self::utc($end),self::utc($start)]);
     }
     public static function utc(\DateTimeImmutable $d):string {return $d->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');}

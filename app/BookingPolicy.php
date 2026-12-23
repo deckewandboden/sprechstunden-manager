@@ -39,7 +39,7 @@ final class BookingPolicy {
     }
     public function available(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $minutes,int $except=0):bool {
         $s=$this->s;$end=self::bufferedEnd($end,$minutes);
-        if(!$s->availability($advisor,$start,$end))return false;
+        if(!$s->availability($advisor,$start,$end,$except))return false;
         return !$s->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers b ON b.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND sl.id<>? AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(b.minutes,0) MINUTE)>? LIMIT 1",[$s->org,$advisor,$except,PortalStore::utc($end),PortalStore::utc($start)]);
     }
     public static function allowed(array $p,int $start,int $end,int $now,bool $mapped=false):bool {

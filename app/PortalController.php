@@ -360,6 +360,10 @@ final class PortalController {
             $future=strtotime($r['starts_at'].' UTC')>time();$action=$r['status']!=='cancelled'&&$future?V::form('slot_cancel',V::field('reason','Grund'),'Stornieren',['id'=>$r['id']],true):V::e($r['reason']??'');
             if($s->role('administrator')&&$s->enabled('calendar')&&$r['status']!=='cancelled'&&strtotime($r['starts_at'].' UTC')>time())$action.=V::form('slot_transfer',V::select('advisor','Vertretung',$this->advisors()),'Übertragen',['id'=>$r['id']]);
             if($r['status']!=='cancelled'&&$future&&$s->enabled('calendar'))$action.=V::form('slot_reschedule',V::field('start','Neuer Beginn','','datetime-local'),'Termin verschieben',['id'=>$r['id']]);
+            if($r['booking_id']&&$edit!==''){
+                $link=BookingGraphSync::link($s,(int)$r['booking_id']);$g=$s->one('SELECT state,error_code FROM booking_graph_events WHERE organization_id=? AND booking_id=?',[$s->org,$r['booking_id']]);
+                $action.='<div class="record-context"><p>Microsoft Teams / Outlook: '.V::badge($link!==''?'synced':($g['state']??(BookingGraphSync::configuredFor($s,(int)$r['advisor_id'],$r['email'])?'pending':'not_configured'))).'</p>'.($link!==''?'<a class="button" rel="noopener noreferrer" target="_blank" href="'.V::e($link).'">Teams-Besprechung öffnen</a>':'').'</div>';
+            }
             if($r['booking_id'])$action.='<p><a href="?calendar_export='.(int)$r['id'].'">Kalenderdatei (.ics)</a></p>';
             if($r['status']==='open'&&$s->enabled('contacts')&&$s->enabled('calendar')&&strtotime($r['starts_at'].' UTC')>time())$action.=V::form('book_internal',V::field('name','Kontaktname').V::field('email','E-Mail','','email'),'Buchen',['id'=>$r['id'],'type'=>$r['type_id']]);
             if($edit!==''){if((int)$r['id']!==PortalStore::positive($edit))continue;return V::panel('Termin bearbeiten','<div class="record-context"><p>'.V::e($r['type_name']).' · '.V::e($r['advisor']).' · '.V::e($s->display($r['starts_at'])).' · '.V::badge($r['status']).'</p></div><div class="booking-edit-actions">'.$action.'</div>');}

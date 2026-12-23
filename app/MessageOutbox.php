@@ -70,7 +70,7 @@ final class MessageOutbox {
         }
         if($r['kind']==='question_reply'){
             if(!$s->enabled('questions'))return false;
-            $q=$s->one("SELECT c.email,a.draft_body,a.state FROM questions q JOIN contacts c ON c.id=q.contact_id JOIN question_answers a ON a.question_id=q.id WHERE q.organization_id=? AND q.id=?",[$s->org,$id]);
+            $q=$s->one("SELECT c.email,a.draft_body,a.state FROM questions q JOIN contacts c ON c.id=q.contact_id JOIN question_answers a ON a.question_id=q.id LEFT JOIN contact_archives ca ON ca.contact_id=c.id WHERE ca.contact_id IS NULL AND q.organization_id=? AND q.id=?",[$s->org,$id]);
             return $q&&$q['email']===$r['recipient']&&$q['state']==='prepared'&&hash_equals(hash('sha256',$q['draft_body']),$hash);
         }
         if(!$s->enabled('reminders'))return false;

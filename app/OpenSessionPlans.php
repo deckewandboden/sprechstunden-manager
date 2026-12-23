@@ -66,13 +66,22 @@ final class OpenSessionPlans {
             $s->type($type,true);$l=$s->landingRecord($page);
             $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$fields);
             OpenConsultation::assertUnoccupied($s,$cfg,$id);
-            foreach(OpenConsultation::occurrences($cfg,$s->organization()['timezone']) as [$a,$b]){$this->assertPageFree($page,$a,$b,$id);if($a->getTimestamp()<=time())throw new \InvalidArgumentException('Neue Sprechstunden müssen in der Zukunft liegen.');if($s->enabled('calendar')&&$s->one('SELECT id FROM working_hours WHERE organization_id=? AND advisor_id=? LIMIT 1',[$s->org,$cfg['host']])&&!$s->withinWorkingHours((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Sprechstunde liegt außerhalb der Arbeitszeiten: '.$a->format('d.m.Y H:i'));if($s->enabled('integrations')&&$s->graph&&!$s->graph->free((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar: '.$a->format('d.m.Y H:i'));}
+            foreach(OpenConsultation::occurrences($cfg,$s->organization()['timezone']) as [$a,$b]){$this->assertPageFree($page,$a,$b,$id);if($a->getTimestamp()<=time())throw new \InvalidArgumentException('Neue Sprechstunden müssen in der Zukunft liegen.');if($s->enabled('calendar')&&$s->one('SELECT id FROM working_hours WHERE organization_id=? AND advisor_id=? LIMIT 1',[$s->org,$cfg['host']])&&!$s->withinWorkingHours((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Sprechstunde liegt außerhalb der Arbeitszeiten: '.$a->format('d.m.Y H:i'));if(!$this->graphFree((int)$cfg['host'],$a,$b,$id))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar: '.$a->format('d.m.Y H:i'));}
             $id=self::write($s->db,$s->org,$type,$page,$cfg,$status,null,$id?:null,$s->organization()['timezone']);
             $ids=[];foreach($topics as $topic){$topic=PortalStore::positive($topic);if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$s->org,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');$ids[$topic]=$topic;}
             $s->run('DELETE FROM open_session_topics WHERE plan_id=?',[$id]);
             foreach($ids as $topic)$s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$id,$topic]);
             $s->audit('open_session.saved','open_session',$id);return $id;
         });
+    }
+    private function graphFree(int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b,int $plan=0,int $occurrence=0):bool {
+        $s=$this->s;if(!$s->enabled('integrations')||!$s->graph)return true;
+        $key=$s->graph->calendarIdentity($advisor);$ids=[];
+        if($key&&($plan||$occurrence)){
+            $rows=$s->rows("SELECT g.event_id FROM open_session_graph_events g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE g.organization_id=? AND p.organization_id=? AND g.advisor_id=? AND g.mapping_key=? AND g.state='synced' AND g.event_id IS NOT NULL AND o.starts_at>UTC_TIMESTAMP() AND ".($occurrence?'o.id=?':'p.id=?'),[$s->org,$s->org,$advisor,$key,$occurrence?:$plan]);
+            $ids=array_column($rows,'event_id');
+        }
+        return $s->graph->freeExcept($advisor,$a,$b,$ids);
     }
     private function assertPageFree(int $page,\DateTimeImmutable $a,\DateTimeImmutable $b,int $excludePlan=0,int $excludeOccurrence=0):void{
         $s=$this->s;
@@ -89,7 +98,7 @@ final class OpenSessionPlans {
             if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND local_date=? AND id<>?',[$id,$date,$occurrence]))throw new \InvalidArgumentException('Ein weiterer Einzeltermin dieser Serie liegt bereits an diesem Tag.');
             OpenConsultation::assertUnoccupied($s,$cfg,0,0,$occurrence);$this->assertPageFree((int)$r['page_id'],$a,$b,0,$occurrence);
             if($s->enabled('calendar')&&$s->one('SELECT id FROM working_hours WHERE organization_id=? AND advisor_id=? LIMIT 1',[$s->org,$r['advisor_id']])&&!$s->withinWorkingHours((int)$r['advisor_id'],$a,$b))throw new \InvalidArgumentException('Termin liegt außerhalb der Arbeitszeiten.');
-            if($s->enabled('integrations')&&$s->graph&&!$s->graph->free((int)$r['advisor_id'],$a,$b))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar.');
+            if(!$this->graphFree((int)$r['advisor_id'],$a,$b,$id,$occurrence))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar.');
             $s->run('UPDATE open_session_occurrences SET local_date=?,starts_at=?,ends_at=?,individually_edited=1 WHERE id=?',[$date,PortalStore::utc($a),PortalStore::utc($b),$occurrence]);
             $s->audit('open_session.occurrence_moved','open_session_occurrence',$occurrence);
         });
@@ -110,7 +119,7 @@ final class OpenSessionPlans {
             if($s->enabled('calendar')&&$s->one('SELECT id FROM working_hours WHERE organization_id=? AND advisor_id=? LIMIT 1',[$s->org,$cfg['host']])&&!$s->withinWorkingHours((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Termin liegt außerhalb der Arbeitszeiten.');
             // An unchanged interval on the same host may be edited without asking Outlook again.
             $old=$s->one('SELECT starts_at,ends_at FROM open_session_occurrences WHERE id=?',[$occurrence]);
-            if(((int)$prior['advisor_id']!==(int)$cfg['host']||$old['starts_at']!==PortalStore::utc($a)||$old['ends_at']!==PortalStore::utc($b))&&$s->enabled('integrations')&&$s->graph&&!$s->graph->free((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar.');
+            if(((int)$prior['advisor_id']!==(int)$cfg['host']||$old['starts_at']!==PortalStore::utc($a)||$old['ends_at']!==PortalStore::utc($b))&&!$this->graphFree((int)$cfg['host'],$a,$b,$id,$occurrence))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar.');
             $ids=[];foreach($topics as $topic){$topic=PortalStore::positive($topic);if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$s->org,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');$ids[$topic]=$topic;}
             $json=json_encode($cfg,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id<>? LIMIT 1',[$id,$occurrence])){

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,PortalStore,WorkerMonitor,GraphAvailability,OpenSessionAttendance,Migrator,DeliveryQueue,SmtpProbe,GraphCalendarWriter,OpenSessionGraphSync,MessageOutbox};
+use SprechstundenManager\{Config,PortalStore,WorkerMonitor,GraphAvailability,OpenSessionAttendance,Migrator,DeliveryQueue,SmtpProbe,GraphCalendarWriter,OpenSessionGraphSync,MessageOutbox,BookingGraphSync};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/Config.php';
 require dirname(__DIR__).'/app/PortalStore.php';
@@ -18,8 +18,14 @@ try {
     $store=new PortalStore($db,(int)$ids[0],null,null,$path);
     $failed=false;
     try{
+        if(GraphCalendarWriter::bookingEnabled($cfg)){
+            $b=(new BookingGraphSync($store,new GraphCalendarWriter($cfg)))->run();
+            echo 'Booking Graph: '.$b['synced'].' synchronized, '.$b['deleted'].' removed, '.$b['failed']." unconfirmed\n";
+        }
+    }catch(Throwable $e){fwrite(STDERR,"Booking Graph synchronization failed\n");$failed=true;}
+    try{
         if(SmtpProbe::deliverySettings($cfg)){
-            $sent=0;(new WorkerMonitor($store))->run('cron',function()use($store,$cfg,&$sent){$sent=(new DeliveryQueue($store))->dispatch($cfg)+(new MessageOutbox($store))->dispatch($cfg);return 0;});echo 'SMTP accepted: '.$sent.PHP_EOL;
+            $sent=0;(new WorkerMonitor($store))->run('cron',function()use($store,$cfg,&$sent){$sent=(new DeliveryQueue($store))->dispatch($cfg);return 0;});$sent+=(new MessageOutbox($store))->dispatch($cfg);echo 'SMTP accepted: '.$sent.PHP_EOL;
         }else{
             $count=(new WorkerMonitor($store))->run('cron');
             echo $store->enabled('reminders')?'Test jobs: '.$count.PHP_EOL:"Reminders disabled\n";

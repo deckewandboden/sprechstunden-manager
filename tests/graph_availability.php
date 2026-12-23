@@ -57,3 +57,11 @@ ck(!$refresh->free(2,$when('10:00:00'),$when('11:00:00')) && $refreshes===3,'fai
 ck(str_contains(G::httpFailure(false,403,[],true)->getMessage(),'Teams-Zugriff'),'Teams permissions diagnostic distinct');
 ck(str_contains(G::httpFailure(false,404,[],true)->getMessage(),'Bericht nicht gefunden'),'Teams missing report diagnostic distinct');
 echo "Graph fixture $n checks PASS\n";
+
+$event=fn($id,$status,$a,$b)=>['id'=>$id,'showAs'=>$status,'isCancelled'=>false,'start'=>['dateTime'=>'2027-01-15T'.$a,'timeZone'=>'UTC'],'end'=>['dateTime'=>'2027-01-15T'.$b,'timeZone'=>'UTC']];
+$events=[$event('own-id','busy','10:00:00','10:30:00')];
+$view=new G($config,function($url,$headers,$body)use(&$events){if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'fixture.test.token'];if(!str_contains($url,'/calendarView?')||!str_contains(implode(' ',$headers),'ImmutableId'))throw new RuntimeException('wrong endpoint');return ['value'=>$events];});
+ck($view->freeExcept(2,$when('10:15:00'),$when('10:45:00'),['own-id']),'owned immutable event does not block reschedule');
+$events[]=$event('foreign-id','busy','10:30:00','11:00:00');
+ck(!$view->freeExcept(2,$when('10:15:00'),$when('10:45:00'),['own-id']),'foreign overlap still blocks');
+ck(!$view->freeExcept(2,$when('10:15:00'),$when('10:25:00'),['different']),'unrelated event not excluded');

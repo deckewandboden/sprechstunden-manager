@@ -38,7 +38,7 @@ final class DeliveryQueue {
     }
     private function job(int $id):array {
         $s=$this->s;
-        return $s->one('SELECT j.id,j.booking_id,j.kind,j.state,j.due_at,b.slot_id,s.starts_at,s.ends_at,s.status,t.name type_name,c.email,c.display_name,COALESCE(p.public_name,\'Beratungsteam\') advisor_name,(SELECT COUNT(*) FROM slot_revisions h WHERE h.slot_id=s.id) revision FROM delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots s ON s.id=b.slot_id AND s.organization_id=j.organization_id JOIN consultation_types t ON t.id=s.type_id AND t.organization_id=s.organization_id JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN advisor_profiles p ON p.user_id=s.advisor_id AND p.published=1 WHERE j.organization_id=? AND j.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Job nicht verfügbar.');
+        return $s->one('SELECT j.id,j.booking_id,j.kind,j.state,j.due_at,b.slot_id,s.advisor_id,s.starts_at,s.ends_at,s.status,t.name type_name,c.email,c.display_name,COALESCE(p.public_name,\'Beratungsteam\') advisor_name,(SELECT COUNT(*) FROM slot_revisions h WHERE h.slot_id=s.id) revision FROM delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots s ON s.id=b.slot_id AND s.organization_id=j.organization_id JOIN consultation_types t ON t.id=s.type_id AND t.organization_id=s.organization_id JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN advisor_profiles p ON p.user_id=s.advisor_id AND p.published=1 WHERE j.organization_id=? AND j.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Job nicht verfügbar.');
     }
     private function render(array $r):MailMessage {
         $s=$this->s;$kind=$r['kind'];if(!in_array($kind,self::KINDS,true))throw new \InvalidArgumentException('Jobart fehlt.');
@@ -47,6 +47,9 @@ final class DeliveryQueue {
         $text=$subject."\n\nTermin: ".$r['type_name']."\nZeit: ".$when."\nBeratung: ".$r['advisor_name']."\nOrganisation: ".$org['name']."\n";
         // Never include private cancellation notes or private advisor email addresses.
         $uid=self::identity($s,(int)$r['booking_id']);
+        $link=$kind==='cancellation'?'':BookingGraphSync::link($s,(int)$r['booking_id']);
+        if($kind==='cancellation'&&$s->one('SELECT booking_id FROM booking_graph_events WHERE organization_id=? AND booking_id=? AND event_id IS NOT NULL',[$s->org,$r['booking_id']]))return new MailMessage($r['email'],$subject,$text);
+        if($link!=='')return new MailMessage($r['email'],$subject,$text."\nMicrosoft Teams: ".$link."\n");
         $ics=CalendarInvitation::ics($uid,(int)$r['revision'],$r['type_name'],PortalStore::fromUtc($r['starts_at']),PortalStore::fromUtc($r['ends_at']),$kind==='cancellation');
         return new MailMessage($r['email'],$subject,$text,$ics);
     }
@@ -111,6 +114,7 @@ final class DeliveryQueue {
                     if($latest!==null&&($latest['smtp_delivery']??null)!==($config['smtp_delivery']??null)){$mark('retry','configuration_changed',gmdate('Y-m-d H:i:s',time()+60));return false;}
                     if($latest!==null&&($latest['mode']??null)!==($config['mode']??null)){$mark('retry','configuration_changed',gmdate('Y-m-d H:i:s',time()+60));return false;}
                     $r=$this->job($id);if(($r['kind']==='cancellation'&&$r['status']!=='cancelled')||($r['kind']!=='cancellation'&&($r['status']!=='booked'||$r['starts_at']<=gmdate('Y-m-d H:i:s')))){$mark('superseded');return false;}
+                    if($r['kind']!=='cancellation'&&BookingGraphSync::configuredFor($s,(int)$r['advisor_id'],$r['email'])&&BookingGraphSync::link($s,(int)$r['booking_id'])===''){$mark('retry','teams_link_pending',gmdate('Y-m-d H:i:s',time()+300));return false;}
                     SmtpProbe::deliver($config,$this->render($r),hash('sha256',self::identity($s,(int)$r['booking_id']).':'.$r['kind'].':'.$gen),$connector);
                     $mark('sent');$s->run('UPDATE delivery_jobs SET processed_at=UTC_TIMESTAMP() WHERE id=? AND generation=?',[$id,$gen]);$s->audit('job.smtp_accepted','delivery_job',$id);return true;
                 }catch(SmtpFailure $e){

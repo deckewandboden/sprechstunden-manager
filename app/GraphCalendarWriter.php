@@ -6,10 +6,12 @@ require_once __DIR__.'/GraphAvailability.php';
 final class GraphCalendarWriter {
     private array $accounts=[];
     private array $tokens=[];
+    private array $bookingApproval=[];
     private string $approvalFingerprint;
     private \Closure $transport;
     public function __construct(array $config,?callable $transport=null){
         $approval=$config['graph_write']??[];
+        $this->bookingApproval=['enabled'=>($approval['booking_enabled']??false)===true,'staging'=>($config['mode']??'')==='staging','recipient'=>$approval['booking_test_recipient']??null];
         $this->approvalFingerprint=self::fingerprint($config);
         if(($approval['enabled']??false)!==true||($approval['live_approved']??false)!==true||!in_array($config['mode']??'', ['staging','production'],true))throw new GraphConnectionError('Graph-Schreibzugriff nicht freigegeben.');
         $raw=$config['graph']??[];$entries=$raw['connections']??[$raw];$allowed=$approval['advisor_ids']??[];
@@ -33,6 +35,17 @@ final class GraphCalendarWriter {
     public function stillApproved(?array $current):bool {return $current===null||hash_equals($this->approvalFingerprint,self::fingerprint($current));}
     public static function enabled(array $config):bool{return ($config['graph_write']['enabled']??false)===true;}
     public function identity(int $advisor):?string{return $this->accounts[$advisor]['key']??null;}
+    public static function bookingEnabled(?array $config):bool {return ($config['graph_write']['enabled']??false)===true&&($config['graph_write']['live_approved']??false)===true&&($config['graph_write']['booking_enabled']??false)===true;}
+    public function bookingAllowed(int $advisor,string $email):bool {
+        return $this->bookingApproval['enabled']&&$this->identity($advisor)!==null&&(!$this->bookingApproval['staging']||(is_string($this->bookingApproval['recipient'])&&strcasecmp($email,$this->bookingApproval['recipient'])===0));
+    }
+    private function authorizeAttendee(int $advisor,array $payload):void {
+        if(!array_key_exists('attendees',$payload))return;
+        if(!is_array($payload['attendees'])||count($payload['attendees'])!==1||!is_string($payload['attendees'][0]['emailAddress']['address']??null)||!$this->bookingAllowed($advisor,$payload['attendees'][0]['emailAddress']['address']))throw new GraphConnectionError('Einladung nicht freigegeben.');
+    }
+    public static function bookingPayload(string $title,string $start,string $end,string $email):array {
+        return self::payload($title,$start,$end,'Microsoft Teams',true)+['attendees'=>[['emailAddress'=>['address'=>ContactInput::email($email)],'type'=>'required']]];
+    }
     private static function http(string $method,string $url,array $headers,string $body):array {
         $h=curl_init($url);$response='';
         curl_setopt_array($h,[CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>$headers,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>15,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_WRITEFUNCTION=>static function($ch,string $chunk)use(&$response){if(strlen($response)+strlen($chunk)>2000000)return 0;$response.=$chunk;return strlen($chunk);}]);
@@ -65,9 +78,11 @@ final class GraphCalendarWriter {
     }
     public function create(int $advisor,array $payload,string $transaction):array {
         if(!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$transaction))throw new \InvalidArgumentException('Ungültige Transaktions-ID.');
+        $this->authorizeAttendee($advisor,$payload);
         $r=$this->request($advisor,'POST',null,$payload+['transactionId'=>$transaction]);return self::result($r,(bool)$payload['isOnlineMeeting']);
     }
     public function update(int $advisor,string $event,array $payload):array {
+        $this->authorizeAttendee($advisor,$payload);
         $online=(bool)$payload['isOnlineMeeting'];unset($payload['isOnlineMeeting'],$payload['onlineMeetingProvider']); // preserve Microsoft's meeting blob and provider
         return self::result($this->request($advisor,'PATCH',$event,$payload),$online);
     }
