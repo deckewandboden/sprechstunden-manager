@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace SprechstundenManager;
-/** Explicit read-only Graph import; no fabricated attendance, no raw provider response retained. */
+/** Read-only Graph import, permanent local archive and retry state. */
 final class OpenSessionAttendance {
     public function __construct(private PortalStore $s){}
     public static function clean(array $report):array {
@@ -31,19 +31,63 @@ final class OpenSessionAttendance {
             $this->target($id);
             if(!$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$id]))throw new \InvalidArgumentException('Kein gespeicherter Anwesenheitsbericht vorhanden.');
             $s->run('DELETE FROM open_session_reports WHERE occurrence_id=?',[$id]);
+            $this->mark($id,'deleted');
             $s->audit('open_session.attendance_deleted','open_session_occurrence',$id);
         });
     }
-    public function fetch(int $id):int{
-        $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');$s->requireModule('reports');$s->requireModule('integrations');
-        if(!$s->graph)throw new \InvalidArgumentException('Microsoft Graph ist nicht eingerichtet.');
-        $r=$this->target($id);$cfg=OpenSessionPlans::config($r);
+    private function setting(string $key):string {
+        return (string)($this->s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->s->org,$key])['setting_value']??'');
+    }
+    public function enabled():bool{return preg_match('/^[0-9a-f]{32}$/D',$this->setting('attendance_archive'))===1;}
+    private function available():bool{return $this->s->enabled('consultations')&&$this->s->enabled('reports')&&$this->s->enabled('integrations');}
+    public function configure(bool $on):void{
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('reports');
+        $s->transaction(function()use($on,$s){
+            if($on&&(!$this->available()||!$s->graph||$s->graph->configurationError()||!$s->graph->mappingCount()))throw new \InvalidArgumentException('Zuerst Sprechstunden, Auswertungen und Microsoft-Graph-Zugang einrichten.');
+            $s->setting('attendance_archive',$on?bin2hex(random_bytes(16)):'0');
+            $s->audit($on?'attendance.archive_enabled':'attendance.archive_disabled','organization',$s->org);
+        });
+    }
+    private function state(int $id):array{
+        return $this->s->one('SELECT revision,attempts,state,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$id])??['revision'=>0,'attempts'=>0,'state'=>'','next_attempt_at'=>null];
+    }
+    private function mark(int $id,string $state,int $attempts=0,?string $next=null,?string $error=null):void{
+        $this->s->run('INSERT INTO open_session_attendance_state(occurrence_id,revision,attempts,state,next_attempt_at,last_attempt_at,error_code) VALUES(?,1,?,?,?,UTC_TIMESTAMP(),?) ON DUPLICATE KEY UPDATE revision=revision+1,attempts=VALUES(attempts),state=VALUES(state),next_attempt_at=VALUES(next_attempt_at),last_attempt_at=VALUES(last_attempt_at),error_code=VALUES(error_code)',[$id,$attempts,$state,$next,$error]);
+    }
+    private function imported(int $id):bool{return $this->s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$id])!==null;}
+    private function automaticGuard():void{
+        if(PHP_SAPI!=='cli'||$this->s->user!==null)throw new PortalDenied('Nur der interne Archivierungsdienst.');
+    }
+    /** Take a snapshot before network I/O; check revision, mapping, module and opt-in again before any write. */
+    private function prepare(int $id,bool $auto):?array{
+        $s=$this->s;
+        if(!$this->available()||($auto&&!$this->enabled()))throw new PortalDenied('Archivierung nicht verfügbar.');
+        $r=$this->target($id);$cfg=OpenSessionPlans::config($r);$state=$this->state($id);
+        if($auto&&($state['state']==='deleted'||$this->imported($id)||($state['next_attempt_at']!==null&&$state['next_attempt_at']>gmdate('Y-m-d H:i:s'))))return null;
         if($cfg['format']==='onsite'||$cfg['link']==='')throw new \InvalidArgumentException('Kein Teams-Link für diesen Termin vorhanden.');
-        try{$report=$s->graph->attendance((int)$r['advisor_id'],$cfg['link'],PortalStore::fromUtc($r['starts_at']),PortalStore::fromUtc($r['ends_at']));}catch(GraphConnectionError $e){throw new \InvalidArgumentException($e->getMessage());}
-        $rows=self::clean($report);
-        return $s->transaction(function()use($id,$s,$r,$cfg,$report,$rows){
-            $s->requireModule('integrations');$s->requireModule('reports');$s->requireModule('consultations');
-            if($this->target($id)!==$r)throw new \InvalidArgumentException('Termin wurde zwischenzeitlich geändert. Bitte erneut abrufen.');
+        $mapping=$s->graph?->attendanceIdentity((int)$r['advisor_id']);
+        if($mapping===null)throw new \InvalidArgumentException('Microsoft Graph oder Entra-Objekt-ID für diesen Gastgeber fehlt.');
+        return [$r,$cfg,$state,$mapping,$auto?$this->setting('attendance_archive'):''];
+    }
+    private function unchanged(int $id,array $snapshot,bool $auto):bool{
+        try{return $this->prepare($id,$auto)===$snapshot;}catch(PortalDenied|\InvalidArgumentException){return false;}
+    }
+    public function fetch(int $id):int{
+        $this->s->requireRole('administrator');
+        return $this->retrieve($id,false)??0;
+    }
+    private function retrieve(int $id,bool $auto):?int{
+        $s=$this->s;
+        $snapshot=$s->transaction(fn()=>$this->prepare($id,$auto));
+        if($snapshot===null)return null;
+        [$r,$cfg,$state]=$snapshot;
+        try{
+            $report=$s->graph->attendance((int)$r['advisor_id'],$cfg['link'],PortalStore::fromUtc($r['starts_at']),PortalStore::fromUtc($r['ends_at']));
+            $rows=self::clean($report);
+        }catch(GraphConnectionError $e){if(!$auto)throw new \InvalidArgumentException($e->getMessage());$this->retry($id,$snapshot,'graph_unavailable');return null;}
+        catch(\InvalidArgumentException $e){if(!$auto)throw $e;$this->retry($id,$snapshot,'invalid_data');return null;}
+        try{return $s->transaction(function()use($id,$s,$r,$cfg,$report,$rows,$snapshot,$auto){
+            if(!$this->unchanged($id,$snapshot,$auto))throw new \InvalidArgumentException('Termin oder Archivierungsstatus wurde zwischenzeitlich geändert. Bitte erneut abrufen.');
             $a=PortalStore::utc($report['start']);$b=PortalStore::utc($report['end']);
             foreach($s->rows("SELECT p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$b,$a]) as $other)
                 if(OpenSessionPlans::config($other)['link']===$cfg['link'])throw new \InvalidArgumentException('Der Bericht überlappt mehrere Termine desselben Teams-Links. Keine automatische Zuordnung.');
@@ -52,7 +96,49 @@ final class OpenSessionAttendance {
             $s->run('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,UTC_TIMESTAMP(),?,?) ON DUPLICATE KEY UPDATE received_at=VALUES(received_at),meeting_start=VALUES(meeting_start),meeting_end=VALUES(meeting_end)',[$id,$report['key'],$a,$b]);
             $s->run('DELETE FROM open_session_attendees WHERE occurrence_id=?',[$id]);
             foreach($rows as $p)$s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,?,?,?,?)',[$id,$p['key'],$p['participant'],$p['name'],$p['email'],$p['seconds']]);
+            $this->mark($id,'imported');
             $s->audit('open_session.attendance_imported','open_session_occurrence',$id);return count($rows);
+        });}catch(\InvalidArgumentException $e){if(!$auto)throw $e;$this->retry($id,$snapshot,'assignment_conflict');return null;}
+    }
+    private function retry(int $id,array $snapshot,string $code):void{
+        $this->s->transaction(function()use($id,$snapshot,$code){
+            if(!$this->unchanged($id,$snapshot,true))return;
+            $attempts=min(1000000,(int)$snapshot[2]['attempts']+1);
+            $minutes=[10,30,60,360,1440][min(4,$attempts-1)];
+            $this->mark($id,'retry',$attempts,gmdate('Y-m-d H:i:s',time()+60*$minutes),$code);
         });
     }
+    /** Bounded CLI work, independent of reminder module. Only missing, due, mapped meetings. */
+    public function run():array{
+        $this->automaticGuard();$s=$this->s;$result=['imported'=>0,'pending'=>0];
+        $lock='sm_attendance_'.$s->org;
+        if((int)$s->one('SELECT GET_LOCK(?,0) AS acquired',[$lock])['acquired']!==1)return $result;
+        try{
+            if(!$this->enabled()||!$this->available())return $result;
+            $advisors=[];
+            foreach($s->rows('SELECT DISTINCT advisor_id FROM open_session_plans WHERE organization_id=?',[$s->org]) as $a)
+                if($s->graph?->attendanceIdentity((int)$a['advisor_id'])!==null)$advisors[]=(int)$a['advisor_id'];
+            if($advisors){
+                $sql="SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR (a.state='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link'))<>'' AND p.advisor_id IN (".implode(',',array_fill(0,count($advisors),'?')).") ORDER BY (o.ends_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY) DESC,COALESCE(a.next_attempt_at,o.ends_at),o.id LIMIT 10";
+                $deadline=microtime(true)+45;
+                foreach($s->rows($sql,[$s->org,...$advisors]) as $r){
+                    if(microtime(true)>$deadline)break;
+                    try{$n=$this->retrieve((int)$r['id'],true);$result[$n===null?'pending':'imported']++;}
+                    catch(PortalDenied|\InvalidArgumentException){$result['pending']++;}
+                }
+            }
+            $s->transaction(function()use($s,$advisors,$result){if($this->enabled()&&$this->available()){
+                $s->setting('attendance_archive_last_run',gmdate('Y-m-d H:i:s'));
+                $s->setting('attendance_archive_last_result',$advisors?($result['pending']?'pending':'ok'):'unmapped');
+            }});
+            return $result;
+        }finally{$s->one('SELECT RELEASE_LOCK(?) AS released',[$lock]);}
+    }
+    public function status():array{
+        $this->s->requireRole('administrator');$this->s->requireModule('reports');
+        $s=$this->s;
+        $counts=$s->one("SELECT COUNT(*) AS waiting,SUM(a.state='retry') AS retry FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR a.state<>'deleted') AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link'))<>''",[$s->org]);
+        return ['enabled'=>$this->enabled(),'available'=>$this->available(),'last'=>$this->setting('attendance_archive_last_run'),'result'=>$this->setting('attendance_archive_last_result'),'waiting'=>(int)$counts['waiting'],'retry'=>(int)$counts['retry']];
+    }
 }
+

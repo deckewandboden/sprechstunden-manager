@@ -463,7 +463,7 @@ final class PortalController {
     }
     public static function actionPage(string $action):string {
         return match($action){
-            'modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_delete'=>'users',
+            'attendance_archive_enable','attendance_archive_disable'=>'reports','modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_delete'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
             'session_save','session_move','session_attendance','session_attendance_delete','session_occurrence_delete','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
             'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
@@ -532,6 +532,7 @@ final class PortalController {
                 $fields=[];foreach(['host','first','last','start','end','repeat','format','place','link','exceptions'] as $k)$fields[$k]=$str('open_'.$k);
                 (new OpenSessionPlans($s))->save($str('id')==='0'?0:$i('id'),$i('type'),$i('landing_id'),$fields,$str('status'),is_array($f['topics']??null)?$f['topics']:[]);break;
             case 'session_move':(new OpenSessionPlans($s))->move($i('id'),$i('occurrence'),$str('date'),$str('start'),$str('end'));break;
+            case 'attendance_archive_enable':case 'attendance_archive_disable':(new OpenSessionAttendance($s))->configure($action==='attendance_archive_enable');break;
             case 'session_attendance':(new OpenSessionAttendance($s))->fetch($i('occurrence'));break;
             case 'session_attendance_delete':(new OpenSessionAttendance($s))->delete($i('occurrence'));break;
             case 'session_occurrence_delete':(new OpenSessionPlans($s))->remove($i('id'),'delete_occurrence',$i('occurrence'));break;

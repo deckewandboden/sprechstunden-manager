@@ -1,0 +1,95 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,OpenSessionPlans,OpenSessionAttendance,GraphAvailability,GraphConnectionError,ConsultationTypes,Users,Reporting};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+$n=0;function ck($v,$msg){global $n;if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.(++$n).' '.$msg.PHP_EOL;}
+function deny(callable $f,string $msg){try{$f();}catch(InvalidArgumentException|PortalDenied|GraphConnectionError){ck(true,$msg);return;}throw new RuntimeException('FAIL accepted '.$msg);}
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Archive CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
+$a=Users::create($db,$org,'archive-ci-admin@example.invalid','CI-open-only-password-123!','administrator');
+$v=Users::create($db,$org,'archive-ci-viewer@example.invalid','CI-open-only-password-123!','viewer');
+$make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'test@example.invalid','roles'=>PortalAuth::roles($db,$id),'session_version'=>PortalAuth::version($db,$id)]);
+$s=$make($a);$s->setModules(PortalStore::MODULES);
+$c=new PortalController($s);$c->act('profile',['id'=>(string)$a,'name'=>'Host CI','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$type=ConsultationTypes::create($db,$org,'Archive CI',60);
+$yesterday=new DateTimeImmutable('yesterday',new DateTimeZone('Europe/Berlin'));$date=$yesterday->format('Y-m-d');$next=$yesterday->modify('-1 day')->format('Y-m-d');
+$link='https://teams.microsoft.com/l/meetup-join/mock-only';
+$base=['title'=>'Attendance page','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']];
+$fields=['enabled'=>'1','host'=>(string)$a,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>$link,'exceptions'=>''];
+$page=$s->saveLanding($type,$base+['open_settings'=>$fields],true,0);
+
+$plan=(int)$s->one('SELECT id FROM open_session_plans WHERE organization_id=?',[$org])['id'];
+$s->run('DELETE FROM open_session_occurrences WHERE plan_id=?',[$plan]);
+$config=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture-only','mailboxes'=>[$a=>'host@example.invalid'],'mailbox_users'=>[$a=>'00000000-0000-0000-0000-000000000003']];
+$visible=[];$calls=0;$fail=false;$during=null;
+$transport=function($url,$headers,$body)use(&$visible,&$calls,&$fail,&$during){
+    $calls++;
+    if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'mock-only'];
+    if($body!=='')throw new LogicException('Unexpected write');
+    if($fail)throw new GraphConnectionError('Simulierter Graph-Fehler');
+    if(str_contains($url,'?%24filter='))return ['value'=>[['id'=>'same-meeting']]];
+    if(str_ends_with($url,'/attendanceReports'))return ['value'=>array_slice(array_reverse($visible),0,50)];
+    if(str_ends_with($url,'/attendanceRecords')){
+        if($during){$f=$during;$during=null;$f();}
+        return ['value'=>[['id'=>'same-person','role'=>'Attendee','emailAddress'=>'history@example.invalid','identity'=>['displayName'=>'Archive History'],'totalAttendanceInSeconds'=>1200]]];
+    }
+    throw new LogicException('Unexpected URL');
+};
+$s->graph=new GraphAvailability($config,$transport);
+$workerStore=new PortalStore($db,$org,null,new GraphAvailability($config,$transport));
+$worker=new OpenSessionAttendance($workerStore);$archive=new OpenSessionAttendance($s);
+$insert=function(int $i)use($s,$plan,&$visible,$yesterday){
+    $d=$yesterday->modify('-100 days')->modify("+$i days")->setTime(11,0);
+    $e=$d->modify('+1 hour');
+    $s->run('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?)',[$plan,$d->format('Y-m-d'),PortalStore::utc($d),PortalStore::utc($e)]);
+    $id=$s->id();
+    $visible[]=['id'=>'report-'.$i,'meetingStartDateTime'=>$d->format(DATE_ATOM),'meetingEndDateTime'=>$e->format(DATE_ATOM)];
+    return $id;
+};
+$first=$insert(0);
+ck(!$archive->enabled()&&$worker->run()['imported']===0&&$calls===0,'disabled by default, no Graph call');
+deny(fn()=>(new OpenSessionAttendance($make($v)))->configure(true),'viewer cannot enable automatic archive');
+deny(fn()=>$archive->run(),'logged-in user cannot execute internal worker');
+$c->act('attendance_archive_enable',[]);
+ck($archive->enabled(),'admin action enables archive');
+$s->setModule('reminders',false);
+ck($worker->run()['imported']===1,'first meeting archived independent of reminders');
+for($i=1;$i<55;$i++){
+    $last=$insert($i);
+    if($worker->run()['imported']!==1)throw new RuntimeException('FAIL automatic import '.$i);
+}
+ck(count(array_slice(array_reverse($visible),0,50))===50,'provider returns only latest 50 reports');
+$stored=fn()=>(int)$s->one('SELECT COUNT(*) n FROM open_session_reports r JOIN open_session_occurrences o ON o.id=r.occurrence_id WHERE o.plan_id=?',[$plan])['n'];
+ck($stored()===55&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$first])!==null,'55 archived reports including inaccessible oldest report');
+$before=$calls;ck($worker->run()['imported']===0&&$calls===$before,'already archived reports never automatically fetched again');
+$f=['from'=>$yesterday->modify('-101 days')->format('Y-m-d'),'until'=>$yesterday->format('Y-m-d')];
+$data=(new Reporting($s))->data($f)['sessions'];
+ck($data['total']['reports']===55&&$data['total']['participations']===55&&$data['total']['identified']===1,'historical statistics use complete local report archive');
+ck(count($data['participants'])===1&&$data['participants'][0]['visits']===55,'participant history across all 55 occurrences');
+$retry=$insert(55);$fail=true;
+ck($worker->run()['pending']===1&&$stored()===55,'provider error is not recorded as zero attendance');
+$state=$s->one('SELECT state,attempts,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$retry]);
+ck($state['state']==='retry'&&(int)$state['attempts']===1&&$state['next_attempt_at']>gmdate('Y-m-d H:i:s'),'retry state and backoff stored');
+$before=$calls;ck($worker->run()['pending']===0&&$calls===$before,'retry backoff respected');
+$s->run('UPDATE open_session_attendance_state SET next_attempt_at=UTC_TIMESTAMP()-INTERVAL 1 MINUTE WHERE occurrence_id=?',[$retry]);
+$fail=false;ck($worker->run()['imported']===1&&$stored()===56,'retry recovers missing report');
+$archive->delete($last);
+$before=$calls;ck($worker->run()['imported']===0&&$calls===$before&&$stored()===55,'deleted report not resurrected by cron');
+ck($archive->fetch($last)===1&&$stored()===56,'explicit admin reimport restores report');
+$new=$insert(56);
+$during=fn()=>$archive->configure(false);
+ck($worker->run()['pending']===1&&$stored()===56&&!$archive->enabled(),'disable during Graph request prevents stale write');
+$before=$calls;ck($worker->run()['imported']===0&&$calls===$before,'disabled archive no calls');
+$archive->configure(true);
+$s->setModule('integrations',false);
+$before=$calls;ck($worker->run()['imported']===0&&$calls===$before,'disabled integrations no calls');
+$s->setModule('integrations',true);
+ck($worker->run()['imported']===1&&$stored()===57,'resume imports missing report');
+$workerStore->graph=null;
+$before=$calls;ck($worker->run()['imported']===0&&$calls===$before,'no network when Graph mapping unavailable');
+ck($archive->status()['result']==='unmapped','missing Graph mapping visible in admin archive status');
+ck(str_contains((new Reporting($s))->render($f),'Archivierung deaktivieren'),'admin sees archive control');
+ck(!str_contains((new Reporting($make($v)))->render($f),'Archivierung deaktivieren'),'viewer does not see archive control');
+echo "Attendance archive: $n checks PASS\n";

@@ -16,7 +16,7 @@
 4. HTTPS-Testsubdomain öffnen. Schlüssel, DB-Parameter, Organisation und individuelles Adminpasswort (14–72 Byte) eingeben. Bei erfolgreicher Einrichtung wird der Schlüssel entfernt und die Installation gesperrt. Lokale setup.key löschen. Prüfen, dass weder /private/config.json noch /app/bootstrap.php über HTTP abrufbar sind.
 5. Als Administrator anmelden. Module aktivieren (Sprechstunden, Buchungen, Kontakte, Fragen, Kalender, Erinnerungen, Auswertungen nach Bedarf). Beraterkonto anlegen, Arbeitszeiten und Typen definieren, öffentliche Profile freigeben, Landingpage mit tatsächlichem Impressum und Datenschutz speichern und veröffentlichen. Ausschließlich synthetische Testdaten nutzen.
 6. Eine öffentliche Testbuchung und Frage erstellen; Buchung stornieren, Rollengrenzen und Modulabschaltung prüfen. Alle externen Übertragungen sind gesperrt. Erinnerungswarteschlange im Testmodus prüfen.
-7. Cron nur auf dem Testhost einrichten: beispielsweise alle 10 Minuten der vom Hoster dokumentierte PHP-CLI-Pfad plus absoluter Pfad /bin/process-jobs.php. Prozess schreibt ausschließlich Teststatus, keinen Versand. Hoster-spezifische Pfade und Einstellungen vor Nutzung verifizieren.
+7. Cron nur auf dem Testhost einrichten: beispielsweise alle 10 Minuten der vom Hoster dokumentierte PHP-CLI-Pfad plus absoluter Pfad /bin/process-jobs.php. Prozess schreibt Teststatus, keinen Versand. Nach ausdrücklicher Aktivierung unter Auswertungen archiviert er außerdem Teams-Anwesenheitsberichte lesend. Ohne Aktivierung erfolgt kein automatischer Graph-Abruf. Hoster-spezifische Pfade und Einstellungen vor Nutzung verifizieren.
 
 ## Updates und Wiederherstellung
 1. Wartungsfenster; Cron anhalten und HTTP-Zugriff über Hosting-Konfiguration deaktivieren. Vollständiges Datenbankbackup (Transaktionssnapshot), Installationsdateien und private Konfiguration separat sichern. Zugriff auf Backups beschränken.
@@ -107,3 +107,10 @@ Servernamen oder eine Domain. Nur nach bestätigter Dateiübertragung wird der
 alte Datenbank-BLOB entfernt. Bei Fehler bleibt der alte Datensatz erhalten.
 Keine Dateien in private/uploads löschen oder per FTP überschreiben.
 Für ein Restore immer die zueinandergehörigen SQL- und Dateisicherungen nutzen.
+
+
+### Teams-Anwesenheitsarchiv
+- Vor Nutzung Graph-Anwendungsberechtigungen und Benutzer-Zugriffsrichtlinie für den tatsächlichen Teams-Organisator prüfen; Entra-Objekt-ID je Berater hinterlegen. Cron alle 10 Minuten einrichten, dann die automatische Archivierung unter Auswertungen aktivieren. Vor Freigabe nur synthetische Testdaten.
+- Erste Abholung frühestens 30 Minuten nach Terminende. Fehlende Berichte werden erneut versucht (10/30/60 Minuten, 6 Stunden, dann täglich). Bereits gespeicherte Berichte werden nicht erneut automatisch abgerufen. Gleichzeitige Cronläufe werden gesperrt.
+- Die Microsoft-API liefert maximal 50 neueste Berichte je Besprechung. Lokale Berichte und Teilnehmer haben keine solche Begrenzung oder automatische Ablauffrist. Nicht mehr von Microsoft gelieferte historische Berichte können nicht rekonstruiert werden. Ausstehende Berichte und Cron-Alter im Archivierungsstatus kontrollieren.
+- Löschung eines Berichts löscht die Teilnehmerdaten und sperrt den automatischen Wiederimport. Ein erneuter manueller Abruf durch den Administrator ist eine ausdrückliche Wiederherstellung. Aufnahme in DB-Sicherung und regelmäßige Restore-Prüfung erforderlich. Keine Speicherung von Chat, Transkript oder unverarbeiteten Graph-Antworten.

@@ -55,6 +55,14 @@ final class GraphAvailability {
     }
     public function configurationError():bool{return $this->configurationError;}
     public function mapped(int $advisor):bool{return $this->configurationError||($this->aggregate?isset($this->delegates[$advisor]):isset($this->config['mailboxes'][$advisor]));}
+    /** Stable in-memory fingerprint of the current organizer mapping; never persisted. */
+    public function attendanceIdentity(int $advisor):?string {
+        if($this->configurationError)return null;
+        if($this->aggregate)return isset($this->delegates[$advisor])?$this->delegates[$advisor]->attendanceIdentity($advisor):null;
+        $user=$this->config['mailbox_users'][$advisor]??'';
+        if(!isset($this->config['mailboxes'][$advisor])||!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD',$user))return null;
+        return hash('sha256',json_encode([$this->config['tenant_id'],$this->config['client_id'],$this->config['mailboxes'][$advisor],$user,$this->config['client_secret']],JSON_THROW_ON_ERROR));
+    }
     public function mappingCount():int{return $this->aggregate?count($this->delegates):count($this->config['mailboxes']);}
     /** Classify only known codes; never return Microsoft error_description, response bodies or credentials. */
     public static function httpFailure(bool $oauth,int $status,array $payload,bool $teams=false):GraphConnectionError {

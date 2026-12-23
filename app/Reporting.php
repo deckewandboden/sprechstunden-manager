@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/PortalStore.php';
 require_once __DIR__.'/PortalView.php';
+require_once __DIR__.'/OpenSessionAttendance.php';
 use SprechstundenManager\PortalView as V;
 /** Aggregates only: no visitor names, e-mail addresses, bodies or provider data in reports/CSV. */
 final class Reporting {
@@ -114,6 +115,13 @@ final class Reporting {
         $h=V::panel('Auswertungszeitraum','<form method="get" class="form report-filter"><input type="hidden" name="page" value="reports">'.V::field('from','Von',$f['from'],'date').V::field('until','Bis einschließlich',$f['until'],'date').V::select('type_filter','Sprechstundentyp',[0=>'Alle Typen']+V::options(ConsultationTypes::list($s->db,$s->org)),$f['type']).V::select('advisor_filter','Berater',[0=>'Alle Berater']+V::options($this->advisors()),$f['advisor']).'<div class="report-filter-actions"><button>Filtern</button><a class="button cancel" href="?page=reports">Zurücksetzen</a></div></form><p class="muted">Lokale Zeitzone: '.V::e($f['zone']).'. Termine nach Terminbeginn, Fragen nach Eingang; Status und Zuordnung entsprechen dem aktuellen Stand. Buchungsquote = gebucht / (gebucht + nicht gebucht); abgesagte Termine ausgeschlossen.</p>');
         if($d['sessions']!==null){
             $x=$d['sessions'];$t=$x['total'];
+            if($s->role('administrator')){
+                $archive=(new OpenSessionAttendance($s))->status();
+                $last=$archive['last'];$fresh=$last!==''&&strtotime($last.' UTC')>=time()-1800;
+                $state=!$archive['enabled']?'Deaktiviert':(!$archive['available']?'Pausiert – Modul fehlt':(!$fresh?'Cron fehlt oder seit 30 Minuten nicht gelaufen':($archive['result']==='unmapped'?'Keine zugeordneten Gastgeber mit Entra-Objekt-ID':($archive['result']==='pending'?'Berichte stehen noch aus':'Cron aktiv'))));
+                $button=$archive['enabled']?V::form('attendance_archive_disable','','Archivierung deaktivieren',[],true,'Automatischen Abruf stoppen? Bereits gespeicherte Berichte bleiben erhalten.'):($archive['available']?V::form('attendance_archive_enable','','Archivierung aktivieren',[],false):'');
+                $h.=V::panel('Automatische Teams-Archivierung','<p>'.V::e($state).' · Ausstehend: '.V::e($archive['waiting']).' (davon Wiederholungsversuche: '.V::e($archive['retry']).')</p><p class="muted">Letzter Lauf: '.V::e($last!==''?$last.' UTC':'–').'. Ab 30 Minuten nach Terminende; lokale Berichte bleiben erhalten. Aktivierung erst nach Freigabe des Graph-Zugriffs und der Teilnehmerdatenverarbeitung.</p>',$button);
+            }
             $h.='<div class="grid">'.self::metric('Abgelaufene Sprechstunden',$t['past']).self::metric('Mit Anwesenheitsbericht',$t['reports']).self::metric('Teilnahmen laut Bericht',$t['participations']).self::metric('Identifizierte Teilnehmer',$t['identified']).self::metric('Beratungsthemen (abgelaufen)',$t['topics']).self::metric('Fehlende Berichte',$t['missing']).'</div>';
             $h.=V::panel('Sprechstunden', '<p class="muted">Abgelaufen bedeutet nicht automatisch durchgeführt. Teilnehmerzahlen nur aus importierten Microsoft-Anwesenheitsberichten, ohne Organisator. Identifizierbare Personen werden anhand der gemeldeten E-Mail-Adresse über Termine hinweg gezählt. Nicht identifizierbare Gäste werden nicht terminübergreifend zusammengeführt.</p>'.V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Status','Teilnahmen','Aktionen'],array_map(fn($r)=>[V::e((new \DateTimeImmutable($r['date']))->format('d.m.Y')),V::e($r['type']),V::e($r['advisor']),V::e($r['topics']?:'–'),V::badge($r['status']),V::e($r['count']??'–'),$s->role('administrator')?'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$r['id'].'">Öffnen</a>':'–'],$x['meetings'])), '<a class="button" href="?export=report_sessions&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
             if($s->role('administrator'))$h.=V::panel('Teilnehmer',V::table(['Name','E-Mail','Teilnahmen','Sprechstunden'],array_map(fn($r)=>[V::e($r['name']),V::e($r['email']??'Nicht identifizierbar'),V::e($r['visits']),V::e(implode(' · ',$r['events']))],$x['participants'])));
