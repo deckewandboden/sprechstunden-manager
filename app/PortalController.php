@@ -206,7 +206,7 @@ final class PortalController {
         }
         $rows=[];foreach($people as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($s->db,$id,false);
             $actions='<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
-            if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true).V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']).$actions.($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'');
+            if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true).V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']) .($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'').$actions;
             $rows[]=[V::e(PersonalPortal::displayName($s,$id)?:'–'),V::e($r['email']),V::e(implode(', ',array_intersect_key($roles,array_flip($rs)))),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
         return $this->list('Benutzer',['Name','E-Mail','Rollen','Status','Mehrfaktor','Aktionen'],$rows);
     }

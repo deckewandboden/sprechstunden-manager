@@ -55,6 +55,7 @@ for(const scheme of ['light','dark']){
        const c=r(cell);
        for(const b of buttons){const q=r(b);if(q.left<c.left-t||q.right>c.right+t)out.push('action outside cell: '+b.textContent.trim());if(b.scrollWidth>b.clientWidth+t)out.push('button text clipped: '+b.textContent.trim());}
        if(innerWidth>=1366&&buttons.length>1&&Math.max(...buttons.map(b=>r(b).top))-Math.min(...buttons.map(b=>r(b).top))>t)out.push('desktop actions not aligned');
+       if(innerWidth>=1366&&buttons.length&&Math.abs(Math.max(...buttons.map(b=>r(b).right))-(c.right-parseFloat(getComputedStyle(cell).paddingRight)))>t)out.push('desktop action group not right aligned');
      }
      for(const p of document.querySelectorAll('.table-filter-fields,.table-tools')){
       const q=r(p);

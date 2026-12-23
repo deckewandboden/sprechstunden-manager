@@ -249,3 +249,11 @@ html[data-portal-palette] .workspace .report-filter-actions :is(button,a.button)
  html[data-portal-palette] .workspace .report-filter-actions{grid-column:1/-1}
 }
 @media(max-width:650px){html[data-portal-palette] .workspace .panel>.form.report-filter{grid-template-columns:minmax(0,1fr)}}
+
+/* R08.65: even rows with fewer actions share the same right edge. */
+@media(min-width:851px){
+ html[data-portal-palette] .workspace .table-scroll td.action-cell > .cell-content {
+  margin-inline-start:auto;
+  margin-inline-end:0;
+ }
+}
