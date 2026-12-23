@@ -338,6 +338,13 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  assert.equal(await form.locator('input[name=until]').inputValue(),'2027-12-31');
  await form.getByRole('button',{name:'Filtern',exact:true}).click();
  assert.match(page.url(),/year=2027/);
+ await form.locator('select[name=year]').selectOption('all');
+ assert.equal(await form.locator('input[name=from]').inputValue(),'');
+ assert.equal(await form.locator('input[name=until]').inputValue(),'');
+ await form.getByRole('button',{name:'Filtern',exact:true}).click();
+ assert.match(page.url(),/year=all/);
+ await page.getByRole('link',{name:'CSV exportieren',exact:true}).last().waitFor();
+
 });
 await check('Independent session planning: conflict, input retention, single occurrence move and confirmed deletion',async()=>{
  await page.goto(base+'?page=sessions');await page.getByRole('link',{name:'+ Sprechstunde planen'}).click();

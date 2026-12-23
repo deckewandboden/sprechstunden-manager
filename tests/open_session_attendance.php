@@ -67,6 +67,13 @@ $pid=$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$ids[0][
 ck($r->data($f+['topic_filter'=>(string)$tid])['sessions']['total']['past']===1,'session subject filter');
 ck($r->filters(['year'=>'2028'])['from']==='2028-01-01'&&$r->filters(['year'=>'2028'])['until']==='2028-12-31','year filter leap year');
 ck(count($d['participants'])===3,'one recurring identified participant and two anonymous guests');
+ck($r->data(['year'=>'all'])['sessions']['total']['reports']===2,'all-year report retains historical records');
+ck(str_contains($r->csv('participants',$f),'person@example.invalid'),'administrator participant CSV');
+ck(str_contains($r->csv('person',$f+['report_person'=>$person['id']]),'person@example.invalid'),'administrator individual history CSV');
+ck(str_contains($r->csv('attendance',$f+['occurrence'=>(string)$ids[0]['id']]),'person@example.invalid'),'administrator attendance report CSV for one occurrence');
+foreach(['participants','person','attendance'] as $export)deny(fn()=>(new Reporting($make($v)))->csv($export,$f+['report_person'=>$person['id'],'occurrence'=>(string)$ids[0]['id']]),'viewer personal CSV denied: '.$export);
+deny(fn()=>$r->csv('attendance',$f+['occurrence'=>'9999999']),'unknown or foreign occurrence CSV denied');
+
 ck(!str_contains($r->csv('sessions',$f),'person@example.invalid'),'aggregate export excludes personal attendee data');
 ck((new Reporting($make($v)))->data($f)['sessions']['participants']===[],'viewer sees aggregates only');
 deny(fn()=>(new OpenSessionAttendance($make($v)))->fetch((int)$ids[0]['id']),'viewer cannot retrieve attendance');

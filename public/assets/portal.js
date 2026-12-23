@@ -451,5 +451,5 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 document.addEventListener('DOMContentLoaded',()=>{
  const form=document.querySelector('.report-filter');if(!form)return;const year=form.elements.year,from=form.elements.from,until=form.elements.until;
- year?.addEventListener('change',()=>{from.value=year.value+'-01-01';until.value=year.value+'-12-31';from.r52Sync?.(true);until.r52Sync?.(true);});
+ year?.addEventListener('change',()=>{from.value=year.value==='all'?'':year.value+'-01-01';until.value=year.value==='all'?'':year.value+'-12-31';from.r52Sync?.(true);until.r52Sync?.(true);});
 });

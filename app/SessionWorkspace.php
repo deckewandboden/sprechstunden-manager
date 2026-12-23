@@ -86,7 +86,7 @@ final class SessionWorkspace {
                     $fmt=fn($v)=>$v===null?'–':PortalStore::fromUtc($v)->setTimezone($zone)->format('d.m.Y H:i:s');
                     $attendees[]=[V::e($at['display_name']),V::e($at['email']??'Nicht identifizierbar'),V::e($fmt($at['first_join_at'])),V::e($fmt($at['last_leave_at'])),V::e(round((int)$at['seconds_attended']/60,1))];
                 }
-                $detail.=V::panel('Teilnehmer dieser Sprechstunde',V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees));
+                $detail.=V::panel('Teilnehmer dieser Sprechstunde',V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees),'<a class="button" href="?export=report_attendance&amp;occurrence='.$oid.'&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">CSV exportieren</a>');
             }
             return $this->planningDialog('Sprechstunde bearbeiten',$detail.'<div class="actions"><a class="button cancel" href="?page=sessions">Zurück zur Übersicht</a></div>');
         }

@@ -311,10 +311,10 @@ try {
             $json=(new ConfigurationTransfer($s))->export();
             header('Content-Type: application/json; charset=UTF-8');header('Content-Disposition: attachment; filename="sprechstunden-konfiguration.json"');echo $json;exit;
         }
-        if(in_array($export,['report_appointments','report_questions','report_sessions'],true)){
+        if(in_array($export,['report_appointments','report_questions','report_sessions','report_participants','report_person','report_attendance'],true)){
             $kind=substr($export,7);
             $csv=(new Reporting($s))->csv($kind,$_GET);
-            header('Content-Type: text/csv; charset=UTF-8');header('Content-Disposition: attachment; filename="auswertung-'.$kind.'.csv"');echo $csv;exit;
+            header('Cache-Control: no-store');header('Content-Type: text/csv; charset=UTF-8');header('Content-Disposition: attachment; filename="auswertung-'.$kind.'.csv"');echo $csv;exit;
         }
         if($export!=='contacts')throw new PortalDenied('Export nicht verfügbar.');$controller->export();exit;
     }

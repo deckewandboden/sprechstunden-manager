@@ -10,12 +10,12 @@ Quellen: sichtbarer Projektchat, die verbindliche AGENTS.md, R08.59_WORKFLOW_DES
 | Landingpages, Typen, Themen, Profile, Nutzer | Eigenständige Listen und Editoren vorhanden; vorhandene Regressionen erneut ausführen. |
 | Löschen | Bestätigungsdialoge und Abhängigkeitsprüfung vorhanden; historische Termine absichtlich geschützt. |
 | Auswertungen | Modul war bei Deaktivierung aus Navigation entfernt; Administration erhält jetzt Aktivierungs-/Hinzufügeansicht. Daten- und API-Sperren bleiben aktiv. |
-| Jahres-/Themenfilter und 3 Register | Fehlten im Live-Frontend. Ergänzt. Zeitraum höchstens 366 Tage; Einzelberatungen ohne direkte Themenzuordnung bei Themenfilter ausgenommen. |
+| Jahres-/Themenfilter und 3 Register | Fehlten im Live-Frontend. Ergänzt. Jahresfilter und „Alle Jahre“ (2000–2100); individuelle Datumsgrenzen möglich; Einzelberatungen ohne direkte Themenzuordnung bei Themenfilter ausgenommen. |
 | Historie | Berichte und Teilnehmer dauerhaft lokal in 021/022; Abruf- und Wiederholungsstatus, kein stilles Löschen. Migration 023 ergänzt Beitritt/Verlassen/Intervalle nullable, vorhandene Daten bleiben erhalten. |
 | Personenauswertung | Administrator kann Teilnahmeverlauf pro Person öffnen; wiederkehrende Teilnehmer per gemeldeter E-Mail, anonyme Gäste nur pro Termin. Bei doppelten Teilnehmerrecords zählt der längste gemeldete Aufenthalt je Termin, nicht die Summe paralleler Geräte. |
 | Graph-Einrichtung | „Laden“ bei leerer Registrierung war wirkungslos. Echte Verbindungsübersicht, Neuanlage, Zuordnung und Entfernen; gemeinsame Anmeldedaten zentral, individuelle Postfachzuordnung im Beraterprofil. |
 | Berichtsevidenz | „Abgelaufen“ wird nicht mit „tatsächlich durchgeführt“ gleichgesetzt. Fehlende Berichte nicht als null Teilnehmer gezählt. |
 | Microsoft 365 / Mail | Graph-GET, synthetische Proxy-Tests. Echte Schreibvorgänge (Teams-Erstellung, Outlook-Einladungen, SMTP) bleiben bis zur Live-Abnahme gesperrt. Kein vorgetäuschter Versand. |
-| Referenzabweichungen | R08.60 zeigt personenbezogene CSV-Exporte und einen uneingeschränkten „Alle Jahre“-Filter; produktiver Stand bleibt bei aggregiertem Export und begrenztem Zeitraum. Keine Live-Freigabe ohne Klärung dieser Punkte, Datenverarbeitung und realer Integration. |
+| Referenzabweichungen | Teilnehmer-, Teilnehmerhistorie- und Einzelbericht-CSV ergänzt; nur für Administratoren, protokolliert, kein Browser-Cache. Viewer ausschließlich aggregiert. Keine Live-Freigabe ohne Freigabe der personenbezogenen Datenverarbeitung und realer Integration. |
 
 Dieser Bericht enthält den Delta-Audit, keine Behauptung, dass alle denkbaren Zustände geprüft oder alle älteren Entwürfe pixelidentisch sind. Die vollständige CI-Ausführung ist gesondert nach Commit zu dokumentieren.

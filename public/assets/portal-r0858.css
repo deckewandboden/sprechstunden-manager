@@ -280,3 +280,7 @@ html[data-portal-palette] .workspace .report-month-bar meter{width:100%;height:2
 @media(max-width:650px){html[data-portal-palette] .workspace .report-month-bar{grid-template-columns:65px minmax(0,1fr) 32px;gap:6px}html[data-portal-palette] .workspace .report-month-bar span:last-child{grid-column:2/-1}}
 html[data-portal-palette] .workspace .plan-conflict{color:var(--danger);font-weight:600;font-size:12px}
 html[data-portal-palette] .workspace .session-plan-dialog>section.panel{margin:0 0 12px;box-shadow:none}
+
+html[data-portal-palette] .workspace .grid.report-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:850px){html[data-portal-palette] .workspace .grid.report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){html[data-portal-palette] .workspace .grid.report-kpis{grid-template-columns:minmax(0,1fr)}}
