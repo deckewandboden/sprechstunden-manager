@@ -10,7 +10,7 @@ final class WorkerMonitor {
     public function run(string $source,?callable $fixture=null):int {
         $s=$this->s;
         if(!in_array($source,['cron','manual'],true))throw new \InvalidArgumentException('Ungültiger Lauf.');
-        if($source==='manual'){$s->requireRole('administrator');$s->requireModule('reminders');}
+        if($source==='manual'){$s->requireRole('administrator');$s->requireModule('reminders');if($s->smtpDispatchConfigured())throw new PortalDenied('Testverarbeitung bei aktiviertem SMTP-Versand gesperrt.');}
         if($source==='cron'&&(PHP_SAPI!=='cli'||$s->user!==null))throw new PortalDenied('Cron nur im Betreiberprozess.');
         $s->run('INSERT INTO worker_runs(organization_id,actor_id,source) VALUES(?,?,?)',[$s->org,$s->actor()?:null,$source]);$id=$s->id();
         try{
@@ -25,7 +25,7 @@ final class WorkerMonitor {
             return $n;
         }catch(\Throwable $e){
             $s->run("UPDATE worker_runs SET status='failed',finished_at=UTC_TIMESTAMP(),error_code='worker_failed' WHERE id=? AND organization_id=?",[$id,$s->org]);
-            throw new \RuntimeException('Testlauf nicht abgeschlossen',0,$e);
+            throw new \RuntimeException('Verarbeitung nicht abgeschlossen',0,$e);
         }
     }
     public function data():array {
@@ -38,7 +38,7 @@ final class WorkerMonitor {
     }
     public static function cronIssue(?array $cron,int $now):?string {
         if(!$cron)return 'Noch kein Cron-Aufruf beobachtet. Cron-Einrichtung prüfen.';
-        if($cron['status']==='failed')return 'Der letzte Cron-Testlauf ist fehlgeschlagen. Cron-Prozess prüfen.';
+        if($cron['status']==='failed')return 'Der letzte Cron-Lauf ist fehlgeschlagen. Cron-Prozess prüfen.';
         if($cron['status']==='running')return PortalStore::fromUtc($cron['started_at'])->getTimestamp()<$now-900?'Ein Lauf ist seit mehr als 15 Minuten nicht abgeschlossen. Cron-Prozess prüfen.':null;
         $finished=$cron['finished_at']??$cron['started_at'];
         if(PortalStore::fromUtc($finished)->getTimestamp()<$now-900)return 'Seit mehr als 15 Minuten kein abgeschlossener Cron-Aufruf. Cron-Prozess prüfen.';
@@ -47,9 +47,9 @@ final class WorkerMonitor {
     }
     public function render():string {
         $d=$this->data();$s=$this->s;$c=$d['last_cron'];$q=$d['queue'];
-        $labels=['running'=>'Läuft','completed'=>'Testlauf abgeschlossen','disabled'=>'Modul deaktiviert','failed'=>'Fehlgeschlagen'];
+        $labels=['running'=>'Läuft','completed'=>'Lauf abgeschlossen','disabled'=>'Modul deaktiviert','failed'=>'Fehlgeschlagen'];
         $issue=self::cronIssue($c,time());
-        $h='<p><strong>Letzter Cron-Aufruf:</strong> '.($c?V::e($s->display($c['started_at']).' · '.$labels[$c['status']]):'Noch nicht beobachtet').'</p><p><strong>Letzter abgeschlossener Cron-Testlauf:</strong> '.($d['last_completed']?V::e($s->display($d['last_completed']['finished_at'])):'Noch nicht beobachtet').'</p>';
+        $h='<p><strong>Letzter Cron-Aufruf:</strong> '.($c?V::e($s->display($c['started_at']).' · '.$labels[$c['status']]):'Noch nicht beobachtet').'</p><p><strong>Letzter abgeschlossener Cron-Lauf:</strong> '.($d['last_completed']?V::e($s->display($d['last_completed']['finished_at'])):'Noch nicht beobachtet').'</p>';
         if($issue!==null)$h.='<p class="notice error" role="status">'.V::e($issue).'</p>';
         $h.='<div class="grid">';foreach(['due_now'=>'Neue fällige Jobs','retrying'=>'Wiederholung geplant','failed'=>'Fehlgeschlagen','prepared'=>'Entwürfe erzeugt','cancelled'=>'Storniert','sent'=>'SMTP angenommen','unknown'=>'Versandstatus unklar','dispatch_failed'=>'SMTP fehlgeschlagen'] as $key=>$label)$h.=V::panel($label,'<div class="metric">'.V::e($q[$key]).'</div>');$h.='</div>';
         $h.=V::table(['Quelle','Beginn (lokal)','Ende (lokal)','Status','Entwürfe','Fehlercode'],array_map(fn($r)=>[V::e($r['source']==='cron'?'Cron':'Manuell'),V::e($s->display($r['started_at'])),V::e($r['finished_at']?$s->display($r['finished_at']):'–'),V::e($labels[$r['status']]),V::e($r['prepared_count']),V::e($r['error_code'])],$d['runs']));

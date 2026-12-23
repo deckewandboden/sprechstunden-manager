@@ -61,6 +61,7 @@ final class DeliveryQueue {
         if($limit<1||$limit>100)throw new \InvalidArgumentException('Ungültige Jobanzahl.');
         return $s->transaction(function()use($s,$limit,$fixtureRenderer){
             $s->requireModule('reminders');
+            if($s->smtpDispatchConfigured())throw new PortalDenied('Testverarbeitung bei aktiviertem SMTP-Versand gesperrt.');
             $s->run("UPDATE delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id SET j.state='cancelled' WHERE j.organization_id=? AND j.state='pending' AND ((j.kind<>'cancellation' AND (sl.status<>'booked' OR sl.starts_at<=UTC_TIMESTAMP())) OR (j.kind='cancellation' AND sl.status<>'cancelled'))",[$s->org]);
             $jobs=$s->rows("SELECT j.id,COALESCE(a.attempts,0) attempts FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id LEFT JOIN delivery_transmissions d ON d.job_id=j.id AND d.generation=j.generation WHERE d.job_id IS NULL AND j.organization_id=? AND j.state='pending' AND j.due_at<=UTC_TIMESTAMP() AND (a.result IS NULL OR (a.result='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) ORDER BY j.due_at,j.id LIMIT ".$limit,[$s->org]);
             $n=0;
@@ -106,6 +107,9 @@ final class DeliveryQueue {
                 $current=$s->one('SELECT generation,state FROM delivery_jobs WHERE organization_id=? AND id=?',[$s->org,$id]);
                 if(!$s->enabled('reminders')||!$current||(int)$current['generation']!==$gen||$current['state']!=='pending'){$mark('superseded');return false;}
                 try{
+                    $latest=$s->privateConfig();
+                    if($latest!==null&&($latest['smtp_delivery']??null)!==($config['smtp_delivery']??null)){$mark('retry','configuration_changed',gmdate('Y-m-d H:i:s',time()+60));return false;}
+                    if($latest!==null&&($latest['mode']??null)!==($config['mode']??null)){$mark('retry','configuration_changed',gmdate('Y-m-d H:i:s',time()+60));return false;}
                     $r=$this->job($id);if(($r['kind']==='cancellation'&&$r['status']!=='cancelled')||($r['kind']!=='cancellation'&&($r['status']!=='booked'||$r['starts_at']<=gmdate('Y-m-d H:i:s')))){$mark('superseded');return false;}
                     SmtpProbe::deliver($config,$this->render($r),hash('sha256',self::identity($s,(int)$r['booking_id']).':'.$r['kind'].':'.$gen),$connector);
                     $mark('sent');$s->run('UPDATE delivery_jobs SET processed_at=UTC_TIMESTAMP() WHERE id=? AND generation=?',[$id,$gen]);$s->audit('job.smtp_accepted','delivery_job',$id);return true;

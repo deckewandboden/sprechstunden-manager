@@ -32,7 +32,7 @@ final class OpenSessionGraphSync {
         $counts=['synced'=>0,'deleted'=>0,'failed'=>0];$processed=0;
         foreach($ids as $item){if($processed>=$limit)break;$id=(int)$item['id'];
             $claim=$s->transaction(function()use($s,$id){
-                $s->requireModule('integrations');$s->requireModule('consultations');$d=$this->desired($id);$row=$this->row($id);
+                $s->requireModule('integrations');$s->requireModule('consultations');if(!$this->writer->stillApproved($s->privateConfig()))throw new GraphConnectionError('Graph-Konfiguration geändert.');$d=$this->desired($id);$row=$this->row($id);
                 if($row&&in_array($row['state'],['creating','updating','deleting','unknown','failed'],true))return null;
                 if(!$d&&(!$row||$row['state']==='deleted'))return null;
                 if($d&&$row&&$row['state']==='synced'&&$row['payload_hash']===$d['hash']&&$row['mapping_key']===$d['mapping']&&(int)$row['advisor_id']===$d['advisor'])return null;
@@ -50,7 +50,7 @@ final class OpenSessionGraphSync {
             if(!$claim)continue;$processed++;
             [$operation,$desired,$row]=$claim;
             $out=$s->transaction(function()use($s,$id,$operation,$desired,$row){
-                if(!$s->enabled('integrations')||!$s->enabled('consultations')||$this->desired($id)!==$desired){$this->setState($id,$operation==='creating'?'deleted':'synced');return null;}
+                if(!$s->enabled('integrations')||!$s->enabled('consultations')||!$this->writer->stillApproved($s->privateConfig())||$this->desired($id)!==$desired){$this->setState($id,$operation==='creating'?'deleted':'synced');return null;}
                 try{
                     if($operation==='deleting'){$this->writer->delete((int)$row['advisor_id'],$row['event_id']);$this->setState($id,'deleted');return 'deleted';}
                     $result=$operation==='creating'?$this->writer->create($desired['advisor'],$desired['body'],$row['transaction_id']):$this->writer->update($desired['advisor'],$row['event_id'],$desired['body']);

@@ -6,9 +6,11 @@ require_once __DIR__.'/GraphAvailability.php';
 final class GraphCalendarWriter {
     private array $accounts=[];
     private array $tokens=[];
+    private string $approvalFingerprint;
     private \Closure $transport;
     public function __construct(array $config,?callable $transport=null){
         $approval=$config['graph_write']??[];
+        $this->approvalFingerprint=self::fingerprint($config);
         if(($approval['enabled']??false)!==true||($approval['live_approved']??false)!==true||!in_array($config['mode']??'', ['staging','production'],true))throw new GraphConnectionError('Graph-Schreibzugriff nicht freigegeben.');
         $raw=$config['graph']??[];$entries=$raw['connections']??[$raw];$allowed=$approval['advisor_ids']??[];
         if(!is_array($entries)||!is_array($allowed)||!array_is_list($allowed))throw new GraphConnectionError('Graph-Schreibkonfiguration ungültig.');
@@ -27,6 +29,8 @@ final class GraphCalendarWriter {
         }
         $this->transport=$transport?\Closure::fromCallable($transport):self::http(...);
     }
+    private static function fingerprint(array $config):string {return hash('sha256',json_encode([$config['mode']??null,$config['graph_write']??null,$config['graph']??null],JSON_THROW_ON_ERROR));}
+    public function stillApproved(?array $current):bool {return $current===null||hash_equals($this->approvalFingerprint,self::fingerprint($current));}
     public static function enabled(array $config):bool{return ($config['graph_write']['enabled']??false)===true;}
     public function identity(int $advisor):?string{return $this->accounts[$advisor]['key']??null;}
     private static function http(string $method,string $url,array $headers,string $body):array {

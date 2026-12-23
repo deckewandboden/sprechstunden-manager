@@ -28,6 +28,8 @@ final class PortalStore {
     public function actor():int {return (int)($this->user['id']??0);}
     public function enabled(string $module):bool {return Modules::enabled($this->db,$this->org,$module);}
     public function requireModule(string $m):void {if(!$this->enabled($m))throw new PortalDenied('Modul nicht verfügbar.');}
+    public function privateConfig():?array {return $this->graphConfigPath===null?null:Config::load($this->graphConfigPath);}
+    public function smtpDispatchConfigured():bool {return ($this->privateConfig()['smtp_delivery']['enabled']??false)===true;}
     public function organization():array {return Organization::get($this->db,$this->org)??throw new \RuntimeException('Organisation fehlt.');}
     public function audit(string $event,string $type,int $id):void {$this->run('INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(?,?,?,?)',[$this->actor()?:null,$event,$type,$id]);}
     public function transaction(callable $fn):mixed {

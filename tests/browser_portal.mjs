@@ -90,7 +90,7 @@ try{
  await resize(1366,900);await navigate('?page=reminders');
  check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?mail_preview='))"),'mail preview link');
  await shot('delivery-queue');
- check(await evaluate("document.body.innerText.includes('Letzter Cron-Aufruf') && document.body.innerText.includes('Testlauf abgeschlossen')"),'Cron telemetry rendered');
+ check(await evaluate("document.body.innerText.includes('Letzter Cron-Aufruf') && document.body.innerText.includes('Lauf abgeschlossen')"),'Cron telemetry rendered');
  await navigate('?page=reports');
  check(await evaluate("document.querySelector('input[name=from]')!==null && document.querySelector('select[name=type_filter]')!==null"),'Report date and type filters rendered');
  check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?export=report_appointments'))"),'Report CSV action rendered');

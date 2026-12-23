@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
-use SprechstundenManager\{PortalStore,PortalAuth,PortalController,Users,ConsultationTypes,Contacts,GraphAvailability,GraphConnectionError,GraphCalendarWriter,OpenSessionPlans,OpenSessionGraphSync,DeliveryQueue,SmtpChannel,SmtpFailure};
+use SprechstundenManager\{PortalStore,PortalAuth,PortalController,Users,ConsultationTypes,Contacts,GraphAvailability,GraphConnectionError,GraphCalendarWriter,OpenSessionPlans,OpenSessionGraphSync,DeliveryQueue,SmtpChannel,SmtpFailure,Config,PortalDenied,WorkerMonitor};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 $n=0;function ck($v,$msg){global $n;if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.(++$n).' '.$msg.PHP_EOL;}
@@ -44,4 +44,18 @@ $replies=['220 ready','250 STARTTLS','220 go','250 AUTH PLAIN','235 accepted','2
 ck($q->dispatch($smtp,1,fn()=>$ch)===1,'SMTP real MIME protocol adapter accepted fixture');ck($s->one('SELECT state FROM delivery_transmissions WHERE job_id=?',[$j])['state']==='sent','acceptance durably persisted');
 ck($q->dispatch($smtp,1,fn()=>throw new RuntimeException('duplicate'))===0,'accepted generation never resent');
 $j=$add('09:00');$ch=new DispatchChannel($replies);ck($q->dispatch($smtp,1,fn()=>$ch)===0,'unknown SMTP response not counted as sent');ck($s->one('SELECT state FROM delivery_transmissions WHERE job_id=?',[$j])['state']==='unknown','ambiguous SMTP result persisted');ck($q->dispatch($smtp,1,fn()=>throw new RuntimeException('duplicate'))===0,'unknown SMTP result not retried');
+// Operator-enabled dispatch cannot be accidentally consumed by the manual renderer.
+$private=tempnam(sys_get_temp_dir(),'sm-dispatch-fixture-');
+try{
+    $privateConfig=$smtp+['database'=>['dsn'=>'mysql:dbname=sm_test','username'=>'fixture','password'=>'fixture']];
+    file_put_contents($private,json_encode($privateConfig,JSON_THROW_ON_ERROR));chmod($private,0600);
+    $web=new PortalStore($db,$org,$s->user,null,$private);$j=$add('10:00');
+    ck(!str_contains((new PortalController($web))->page('reminders'),'Fällige Jobs im Testmodus verarbeiten'),'live-enabled queue hides manual consumer');
+    try{(new WorkerMonitor($web))->run('manual');throw new RuntimeException('manual worker allowed');}catch(PortalDenied){ck(true,'manual worker rejected at server');}
+    try{(new DeliveryQueue($web))->process();throw new RuntimeException('renderer allowed');}catch(PortalDenied){ck(true,'direct renderer rejected under transaction lock');}
+    ck($web->one('SELECT state FROM delivery_jobs WHERE id=?',[$j])['state']==='pending','manual run preserves pending dispatch');
+    ck((new GraphCalendarWriter($config,$transport))->stillApproved($config+['ignored'=>true]),'same Graph approval unaffected by unrelated config');
+    $changed=$config;$changed['graph_write']['live_approved']=false;
+    ck(!(new GraphCalendarWriter($config,$transport))->stillApproved($changed),'changed Graph approval invalidates worker snapshot');
+}finally{@unlink($private);}
 echo "External dispatch: $n checks PASS\n";

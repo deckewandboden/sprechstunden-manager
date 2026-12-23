@@ -15,11 +15,11 @@ try {
     if(Migrator::pending($db))throw new RuntimeException('Pending database migration');
     $ids=$db->query('SELECT id FROM organizations LIMIT 2')->fetchAll(PDO::FETCH_COLUMN);
     if(count($ids)!==1)throw new RuntimeException('Invalid installation');
-    $store=new PortalStore($db,(int)$ids[0]);
+    $store=new PortalStore($db,(int)$ids[0],null,null,$path);
     $failed=false;
     try{
         if(SmtpProbe::deliverySettings($cfg)){
-            $sent=(new DeliveryQueue($store))->dispatch($cfg);echo 'SMTP accepted: '.$sent.PHP_EOL;
+            $sent=0;(new WorkerMonitor($store))->run('cron',function()use($store,$cfg,&$sent){$sent=(new DeliveryQueue($store))->dispatch($cfg);return 0;});echo 'SMTP accepted: '.$sent.PHP_EOL;
         }else{
             $count=(new WorkerMonitor($store))->run('cron');
             echo $store->enabled('reminders')?'Test jobs: '.$count.PHP_EOL:"Reminders disabled\n";
