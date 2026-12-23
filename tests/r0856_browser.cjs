@@ -50,6 +50,11 @@ for(const scheme of ['light','dark']){
     const issues=await page.evaluate(()=>{
      const out=[],t=3,r=e=>e.getBoundingClientRect(),visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
      if(document.documentElement.scrollWidth>innerWidth+t)out.push('document horizontal overflow');
+     for(const dialog of document.querySelectorAll('dialog[open]')){
+      const q=r(dialog);
+      if(q.left<-t||q.right>innerWidth+t||q.top<-t||q.bottom>innerHeight+t)out.push('open dialog outside viewport');
+      for(const b of dialog.querySelectorAll('button:not([hidden]),a.button'))if(visible(b)){const x=r(b);if(x.left<q.left-t||x.right>q.right+t)out.push('dialog button outside horizontal bounds: '+b.textContent.trim());if(b.scrollWidth>b.clientWidth+t)out.push('dialog button text clipped: '+b.textContent.trim());}
+     }
      for(const cell of document.querySelectorAll('td.action-cell')){
        const buttons=[...cell.querySelectorAll('a.button,button')].filter(e=>visible(e)&&!e.closest('dialog'));
        const c=r(cell);
@@ -180,8 +185,9 @@ await check('User management: own and other accounts, identity, roles, images, p
  assert.equal(await other.locator('form:has(input[name=action][value=personal_name]) input[name=name]').inputValue(),'CI Benutzer geändert');
  await other.close();
  await row.getByRole('button',{name:'Deaktivieren',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
+ await row.getByRole('button',{name:'Aktivieren',exact:true}).waitFor();
  await row.getByRole('link',{name:'Bearbeiten'}).click();
- assert(await page.locator('form:has(input[name=action][value=profile_user])').isVisible());
+ await page.locator('form:has(input[name=action][value=profile_user])').waitFor({state:'visible'});
  assert(await page.getByText('Zur Postfachzuordnung das Benutzerkonto zuerst aktivieren.').isVisible());
  await page.goto(base+'?page=users');await row.getByRole('button',{name:'Aktivieren',exact:true}).click();
  await row.getByRole('button',{name:'Löschen',exact:true}).click();
@@ -343,7 +349,10 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  assert.equal(await form.locator('input[name=until]').inputValue(),'');
  await form.getByRole('button',{name:'Filtern',exact:true}).click();
  assert.match(page.url(),/year=all/);
- await page.getByRole('link',{name:'CSV exportieren',exact:true}).last().waitFor();
+ const downloadPromise=page.waitForEvent('download');
+ await page.getByRole('link',{name:'CSV exportieren',exact:true}).last().click();
+ const download=await downloadPromise;assert.equal(download.suggestedFilename(),'auswertung-participants.csv');
+ const csv=await fs.readFile(await download.path(),'utf8');assert.match(csv,/Teilnehmer;E-Mail;Teilnahmen/);
 
 });
 await check('Independent session planning: conflict, input retention, single occurrence move and confirmed deletion',async()=>{
