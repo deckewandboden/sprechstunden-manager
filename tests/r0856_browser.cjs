@@ -108,7 +108,12 @@ await check('User management: own and other accounts, identity, roles, images, p
  await own.getByRole('button',{name:'Speichern',exact:true}).click();
  assert.equal(await own.locator('input[name=name]').inputValue(),'CI Eigenes Konto');
  assert.equal(await page.locator('form:has(input[name=action][value=user_roles])').count(),0);
+ assert.equal(await page.locator('form:has(input[name=action][value=graph_save])').count(),0);
+ await page.locator('#graph-assignment').getByRole('link',{name:'+ Verbindung anlegen'}).click();
  assert.equal(await page.locator('form:has(input[name=action][value=graph_save]) input[name=return_advisor]').inputValue(),String(f.admin));
+ assert.equal(await page.locator('select[name=graph_connection]').count(),0);
+ await page.locator('#graph-edit').getByRole('link',{name:'Abbrechen'}).click();
+ assert.equal(await page.locator('#graph-edit').count(),0);
  await page.locator('nav a[href="?page=account&section=profile"]').click();
  assert(await page.locator('input[name=old]').isVisible());
  assert.equal(await page.locator('form:has(input[name=action][value=personal_name]) input[name=name]').inputValue(),'CI Eigenes Konto');
@@ -136,6 +141,7 @@ await check('User management: own and other accounts, identity, roles, images, p
  await profile.locator('input[name=function]').fill('Trainer');
  await profile.getByRole('button',{name:'Speichern',exact:true}).click();
  assert.equal(await profile.locator('input[name=name]').inputValue(),'CI Öffentlich');
+ await page.locator('#graph-assignment').getByRole('link',{name:'+ Verbindung anlegen'}).click();
  const graph=page.locator('form:has(input[name=action][value=graph_save])');
  assert.equal(await graph.locator('input[name=return_advisor]').inputValue(),id);
  assert.equal(await graph.locator('input[name=return_page]').inputValue(),'users');
@@ -146,6 +152,7 @@ await check('User management: own and other accounts, identity, roles, images, p
  await graph.locator('input[name=tenant_id]').fill('invalid-tenant');
  await graph.locator('input[name=client_id]').fill('invalid-client');
  await graph.locator('input[name=client_secret]').fill('test-secret-not-to-be-displayed');
+ await graph.locator('input[name="mailboxes['+id+']"]').fill('browser-crud@example.invalid');
  await graph.locator('input[name=confirm]').check();
  await graph.getByRole('button',{name:'Verbindung prüfen und speichern'}).click();
  assert.equal(await graph.locator('input[name=return_advisor]').inputValue(),id);
@@ -471,6 +478,72 @@ await check('Public published page and private draft',async()=>{
  await guest.reload();assert(await guest.locator('#reference-question-form').isVisible());
  assert.notEqual((await guest.goto(base+'?public='+f.unassigned)).status(),200);
  await guest.close();
+});
+await check('Graph navigation: empty state, new, cancel, existing connection, individual assignment and detach',async()=>{
+ const panel=page.locator('#graph-assignment'), editor=page.locator('#graph-edit');
+ for(const route of ['?page=profiles&advisor='+f.admin,'?page=users&edit='+f.admin,'?page=account&section=profile']){
+   await page.goto(base+route);
+   assert.match(await panel.innerText(),/Keine Graph-Verbindung eingerichtet/);
+   assert.equal(await editor.count(),0);
+   await panel.getByRole('link',{name:'+ Verbindung anlegen'}).click();
+   assert.match(await editor.innerText(),/Neue Microsoft-Graph-Verbindung anlegen/);
+   assert.equal(await editor.locator('input[name=connection_id]').inputValue(),'new');
+   assert.equal(await editor.locator('input[name=return_advisor]').inputValue(),String(f.admin));
+   assert.equal(await page.getByRole('button',{name:'Laden',exact:true}).count(),0);
+   await editor.getByRole('link',{name:'Abbrechen'}).click();
+   assert.equal(await editor.count(),0);
+ }
+ await page.goto(base+'?page=integrations');
+ await page.getByRole('link',{name:'+ Verbindung anlegen'}).click();
+ assert.match(await editor.innerText(),/Neue Microsoft-Graph-Verbindung anlegen/);
+ await editor.getByRole('link',{name:'Abbrechen'}).click();
+ assert.equal(await editor.count(),0);
+ // Test the rendered UI against persisted synthetic registrations. No real Microsoft endpoint is invoked.
+ const configPath='private/config.json', original=await fs.readFile(configPath,'utf8');
+ const cfg=JSON.parse(original), a='111111111111111111111111', b='222222222222222222222222';
+ const connection=(name,mailboxes)=>({name,readonly_enabled:true,tenant_id:'00000000-0000-0000-0000-000000000001',client_id:'00000000-0000-0000-0000-000000000002',client_secret:'ci-fixture-only-not-a-real-secret',mailboxes,mailbox_users:{},verified_at:'2026-12-01 10:00:00'});
+ cfg.graph={readonly_enabled:true,revision:'a'.repeat(32),connections:{[a]:connection('Test-Mandant A',{}),[b]:connection('Test-Mandant B',{})}};
+ try{
+   await fs.writeFile(configPath,JSON.stringify(cfg));
+   await page.goto(base+'?page=profiles&advisor='+f.admin);
+   assert.equal(await editor.count(),0);
+   for(const [name,id] of [['Test-Mandant A',a],['Test-Mandant B',b]]){
+     await panel.locator('tr').filter({hasText:name}).getByRole('link',{name:'Zuordnen'}).click();
+     assert.equal(await editor.locator('input[name=connection_id]').inputValue(),id);
+     assert.equal(await editor.locator('input[name=tenant_id],input[name=client_secret]').count(),0);
+     assert.match(await editor.innerText(),new RegExp(name));
+     await editor.getByRole('link',{name:'Abbrechen'}).click();
+     assert.equal(await editor.count(),0);
+   }
+   await page.goto(base+'?page=integrations');
+   await page.locator('tr').filter({hasText:'Test-Mandant B'}).getByRole('link',{name:'Bearbeiten'}).click();
+   assert.equal(await editor.locator('input[name=connection_name]').inputValue(),'Test-Mandant B');
+   assert.equal(await editor.locator('input[name=client_secret]').inputValue(),'');
+   await editor.getByRole('link',{name:'Abbrechen'}).click();
+   cfg.graph.connections[a].mailboxes[f.admin]='admin-calendar@example.invalid';
+   await fs.writeFile(configPath,JSON.stringify(cfg));
+   await page.goto(base+'?page=profiles&advisor='+f.admin);
+   assert.match(await panel.innerText(),/admin-calendar@example.invalid/);
+   assert.equal(await panel.getByRole('link',{name:'+ Verbindung anlegen'}).count(),0);
+   assert.equal(await panel.getByText('Test-Mandant B',{exact:true}).count(),0);
+   await panel.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+   assert.equal(await editor.locator('input[name="mailboxes['+f.admin+']"]').inputValue(),'admin-calendar@example.invalid');
+   await editor.getByRole('link',{name:'Abbrechen'}).click();
+   await panel.getByRole('button',{name:'Zuordnung entfernen'}).click();
+   const dialog=page.locator('.record-confirm-dialog');
+   assert(await dialog.isVisible());
+   await dialog.getByRole('button',{name:'Abbrechen'}).click();
+   assert.match(await panel.innerText(),/admin-calendar@example.invalid/);
+   await panel.getByRole('button',{name:'Zuordnung entfernen'}).click();
+   await dialog.locator('.danger').click();
+   await panel.getByRole('link',{name:'+ Verbindung anlegen'}).waitFor();
+   const after=JSON.parse(await fs.readFile(configPath,'utf8'));
+   assert.equal(Object.keys(after.graph.connections).length,2);
+   assert.equal(Object.keys(after.graph.connections[a].mailboxes).length,0);
+   assert.deepEqual(after.graph.connections[b],cfg.graph.connections[b]);
+   assert.equal(await panel.getByText('Test-Mandant B',{exact:true}).count(),1);
+   await page.screenshot({path:'/tmp/sm-r0856-browser/graph-connections.png',fullPage:true});
+ }finally{await fs.writeFile(configPath,original)}
 });
 await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results},null,2));
 console.log(JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors},null,2));

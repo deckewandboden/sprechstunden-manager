@@ -111,7 +111,7 @@ final class GraphSetup {
     }
     private function processConnection(string $action,array $fields):string {
         $this->guard();$s=$this->s;
-        if(!in_array($action,['graph_save','graph_test','graph_disable','graph_remove'],true))throw new PortalDenied('Unbekannte Graph-Aktion.');
+        if(!in_array($action,['graph_save','graph_test','graph_disable','graph_remove','graph_unassign'],true))throw new PortalDenied('Unbekannte Graph-Aktion.');
         if(!PortalAuth::rate($s->db,'graph-admin:'.$s->actor(),12,600))throw new PortalDenied('Zu viele Graph-Prüfungen. Bitte später erneut versuchen.');
         $s->transaction(function(){$this->guard();});
         $raw=Config::load($this->path)['graph']??null;$entries=self::connections($raw);
@@ -119,19 +119,32 @@ final class GraphSetup {
         $id=self::string($fields,'connection_id');
         if($id==='new'&&$action==='graph_save'){if(count($entries)>=20)throw new \InvalidArgumentException('Maximal 20 Verbindungen.');$id=bin2hex(random_bytes(12));$old=[];}
         else {$old=$entries[$id]??throw new \InvalidArgumentException('Verbindung nicht vorhanden.');}
-        if($action==='graph_disable'||$action==='graph_remove'){
+        if($action==='graph_unassign'){
+            if(self::string($fields,'confirm')!=='1')throw new \InvalidArgumentException('Entfernen ausdrücklich bestätigen.');
+            $advisor=PortalStore::positive($fields['return_advisor']??'');PortalController::profilePermit($s,$advisor);
+            if(!isset($old['mailboxes'][$advisor]))throw new \InvalidArgumentException('Dieses Postfach ist nicht zugeordnet.');
+            unset($entries[$id]['mailboxes'][$advisor],$entries[$id]['mailbox_users'][$advisor]);
+            $message='Persönliche Postfachzuordnung entfernt. Die gemeinsame Verbindung bleibt erhalten.';
+        }elseif($action==='graph_disable'||$action==='graph_remove'){
             if(self::string($fields,'confirm')!=='1')throw new \InvalidArgumentException('Aktion ausdrücklich bestätigen.');
             if($action==='graph_remove'){unset($entries[$id]);$message='Verbindung gelöscht.';}
             else {$entries[$id]['readonly_enabled']=false;unset($entries[$id]['verified_at']);$message='Verbindung deaktiviert.';}
         }else{
             if($action==='graph_save'){
                 if(self::string($fields,'confirm')!=='1')throw new \InvalidArgumentException('Zugriff auf freigegebene Postfächer bestätigen.');
+                // A shared application registration is edited only in the central connection editor.
+                if(isset($fields['return_advisor'])&&$old){
+                    if(empty($old['readonly_enabled']))throw new \InvalidArgumentException('Die Verbindung zuerst in Integrationen aktivieren.');
+                    foreach(['tenant_id','client_id'] as $key)$fields[$key]=$old[$key];
+                    $fields['client_secret']='';$fields['connection_name']=$old['name']??'Microsoft Graph';
+                }
                 $name=PortalStore::text(self::string($fields,'connection_name'),100);
                 if(isset($fields['return_advisor'])){
                     $advisor=PortalStore::positive($fields['return_advisor']);PortalController::profilePermit($s,$advisor);
                     if(!in_array($advisor,$this->advisors(),true))throw new \InvalidArgumentException('Bitte dem Profil zuerst die Beraterrolle zuweisen.');
                     $posted=$fields['mailboxes']??[];$postedUsers=$fields['mailbox_users']??[];
                     if(!is_array($posted)||!is_array($postedUsers)||!array_key_exists($advisor,$posted))throw new \InvalidArgumentException('Postfach dieses Beraters fehlt.');
+                    if(!is_string($posted[$advisor])||trim($posted[$advisor])==='')throw new \InvalidArgumentException('Bitte die primäre SMTP-Adresse dieses Beraters eingeben. Zum Entfernen der Zuordnung die separate Aktion verwenden.');
                     $fields['mailboxes']=($old['mailboxes']??[]);$fields['mailboxes'][$advisor]=$posted[$advisor];
                     $fields['mailbox_users']=($old['mailbox_users']??[]);$fields['mailbox_users'][$advisor]=$postedUsers[$advisor]??'';
                 }
@@ -155,39 +168,76 @@ final class GraphSetup {
         return $message;
     }
     public function render(array $draft=[],string $selected='',int $advisor=0,bool $inProfile=false,string $returnPage='profiles'):string {
-        $this->guard();$explicit=$selected!==''||$inProfile||$draft;$raw=Config::load($this->path)['graph']??null;$entries=self::connections($raw);$revision=self::revision($raw);
-        if($advisor&&!$selected)foreach($entries as $id=>$entry)if(isset($entry['mailboxes'][$advisor])){$selected=$id;break;}
-        if(!$selected)$selected=(string)(array_key_first($entries)??'new');
-        if($selected!=='new'&&!isset($entries[$selected]))$selected='new';
+        $this->guard();$raw=Config::load($this->path)['graph']??null;$entries=self::connections($raw);$revision=self::revision($raw);
+        $advisors=$this->s->advisors();
+        $context=$inProfile?match($returnPage){'users'=>['page'=>'users','edit'=>$advisor],'account'=>['page'=>'account','section'=>'profile'],default=>['page'=>'profiles','advisor'=>$advisor]}:['page'=>'integrations'];
+        $url=static fn(array $extra=[],string $anchor='graph-assignment'):string=>V::e('?'.http_build_query($context+$extra).($inProfile||$anchor==='graph-edit'?'#'.$anchor:''));
+        $hidden=['revision'=>$revision]+($inProfile?['return_advisor'=>$advisor,'return_page'=>$returnPage]:[]);
+        $status=V::panel('Verbindungsstatus',($this->s->enabled('integrations')?'<p>Integrationsmodul aktiv.</p>':'<p>Integrationsmodul separat deaktiviert oder Voraussetzung fehlt. Einrichtung und Test sind unabhängig möglich. <a href="?page=modules">Module verwalten</a></p>').'<p>Kalender-Lesezugriff und Teams-Anwesenheitsberichte sind getrennt zu prüfen. Kein Outlook-Schreibzugriff, kein automatisch erzeugter Teams-Link und kein SMTP-Versand.</p>');
+        $newLink='<a class="button" href="'.$url(['graph_connection'=>'new'],'graph-edit').'">+ Verbindung anlegen</a>';
+        $assigned='';foreach($entries as $id=>$entry)if($advisor&&isset($entry['mailboxes'][$advisor])){$assigned=(string)$id;break;}
+        $h='';
+        if($inProfile){
+            if(!in_array($advisor,$this->advisors(),true))return '<div id="graph-assignment">'.V::panel('Microsoft Graph','<p>Für die Kalenderzuordnung ist die aktive Beraterrolle erforderlich.</p>').'</div>';
+            $rows=[];
+            foreach($entries as $id=>$entry){
+                $isAssigned=$assigned===(string)$id;$active=!empty($entry['readonly_enabled']);
+                if($assigned!==''&&!$isAssigned)continue;
+                $actions='';
+                if($isAssigned)$actions.=V::form('graph_unassign','','Zuordnung entfernen',$hidden+['connection_id'=>$id,'confirm'=>'1'],true,'Postfachzuordnung dieses Beraters entfernen? Die gemeinsame Graph-Verbindung und andere Berater bleiben erhalten.');
+                if($active)$actions.='<a class="button" href="'.$url(['graph_connection'=>$id],'graph-edit').'">'.($isAssigned?'Bearbeiten':'Zuordnen').'</a>';
+                else $actions.='<a class="button" href="?page=integrations&amp;graph_connection='.V::e($id).'#graph-edit">Verbindung aktivieren</a>';
+                $rows[]=[V::e($entry['name']??'Microsoft Graph'),V::e($entry['mailboxes'][$advisor]??'–'),V::badge($active?($isAssigned?'Zugeordnet':'Verfügbar'):'Inaktiv'),$actions];
+            }
+            $body=$assigned!==''?'<p>Dieser Berater ist einer Microsoft-Graph-Verbindung zugeordnet.</p>':($entries?'<p>Vorhandene Verbindung auswählen oder eine neue Registrierung anlegen.</p>':'<p>Keine Graph-Verbindung eingerichtet. Legen Sie eine Verbindung mit einer Microsoft-Entra-App an.</p>');
+            $body.=V::table(['Verbindung','Outlook-Postfach','Status','Aktionen'],$rows);
+            $actions=$assigned===''&&count($entries)<20&&$selected!=='new'?$newLink:'';
+            $h='<div id="graph-assignment">'.V::panel('Microsoft Graph · persönliche Postfachzuordnung',$body,$actions).'</div>';
+            if($selected==='')return $h.$status;
+            if($assigned!==''&&$selected!==$assigned)return $h.V::panel('Zuordnung bereits vorhanden','<p>Entfernen Sie zuerst die bestehende Zuordnung, wenn Sie den Mandanten wechseln möchten.</p>').$status;
+            if($selected!=='new'&&(!isset($entries[$selected])||empty($entries[$selected]['readonly_enabled'])))return $h.V::panel('Verbindung nicht verfügbar','<p>Die gewählte Verbindung ist nicht vorhanden oder inaktiv. Verwenden Sie die Aktionen in der Übersicht.</p>').$status;
+        }else{
+            if($selected===''){
+                $rows=[];foreach($entries as $id=>$entry){
+                    $fields=['revision'=>$revision,'connection_id'=>$id,'confirm'=>'1'];
+                    $rows[]=[V::e($entry['name']??'Microsoft Graph'),V::e($entry['tenant_id']??''),V::e($entry['client_id']??''),V::badge(!empty($entry['readonly_enabled'])?'Aktiv':'Inaktiv'),V::e($entry['verified_at']??'–'),'<a class="button" href="'.$url(['graph_connection'=>$id],'graph-edit').'">Bearbeiten</a>'.(!empty($entry['readonly_enabled'])?str_replace('>Testen<',' aria-label="Gespeicherte Verbindung prüfen">Testen<',V::form('graph_test','','Testen',$fields)).V::form('graph_disable','','Deaktivieren',$fields,true):'').V::form('graph_remove','','Löschen',$fields,true)];
+                }
+                $h=V::panel('Microsoft Graph · Mandanten',V::table(['Verbindung','Tenant-ID','Client-ID','Status','Letzte erfolgreiche Prüfung','Aktionen'],$rows),count($entries)<20?$newLink:'');
+                $mapping=[];foreach($advisors as $a){
+                    $id=(int)$a['id'];$name='';$mail='';$state='Nicht zugeordnet';
+                    foreach($entries as $entry)if(isset($entry['mailboxes'][$id])){$name=$entry['name']??'Microsoft Graph';$mail=$entry['mailboxes'][$id];$state=!empty($entry['readonly_enabled'])?'Zugeordnet':'Inaktiv';break;}
+                    $mapping[]=[V::e($a['name']),V::e($name?:'–'),V::e($mail?:'–'),V::badge($state),'<a class="button" href="?page=profiles&amp;advisor='.$id.'#graph-assignment">Zuordnung verwalten</a>'];
+                }
+                return $h.V::panel('Kalenderzuordnung',V::table(['Berater','Graph-Verbindung','Outlook-Postfach','Status','Aktionen'],$mapping)).$status;
+            }
+            if($selected!=='new'&&!isset($entries[$selected]))return V::panel('Verbindung nicht vorhanden','<p>Die Verbindung existiert nicht mehr.</p><p><a class="button" href="?page=integrations">Zur Übersicht</a></p>').$status;
+        }
+        if($selected==='new'&&count($entries)>=20)return $h.V::panel('Verbindung anlegen','<p>Maximal 20 Verbindungen möglich.</p>').$status;
         $g=$entries[$selected]??[];$val=static fn(string $k):string=>is_string($g[$k]??null)?$g[$k]:'';
-        $rows=[];foreach($entries as $id=>$entry){
-            $hidden=['revision'=>$revision,'connection_id'=>$id,'confirm'=>'1'];
-            $rows[]=[V::e($entry['name']??'Microsoft Graph'),V::e($entry['tenant_id']??''),V::e($entry['client_id']??''),V::badge(!empty($entry['readonly_enabled'])?'Aktiv':'Inaktiv'),V::e($entry['verified_at']??'–'),'<a class="button" href="?page=integrations&amp;graph_connection='.V::e($id).'#graph-edit">Bearbeiten</a>'.(!empty($entry['readonly_enabled'])?str_replace('>Testen<',' aria-label="Gespeicherte Verbindung prüfen">Testen<',V::form('graph_test','','Testen',$hidden)).V::form('graph_disable','','Deaktivieren',$hidden,true):'').V::form('graph_remove','','Löschen',$hidden,true)];
-        }
-        $h=V::panel('Microsoft Graph · Mandanten','<div class="panel-actions"><a class="button" href="?page=integrations&amp;graph_connection=new#graph-edit">+ Verbindung anlegen</a></div>'.V::table(['Verbindung','Tenant-ID','Client-ID','Status','Letzte erfolgreiche Prüfung','Aktionen'],$rows));
-        $advisors=$this->s->advisors();$mapping=[];foreach($advisors as $a){
-            $id=(int)$a['id'];$assigned='';$mail='';$conn='';$status='Nicht zugeordnet';
-            foreach($entries as $key=>$entry)if(isset($entry['mailboxes'][$id])){$assigned=$entry['name']??'Microsoft Graph';$mail=$entry['mailboxes'][$id];$conn=$key;$status=!empty($entry['readonly_enabled'])?'Zugeordnet':'Inaktiv';break;}
-            $mapping[]=[V::e($a['name']),V::e($assigned?:'–'),V::e($mail?:'–'),V::badge($status),'<a class="button" href="?page=profiles&amp;advisor='.$id.($conn?'&amp;graph_connection='.V::e($conn):'').'#graph-assignment">Zuordnen</a>'];
-        }
-        $h.=V::panel('Kalenderzuordnung',V::table(['Berater','Graph-Verbindung','Outlook-Postfach','Status','Aktionen'],$mapping));
-        $status=V::panel('Verbindungsstatus',($this->s->enabled('integrations')?'<p>Integrationsmodul aktiv.</p>':'<p>Integrationsmodul separat deaktiviert oder Voraussetzung fehlt. Einrichtung und Test sind unabhängig möglich. <a href="?page=modules">Module verwalten</a></p>').'<p>Nur Kalender-Lesezugriff. Kein Outlook-Schreibzugriff, kein Teams-Link und kein SMTP-Versand.</p>');
-        if(!$explicit)return $h.$status;
-        if(!$inProfile)$h='';
-        if($inProfile){$h='';if(!in_array($advisor,$this->advisors(),true))return V::panel('Microsoft Graph','<p>Für die Kalenderzuordnung ist die Beraterrolle erforderlich. Diese kann in der Benutzerverwaltung ergänzt werden.</p>');}
-        $choices=['new'=>'Neue Verbindung'];foreach($entries as $id=>$entry)$choices[$id]=$entry['name']??'Microsoft Graph';
-        $h.='<div id="graph-edit">'.V::panel('Verbindung bearbeiten','<form method="get" class="inline-select-action"><input type="hidden" name="page" value="'.($inProfile?$returnPage:'integrations').'"><input type="hidden" name="'.($inProfile?($returnPage==='users'?'edit':($returnPage==='account'?'section':'advisor')):'graph_advisor').'" value="'.($inProfile&&$returnPage==='account'?'profile':$advisor).'">'.V::select('graph_connection','Verbindung',$choices,$selected).'<button type="submit">Laden</button></form>').'</div>';
         $text=static fn(mixed $v):string=>is_string($v)&&strlen($v)<=254?$v:'';
-        $form=V::field('connection_name','Bezeichnung',$text($draft['connection_name']??$val('name'))).V::field('tenant_id','Tenant-ID',$text($draft['tenant_id']??$val('tenant_id'))).V::field('client_id','Client-ID',$text($draft['client_id']??$val('client_id'))).'<label>Client Secret (Wert)<input name="client_secret" type="password" value="" autocomplete="new-password" maxlength="2048"></label><p class="form-wide muted">Bei unveränderter App leer lassen, um den gespeicherten Schlüssel beizubehalten. Der Schlüssel wird niemals angezeigt.</p>';
+        $personal=$inProfile&&$selected!=='new';
+        $form='';
+        if($personal){
+            $form='<p class="form-wide">Verbindung: <strong>'.V::e($val('name')?:'Microsoft Graph').'</strong>. Die gemeinsamen App-Zugangsdaten werden in <a href="?page=integrations&amp;graph_connection='.V::e($selected).'#graph-edit">Integrationen &amp; Konnektoren</a> verwaltet.</p>';
+        }else{
+            $form=V::field('connection_name','Bezeichnung',$text($draft['connection_name']??$val('name'))).V::field('tenant_id','Tenant-ID',$text($draft['tenant_id']??$val('tenant_id'))).V::field('client_id','Client-ID',$text($draft['client_id']??$val('client_id'))).'<label>Client Secret (Wert)<input name="client_secret" type="password" value="" autocomplete="new-password" maxlength="2048"'.($selected==='new'?' required':'').'></label>';
+            $form.='<p class="form-wide muted">'.($selected==='new'?'Die Zugangsdaten stammen aus der App-Registrierung in Microsoft Entra ID. Es handelt sich nicht um das Microsoft-365-Passwort.':'Bei unveränderter App leer lassen, um den gespeicherten Schlüssel beizubehalten. Änderungen betreffen alle zugeordneten Berater.').'</p>';
+        }
         $mailboxes=is_array($draft['mailboxes']??null)?$draft['mailboxes']:($g['mailboxes']??[]);$users=is_array($draft['mailbox_users']??null)?$draft['mailbox_users']:($g['mailbox_users']??[]);
-        $form.='<fieldset id="graph-assignment" class="form-wide"><legend>Individuelle Postfachzuordnung</legend><p class="muted">Für Teams-Anwesenheitsberichte die Entra-Objekt-ID des Organisators angeben. Zusätzlich zur Kalender-Leseberechtigung sind die Anwendungsberechtigungen OnlineMeetings.Read.All und OnlineMeetingArtifact.Read.All sowie eine dem Organisator zugewiesene Teams-Anwendungszugriffsrichtlinie erforderlich. Kalenderprüfung allein bestätigt diese Rechte nicht.</p>';
-        if($inProfile)$form.='<p class="muted">Hier wird das Postfach dieses Beraters einer Entra-App zugeordnet. Die Registrierung kann von mehreren Beratern verwendet werden. Andere Postfachzuordnungen bleiben unverändert. Änderungen an Tenant-ID, Client-ID oder Secret betreffen jedoch die gemeinsame Registrierung.</p>';
-        foreach($advisors as $a){$id=(int)$a['id'];$other=false;foreach($entries as $key=>$entry)if($key!==$selected&&isset($entry['mailboxes'][$id]))$other=true;if($other){if($inProfile&&$id===$advisor)$form.='<p>Dieses Postfach ist bereits einer anderen Verbindung zugeordnet. Diese Verbindung auswählen und die Zuordnung dort bearbeiten.</p>';continue;}if($inProfile&&$id!==$advisor)continue;$form.='<fieldset class="theme-fields" id="graph-advisor-'.$id.'"><legend>'.V::e($a['name']).'</legend><div class="theme-field-grid">'.V::field('mailboxes['.$id.']','Primäre SMTP-Adresse',$text($mailboxes[$id]??''),'email',false).V::field('mailbox_users['.$id.']','UPN / Objekt-ID (optional)',$text($users[$id]??''),'text',false).'</div></fieldset>';}
-        $form.='</fieldset><label class="check"><input type="checkbox" name="confirm" value="1" required> Ich habe den lesenden Zugriff auf die angegebenen Postfächer freigegeben.</label>';
-        // A tenant may be created without any mailboxes; only Entra authentication is then tested.
-        $h.=V::panel('Microsoft Graph – Einrichtung',V::form('graph_save',$form,'Verbindung prüfen und speichern',['revision'=>$revision,'connection_id'=>$selected]+($inProfile?['return_advisor'=>$advisor,'return_page'=>$returnPage]:[])));
-        if($inProfile&&isset($entries[$selected])&&!empty($g['readonly_enabled']))$h.=V::panel('Verbindung prüfen',V::form('graph_test','','Verbindung testen',['revision'=>$revision,'connection_id'=>$selected,'return_advisor'=>$advisor,'return_page'=>$returnPage]));
-        if($inProfile)$h.='<p><a href="?page=integrations">Gemeinsame Entra-App-Registrierungen verwalten</a></p>';
+        $form.='<fieldset class="form-wide"><legend>Outlook-Postfach'.($inProfile?'':' / Beraterzuordnung').'</legend>';
+        foreach($advisors as $a){
+            $id=(int)$a['id'];if($inProfile&&$id!==$advisor)continue;
+            $other=false;foreach($entries as $key=>$entry)if($key!==$selected&&isset($entry['mailboxes'][$id]))$other=true;if($other)continue;
+            $form.='<fieldset class="theme-fields" id="graph-advisor-'.$id.'"><legend>'.V::e($a['name']).'</legend><div class="theme-field-grid">'.V::field('mailboxes['.$id.']','Primäre SMTP-Adresse',$text($mailboxes[$id]??''),'email',$inProfile).V::field('mailbox_users['.$id.']','UPN / Entra-Objekt-ID (optional)',$text($users[$id]??''),'text',false).'</div></fieldset>';
+        }
+        $form.='<details><summary>Voraussetzungen für Teams-Anwesenheitsberichte</summary><p>Entra-Objekt-ID des Organisators, OnlineMeetings.Read.All und OnlineMeetingArtifact.Read.All sowie eine dem Organisator zugewiesene Teams-Anwendungszugriffsrichtlinie erforderlich. Kalenderprüfung allein bestätigt diese Rechte nicht.</p></details></fieldset>';
+        $form.='<label class="check"><input type="checkbox" name="confirm" value="1" required> Ich habe den lesenden Zugriff auf die angegebenen Postfächer freigegeben.</label>';
+        $button=$personal?'Postfach prüfen und zuordnen':'Verbindung prüfen und speichern';
+        $editor=V::form('graph_save',$form,$button,$hidden+['connection_id'=>$selected]);
+        $editor=str_replace('<button type="reset" class="cancel">Abbrechen</button>','<a class="button cancel" href="'.$url().'">Abbrechen</a>',$editor);
+        $title=$personal?($assigned!==''?'Postfachzuordnung bearbeiten':'Postfach zuordnen'):($selected==='new'?'Neue Microsoft-Graph-Verbindung anlegen':'Microsoft-Graph-Verbindung bearbeiten');
+        $h.='<div id="graph-edit">'.V::panel($title,$editor).'</div>';
+        if($personal&&$assigned!=='')$h.=V::panel('Verbindung prüfen',V::form('graph_test','','Verbindung testen',$hidden+['connection_id'=>$selected]));
         return $h.$status;
     }
 }

@@ -1,4 +1,4 @@
-name: R08.65 regression quality gate
+name: R08.66 regression quality gate
 on:
   push:
     branches: ['qa/r0862-audit']
@@ -208,5 +208,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r0865-upgrade-preservation
+          name: r0866-upgrade-preservation
           path: /tmp/sm-upgrade-http.log

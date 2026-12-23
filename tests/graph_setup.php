@@ -35,6 +35,9 @@ $transport=function($url,$headers,$body)use(&$requests,&$fail,&$failCalendar,$to
 try{
     $setup=new GraphSetup($s,$path,$transport);
     ck(str_contains($setup->render([],'new'),'Verbindung prüfen und speichern'),'setup rendered');
+    $empty=$setup->render([],'',$a,true);
+    ck(str_contains($empty,'Keine Graph-Verbindung eingerichtet')&&str_contains($empty,'+ Verbindung anlegen')&&!str_contains($empty,'name="client_secret"')&&!str_contains($empty,'>Laden<'),'empty profile shows only explicit create action');
+    ck(str_contains($setup->render([],'new',$a,true),'Neue Microsoft-Graph-Verbindung anlegen')&&!str_contains($setup->render([],'new',$a,true),'>Laden<'),'new profile opens real dedicated editor');
     ck(!str_contains($setup->render(),'db-private-only')&&!str_contains($setup->render(),'smtp-private-only'),'unrelated secrets not rendered');
     $candidate=GraphSetup::candidate($fields,null,[$a,$b]);
     ck($candidate['readonly_enabled']&&count($candidate['mailboxes'])===2,'validated multiple mappings');
@@ -119,8 +122,14 @@ try{
         $multi->process('graph_save',$editA);
         $raw=Config::load($multiPath)['graph'];ck($raw['connections'][$idA]['mailboxes']===[$a=>'modified@example.invalid']&&$raw['connections'][$idB]===$beforeB,'profile edit cannot change other tenant');
         $profileA=$multi->render([],$idA,$a,true);
+        ck(!str_contains($profileA,'name="tenant_id"')&&!str_contains($profileA,'name="client_secret"'),'existing personal assignment cannot edit shared credentials');
+        ck(!str_contains($multi->render([],'',$a,true),'name="connection_name"')&&str_contains($multi->render([],'',$a,true),'Zuordnung entfernen'),'assigned profile shows explicit actions');
         ck(str_contains($profileA,'name="mailboxes['.$a.']"')&&!str_contains($profileA,'name="mailboxes['.$b.']"')&&!str_contains($profileA,$secret),'profile setup exposes only its own mapping and no secret');
         denied(fn()=>$multi->process('graph_save',array_replace($fieldsB,['revision'=>$raw['revision'],'connection_id'=>$idB,'return_advisor'=>(string)$a,'mailboxes'=>[$a=>$mail],'mailbox_users'=>[]])),'cross-tenant duplicate advisor rejected');
+        $multi->process('graph_unassign',['revision'=>$raw['revision'],'connection_id'=>$idA,'confirm'=>'1','return_advisor'=>(string)$a]);
+        $raw=Config::load($multiPath)['graph'];
+        ck(count($raw['connections'])===2&&!$raw['connections'][$idA]['mailboxes']&&$raw['connections'][$idB]===$beforeB,'detach retains shared connection and other advisor');
+        ck(str_contains($multi->render([],'',$a,true),'Zuordnen'),'existing connections offered after detach');
         $multi->process('graph_remove',['revision'=>$raw['revision'],'connection_id'=>$idA,'confirm'=>'1']);
         $raw=Config::load($multiPath)['graph'];ck(count($raw['connections'])===1&&$raw['connections'][$idB]===$beforeB,'remove connection preserves other tenant');
     }finally{unlink($multiPath);}

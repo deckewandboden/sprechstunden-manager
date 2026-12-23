@@ -142,9 +142,9 @@ try {
                 require_once dirname(__DIR__).'/app/Migrator.php';
                 \SprechstundenManager\Migrator::apply($db);
                 PortalImages::upgrade($db);
-                $_SESSION['notice']='Datenbankupdate R08.65 abgeschlossen.';$redirect('?page=dashboard');
+                $_SESSION['notice']='Datenbankupdate R08.66 abgeschlossen.';$redirect('?page=dashboard');
             }
-            echo PortalView::shell('Datenbankupdate R08.65',PortalView::panel('Update durchführen','<p>Ausstehende Migrationen: '.count($pendingMigrations).'. Bestehende Konten, Landingpages, Termine, Konfiguration und Historie werden übernommen. Führen Sie das Update ausschließlich nach geprüfter vollständiger Sicherung und ohne parallele Nutzung durch.</p>'.PortalView::form('update_database','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
+            echo PortalView::shell('Datenbankupdate R08.66',PortalView::panel('Update durchführen','<p>Ausstehende Migrationen: '.count($pendingMigrations).'. Bestehende Konten, Landingpages, Termine, Konfiguration und Historie werden übernommen. Führen Sie das Update ausschließlich nach geprüfter vollständiger Sicherung und ohne parallele Nutzung durch.</p>'.PortalView::form('update_database','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
         }
     }
     if(!$post&&isset($_GET['design_preview'])){
@@ -210,7 +210,7 @@ try {
         if($post){if($input($_POST,'confirm')!=='1')throw new PortalDenied('Abnahmedaten bestätigen.');$seed->apply();$_SESSION['notice']='Abnahmedaten stehen zur Verfügung.';$redirect('?page=sessions&month=2027-01');}
         echo PortalView::shell('Abnahmedaten',$seed->page(),$s,$controller->nav());exit;
     }
-    if($post&&in_array($action,['graph_save','graph_test','graph_disable','graph_remove'],true)){
+    if($post&&in_array($action,['graph_save','graph_test','graph_disable','graph_remove','graph_unassign'],true)){
         $controller->guard('integrations');$advisor=$input($_POST,'return_advisor')!==''?PortalStore::positive($input($_POST,'return_advisor')):0;
         $return=$input($_POST,'return_page');$target=$advisor?(in_array($return,['users','account'],true)?$return:'profiles'):'integrations';
         if($advisor){$controller->guard($target);if($target==='account'&&$advisor!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');PortalController::profilePermit($s,$advisor);}
