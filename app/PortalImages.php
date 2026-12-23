@@ -14,7 +14,7 @@ final class PortalImages {
         if($kind==='organization_logo'){$s->requireRole('administrator');if($owner!==$s->org)throw new PortalDenied('Unbekannte Organisation.');}
         elseif(in_array($kind,['public_avatar','internal_avatar'],true)){
             if(!$s->actor()||!empty($s->user['mfa_setup_required'])||(!$s->role('administrator')&&$s->actor()!==$owner))throw new PortalDenied('Nur eigene Bilder oder Administration.');
-            if(!($u=$s->one('SELECT id FROM users WHERE organization_id=? AND id=? AND active=1',[$s->org,$owner])))throw new PortalDenied('Benutzer nicht verfügbar.');
+            if(!($u=$s->one('SELECT id FROM users WHERE organization_id=? AND id=?'.($s->role('administrator')?'':' AND active=1'),[$s->org,$owner])))throw new PortalDenied('Benutzer nicht verfügbar.');
             if($kind==='public_avatar'&&!array_intersect(['administrator','advisor'],PortalAuth::roles($s->db,$owner)))throw new PortalDenied('Öffentlicher Avatar nur für Berater oder Administratoren.');
         }
         else throw new \InvalidArgumentException('Ungültiger Bildtyp.');

@@ -30,6 +30,13 @@ $c->act('portal_design_save',$profile+['operation'=>'save']);
 ck(ThemeDesigner::global($s)['portal_light_primary']==='#164a80'&&ThemeDesigner::global($s)['portal_dark_primary']==='#74a5de','Persist independent light and dark colors');
 $c->act('portal_design_save',['operation'=>'delete','selected_profile'=>'CI Palette renamed']);
 ck(!str_contains($c->page('portal_design'),'CI Palette renamed'),'Delete named color profile');
+ck(str_contains($c->page('portal_design'),'netstyle Blau'),'Built-in palette is listed as editable record');
+$before=ThemeDesigner::global($s);
+$c->act('portal_design_save',['operation'=>'delete','selected_profile'=>'Violett']);
+ck(!str_contains($c->page('portal_design'),'Violett'),'Deleted preset stays deleted');
+ck(ThemeDesigner::global($s)===$before,'Deleting preset preserves live design');
+$c->act('portal_design_save',['operation'=>'activate','selected_profile'=>'CI Palette']);
+ck(ThemeDesigner::global($s)['portal_light_primary']==='#164a80','Named profile activation works without editor fields');
 ck(Modules::effective(['consultations'=>true,'integrations'=>true],'integrations'),'Graph independent of appointments/calendar');
 
 // Independent numerical IDs may coincide; type deletion must never delete another page's style.

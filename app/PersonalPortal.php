@@ -6,8 +6,13 @@ use SprechstundenManager\PortalView as V;
 final class PersonalPortal {
     const DEFAULT=['name'=>'','mode'=>'organization','colors'=>'organization','density'=>'organization','motion'=>'0'];
     public static function get(PortalStore $s):array {
-        if(!$s->actor())return self::DEFAULT;
-        $r=$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'personal_'.$s->actor()]);
+        return self::forUser($s,$s->actor());
+    }
+    public static function forUser(PortalStore $s,int $id):array {
+        if(!$id)return self::DEFAULT;
+        if($id!==$s->actor())$s->requireRole('administrator');
+        if(!$s->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$s->org,$id]))throw new PortalDenied('Benutzer nicht verfügbar.');
+        $r=$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'personal_'.$id]);
         if(!$r)return self::DEFAULT;
         $v=json_decode($r['setting_value'],true,16,JSON_THROW_ON_ERROR);
         return self::validate($v);
@@ -46,9 +51,23 @@ final class PersonalPortal {
     public static function saveName(PortalStore $s,string $name):void {
         $p=self::get($s);$p['name']=$name;self::save($s,$p);
     }
+    public static function displayName(PortalStore $s,int $id):string {
+        return self::forUser($s,$id)['name']?:($s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'');
+    }
+    public static function saveIdentity(PortalStore $s,int $id,string $name,string $email):void {
+        $s->requireRole('administrator');$name=ContactInput::name($name);$email=ContactInput::email($email);
+        $s->transaction(function()use($s,$id,$name,$email){
+            $u=$s->one('SELECT email FROM users WHERE organization_id=? AND id=?',[$s->org,$id])??throw new PortalDenied('Benutzer nicht verfügbar.');
+            $prefs=self::forUser($s,$id);$prefs['name']=$name;
+            if($s->one('SELECT id FROM users WHERE organization_id=? AND email=? AND id<>?',[$s->org,$email,$id]))throw new \InvalidArgumentException('Diese Login-E-Mail ist bereits vorhanden.');
+            $s->setting('personal_'.$id,json_encode($prefs,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
+            if($u['email']!==$email){$s->run('UPDATE users SET email=? WHERE organization_id=? AND id=?',[$email,$s->org,$id]);$s->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($s->db,$id);}
+            $s->audit('user.identity','user',$id);
+        });
+    }
     public static function identity(PortalStore $s):string {
         $p=self::get($s);
-        return V::panel('Mein Profil',V::form('personal_name',V::field('name','Name (intern)',$p['name'],'text',false).'<label>Login-E-Mail<input type="email" value="'.V::e($s->user['email']).'" readonly></label>'));
+        return V::panel('Mein Profil',V::form('personal_name',V::field('name','Name (intern)',self::displayName($s,$s->actor())).'<label>Login-E-Mail<input type="email" value="'.V::e($s->user['email']).'" readonly></label>'));
     }
     private static function cards(string $name,string $label,array $values,string $selected,string $help=''):string {
         $h='<fieldset class="personal-choices"><legend>'.V::e($label).'</legend><div class="personal-choice-grid count-'.count($values).'">';

@@ -133,17 +133,17 @@ final class PortalStore {
             $this->audit('user.deleted','user',$id);
         });
     }
-    public function changeRole(int $id,string $role):void {
+    public function changeRole(int $id,string $role):void {$this->changeRoles($id,[$role]);}
+    public function changeRoles(int $id,array $roles):void {
         $this->requireRole('administrator');
-        if(!in_array($role,['administrator','advisor','editor','viewer'],true))throw new \InvalidArgumentException('Ungültige Rolle.');
-        $this->transaction(function()use($id,$role){
+        if(!$roles||count(array_filter($roles,'is_string'))!==count($roles)||array_diff($roles,['administrator','advisor','editor','viewer']))throw new \InvalidArgumentException('Ungültige Rolle.');
+        $this->transaction(function()use($id,$roles){
             if($id===$this->actor()||!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Eigenes oder unbekanntes Konto.');
-            if(!in_array($role,['administrator','advisor'],true)&&OpenConsultation::reserved($this,$id,new \DateTimeImmutable('now',new \DateTimeZone('UTC')),new \DateTimeImmutable('2101-01-02',new \DateTimeZone('UTC'))))throw new \InvalidArgumentException('Künftige Sprechstunden zuerst einem anderen Gastgeber zuweisen.');
-            if($role!=='advisor'&&$this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Künftige Termine zuerst bearbeiten.');
-            if($role!=='advisor'&&$this->one("SELECT q.id FROM questions q JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND a.advisor_id=? AND q.status<>'closed' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Offene Fragen zuerst übertragen oder abschließen.');
-            $this->run('INSERT INTO roles(code) VALUES(?) ON DUPLICATE KEY UPDATE id=id',[$role]);
+            if(!array_intersect($roles,['administrator','advisor'])&&OpenConsultation::reserved($this,$id,new \DateTimeImmutable('now',new \DateTimeZone('UTC')),new \DateTimeImmutable('2101-01-02',new \DateTimeZone('UTC'))))throw new \InvalidArgumentException('Künftige Sprechstunden zuerst einem anderen Gastgeber zuweisen.');
+            if(!in_array('advisor',$roles,true)&&$this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Künftige Termine zuerst bearbeiten.');
+            if(!in_array('advisor',$roles,true)&&$this->one("SELECT q.id FROM questions q JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND a.advisor_id=? AND q.status<>'closed' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Offene Fragen zuerst übertragen oder abschließen.');
             $this->run('DELETE FROM user_roles WHERE user_id=?',[$id]);
-            $this->run('INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?',[$id,$role]);$this->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($this->db,$id);
+            foreach(array_unique($roles) as $role){$this->run('INSERT INTO roles(code) VALUES(?) ON DUPLICATE KEY UPDATE id=id',[$role]);$this->run('INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?',[$id,$role]);}$this->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($this->db,$id);
             $this->audit('user.role','user',$id);
         });
     }
