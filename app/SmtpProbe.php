@@ -69,6 +69,26 @@ final class SmtpProbe {
     }
     public static function execute(array $config,bool $approved,?callable $connector=null):void {
         $c=self::settings($config,$approved);
+        $message=new MailMessage($c['test_recipient'],'SprechstundenManager SMTP-Test',"Synthetische Staging-Testnachricht.\nKeine Buchungsdaten und keine produktiven Benachrichtigungen.");
+        self::transmit($c,$message,bin2hex(random_bytes(16)),$connector);
+    }
+    /** Explicit operator acceptance required; in staging, only the configured test mailbox is allowed. */
+    public static function deliverySettings(array $config):?array {
+        $c=$config['smtp_delivery']??null;
+        if(!is_array($c)||($c['enabled']??false)!==true)return null;
+        if(($c['live_approved']??false)!==true||!in_array($config['mode']??'', ['staging','production'],true))throw new SmtpFailure('delivery_not_approved');
+        $c['test_recipient']=$c['test_recipient']??$c['sender']??'';
+        $validated=self::settings(['mode'=>'staging','smtp_test'=>$c],true);
+        $validated['staging']=$config['mode']==='staging';return $validated;
+    }
+    public static function deliver(array $config,MailMessage $message,string $id,?callable $connector=null):void {
+        $c=self::deliverySettings($config);if(!$c)throw new SmtpFailure('delivery_not_approved');
+        if($c['staging']&&strcasecmp($message->to,$c['test_recipient'])!==0)throw new SmtpFailure('recipient_not_approved');
+        self::transmit($c,$message,$id,$connector);
+    }
+    private static function transmit(array $c,MailMessage $message,string $id,?callable $connector):void {
+        // Validate the entire MIME payload before opening a connection.
+        $mime=$message->mime($c['sender'],$id);
         $ch=$connector?$connector($c['host'],$c['port']):new StreamSmtpChannel($c['host'],$c['port']);
         if(!$ch instanceof SmtpChannel)throw new SmtpFailure('connection_failed');
         try{
@@ -87,10 +107,8 @@ final class SmtpProbe {
                 self::cmd($ch,'AUTH LOGIN',[334]);self::cmd($ch,base64_encode($c['username']),[334]);self::cmd($ch,base64_encode($c['password']),[235]);
             }else throw new SmtpFailure('authentication_unavailable');
             self::cmd($ch,'MAIL FROM:<'.$c['sender'].'>',[250]);
-            self::cmd($ch,'RCPT TO:<'.$c['test_recipient'].'>',[250,251]);
+            self::cmd($ch,'RCPT TO:<'.$message->to.'>',[250,251]);
             self::cmd($ch,'DATA',[354]);
-            $message=new MailMessage($c['test_recipient'],'SprechstundenManager SMTP-Test',"Synthetische Staging-Testnachricht.\nKeine Buchungsdaten und keine produktiven Benachrichtigungen.");
-            $mime=$message->mime($c['sender'],bin2hex(random_bytes(16)));
             // Dot transparency; never retry a send whose final acceptance is unknown.
             try{$ch->write(preg_replace('/(?m)^\./','..',$mime).(str_ends_with($mime,"\r\n")?'':"\r\n").".\r\n");self::reply($ch,[250]);}
             catch(SmtpFailure $e){if(str_starts_with($e->getMessage(),'command_rejected_'))throw $e;throw new SmtpFailure('acceptance_unknown');}

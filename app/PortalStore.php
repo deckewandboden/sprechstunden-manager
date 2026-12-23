@@ -7,6 +7,7 @@ require_once __DIR__.'/DeliveryQueue.php';
 require_once __DIR__.'/LandingSections.php';
 require_once __DIR__.'/OpenConsultation.php';
 require_once __DIR__.'/OpenSessionPlans.php';
+require_once __DIR__.'/OpenSessionGraphSync.php';
 require_once __DIR__.'/LandingReference.php';
 require_once __DIR__.'/ThemeDesign.php';
 require_once __DIR__.'/BookingPolicy.php';
@@ -155,7 +156,12 @@ final class PortalStore {
         $r=$this->landingRecord($id);
         if($published&&empty($r['published_json']))throw new PortalDenied('Nicht veröffentlicht.');
         $type=(int)($published?$r['published_type_id']:$r['type_id']);
-        if(!$type&&!$published)return 0;$this->type($type,$published);return $type;
+        if($published){
+            $this->requireModule('consultations');
+            $doc=(new OpenSessionPlans($this))->attach(json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR),$id,$type);
+            $type=(int)($doc['open']['type_id']??$type);
+        }
+        if($type)$this->type($type,$published);return $type;
     }
     public function saveLanding(int $type,array $draft,bool $publish,?int $pageId=null):int {
         return $this->transaction(fn()=>$this->saveLandingLocked($type,$draft,$publish,$pageId));
@@ -165,14 +171,12 @@ final class PortalStore {
         elseif($pageId!==0)$this->landingRecord($pageId);
         if(!$this->db->inTransaction())throw new \LogicException('Landingpage transaction required');
         $this->requireRole('administrator','editor');$this->requireModule('consultations');
-        if($publish&&!$type)throw new \InvalidArgumentException('Vor der Veröffentlichung einen Sprechstundentyp zuordnen.');
         if($type)$this->type($type,$publish);
         $clean=['title'=>self::text((string)($draft['title']??''),190),'intro'=>self::text((string)($draft['intro']??''),5000,$publish),'privacy'=>(!$publish&&empty($draft['privacy'])?'':self::legalUrl((string)($draft['privacy']??''))),'imprint'=>(!$publish&&empty($draft['imprint'])?'':self::legalUrl((string)($draft['imprint']??''))),'sections'=>LandingSections::normalize($draft['sections']??LandingSections::DEFAULT)];
         foreach(['lead','claim'] as $field)if(array_key_exists($field,$draft))$clean[$field]=self::text((string)$draft[$field],300,false);
         $clean+=LandingReference::clean($draft);
             $existing=$this->one('SELECT draft_json FROM landing_page_records WHERE id=?',[$pageId]);
             if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);}
-            if($pageId&&$this->one('SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? AND type_id<>? LIMIT 1',[$this->org,$pageId,$type]))throw new \InvalidArgumentException('Zuerst verknüpfte Sprechstunden bearbeiten. Der Sprechstundentyp kann nicht geändert werden.');
             $legacy=array_key_exists('open_settings',$draft);
             if($legacy){$this->requireRole('administrator');$open=OpenConsultation::validated($this,$draft['open_settings']);}
             $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
@@ -186,8 +190,8 @@ final class PortalStore {
                 $prior=$this->landingRecord($pageId);
                 $last=$this->one('SELECT type_id,published_json FROM landing_page_versions WHERE page_id=? AND organization_id=? ORDER BY id DESC LIMIT 1',[$pageId,$this->org]);
                 if(!$last&&!empty($prior['published_json']))$this->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?,?)',[$pageId,$prior['published_type_id'],$this->org,$this->actor(),$prior['published_json'],$prior['published_at']]);
-                $this->run('UPDATE landing_page_records SET published_type_id=?,published_json=draft_json,published_at=UTC_TIMESTAMP() WHERE id=?',[$type,$pageId]);
-                if(!$last||$last['published_json']!==$json||(int)$last['type_id']!==$type)$this->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json) VALUES(?,?,?,?,?)',[$pageId,$type,$this->org,$this->actor(),$json]);
+                $this->run('UPDATE landing_page_records SET published_type_id=?,published_json=draft_json,published_at=UTC_TIMESTAMP() WHERE id=?',[$type?:null,$pageId]);
+                if(!$last||$last['published_json']!==$json||(int)$last['type_id']!==$type)$this->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json) VALUES(?,?,?,?,?)',[$pageId,$type?:null,$this->org,$this->actor(),$json]);
             }
             $this->audit($publish?'landing.published':'landing.saved','landingpage',$pageId);return $pageId;
     }
@@ -196,23 +200,23 @@ final class PortalStore {
         $this->transaction(function()use($pageId,$version){
             $current=$this->landingRecord($pageId);
             $v=$this->one('SELECT type_id,published_json FROM landing_page_versions WHERE id=? AND page_id=? AND organization_id=?',[$version,$pageId,$this->org])??throw new \InvalidArgumentException('Version fehlt.');
-            $type=(int)$v['type_id'];$this->type($type,true);$json=$v['published_json'];
+            $type=(int)$v['type_id'];if($type)$this->type($type,true);$json=$v['published_json'];
             if(!$this->role('administrator')){
                 $restored=json_decode($json,true,16,JSON_THROW_ON_ERROR);unset($restored['design'],$restored['open']);
                 $draft=json_decode($current['draft_json'],true,16,JSON_THROW_ON_ERROR);
                 foreach(['design'] as $k)if(isset($draft[$k]))$restored[$k]=$draft[$k];
                 $json=json_encode($restored,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);$type=(int)$current['type_id'];
             }
-            $candidate=json_decode($json,true,16,JSON_THROW_ON_ERROR);unset($candidate['open']);$json=json_encode($candidate,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);if($this->one('SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? AND type_id<>? LIMIT 1',[$this->org,$pageId,$type]))throw new \InvalidArgumentException('Zuerst verknüpfte Sprechstunden bearbeiten.');
+            $candidate=json_decode($json,true,16,JSON_THROW_ON_ERROR);unset($candidate['open']);$json=json_encode($candidate,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             $this->run('UPDATE landing_page_records SET draft_json=?,type_id=? WHERE id=?',[$json,$type?:null,$pageId]);
             $this->audit('landing.draft_restored','landingpage',$pageId);
         });
     }
     public function publicSection(int $type,string $section):array {
-        if($this->publicPageId){$d=$this->publicLanding($type);if(in_array($section,LandingSections::get($d),true))return $d;}
+        if($this->publicPageId){if(!$type&&$section!=='appointment')throw new PortalDenied('Formular benötigt einen Sprechstundentyp.');$d=$this->publicLanding($type);if(in_array($section,LandingSections::get($d),true))return $d;}
         else{
             $this->requireModule('consultations');$this->type($type,true);
-            foreach($this->rows('SELECT id,published_json FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL ORDER BY id',[$type]) as $r){
+            foreach($this->rows('SELECT id,published_json FROM landing_page_records WHERE organization_id=? AND published_type_id=? AND published_json IS NOT NULL ORDER BY id',[$this->org,$type]) as $r){
                 $d=json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR);if(in_array($section,LandingSections::get($d),true))return (new OpenSessionPlans($this))->attach($d,(int)$r['id'],$type);
             }
         }
@@ -222,11 +226,20 @@ final class PortalStore {
         $s=trim($s);if(strlen($s)>2000||!filter_var($s,FILTER_VALIDATE_URL)||parse_url($s,PHP_URL_SCHEME)!=='https'||parse_url($s,PHP_URL_USER)!==null||parse_url($s,PHP_URL_PASS)!==null)throw new \InvalidArgumentException('Rechtslinks müssen gültige HTTPS-Adressen sein.');return $s;
     }
     public function publicLanding(int $type):array {
-        $this->requireModule('consultations');$this->type($type,true);
-        $r=$this->publicPageId?$this->one('SELECT id,published_json FROM landing_page_records WHERE id=? AND published_type_id=? AND published_json IS NOT NULL',[$this->publicPageId,$type]):$this->one('SELECT id,published_json FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL ORDER BY (id=?) DESC,id LIMIT 1',[$type,$type]);
+        $this->requireModule('consultations');if($type)$this->type($type,true);
+        if($this->publicPageId){
+            $r=$this->landingRecord($this->publicPageId);if($r['published_json']===null)throw new PortalDenied('Nicht veröffentlicht.');
+            $d=(new OpenSessionPlans($this))->attach(json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR),(int)$r['id'],$type);
+            if((int)($d['open']['type_id']??$r['published_type_id'])!==$type)throw new PortalDenied('Der zugeordnete Termin hat sich geändert. Bitte die Landingpage neu laden.');return $d;
+        }
+        if(!$type)throw new PortalDenied('Nicht veröffentlicht.');
+        $r=$this->one('SELECT id,published_json FROM landing_page_records WHERE organization_id=? AND published_type_id=? AND published_json IS NOT NULL ORDER BY (id=?) DESC,id LIMIT 1',[$this->org,$type,$type]);
         if(!$r)throw new PortalDenied('Nicht veröffentlicht.');
-        return (new OpenSessionPlans($this))->attach(json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR),(int)$r['id'],$type);
+        $d=(new OpenSessionPlans($this))->attach(json_decode($r['published_json'],true,16,JSON_THROW_ON_ERROR),(int)$r['id'],$type);
+        // Legacy type-based forms cannot point to an occurrence of another type.
+        if(isset($d['open'])&&(int)$d['open']['type_id']!==$type)unset($d['open']);return $d;
     }
+
     public function withinWorkingHours(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
         if($start>=$end)return false;
         $z=CalendarRules::timezone($this->organization()['timezone']);$a=$start->setTimezone($z);$b=$end->setTimezone($z);

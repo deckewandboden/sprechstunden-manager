@@ -1,0 +1,47 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{PortalStore,PortalAuth,PortalController,Users,ConsultationTypes,Contacts,GraphAvailability,GraphConnectionError,GraphCalendarWriter,OpenSessionPlans,OpenSessionGraphSync,DeliveryQueue,SmtpChannel,SmtpFailure};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+$n=0;function ck($v,$msg){global $n;if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.(++$n).' '.$msg.PHP_EOL;}
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Dispatch CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
+$admin=Users::create($db,$org,'dispatch-admin@example.invalid','CI-dispatch-password-123!','administrator');
+$entry=['readonly_enabled'=>true,'tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture','mailboxes'=>[$admin=>'organizer@example.invalid']];
+$read=new GraphAvailability($entry,static fn($url)=>str_contains($url,'oauth2')?['access_token'=>'fixture-token']:['value'=>[['scheduleId'=>'organizer@example.invalid','scheduleItems'=>[]]]]);
+$s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'dispatch-admin@example.invalid','roles'=>PortalAuth::roles($db,$admin)],$read);
+$worker=new PortalStore($db,$org);$s->setModules(PortalStore::MODULES);
+(new PortalController($s))->act('profile',['id'=>(string)$admin,'name'=>'Dispatch Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$type=ConsultationTypes::create($db,$org,'Dispatch Type',30);
+$page=$s->saveLanding(0,['title'=>'Dispatch page','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true,0);
+$date=(new DateTimeImmutable('next monday',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
+$fields=['host'=>(string)$admin,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>'','meeting_mode'=>'graph'];
+$plans=new OpenSessionPlans($s);$plan=$plans->save(0,$type,$page,$fields,'planned');$oid=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];
+$cfg=OpenSessionPlans::config($plans->find($plan));ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='','no fake Teams link before synchronization');
+$config=['mode'=>'staging','graph'=>$entry,'graph_write'=>['enabled'=>true,'live_approved'=>true,'advisor_ids'=>[$admin]]];
+$calls=[];$transport=static function($method,$url,$headers,$body)use(&$calls){$calls[]=[$method,$url,$headers,$body];if(str_contains($url,'oauth2'))return [200,['access_token'=>'fixture-token']];if($method==='DELETE')return [204,[]];return [$method==='POST'?201:200,['id'=>'fixture-event-1','onlineMeeting'=>['joinUrl'=>'https://teams.microsoft.com/l/meetup-join/fixture-only']]];};
+$bad=$config;$bad['graph_write']['live_approved']=false;try{new GraphCalendarWriter($bad,$transport);throw new RuntimeException('unapproved accepted');}catch(GraphConnectionError){ck(!$calls,'unapproved Graph performs no calls');}
+$sync=new OpenSessionGraphSync($worker,new GraphCalendarWriter($config,$transport));
+ck($sync->run()['synced']===1,'Graph event created');ck(count($calls)===2&&$calls[1][0]==='POST'&&str_contains($calls[1][1],'/users/organizer%40example.invalid/events'),'correct organizer resource');
+$body=json_decode($calls[1][3],true);ck($body['isOnlineMeeting']&&$body['onlineMeetingProvider']==='teamsForBusiness'&&isset($body['transactionId']),'real Teams event payload');
+ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='https://teams.microsoft.com/l/meetup-join/fixture-only','confirmed provider link persisted');
+ck($sync->run()['synced']===0&&count($calls)===2,'second worker does not recreate event');
+$plans->move($plan,$oid,$date,'13:00','14:00');ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='','old link withheld during change');
+ck($sync->run()['synced']===1&&$calls[2][0]==='PATCH','same event updated');ck(!isset(json_decode($calls[2][3],true)['isOnlineMeeting']),'meeting provider preserved on PATCH');
+$plans->remove($plan,'cancel_occurrence',$oid);ck($sync->run()['deleted']===1&&$calls[3][0]==='DELETE','cancel only owned event');ck($sync->run()['deleted']===0,'cancel idempotent');
+$plan=$plans->save(0,$type,$page,array_replace($fields,['start'=>'15:00','end'=>'16:00']),'planned');$oid=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];
+$failedCalls=0;$fail=new OpenSessionGraphSync($worker,new GraphCalendarWriter($config,static function($method,$url)use(&$failedCalls){if(str_contains($url,'oauth2'))return [200,['access_token'=>'fixture-token']];$failedCalls++;throw new GraphConnectionError('unknown');}));
+ck($fail->run()['failed']===1,'ambiguous Graph write recorded');ck($fail->run()['failed']===0&&$failedCalls===1,'ambiguous creation not blindly repeated');
+// SMTP: direct fixture records for a dedicated isolated organization.
+final class DispatchChannel implements SmtpChannel{
+    public array $writes=[];public function __construct(private array $replies){} public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);}public function write(string $data):void{$this->writes[]=$data;}public function startTls():void{}public function close():void{}
+}
+$contact=Contacts::createOrFind($db,$org,'probe@example.invalid','CI recipient');
+$add=function($time)use($s,$org,$admin,$type,$contact,$date){$start=$s->local($date.'T'.$time);$s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$type,$admin,PortalStore::utc($start),PortalStore::utc($start->modify('+30 minutes'))]);$slot=$s->id();$s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$booking=$s->id();$s->transaction(fn()=>DeliveryQueue::enqueue($s,$booking,'confirmation',gmdate('Y-m-d H:i:s')));return (int)$s->one('SELECT id FROM delivery_jobs WHERE booking_id=?',[$booking])['id'];};
+$j=$add('08:00');$smtp=['mode'=>'staging','smtp_delivery'=>['enabled'=>true,'live_approved'=>true,'host'=>'smtp.example.invalid','port'=>587,'username'=>'fixture','password'=>'fixture-secret','sender'=>'stage@example.invalid','test_recipient'=>'probe@example.invalid']];
+$replies=['220 ready','250 STARTTLS','220 go','250 AUTH PLAIN','235 accepted','250 sender','250 recipient','354 data'];$ch=new DispatchChannel([...$replies,'250 accepted','221 bye']);$q=new DeliveryQueue($worker);
+ck($q->dispatch($smtp,1,fn()=>$ch)===1,'SMTP real MIME protocol adapter accepted fixture');ck($s->one('SELECT state FROM delivery_transmissions WHERE job_id=?',[$j])['state']==='sent','acceptance durably persisted');
+ck($q->dispatch($smtp,1,fn()=>throw new RuntimeException('duplicate'))===0,'accepted generation never resent');
+$j=$add('09:00');$ch=new DispatchChannel($replies);ck($q->dispatch($smtp,1,fn()=>$ch)===0,'unknown SMTP response not counted as sent');ck($s->one('SELECT state FROM delivery_transmissions WHERE job_id=?',[$j])['state']==='unknown','ambiguous SMTP result persisted');ck($q->dispatch($smtp,1,fn()=>throw new RuntimeException('duplicate'))===0,'unknown SMTP result not retried');
+echo "External dispatch: $n checks PASS\n";

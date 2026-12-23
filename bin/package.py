@@ -4,7 +4,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import hashlib
 import sys
 root=Path(__file__).resolve().parents[1]
-output=Path(sys.argv[1]) if len(sys.argv)>1 else root/"dist"/"SprechstundenManager_R08.66_CI_NICHT_INSTALLIEREN.zip"
+output=Path(sys.argv[1]) if len(sys.argv)>1 else root/"dist"/"SprechstundenManager_R08.67_CI_NICHT_INSTALLIEREN.zip"
 output.parent.mkdir(parents=True,exist_ok=True)
 files=[]
 for folder in ("app","database","public"):

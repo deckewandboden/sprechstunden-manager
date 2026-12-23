@@ -20,7 +20,7 @@ final class SessionWorkspace {
         $args=[$s->org];if($mine||!$s->role('administrator')){$sql.=' AND p.advisor_id=?';$args[]=$s->actor();}
         foreach($s->rows($sql.' ORDER BY o.starts_at,p.id',$args) as $r){
             $owner=(int)$r['advisor_id'];$host=OpenConsultation::host($s,$owner,false);
-            $published=$r['status']==='planned'&&!$r['cancelled']&&$r['active']&&$host&&!empty($host['published'])&&$r['published_json']&&(int)$r['published_type_id']===(int)$r['type_id'];
+            $published=$r['status']==='planned'&&!$r['cancelled']&&$r['active']&&$host&&!empty($host['published'])&&$r['published_json'];
             $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':(!$r['active']?'Archiviert':(!$host?'Gastgeber inaktiv':($r['status']==='draft'?'Entwurf':($b->getTimestamp()<=time()?'Abgelaufen':'Geplant'))));
             $cfg=OpenSessionPlans::config($r);$landing=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);
@@ -40,14 +40,14 @@ final class SessionWorkspace {
         $cfg=$r?OpenSessionPlans::config($r):[];
         $types=V::options($s->rows('SELECT id,name FROM consultation_types WHERE organization_id=? AND active=1 ORDER BY name',[$s->org]));
         $pages=[];
-        foreach($s->rows('SELECT id,draft_json,type_id FROM landing_page_records WHERE organization_id=? ORDER BY id',[$s->org]) as $p)$pages[$p['id']]=json_decode($p['draft_json'],true,16,JSON_THROW_ON_ERROR)['title'].($p['type_id']&&isset($types[$p['type_id']])?' · '.$types[$p['type_id']]:'');
+        foreach($s->rows('SELECT id,draft_json,type_id FROM landing_page_records WHERE organization_id=? ORDER BY id',[$s->org]) as $p)$pages[$p['id']]=json_decode($p['draft_json'],true,16,JSON_THROW_ON_ERROR)['title'];
         $type=$r['type_id']??'';$page=$r['page_id']??'';$status=$r['status']??'planned';
         $posted=$filters['session_draft']??null;
         if(is_array($posted)){
             $type=is_string($posted['type']??null)?$posted['type']:'';
             $page=is_string($posted['landing_id']??null)?$posted['landing_id']:'';
             $status=is_string($posted['status']??null)?$posted['status']:'planned';
-            foreach(['host','first','last','start','end','repeat','format','place','link'] as $k)$cfg[$k]=is_string($posted['open_'.$k]??null)?$posted['open_'.$k]:'';
+            foreach(['host','first','last','start','end','repeat','format','place','link','meeting_mode'] as $k)$cfg[$k]=is_string($posted['open_'.$k]??null)?$posted['open_'.$k]:'';
             $cfg['exceptions']=preg_split('/[\s,;]+/',is_string($posted['open_exceptions']??null)?$posted['open_exceptions']:'',-1,PREG_SPLIT_NO_EMPTY);
         }
         if(!$s->role('administrator')){
@@ -60,15 +60,25 @@ final class SessionWorkspace {
             $zone=new \DateTimeZone($s->organization()['timezone']);$a=PortalStore::fromUtc($o['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($o['ends_at'])->setTimezone($zone);
             $future=$a->getTimestamp()>time();$series='<a class="button" href="?page=sessions&amp;edit='.$id.'">Serie bearbeiten</a>';
             $draft=$filters['session_draft']??[];
-            $fields=V::field('date','Datum',is_string($draft['date']??null)?$draft['date']:$o['local_date'],'date').V::field('start','Beginn',is_string($draft['start']??null)?$draft['start']:$a->format('H:i'),'time').V::field('end','Ende',is_string($draft['end']??null)?$draft['end']:$b->format('H:i'),'time');
+            $value=static fn($k,$default='')=>is_string($draft[$k]??null)?$draft[$k]:(string)$default;
+            $selected=array_map('intval',array_column($s->rows('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$id]),'topic_id'));
+            if($draft)$selected=is_array($draft['topics']??null)?array_map('intval',array_filter($draft['topics'],'is_string')):[];
+            $topics='';foreach($s->rows('SELECT id,name FROM consultation_topics WHERE organization_id=? AND active=1 ORDER BY name',[$s->org]) as $t)$topics.='<label class="check"><input type="checkbox" name="topics[]" value="'.(int)$t['id'].'"'.(in_array((int)$t['id'],$selected,true)?' checked':'').'> '.V::e($t['name']).'</label>';
+            $fields='<fieldset class="plan-group"><legend>Zuordnung</legend><div class="theme-field-grid">'.V::select('type','Sprechstundentyp',[''=>'Bitte auswählen']+$types,$value('type',$type)).V::select('landing_id','Landingpage',[''=>'Bitte auswählen']+$pages,$value('landing_id',$page)).V::select('open_host','Berater / Gastgeber',[''=>'Bitte auswählen']+OpenConsultation::hosts($s),$value('open_host',$cfg['host'])).V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$value('status',$r['status'])).'</div>'.($topics?'<div class="plan-topic-list"><strong>Beratungsthemen (optional)</strong>'.$topics.'</div>':'').'</fieldset>';
+            $fields.='<fieldset class="plan-group"><legend>Termin</legend><div class="theme-field-grid">'.V::field('date','Datum',$value('date',$o['local_date']),'date').V::field('start','Beginn',$value('start',$a->format('H:i')),'time').V::field('end','Ende',$value('end',$b->format('H:i')),'time').'</div></fieldset>';
+            $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$value('open_format',$cfg['format'])).V::field('open_place','Veranstaltungsort',$value('open_place',$cfg['place']),'text',false).V::select('open_meeting_mode','Microsoft-Kalender',['manual'=>'Eigener Link / keine Automatik','graph'=>'Outlook-Termin automatisch anlegen'],$value('open_meeting_mode',$cfg['meeting_mode']??'manual')).V::field('open_link','Eigener Teams-Link (optional)',$value('open_link',$cfg['link']),'url',false).'</div></fieldset>';
             $summary='<p>'.V::e($types[$type]??'Sprechstunde').' · '.V::e($pages[$page]??'Landingpage').' · '.V::e($a->format('d.m.Y H:i').' – '.$b->format('H:i')).' Uhr</p>';
-            if($future&&!$o['cancelled'])$summary.=V::editorForm('sessions','session_move',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid]).V::form('session_cancel_occurrence','','Einzeltermin absagen',['id'=>$id,'occurrence'=>$oid],true);
+            if($future&&!$o['cancelled'])$summary.=V::editorForm('sessions','session_edit_occurrence',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid]).V::form('session_cancel_occurrence','','Einzeltermin absagen',['id'=>$id,'occurrence'=>$oid],true);
             elseif($o['cancelled'])$summary.=V::badge('Abgesagt');
             else $summary.=V::badge('Abgelaufen');
+            if(($cfg['meeting_mode']??'manual')==='graph'){
+                $g=$s->one('SELECT state,join_url,error_code FROM open_session_graph_events WHERE organization_id=? AND occurrence_id=?',[$s->org,$oid]);
+                $summary.='<p><strong>Microsoft Outlook / Teams:</strong> '.V::e(match($g['state']??''){ 'synced'=>'Synchronisiert','unknown'=>'Schreibergebnis unklar – Microsoft-Kalender prüfen','failed'=>'Zuordnung prüfen','deleted'=>'Entfernt',default=>'Synchronisierung ausstehend; erfordert Freigabe und Cron.'}).'</p>';
+            }
             if(!$future&&!$o['cancelled']&&$b->getTimestamp()<=time()&&$status==='planned'&&$s->enabled('reports')){
                 $report=$s->one('SELECT received_at FROM open_session_reports WHERE occurrence_id=?',[$oid]);
                 $archiveState=$s->one('SELECT state,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$oid]);
-                $teams=$cfg['format']!=='onsite'&&$cfg['link']!=='';
+                $teams=$cfg['format']!=='onsite'&&OpenSessionGraphSync::link($s,$oid,$cfg)!=='';
                 $message=$report?'Anwesenheitsbericht lokal archiviert.':(!$teams?'Kein Teams-Anwesenheitsbericht vorgesehen.':match($archiveState['state']??''){
                     'deleted'=>'Bericht bewusst gelöscht. Kein automatischer Wiederimport.',
                     'retry'=>'Bericht ausstehend. Nächster Abrufversuch: '.($archiveState['next_attempt_at']??'–').' UTC.',
@@ -103,7 +113,7 @@ final class SessionWorkspace {
         foreach($s->rows("SELECT p.advisor_id,p.page_id,o.starts_at,o.ends_at FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.id<>? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() ORDER BY o.starts_at LIMIT 10000",[$s->org,$id]) as $res)$reservations[]=['host'=>(int)$res['advisor_id'],'page'=>(int)$res['page_id'],'start'=>PortalStore::fromUtc($res['starts_at'])->setTimezone($zone)->format('Y-m-d H:i'),'end'=>PortalStore::fromUtc($res['ends_at'])->setTimezone($zone)->format('Y-m-d H:i')];
         $previewData=V::e(json_encode($reservations,JSON_THROW_ON_ERROR));
         $fields.='<fieldset class="plan-group"><legend>Termin &amp; Wiederholung</legend><div class="theme-field-grid">'.V::field('open_first','Datum / erster Termin',$v('first',$today),'date').V::select('open_repeat','Wiederholung',['once'=>'Einmalig','weekly'=>'Wöchentlich','biweekly'=>'Alle zwei Wochen','monthly'=>'Monatlich'],$v('repeat','once')).V::field('open_start','Beginn',$v('start','11:00'),'time').V::field('open_end','Ende',$v('end','12:00'),'time').V::field('open_last','Letzter Termin spätestens am',$v('last',$today),'date').'</div><input type="hidden" name="open_exceptions" value="'.V::e(implode("\n",$cfg['exceptions']??[])).'"><div class="session-plan-preview" data-reservations="'.$previewData.'" aria-live="polite"></div></fieldset>';
-        $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).V::field('open_place','Veranstaltungsort',$v('place'),'text',false).V::field('open_link','Teams-Link (optional)',$v('link'),'url',false).'</div></fieldset>';
+        $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).V::field('open_place','Veranstaltungsort',$v('place'),'text',false).V::select('open_meeting_mode','Microsoft-Kalender',['manual'=>'Eigener Link / keine Automatik','graph'=>'Outlook-Termin automatisch anlegen'],$v('meeting_mode','manual')).V::field('open_link','Eigener Teams-Link (optional)',$v('link'),'url',false).'</div></fieldset>';
         $editor=($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten. Zukünftige Termine können unten abgesagt werden.</p>':V::editorForm('sessions','session_save',$fields,'Speichern',['id'=>$id]);
         $h=$editor;
         if($id){

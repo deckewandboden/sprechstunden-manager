@@ -33,7 +33,7 @@ final class WorkerMonitor {
         $rows=$s->rows('SELECT source,status,started_at,finished_at,prepared_count,error_code FROM worker_runs WHERE organization_id=? ORDER BY id DESC LIMIT 50',[$s->org]);
         $cron=$s->one("SELECT status,started_at,finished_at,prepared_count FROM worker_runs WHERE organization_id=? AND source='cron' ORDER BY id DESC LIMIT 1",[$s->org]);
         $success=$s->one("SELECT finished_at FROM worker_runs WHERE organization_id=? AND source='cron' AND status='completed' ORDER BY id DESC LIMIT 1",[$s->org]);
-        $counts=$s->one("SELECT COUNT(*) all_jobs,COALESCE(SUM(j.state='pending' AND a.result IS NULL AND j.due_at<=UTC_TIMESTAMP()),0) due_now,COALESCE(SUM(j.state='pending' AND a.result='retry'),0) retrying,COALESCE(SUM(j.state='pending' AND a.result='failed'),0) failed,COALESCE(SUM(j.state='test_processed'),0) prepared,COALESCE(SUM(j.state='cancelled'),0) cancelled FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=?",[$s->org]);
+        $counts=$s->one("SELECT COUNT(*) all_jobs,COALESCE(SUM(j.state='pending' AND d.job_id IS NULL AND a.result IS NULL AND j.due_at<=UTC_TIMESTAMP()),0) due_now,COALESCE(SUM(j.state='pending' AND d.job_id IS NULL AND a.result='retry'),0) retrying,COALESCE(SUM(j.state='pending' AND d.job_id IS NULL AND a.result='failed'),0) failed,COALESCE(SUM(j.state='test_processed'),0) prepared,COALESCE(SUM(j.state='cancelled'),0) cancelled,COALESCE(SUM(d.state='sent'),0) sent,COALESCE(SUM(d.state='unknown'),0) unknown,COALESCE(SUM(d.state='failed'),0) dispatch_failed FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id LEFT JOIN delivery_transmissions d ON d.job_id=j.id AND d.generation=j.generation WHERE j.organization_id=?",[$s->org]);
         return ['runs'=>$rows,'last_cron'=>$cron,'last_completed'=>$success,'queue'=>array_map('intval',$counts)];
     }
     public static function cronIssue(?array $cron,int $now):?string {
@@ -51,8 +51,8 @@ final class WorkerMonitor {
         $issue=self::cronIssue($c,time());
         $h='<p><strong>Letzter Cron-Aufruf:</strong> '.($c?V::e($s->display($c['started_at']).' · '.$labels[$c['status']]):'Noch nicht beobachtet').'</p><p><strong>Letzter abgeschlossener Cron-Testlauf:</strong> '.($d['last_completed']?V::e($s->display($d['last_completed']['finished_at'])):'Noch nicht beobachtet').'</p>';
         if($issue!==null)$h.='<p class="notice error" role="status">'.V::e($issue).'</p>';
-        $h.='<div class="grid">';foreach(['due_now'=>'Neue fällige Jobs','retrying'=>'Wiederholung geplant','failed'=>'Fehlgeschlagen','prepared'=>'Entwürfe erzeugt','cancelled'=>'Storniert'] as $key=>$label)$h.=V::panel($label,'<div class="metric">'.V::e($q[$key]).'</div>');$h.='</div>';
+        $h.='<div class="grid">';foreach(['due_now'=>'Neue fällige Jobs','retrying'=>'Wiederholung geplant','failed'=>'Fehlgeschlagen','prepared'=>'Entwürfe erzeugt','cancelled'=>'Storniert','sent'=>'SMTP angenommen','unknown'=>'Versandstatus unklar','dispatch_failed'=>'SMTP fehlgeschlagen'] as $key=>$label)$h.=V::panel($label,'<div class="metric">'.V::e($q[$key]).'</div>');$h.='</div>';
         $h.=V::table(['Quelle','Beginn (lokal)','Ende (lokal)','Status','Entwürfe','Fehlercode'],array_map(fn($r)=>[V::e($r['source']==='cron'?'Cron':'Manuell'),V::e($s->display($r['started_at'])),V::e($r['finished_at']?$s->display($r['finished_at']):'–'),V::e($labels[$r['status']]),V::e($r['prepared_count']),V::e($r['error_code'])],$d['runs']));
-        return V::panel('Betriebsmonitor (kein Versand)',$h);
+        return V::panel('Betriebsmonitor (manuelle Testläufe: kein Versand)',$h);
     }
 }

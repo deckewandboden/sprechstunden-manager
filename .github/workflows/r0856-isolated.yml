@@ -1,4 +1,4 @@
-name: R08.66 regression quality gate
+name: R08.67 regression quality gate
 on:
   push:
     branches: ['qa/r0862-audit']
@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p /tmp/sm-regression
           rc=0
-          for name in foundation installer config security modules slots bookings questions calendar_rules calendar_boundaries contact_status booking_management organization_types users admin_view admin_controller portal graph_availability graph_setup delivery_formats advanced_workflows content_workflows booking_policies account_security reporting_monitor configuration_transfer code_audit theme_designer theme_fonts open_consultation acceptance_seed regression_r0861 open_session_plans open_session_attendance attendance_archive; do
+          for name in foundation installer config security modules slots bookings questions calendar_rules calendar_boundaries contact_status booking_management organization_types users admin_view admin_controller portal graph_availability graph_setup delivery_formats advanced_workflows content_workflows booking_policies account_security reporting_monitor configuration_transfer code_audit theme_designer theme_fonts open_consultation acceptance_seed regression_r0861 open_session_plans open_session_attendance attendance_archive external_dispatch; do
             if php "tests/$name.php" > "/tmp/sm-regression/$name.log" 2>&1; then echo "PASS $name"; else echo "FAIL $name"; cat "/tmp/sm-regression/$name.log"; rc=1; fi
           done
           exit "$rc"
@@ -183,7 +183,7 @@ jobs:
           cp -a tests "$old/tests"
           cp -a tests "$new/tests"
           # Exact previously shipped migration prefix. Existing data fixture has R08.56/58 schema.
-          rm "$old/database/migrations/020_open_session_plans.sql" "$old/database/migrations/021_open_session_attendance.sql" "$old/database/migrations/022_attendance_archive.sql" "$old/database/migrations/023_attendance_intervals.sql"
+          rm "$old/database/migrations/020_open_session_plans.sql" "$old/database/migrations/021_open_session_attendance.sql" "$old/database/migrations/022_attendance_archive.sql" "$old/database/migrations/023_attendance_intervals.sql" "$old/database/migrations/024_external_dispatch.sql"
           touch "$old/public/assets/old-stale.js" "$old/public/old-stale.php"
           php "$old/tests/upgrade_release.php" seed
           sudo mariadb-dump --single-transaction sm_upgrade_test > /tmp/sm-upgrade-backup.sql
@@ -208,5 +208,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r0866-upgrade-preservation
+          name: r0867-upgrade-preservation
           path: /tmp/sm-upgrade-http.log

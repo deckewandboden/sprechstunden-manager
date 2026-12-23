@@ -80,7 +80,7 @@ final class Reporting {
             foreach($s->rows('SELECT t.id,t.name FROM open_session_topics ot JOIN consultation_topics t ON t.id=ot.topic_id WHERE ot.plan_id=? ORDER BY t.name',[$r['plan_id']]) as $topic){$labels[]=$topic['name'];$topicGroups[$topic['id']]=$topic['name'];if($status==='Abgelaufen')$topics[$topic['id']]=true;}
             $count=null;$keys=[];$identifiedKeys=[];
             if($status==='Abgelaufen'){
-                if($r['received_at']===null){$cfg=OpenSessionPlans::config($r);if(($cfg['format']??'')==='onsite'||empty($cfg['link']))$tot['not_applicable']++;else $tot['missing']++;}
+                if($r['received_at']===null){$cfg=OpenSessionPlans::config($r);if(($cfg['format']??'')==='onsite'||(($cfg['meeting_mode']??'manual')!=='graph'&&empty($cfg['link'])))$tot['not_applicable']++;else $tot['missing']++;}
                 else{
                     $tot['reports']++;$keys=[];
                     foreach($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$id]) as $at){

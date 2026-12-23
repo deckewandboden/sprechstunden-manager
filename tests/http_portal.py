@@ -324,7 +324,7 @@ check(get(advisor,"?export=report_appointments&"+report_args)[0]==403,"Advisor a
 check(get(guest,"?export=report_questions&"+report_args)[0]==401,"Anonymous aggregate export denied")
 check(get(viewer,"?page=reports&from=2027-02-31")[0]==422,"Invalid report date rejected")
 check("CI subject" not in get(viewer,"?export=report_questions&"+report_args)[1],"Question report excludes body and subject")
-check("Betriebsmonitor (kein Versand)" in get(admin,"?page=reminders")[1],"Worker monitor visible")
+check("Betriebsmonitor (manuelle Testläufe: kein Versand)" in get(admin,"?page=reminders")[1],"Worker monitor visible")
 
 # Test optional mandatory administrator MFA with the isolated webspace configuration only.
 cfg_path=Path(__file__).resolve().parents[1]/"private/config.json"

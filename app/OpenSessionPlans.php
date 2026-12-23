@@ -64,12 +64,9 @@ final class OpenSessionPlans {
         return $s->transaction(function()use($id,$type,$page,$fields,$status,$s,$topics){
             if($id){$old=$this->find($id);if(!empty(self::config($old)['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND (starts_at<=UTC_TIMESTAMP() OR individually_edited=1) LIMIT 1',[$id]))throw new \InvalidArgumentException('Begonnene oder einzeln bearbeitete Serien bleiben für die Historie erhalten. Bitte zukünftige Termine absagen und neu planen.');}
             $s->type($type,true);$l=$s->landingRecord($page);
-            if($l['type_id']!==null&&(int)$l['type_id']!==$type)throw new \InvalidArgumentException('Die Landingpage ist einem anderen Sprechstundentyp zugeordnet.');
-            if($l['published_type_id']!==null&&(int)$l['published_type_id']!==$type)throw new \InvalidArgumentException('Veröffentlichte Landingpage hat einen anderen Sprechstundentyp.');
             $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$fields);
             OpenConsultation::assertUnoccupied($s,$cfg,$id);
             foreach(OpenConsultation::occurrences($cfg,$s->organization()['timezone']) as [$a,$b]){$this->assertPageFree($page,$a,$b,$id);if($a->getTimestamp()<=time())throw new \InvalidArgumentException('Neue Sprechstunden müssen in der Zukunft liegen.');if($s->enabled('calendar')&&$s->one('SELECT id FROM working_hours WHERE organization_id=? AND advisor_id=? LIMIT 1',[$s->org,$cfg['host']])&&!$s->withinWorkingHours((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Sprechstunde liegt außerhalb der Arbeitszeiten: '.$a->format('d.m.Y H:i'));if($s->enabled('integrations')&&$s->graph&&!$s->graph->free((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar: '.$a->format('d.m.Y H:i'));}
-            if(!$l['type_id'])$s->run('UPDATE landing_page_records SET type_id=? WHERE organization_id=? AND id=?',[$type,$s->org,$page]);
             $id=self::write($s->db,$s->org,$type,$page,$cfg,$status,null,$id?:null,$s->organization()['timezone']);
             $ids=[];foreach($topics as $topic){$topic=PortalStore::positive($topic);if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$s->org,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');$ids[$topic]=$topic;}
             $s->run('DELETE FROM open_session_topics WHERE plan_id=?',[$id]);
@@ -97,6 +94,37 @@ final class OpenSessionPlans {
             $s->audit('open_session.occurrence_moved','open_session_occurrence',$occurrence);
         });
     }
+    /** Change one future occurrence without regenerating the remainder of its series.
+     * Its stable ID follows it into a one-time plan; archived occurrences never change. */
+    public function editOccurrence(int $id,int $occurrence,int $type,int $page,array $fields,string $status,array $topics):int {
+        $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
+        if(!in_array($status,['draft','planned'],true))throw new \InvalidArgumentException('Ungültiger Planungsstatus.');
+        return $s->transaction(function()use($s,$id,$occurrence,$type,$page,$fields,$status,$topics){
+            $prior=$this->find($id);
+            if(!$s->one('SELECT id FROM open_session_occurrences WHERE id=? AND plan_id=? AND cancelled=0 AND starts_at>UTC_TIMESTAMP()',[$occurrence,$id]))throw new \InvalidArgumentException('Nur zukünftige, nicht abgesagte Einzeltermine können bearbeitet werden.');
+            $s->type($type,true);$l=$s->landingRecord($page);
+            $cfg=OpenConsultation::validated($s,['enabled'=>'1','repeat'=>'once','last'=>$fields['first']??'','exceptions'=>'']+$fields);
+            [$a,$b]=OpenConsultation::occurrences($cfg,$s->organization()['timezone'])[0];
+            if($a->getTimestamp()<=time())throw new \InvalidArgumentException('Neuer Termin muss in der Zukunft liegen.');
+            OpenConsultation::assertUnoccupied($s,$cfg,0,0,$occurrence);$this->assertPageFree($page,$a,$b,0,$occurrence);
+            if($s->enabled('calendar')&&$s->one('SELECT id FROM working_hours WHERE organization_id=? AND advisor_id=? LIMIT 1',[$s->org,$cfg['host']])&&!$s->withinWorkingHours((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Termin liegt außerhalb der Arbeitszeiten.');
+            // An unchanged interval on the same host may be edited without asking Outlook again.
+            $old=$s->one('SELECT starts_at,ends_at FROM open_session_occurrences WHERE id=?',[$occurrence]);
+            if(((int)$prior['advisor_id']!==(int)$cfg['host']||$old['starts_at']!==PortalStore::utc($a)||$old['ends_at']!==PortalStore::utc($b))&&$s->enabled('integrations')&&$s->graph&&!$s->graph->free((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar.');
+            $ids=[];foreach($topics as $topic){$topic=PortalStore::positive($topic);if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$s->org,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');$ids[$topic]=$topic;}
+            $json=json_encode($cfg,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+            if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id<>? LIMIT 1',[$id,$occurrence])){
+                $s->run('INSERT INTO open_session_plans(organization_id,type_id,page_id,advisor_id,status,config_json) VALUES(?,?,?,?,?,?)',[$s->org,$type,$page,$cfg['host'],$status,$json]);$new=$s->id();
+                $series=self::config($prior);$series['locked']=true;
+                $s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[json_encode($series,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$id]);
+            }else{
+                $new=$id;$s->run('UPDATE open_session_plans SET type_id=?,page_id=?,advisor_id=?,status=?,legacy_kind=NULL,config_json=? WHERE id=? AND organization_id=?',[$type,$page,$cfg['host'],$status,$json,$id,$s->org]);
+            }
+            $s->run('UPDATE open_session_occurrences SET plan_id=?,local_date=?,starts_at=?,ends_at=?,individually_edited=1 WHERE id=?',[$new,$cfg['first'],PortalStore::utc($a),PortalStore::utc($b),$occurrence]);
+            $s->run('DELETE FROM open_session_topics WHERE plan_id=?',[$new]);foreach($ids as $topic)$s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$new,$topic]);
+            $s->audit('open_session.occurrence_edited','open_session_occurrence',$occurrence);return $new;
+        });
+    }
     public function remove(int $id,string $action,int $occurrence=0):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         $s->transaction(function()use($s,$id,$action,$occurrence){
@@ -121,8 +149,8 @@ final class OpenSessionPlans {
     }
     public function attach(array $d,int $page,int $type,bool $preview=false):array{
         unset($d['open']);$s=$this->s;
-        $rows=$s->rows("SELECT p.*,o.local_date,o.starts_at,o.ends_at FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.page_id=? AND p.type_id=? AND p.status ".($preview?"IN ('draft','planned')":"='planned'")." AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() ORDER BY o.starts_at,p.id",[$s->org,$page,$type]);
-        foreach($rows as $r){$cfg=self::config($r);if(!OpenConsultation::host($s,(int)$r['advisor_id'],!$preview))continue;$zone=new \DateTimeZone($s->organization()['timezone']);$cfg['first']=$cfg['last']=$r['local_date'];$cfg['start']=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone)->format('H:i');$cfg['end']=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone)->format('H:i');$cfg['exceptions']=[];$cfg['repeat']='once';$d['open']=$cfg;break;}
+        $rows=$s->rows("SELECT p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.page_id=? AND p.status ".($preview?"IN ('draft','planned')":"='planned'")." AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() ORDER BY o.starts_at,p.id",[$s->org,$page]);
+        foreach($rows as $r){$cfg=self::config($r);if(!OpenConsultation::host($s,(int)$r['advisor_id'],!$preview))continue;$zone=new \DateTimeZone($s->organization()['timezone']);$cfg['first']=$cfg['last']=$r['local_date'];$cfg['start']=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone)->format('H:i');$cfg['end']=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone)->format('H:i');if(!$s->one('SELECT id FROM consultation_types WHERE id=? AND organization_id=? AND active=1',[$r['type_id'],$s->org]))continue;$cfg['exceptions']=[];$cfg['repeat']='once';$cfg['type_id']=(int)$r['type_id'];$cfg['occurrence_id']=(int)$r['occurrence_id'];$cfg['link']=OpenSessionGraphSync::link($s,(int)$r['occurrence_id'],$cfg);$d['open']=$cfg;break;}
         return $d;
     }
 }

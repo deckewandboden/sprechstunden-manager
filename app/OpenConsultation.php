@@ -47,6 +47,9 @@ final class OpenConsultation {
         $format=$f['format'];if(!in_array($format,['online','onsite','hybrid'],true))throw new \InvalidArgumentException('Ungültiges Format.');
         $place=PortalStore::text($f['place'],300,$format!=='online');$link=self::url(trim($f['link']));
         if($format==='onsite')$link='';
+        $mode=$f['meeting_mode']??'manual';if($mode==='')$mode='manual';
+        if(!in_array($mode,['manual','graph'],true))throw new \InvalidArgumentException('Ungültige Microsoft-Verbindungsart.');
+        if($mode==='graph'){if(!$s->enabled('integrations')||!$s->graph||$s->graph->configurationError()||!$s->graph->mapped($host))throw new \InvalidArgumentException('Zuerst Microsoft Graph für diesen Berater einrichten.');if($link!=='')throw new \InvalidArgumentException('Automatische Anlage oder eigener Teams-Link: bitte nur eine Option wählen.');}
         if(strlen($f['exceptions'])>2048)throw new \InvalidArgumentException('Zu viele Ausnahmen.');
         $exceptions=[];foreach(preg_split('/[\s,;]+/',trim($f['exceptions']),-1,PREG_SPLIT_NO_EMPTY) as $x){$x=self::date($x);if(!in_array($x,$dates,true))throw new \InvalidArgumentException('Ausnahme außerhalb der Serie.');$exceptions[]=$x;}
         $exceptions=array_values(array_unique($exceptions));if(count($exceptions)>=count($dates))throw new \InvalidArgumentException('Mindestens einen Termin auswählen.');
@@ -54,7 +57,7 @@ final class OpenConsultation {
             if(in_array($date,$exceptions,true))continue;
             $a=CalendarRules::local($date,$start,$zone);$b=CalendarRules::local($date,$end,$zone);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Zeitfenster.');
         }
-        return compact('host','first','last','start','end','format','place','link','exceptions')+['repeat'=>$f['repeat']];
+        return compact('host','first','last','start','end','format','place','link','exceptions')+['repeat'=>$f['repeat'],'meeting_mode'=>$mode];
     }
     /** Raw reservations are independent of publication and current host availability.
      * Date comparisons are local; overlap comparisons use absolute instants. */

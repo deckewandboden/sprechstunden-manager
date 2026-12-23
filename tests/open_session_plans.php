@@ -22,14 +22,16 @@ $first=new DateTimeImmutable('next monday',new DateTimeZone('Europe/Berlin'));$d
 $f=['host'=>(string)$a,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>''];
 ck(!str_contains($c->page('landing','',false,['edit'=>(string)$page]),'name="open_host"'),'landing editor has no planning fields');
 ck(str_contains($c->page('sessions','',false,['edit'=>'new']),'id="session-plan-dialog"'),'planning dialog follows table');
+$standalone=$s->saveLanding(0,['title'=>'Independent public page','intro'=>'Standalone','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true,0);
+$guest->publicPageId=$standalone;ck($guest->landingType($standalone,true)===0&&$guest->publicLanding(0)['title']==='Independent public page','standalone published page without planning or default type');$guest->publicPageId=0;
 $id=$plans->save(0,$type,$page,$f,'planned');
-ck($s->landingType($page)===$type,'first plan assigns previously independent page');
+ck($s->landingType($page)===0,'planning never rewrites independent page');
 ck(!isset(json_decode($s->landingRecord($page)['draft_json'],true)['open']),'no schedule in landing JSON');
 $id2=$plans->save(0,$type,$page,array_replace($f,['first'=>$next,'last'=>$next,'host'=>(string)$b]),'planned');
 ck($id!==$id2&&count((new SessionWorkspace($s))->events())===2,'multiple meetings for one landing');
 deny(fn()=>$plans->save(0,$type,$page,$f,'planned'),'same host/time rejected');
 deny(fn()=>$plans->save(0,$type,$page,array_replace($f,['host'=>(string)$b]),'planned'),'same landing/time with different advisor rejected');
-deny(fn()=>$plans->save(0,$other,$page,$f,'planned'),'incompatible type rejected');
+deny(fn()=>$plans->save(0,$other,$page,$f,'planned'),'same page and host overlap across types rejected');
 deny(fn()=>(new OpenSessionPlans($make($b)))->save(0,$type,$page,$f,'planned'),'advisor cannot create plans');
 deny(fn()=>(new OpenSessionPlans($make($b)))->find($id),'advisor cannot access other plan');
 ck(count((new SessionWorkspace($make($b)))->events())===1,'own calendar scoped');
@@ -59,10 +61,25 @@ $id3=$plans->save(0,$type,$page,array_replace($f,['start'=>'14:00','end'=>'15:00
 $occ3=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? ORDER BY local_date LIMIT 1',[$id3])['id'];
 $plans->remove($id3,'cancel_occurrence',$occ3);
 deny(fn()=>$plans->save($id3,$type,$page,array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]),'planned'),'series edit cannot recreate cancelled occurrence');
+// A future occurrence is an independent editable object even after another occurrence was cancelled.
+$future=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND cancelled=0',[$id3])['id'];
+$topic=$s->transaction(function()use($s){$s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,1)',[$s->org,'CI custom topic']);return $s->id();});
+$change=['first'=>$next,'start'=>'15:00','end'=>'16:00','host'=>(string)$b,'format'=>'onsite','place'=>'CI test location','link'=>''];
+deny(fn()=>$plans->editOccurrence($id3,$future,$other,$page,$change,'planned',[99999999]),'invalid topic rolls back complete occurrence edit');
+ck((int)$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$future])['plan_id']===$id3,'failed edit preserves original series');
+$new=$plans->editOccurrence($id3,$future,$other,$page,$change,'planned',[(string)$topic]);
+ck($new!==$id3&&(int)$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$future])['plan_id']===$new,'individual edit preserves stable occurrence ID');
+ck((int)$plans->find($new)['type_id']===$other&&(int)$plans->find($new)['advisor_id']===$b,'type and host changed independently');
+ck(OpenSessionPlans::config($plans->find($new))['place']==='CI test location','individual format and place saved');
+ck((int)$s->one('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$new])['topic_id']===$topic,'individual topic association saved');
+ck((int)$s->one('SELECT cancelled FROM open_session_occurrences WHERE id=?',[$occ3])['cancelled']===1,'original cancelled occurrence unaffected');
+ck($s->landingType($page)===$type,'same landing reused across types without rewriting form default');
+$plans->remove($id2,'delete');
+ck($guest->landingType($page,true)===$other&&$guest->publicLanding($other)['open']['type_id']===$other,'public page resolves reusable next appointment from another type');
+$plans->remove($new,'delete');
 $plans->remove($id3,'cancel');
 deny(fn()=>$plans->save($id3,$type,$page,array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]),'planned'),'cancelled series cannot be silently reactivated');
 $plans->remove($id3,'delete');
-$plans->remove($id2,'delete');
 // Test restart-safe migration of an existing document without altering historical records.
 $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$f);
 $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($base+['open'=>$cfg]),$page]);

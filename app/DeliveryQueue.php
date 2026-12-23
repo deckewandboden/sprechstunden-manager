@@ -3,7 +3,8 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/CalendarInvitation.php';
 require_once __DIR__.'/MailMessage.php';
-/** Render-only queue. No network transport can be called from process(). */
+require_once __DIR__.'/SmtpProbe.php';
+/** Render-only web queue; approved SMTP delivery is a separate CLI worker. */
 final class DeliveryQueue {
     const KINDS=['confirmation','reminder','reschedule','cancellation'];
     public function __construct(private PortalStore $s){}
@@ -16,7 +17,7 @@ final class DeliveryQueue {
     /** Caller holds the transaction lock. Reset only the same booking/kind, never duplicate. */
     public static function enqueue(PortalStore $s,int $booking,string $kind,string $due):void {
         if(!in_array($kind,self::KINDS,true))throw new \InvalidArgumentException('Ungültiger Job.');
-        $s->run("INSERT INTO delivery_jobs(organization_id,booking_id,kind,due_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE due_at=VALUES(due_at),state='pending',processed_at=NULL",[$s->org,$booking,$kind,$due]);
+        $s->run("INSERT INTO delivery_jobs(organization_id,booking_id,kind,due_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE due_at=VALUES(due_at),state='pending',processed_at=NULL,generation=generation+1",[$s->org,$booking,$kind,$due]);
         $s->run('DELETE a FROM delivery_attempts a JOIN delivery_jobs j ON j.id=a.job_id WHERE j.organization_id=? AND j.booking_id=? AND j.kind=?',[$s->org,$booking,$kind]);
     }
     public static function changed(PortalStore $s,int $booking,string $start):void {
@@ -61,7 +62,7 @@ final class DeliveryQueue {
         return $s->transaction(function()use($s,$limit,$fixtureRenderer){
             $s->requireModule('reminders');
             $s->run("UPDATE delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id SET j.state='cancelled' WHERE j.organization_id=? AND j.state='pending' AND ((j.kind<>'cancellation' AND (sl.status<>'booked' OR sl.starts_at<=UTC_TIMESTAMP())) OR (j.kind='cancellation' AND sl.status<>'cancelled'))",[$s->org]);
-            $jobs=$s->rows("SELECT j.id,COALESCE(a.attempts,0) attempts FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=? AND j.state='pending' AND j.due_at<=UTC_TIMESTAMP() AND (a.result IS NULL OR (a.result='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) ORDER BY j.due_at,j.id LIMIT ".$limit,[$s->org]);
+            $jobs=$s->rows("SELECT j.id,COALESCE(a.attempts,0) attempts FROM delivery_jobs j LEFT JOIN delivery_attempts a ON a.job_id=j.id LEFT JOIN delivery_transmissions d ON d.job_id=j.id AND d.generation=j.generation WHERE d.job_id IS NULL AND j.organization_id=? AND j.state='pending' AND j.due_at<=UTC_TIMESTAMP() AND (a.result IS NULL OR (a.result='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) ORDER BY j.due_at,j.id LIMIT ".$limit,[$s->org]);
             $n=0;
             foreach($jobs as $job){
                 $id=(int)$job['id'];$attempt=(int)$job['attempts']+1;
@@ -80,6 +81,40 @@ final class DeliveryQueue {
             }
             if($n)$s->audit('jobs.test_prepared','organization',$s->org);return $n;
         });
+    }
+    /** Claim is durable before network I/O; after an ambiguous acceptance no automatic resend.
+     * Only the operator's CLI may enable this path. Old test-processed jobs are never replayed. */
+    public function dispatch(array $config,int $limit=20,?callable $connector=null):int {
+        $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Versanddienst.');
+        if($limit<1||$limit>100)throw new \InvalidArgumentException('Ungültige Jobanzahl.');
+        if(!SmtpProbe::deliverySettings($config)||!$s->enabled('reminders'))return 0;
+        $sent=0;
+        for($i=0;$i<$limit;$i++){
+            $job=$s->transaction(function()use($s){
+                $s->requireModule('reminders');
+                $s->run("UPDATE delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id SET j.state='cancelled' WHERE j.organization_id=? AND j.state='pending' AND ((j.kind<>'cancellation' AND (sl.status<>'booked' OR sl.starts_at<=UTC_TIMESTAMP())) OR (j.kind='cancellation' AND sl.status<>'cancelled'))",[$s->org]);
+                // A crashed sender must be reconciled, not automatically retried.
+                $s->run("UPDATE delivery_transmissions d JOIN delivery_jobs j ON j.id=d.job_id SET d.state='unknown',d.error_code='acceptance_unknown',d.updated_at=UTC_TIMESTAMP() WHERE j.organization_id=? AND d.state='sending' AND d.updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]);
+                $r=$s->one("SELECT j.id,j.generation,COALESCE(d.attempts,0) attempts FROM delivery_jobs j LEFT JOIN delivery_transmissions d ON d.job_id=j.id AND d.generation=j.generation WHERE j.organization_id=? AND j.state='pending' AND j.due_at<=UTC_TIMESTAMP() AND (d.job_id IS NULL OR (d.state='retry' AND d.next_attempt_at<=UTC_TIMESTAMP())) ORDER BY j.due_at,j.id LIMIT 1",[$s->org]);
+                if(!$r)return null;
+                $s->run("INSERT INTO delivery_transmissions(job_id,generation,state,attempts) VALUES(?,?,'sending',1) ON DUPLICATE KEY UPDATE state='sending',attempts=attempts+1,next_attempt_at=NULL,error_code=NULL,updated_at=UTC_TIMESTAMP()",[$r['id'],$r['generation']]);return $r;
+            });
+            if(!$job)break;
+            $id=(int)$job['id'];$gen=(int)$job['generation'];$attempt=(int)$job['attempts']+1;
+            $ok=$s->transaction(function()use($s,$id,$gen,$attempt,$config,$connector){
+                $mark=function(string $state,?string $code=null,?string $next=null)use($s,$id,$gen){$s->run('UPDATE delivery_transmissions SET state=?,error_code=?,next_attempt_at=?,updated_at=UTC_TIMESTAMP() WHERE job_id=? AND generation=?',[$state,$code,$next,$id,$gen]);};
+                $current=$s->one('SELECT generation,state FROM delivery_jobs WHERE organization_id=? AND id=?',[$s->org,$id]);
+                if(!$s->enabled('reminders')||!$current||(int)$current['generation']!==$gen||$current['state']!=='pending'){$mark('superseded');return false;}
+                try{
+                    $r=$this->job($id);if(($r['kind']==='cancellation'&&$r['status']!=='cancelled')||($r['kind']!=='cancellation'&&($r['status']!=='booked'||$r['starts_at']<=gmdate('Y-m-d H:i:s')))){$mark('superseded');return false;}
+                    SmtpProbe::deliver($config,$this->render($r),hash('sha256',self::identity($s,(int)$r['booking_id']).':'.$r['kind'].':'.$gen),$connector);
+                    $mark('sent');$s->run('UPDATE delivery_jobs SET processed_at=UTC_TIMESTAMP() WHERE id=? AND generation=?',[$id,$gen]);$s->audit('job.smtp_accepted','delivery_job',$id);return true;
+                }catch(SmtpFailure $e){
+                    $code=$e->getMessage();$unknown=$code==='acceptance_unknown';$retry=!$unknown&&$attempt<3&&in_array($code,['connection_failed','response_unavailable','write_failed','command_rejected_421','command_rejected_450','command_rejected_451','command_rejected_452'],true);
+                    $mark($unknown?'unknown':($retry?'retry':'failed'),preg_match('/^[a-z0-9_]{1,40}$/D',$code)?$code:'smtp_failed',$retry?gmdate('Y-m-d H:i:s',time()+60*(2**($attempt-1))):null);return false;
+                }catch(\Throwable){$mark('unknown','dispatch_unverified');return false;}
+            });if($ok)$sent++;
+        }return $sent;
     }
     public function retry(int $id):void {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');

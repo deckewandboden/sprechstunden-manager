@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,PortalStore,WorkerMonitor,GraphAvailability,OpenSessionAttendance,Migrator};
+use SprechstundenManager\{Config,PortalStore,WorkerMonitor,GraphAvailability,OpenSessionAttendance,Migrator,DeliveryQueue,SmtpProbe,GraphCalendarWriter,OpenSessionGraphSync};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/Config.php';
 require dirname(__DIR__).'/app/PortalStore.php';
@@ -18,9 +18,19 @@ try {
     $store=new PortalStore($db,(int)$ids[0]);
     $failed=false;
     try{
-        $count=(new WorkerMonitor($store))->run('cron');
-        echo $store->enabled('reminders')?'Test jobs: '.$count.PHP_EOL:"Reminders disabled\n";
+        if(SmtpProbe::deliverySettings($cfg)){
+            $sent=(new DeliveryQueue($store))->dispatch($cfg);echo 'SMTP accepted: '.$sent.PHP_EOL;
+        }else{
+            $count=(new WorkerMonitor($store))->run('cron');
+            echo $store->enabled('reminders')?'Test jobs: '.$count.PHP_EOL:"Reminders disabled\n";
+        }
     }catch(Throwable $e){fwrite(STDERR,"Reminder processing failed\n");$failed=true;}
+    try{
+        if(GraphCalendarWriter::enabled($cfg)){
+            $graphResult=(new OpenSessionGraphSync($store,new GraphCalendarWriter($cfg)))->run();
+            echo 'Graph: '.$graphResult['synced'].' synchronized, '.$graphResult['deleted'].' removed, '.$graphResult['failed']." unconfirmed\n";
+        }
+    }catch(Throwable $e){fwrite(STDERR,"Graph synchronization failed\n");$failed=true;}
     try{
         $archive=new PortalStore($db,(int)$ids[0],null,GraphAvailability::forPortal($cfg),$path);
         $result=(new OpenSessionAttendance($archive))->run();

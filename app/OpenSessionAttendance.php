@@ -73,7 +73,7 @@ final class OpenSessionAttendance {
     private function prepare(int $id,bool $auto):?array{
         $s=$this->s;
         if(!$this->available()||($auto&&!$this->enabled()))throw new PortalDenied('Archivierung nicht verfügbar.');
-        $r=$this->target($id);$cfg=OpenSessionPlans::config($r);$state=$this->state($id);
+        $r=$this->target($id);$cfg=OpenSessionPlans::config($r);$cfg['link']=OpenSessionGraphSync::link($s,$id,$cfg);$state=$this->state($id);
         if($auto&&($state['state']==='deleted'||$this->imported($id)||($state['next_attempt_at']!==null&&$state['next_attempt_at']>gmdate('Y-m-d H:i:s'))))return null;
         if($cfg['format']==='onsite'||$cfg['link']==='')throw new \InvalidArgumentException('Kein Teams-Link für diesen Termin vorhanden.');
         $mapping=$s->graph?->attendanceIdentity((int)$r['advisor_id']);
@@ -100,8 +100,8 @@ final class OpenSessionAttendance {
         try{return $s->transaction(function()use($id,$s,$r,$cfg,$report,$rows,$snapshot,$auto){
             if(!$this->unchanged($id,$snapshot,$auto))throw new \InvalidArgumentException('Termin oder Archivierungsstatus wurde zwischenzeitlich geändert. Bitte erneut abrufen.');
             $a=PortalStore::utc($report['start']);$b=PortalStore::utc($report['end']);
-            foreach($s->rows("SELECT p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$b,$a]) as $other)
-                if(OpenSessionPlans::config($other)['link']===$cfg['link'])throw new \InvalidArgumentException('Der Bericht überlappt mehrere Termine desselben Teams-Links. Keine automatische Zuordnung.');
+            foreach($s->rows("SELECT o.id occurrence_id,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$b,$a]) as $other)
+                if(OpenSessionGraphSync::link($s,(int)$other['occurrence_id'],OpenSessionPlans::config($other))===$cfg['link'])throw new \InvalidArgumentException('Der Bericht überlappt mehrere Termine desselben Teams-Links. Keine automatische Zuordnung.');
             $existing=$s->one('SELECT occurrence_id,report_key FROM open_session_reports WHERE occurrence_id=? OR report_key=?',[$id,$report['key']]);
             if($existing&&((int)$existing['occurrence_id']!==$id||$existing['report_key']!==$report['key']))throw new \InvalidArgumentException('Der Bericht ist einem anderen Termin zugeordnet oder hat sich geändert. Keine automatische Überschreibung.');
             $s->run('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,UTC_TIMESTAMP(),?,?) ON DUPLICATE KEY UPDATE received_at=VALUES(received_at),meeting_start=VALUES(meeting_start),meeting_end=VALUES(meeting_end)',[$id,$report['key'],$a,$b]);
@@ -130,7 +130,7 @@ final class OpenSessionAttendance {
             foreach($s->rows('SELECT DISTINCT advisor_id FROM open_session_plans WHERE organization_id=?',[$s->org]) as $a)
                 if($s->graph?->attendanceIdentity((int)$a['advisor_id'])!==null)$advisors[]=(int)$a['advisor_id'];
             if($advisors){
-                $sql="SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR (a.state='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link'))<>'' AND p.advisor_id IN (".implode(',',array_fill(0,count($advisors),'?')).") ORDER BY (o.ends_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY) DESC,COALESCE(a.next_attempt_at,o.ends_at),o.id LIMIT 10";
+                $sql="SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR (a.state='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND (JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link'))<>'' OR EXISTS(SELECT 1 FROM open_session_graph_events g WHERE g.occurrence_id=o.id AND g.state='synced' AND g.join_url<>'')) AND p.advisor_id IN (".implode(',',array_fill(0,count($advisors),'?')).") ORDER BY (o.ends_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY) DESC,COALESCE(a.next_attempt_at,o.ends_at),o.id LIMIT 10";
                 $deadline=microtime(true)+45;
                 foreach($s->rows($sql,[$s->org,...$advisors]) as $r){
                     if(microtime(true)>$deadline)break;
