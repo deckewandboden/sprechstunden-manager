@@ -7,7 +7,7 @@ o = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx),
 def call(path="", data=None):
     url=path if path.startswith("http:") else base+path
     try:
-        with o.open(url, urllib.parse.urlencode(data).encode() if data is not None else None, timeout=30) as r:
+        with o.open(url, urllib.parse.urlencode(data,doseq=True).encode() if data is not None else None, timeout=30) as r:
             return r.status,r.read().decode(),r.headers
     except urllib.error.HTTPError as e:
         return e.code,e.read().decode(),e.headers
@@ -37,7 +37,7 @@ status,html,headers=call(data={"csrf":csrf(html),"action":"login","email":"apach
 ck(status==200 and "Dashboard" in html,"admin logged in over real TLS")
 status,html,_=call("?page=modules")
 ck(status==200,"module management available")
-status,html,_=call(data={"csrf":csrf(html),"action":"module_toggle","module":"consultations","enabled":"1"})
+status,html,_=call(data={"csrf":csrf(html),"action":"modules","modules[]":["consultations"]})
 ck(status==200,"consultations enabled")
 for path in ("?page=sessions","?page=types","?page=landing","?page=profiles","?page=portal_design","?page=account","?page=modules"):
     ck(call(path)[0]==200,path+" renders")

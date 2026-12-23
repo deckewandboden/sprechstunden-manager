@@ -56,6 +56,10 @@ try {
  (new GroupRegistration($s))->attendance($bid,$oid,'present');
  ck($groups->manage($mb)['attendance']==='present'&&$groups->manage($mb)['join']==='','manual attendance stored after event, link expired');
  ck(str_contains((new GroupRegistration($s))->adminTable($oid),'Teilgenommen'),'attendance rendered for administrator');
+ $report=new SprechstundenManager\Reporting($s);$reportData=$report->data(['year'=>'all'])['sessions'];
+ ck($reportData['registration_meetings'][0]['present']===1&&$reportData['total']['participations']===0,'manual attendance reported separately without duplicate Teams counts');
+ ck(str_contains($report->csv('groups',['year'=>'all']),'b@example.invalid'),'group participant CSV with attendance');
+
  $plan2=$plans->save(0,$type,$page,$fields,'planned');$oid2=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan2])['id'];
  $groups->request($page,$oid2,'c@example.invalid','C');$groups->request($page,$oid2,'d@example.invalid','D');$i=count($channels);ck($out->dispatch($cfg,$connector)===2,'new group confirmation mail');
  $md=$groups->confirm($channels[$i+1]->token('confirm'));ck($groups->manage($md)['status']==='waiting','new waiting guest');

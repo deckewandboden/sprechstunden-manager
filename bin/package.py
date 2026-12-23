@@ -19,6 +19,10 @@ with ZipFile(output,"w",compression=ZIP_DEFLATED) as z:
         if not p.is_file(): raise RuntimeError(f"Missing package file: {p}")
         info=ZipInfo(p.relative_to(root).as_posix(),(2026,12,16,0,0,0))
         info.compress_type=ZIP_DEFLATED
+        info.create_system=3
+        # Runtime and public assets must be readable by the webserver after a normal UNIX unzip.
+        # No configuration, login keys, user uploads or secrets are in the archive.
+        info.external_attr=(0o100644 << 16)
         z.writestr(info,p.read_bytes())
 with ZipFile(output) as z:
     if z.testzip() is not None: raise RuntimeError("Archive corrupt")

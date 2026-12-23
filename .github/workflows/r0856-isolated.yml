@@ -254,7 +254,7 @@ jobs:
           sudo unzip -q dist/*.zip -d /var/www/sm-isolated
           sudo chown -R www-data:www-data /var/www/sm-isolated/private
           sudo chmod 700 /var/www/sm-isolated/private
-          sudo openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' -keyout /etc/ssl/private/sm-test.key -out /etc/ssl/certs/sm-test.crt
+          sudo openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' -addext 'basicConstraints=critical,CA:FALSE' -keyout /etc/ssl/private/sm-test.key -out /etc/ssl/certs/sm-test.crt
           sudo tee /etc/apache2/sites-available/sm-isolated.conf > /dev/null <<'CONF'
           Listen 127.0.0.1:9443 https
           Listen 127.0.0.1:9080
@@ -283,7 +283,7 @@ jobs:
           python3 tests/apache_webspace.py
           sudo -u www-data /usr/bin/php8.3 /var/www/sm-isolated/bin/process-jobs.php
           sudo test -f /var/www/sm-isolated/private/config.json
-          sudo test "$(stat -c '%a' /var/www/sm-isolated/private/config.json)" = 600
+          sudo test "$(sudo stat -c '%a' /var/www/sm-isolated/private/config.json)" = 600
       - name: Apache error log
         if: always()
         run: sudo tail -100 /var/log/apache2/error.log
