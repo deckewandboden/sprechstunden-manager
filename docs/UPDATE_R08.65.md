@@ -34,4 +34,4 @@ Zugang weiterhin sperren und Cron stoppen. **Vorherige Dateien UND die vor dem U
 
 ## R08.65
 
-Benutzerverwaltung: direkte Bearbeitung von Kontodaten, Rollen, Profilbildern, öffentlichen Beraterprofilen und administrativer Graph-Zuordnung. Eigenes Konto ist direkt erreichbar; Selbst-Löschen und Selbst-Entzug der Administratorrolle bleiben gesperrt. Farbvorlagen werden beim ersten Speichern, Umbenennen, Duplizieren oder Löschen als eigenständige Datensätze initialisiert; vorhandene Profile und aktives Unternehmensdesign bleiben unverändert. Kein zusätzliches Datenbankschema-Update erforderlich.
+Benutzerverwaltung: direkte Bearbeitung von Kontodaten, Rollen, Profilbildern, öffentlichen Beraterprofilen und administrativer Graph-Zuordnung. Eigenes Konto ist direkt erreichbar; Selbst-Löschen und Selbst-Entzug der Administratorrolle bleiben gesperrt. Farbvorlagen werden beim ersten Speichern, Übernehmen, Umbenennen, Duplizieren oder Löschen als eigenständige Datensätze initialisiert; vorhandene Profile und aktives Unternehmensdesign bleiben unverändert. Kein zusätzliches Datenbankschema-Update erforderlich.

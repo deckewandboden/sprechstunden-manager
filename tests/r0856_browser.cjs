@@ -116,6 +116,8 @@ await check('User management: own and other accounts, identity, roles, images, p
  await create.locator('input[name=name]').fill('CI Benutzer neu');
  await create.locator('input[name=email]').fill('browser-crud@example.invalid');
  await create.locator('select[name=role]').selectOption('advisor');
+ await create.locator('input[name=password]').fill('kurz');
+ assert.match(await create.locator('[data-password-error]').innerText(),/14–72/);
  await create.locator('input[name=password]').fill('CI-browser-password-123!');
  await create.locator('input[name=confirm_password]').fill('CI-browser-password-123!');
  await create.getByRole('button',{name:'Speichern',exact:true}).click();
@@ -138,6 +140,17 @@ await check('User management: own and other accounts, identity, roles, images, p
  assert.equal(await graph.locator('input[name=return_page]').inputValue(),'users');
  assert.equal(await graph.locator('input[name="mailboxes['+id+']"]').count(),1);
  assert.equal(await graph.locator('input[name=client_secret]').inputValue(),'');
+ // Reject a malformed configuration locally; never send a live Microsoft request.
+ await graph.locator('input[name=connection_name]').fill('CI invalid connection');
+ await graph.locator('input[name=tenant_id]').fill('invalid-tenant');
+ await graph.locator('input[name=client_id]').fill('invalid-client');
+ await graph.locator('input[name=client_secret]').fill('test-secret-not-to-be-displayed');
+ await graph.locator('input[name=confirm]').check();
+ await graph.getByRole('button',{name:'Verbindung prüfen und speichern'}).click();
+ assert.equal(await graph.locator('input[name=return_advisor]').inputValue(),id);
+ assert.equal(await graph.locator('input[name=client_secret]').inputValue(),'');
+ assert.equal(await page.getByText('test-secret-not-to-be-displayed',{exact:true}).count(),0);
+
  const pic=page.locator('form.image-upload-form:has(input[name=kind][value=internal_avatar])');
  const bytes=Buffer.from((await fs.readFile('tests/reference_logo.webp.b64','utf8')).trim(),'base64');
  await pic.locator('input[type=file]').setInputFiles({name:'portrait.webp',mimeType:'image/webp',buffer:bytes});
@@ -151,6 +164,18 @@ await check('User management: own and other accounts, identity, roles, images, p
  const row=page.locator('tbody tr').filter({hasText:'browser-crud@example.invalid'});
  assert.match(await row.innerText(),/CI Benutzer geändert/);
  assert.match(await row.innerText(),/Berater/);
+ const other=await browser.newPage();
+ await other.goto(base);await other.locator('input[name=email]').fill('browser-crud@example.invalid');await other.locator('input[name=password]').fill('CI-browser-password-123!');await other.locator('form:has(input[name=action][value=login]) button.save').click();
+ await other.locator('.app-shell').waitFor();
+ assert.equal((await other.goto(base+'?page=users&edit='+f.admin)).status(),403);
+ await other.goto(base+'?page=account&section=profile');
+ assert.equal(await other.locator('form:has(input[name=action][value=personal_name]) input[name=name]').inputValue(),'CI Benutzer geändert');
+ await other.close();
+ await row.getByRole('button',{name:'Deaktivieren',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
+ await row.getByRole('link',{name:'Bearbeiten'}).click();
+ assert(await page.locator('form:has(input[name=action][value=profile_user])').isVisible());
+ assert(await page.getByText('Zur Postfachzuordnung das Benutzerkonto zuerst aktivieren.').isVisible());
+ await page.goto(base+'?page=users');await row.getByRole('button',{name:'Aktivieren',exact:true}).click();
  await row.getByRole('button',{name:'Löschen',exact:true}).click();
  await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
@@ -165,15 +190,17 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  await form.getByRole('button',{name:'Farbprofil speichern',exact:true}).click();
  const row=page.locator('tbody tr').filter({hasText:'CI Browser Palette'});
  await row.getByRole('link',{name:'Bearbeiten'}).click();
- await form.locator('input[name=portal_light_primary]').fill('#225588');
+ await form.locator('input[name=portal_light_primary]+button.sm-color-trigger').click();
+ await page.locator('.sm-picker .cp-palette button[aria-label="#9254d4"]').click();
+ await page.locator('.sm-picker').getByRole('button',{name:'Farbe übernehmen'}).click();
  await form.getByRole('button',{name:'Farbprofil speichern',exact:true}).click();
  await row.getByRole('link',{name:'Bearbeiten'}).click();
- assert.equal(await form.locator('input[name=portal_light_primary]').inputValue(),'#225588');
+ assert.equal(await form.locator('input[name=portal_light_primary]').inputValue(),'#9254d4');
  await page.goto(base+'?page=portal_design');await row.getByRole('button',{name:'Übernehmen'}).click();
  await row.getByRole('button',{name:'Löschen',exact:true}).click();
  await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
- await page.goto(base+'?page=portal_design&edit=active');assert.equal(await form.locator('input[name=portal_light_primary]').inputValue(),'#225588');
+ await page.goto(base+'?page=portal_design&edit=active');assert.equal(await form.locator('input[name=portal_light_primary]').inputValue(),'#9254d4');
  await page.goto(base+'?page=portal_design');await preset.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await preset.waitFor({state:'detached'});
  await page.reload();assert.equal(await preset.count(),0);
 });

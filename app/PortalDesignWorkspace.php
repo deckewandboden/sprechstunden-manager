@@ -22,7 +22,7 @@ final class PortalDesignWorkspace {
         $this->s->requireRole('administrator');$profiles=$this->profiles();if($selected!==''&&!isset($profiles[$selected]))throw new \InvalidArgumentException('Farbprofil nicht gefunden.');$d=$selected!==''?$profiles[$selected]:$this->values();
         if(!$edit&&$selected===''){
             $rows=[['Unternehmensdesign',V::badge('Aktiv'),'<a class="button" href="?page=portal_design&amp;edit=active">Bearbeiten</a>']];
-            foreach($profiles as $name=>$values){$rows[]=[V::e($name),V::badge('Gespeichert'),V::form('portal_design_save','','Löschen',['operation'=>'delete','selected_profile'=>$name],true,'Farbprofil „'.$name.'“ löschen? Das bereits aktive Unternehmensdesign bleibt unverändert.').V::form('portal_design_save','','Übernehmen',['operation'=>'activate','selected_profile'=>$name]).'<a class="button" href="?page=portal_design&amp;edit=profile&amp;profile='.rawurlencode($name).'">Bearbeiten</a>'];}
+            foreach($profiles as $name=>$values){$rows[]=[V::e($name),V::badge('Gespeichert'),V::form('portal_design_save','','Löschen',['operation'=>'delete','selected_profile'=>$name],true,'Farbprofil „'.$name.'“ löschen? Das bereits aktive Unternehmensdesign bleibt unverändert.').V::form('portal_design_save','','Übernehmen',['operation'=>'activate','selected_profile'=>$name]).'<a class="button" href="?page=portal_design&amp;edit=profile&amp;profile='.rawurlencode((string)$name).'">Bearbeiten</a>'];}
             return V::panel('Unternehmensdesign und Farbprofile','<p>Farbprofile sind gespeicherte Vorlagen. Übernehmen kopiert das gewählte Profil in das aktive Unternehmensdesign. Löschen entfernt ausschließlich die Vorlage.</p>'.V::table(['Farbprofil','Status','Aktionen'],$rows));
         }
         $h='';
@@ -54,6 +54,7 @@ final class PortalDesignWorkspace {
             $op=$f['operation']??'';
             if(!in_array($op,['save','profile','delete','rename','duplicate','activate'],true))throw new \InvalidArgumentException('Ungültige Aktion.');
             $profiles=$this->profiles();
+            if(in_array($op,['activate','save'],true)&&!$s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,self::INITIALIZED])){$s->setting(self::KEY,json_encode($profiles,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));$s->setting(self::INITIALIZED,'1');}
             if($op==='activate'){$name=$f['selected_profile']??'';if(!is_string($name)||!isset($profiles[$name]))throw new \InvalidArgumentException('Profil nicht gefunden.');ThemeDesigner::persistGlobal($s,ThemeDesign::validated(array_replace(ThemeDesigner::global($s),$profiles[$name])));$s->audit('theme.portal_profile_activated','organization',$s->org);return;}
             if($op==='delete'){$name=$f['selected_profile']??'';if(!is_string($name)||!isset($profiles[$name]))throw new \InvalidArgumentException('Profil nicht gefunden.');unset($profiles[$name]);}
             else {
