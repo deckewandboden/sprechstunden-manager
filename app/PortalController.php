@@ -50,7 +50,7 @@ final class PortalController {
     public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
     public function nav():array {
         $groups=['Arbeitsbereich'=>['dashboard','sessions','bookings','calendar','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','topics','landing','profiles','organization','portal_design','configuration','users','modules','reminders','integrations','audit'],'Konto'=>['account']];
-        $out=[];foreach($groups as $g=>$pages)foreach($pages as $p)if($this->allowed($p))$out[$g][$p]=self::PAGES[$p][0];return $out;
+        $out=[];foreach($groups as $g=>$pages)foreach($pages as $p)if($this->allowed($p)||($p==='reports'&&$this->s->role('administrator')&&empty($this->s->user['mfa_setup_required'])))$out[$g][$p]=self::PAGES[$p][0];return $out;
     }
     private static function plain(array $r):array{return array_map([V::class,'e'],array_values($r));}
     private function list(string $caption,array $headers,array $rows):string{return V::panel($caption,V::table($headers,$rows));}
@@ -65,7 +65,11 @@ final class PortalController {
         return $counts;
     }
     public function page(string $p,string $message='',bool $error=false,array $filters=[]):string {
-        $this->guard($p);$s=$this->s;$org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
+        $s=$this->s;
+        if($p==='reports'&&!$s->enabled('reports')&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])){
+            return V::shell('Auswertungen',V::panel('Auswertungen aktivieren','<p>Das Modul ist derzeit nicht aktiv. Nach der Aktivierung stehen die gespeicherten Sprechstunden- und Anwesenheitsdaten wieder zur Verfügung. Benötigte Module werden mit aktiviert.</p>',V::form('module_toggle','','Auswertungen aktivieren',['module'=>'reports','enabled'=>1,'return_report'=>1])),$s,$this->nav(),$p,$message,$error);
+        }
+        $this->guard($p);$org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
         $h=match($p){
             'dashboard'=>$this->dashboard($p),
             'reports'=>(new Reporting($s))->render($filters),
@@ -438,7 +442,7 @@ final class PortalController {
         $eyebrow='';
         if(isset($d['open'])&&in_array('appointment',LandingSections::get($d),true)){
             $o=$d['open'];$weekday=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][(int)(new \DateTimeImmutable($o['first']))->format('N')-1];
-            $eyebrow=($o['repeat']==='weekly'?'Jeden '.$weekday:'Einmaliger Termin').' · '.($o['format']==='online'?'Online':($o['format']==='hybrid'?'Hybrid':'Vor Ort'));
+            $eyebrow=(match($o['repeat']){'weekly'=>'Jeden '.$weekday,'biweekly'=>'Alle zwei Wochen · '.$weekday,'monthly'=>'Monatlich',default=>'Einmaliger Termin'}).' · '.($o['format']==='online'?'Online':($o['format']==='hybrid'?'Hybrid':'Vor Ort'));
         }
         $title=V::e($d['title']);
         if(preg_match('/^(Offene[rns]?) (.+)$/u',$d['title'],$parts))$title='<span>'.V::e($parts[1]).'</span><span>'.V::e($parts[2]).'</span>';

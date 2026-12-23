@@ -36,8 +36,10 @@ ck(OpenConsultation::next($cfg,$zone,$now('2027-01-04 12:00'))['start']->format(
 ck(OpenConsultation::next($cfg,$zone,$now('2027-02-02'))===null,'past series no next');
 ck(OpenConsultation::validated($s,['enabled'=>'0'])===null,'explicit disable');
 foreach([
- ['first'=>'2027-02-30'],['last'=>'2027-01-01'],['last'=>'2028-01-01'],['end'=>'10:00'],['host'=>(string)$v],['link'=>'https://teams.microsoft.com.evil.invalid/'],['link'=>'https://user@teams.microsoft.com/'],['link'=>'http://teams.microsoft.com/'],['exceptions'=>'2028-01-01'],['repeat'=>'once'],['format'=>'onsite','place'=>'']
+ ['first'=>'2027-02-30'],['last'=>'2027-01-01'],['last'=>'2030-01-01'],['end'=>'10:00'],['host'=>(string)$v],['link'=>'https://teams.microsoft.com.evil.invalid/'],['link'=>'https://user@teams.microsoft.com/'],['link'=>'http://teams.microsoft.com/'],['exceptions'=>'2028-01-01'],['repeat'=>'once'],['format'=>'onsite','place'=>'']
 ] as $i=>$bad)deny(fn()=>OpenConsultation::validated($s,array_replace($fields,$bad)),'invalid schedule '.$i);
+ck(OpenConsultation::seriesDates('2027-01-31','2027-04-30','monthly')===['2027-01-31','2027-02-28','2027-03-31','2027-04-30'],'monthly dates clamp without drift');
+ck(OpenConsultation::seriesDates('2027-01-04','2027-02-01','biweekly')===['2027-01-04','2027-01-18','2027-02-01'],'biweekly dates');
 $single=OpenConsultation::validated($s,array_replace($fields,['last'=>$fields['first'],'repeat'=>'once','exceptions'=>'']));
 ck(OpenConsultation::next($single,$zone,$now('2027-01-05'))===null,'one-time not recurrent');
 $base=['title'=>'Original open page','intro'=>'Reference copy','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment','advisors']];

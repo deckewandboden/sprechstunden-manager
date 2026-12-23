@@ -23,23 +23,35 @@ final class OpenConsultation {
         if(!in_array($host,['teams.microsoft.com','teams.live.com','teams.cloud.microsoft'],true)||parse_url($url,PHP_URL_PORT)!==null||!str_starts_with((string)parse_url($url,PHP_URL_PATH),'/'))throw new \InvalidArgumentException('Bitte einen gültigen Microsoft-Teams-Besprechungslink eingeben.');
         return $url;
     }
+    /** Calendar dates, preserving the original day of month (clamped for short months). */
+    public static function seriesDates(string $first,string $last,string $repeat):array {
+        $first=self::date($first);$last=self::date($last);
+        $a=new \DateTimeImmutable($first,new \DateTimeZone('UTC'));$b=new \DateTimeImmutable($last,new \DateTimeZone('UTC'));
+        if($b<$a||$a->diff($b)->days>730||!in_array($repeat,['once','weekly','biweekly','monthly'],true)||($repeat==='once'&&$first!==$last))throw new \InvalidArgumentException('Einzeltermin: gleiches Datum; Terminserie: maximal 730 Tage.');
+        $dates=[];$day=(int)$a->format('j');
+        for($d=$a;$d<=$b;){
+            $dates[]=$d->format('Y-m-d');if($repeat==='once')break;
+            if($repeat==='monthly'){$m=$d->modify('first day of next month');$d=$m->setDate((int)$m->format('Y'),(int)$m->format('n'),min($day,(int)$m->format('t')));}
+            else $d=$d->modify($repeat==='weekly'?'+7 days':'+14 days');
+        }
+        return $dates;
+    }
     public static function validated(PortalStore $s,array $f):?array {
         if(($f['enabled']??'')!=='1')return null;
         $host=PortalStore::positive($f['host']??'');if(!self::host($s,$host,false))throw new \InvalidArgumentException('Gastgeber nicht verfügbar.');
         foreach(['first','last','start','end','repeat','format','place','link','exceptions'] as $k)if(!is_string($f[$k]??null))throw new \InvalidArgumentException('Ungültige Sprechstundenangabe.');
         $first=self::date($f['first']);$last=self::date($f['last']);$start=$f['start'];$end=$f['end'];
-        $days=(strtotime($last.' UTC')-strtotime($first.' UTC'))/86400;
-        if($days<0||$days>183||!in_array($f['repeat'],['once','weekly'],true)||($f['repeat']==='once'&&$first!==$last))throw new \InvalidArgumentException('Einzeltermin: gleiches Datum; Terminserie: maximal sechs Monate.');
+        $dates=self::seriesDates($first,$last,$f['repeat']);
         foreach([$start,$end] as $t)if(!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$t))throw new \InvalidArgumentException('Ungültige Uhrzeit.');
         if($start>=$end)throw new \InvalidArgumentException('Ende muss nach Beginn liegen.');
         $format=$f['format'];if(!in_array($format,['online','onsite','hybrid'],true))throw new \InvalidArgumentException('Ungültiges Format.');
         $place=PortalStore::text($f['place'],300,$format!=='online');$link=self::url(trim($f['link']));
         if($format==='onsite')$link='';
         if(strlen($f['exceptions'])>2048)throw new \InvalidArgumentException('Zu viele Ausnahmen.');
-        $exceptions=[];foreach(preg_split('/[\s,;]+/',trim($f['exceptions']),-1,PREG_SPLIT_NO_EMPTY) as $x){$x=self::date($x);if($x<$first||$x>$last)throw new \InvalidArgumentException('Ausnahme außerhalb der Serie.');$exceptions[]=$x;}
-        $exceptions=array_values(array_unique($exceptions));if(count($exceptions)>40)throw new \InvalidArgumentException('Maximal 40 Ausnahmen.');
-        $zone=$s->organization()['timezone'];for($d=new \DateTimeImmutable($first,new \DateTimeZone('UTC'));$d->format('Y-m-d')<=$last;$d=$d->modify('+7 days')){
-            $date=$d->format('Y-m-d');if(in_array($date,$exceptions,true))continue;
+        $exceptions=[];foreach(preg_split('/[\s,;]+/',trim($f['exceptions']),-1,PREG_SPLIT_NO_EMPTY) as $x){$x=self::date($x);if(!in_array($x,$dates,true))throw new \InvalidArgumentException('Ausnahme außerhalb der Serie.');$exceptions[]=$x;}
+        $exceptions=array_values(array_unique($exceptions));if(count($exceptions)>=count($dates))throw new \InvalidArgumentException('Mindestens einen Termin auswählen.');
+        $zone=$s->organization()['timezone'];foreach($dates as $date){
+            if(in_array($date,$exceptions,true))continue;
             $a=CalendarRules::local($date,$start,$zone);$b=CalendarRules::local($date,$end,$zone);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Zeitfenster.');
         }
         return compact('host','first','last','start','end','format','place','link','exceptions')+['repeat'=>$f['repeat']];
@@ -48,8 +60,8 @@ final class OpenConsultation {
      * Date comparisons are local; overlap comparisons use absolute instants. */
     public static function occurrences(array $cfg,string $zone):array {
         $items=[];
-        for($d=new \DateTimeImmutable(self::date($cfg['first']),new \DateTimeZone('UTC'));$d->format('Y-m-d')<=self::date($cfg['last']);$d=$d->modify('+7 days')){
-            $date=$d->format('Y-m-d');if(in_array($date,$cfg['exceptions']??[],true))continue;
+        foreach(self::seriesDates($cfg['first'],$cfg['last'],$cfg['repeat']??'weekly') as $date){
+            if(in_array($date,$cfg['exceptions']??[],true))continue;
             $items[]=[CalendarRules::local($date,$cfg['start'],$zone),CalendarRules::local($date,$cfg['end'],$zone)];
             if(($cfg['repeat']??'weekly')==='once')break;
         }
@@ -77,8 +89,7 @@ final class OpenConsultation {
     /** Returns the next non-excluded event, including an event already in progress. */
     public static function next(array $cfg,string $zone,?\DateTimeImmutable $now=null):?array {
         $now=$now??new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
-        for($d=new \DateTimeImmutable($cfg['first'],new \DateTimeZone('UTC'));$d->format('Y-m-d')<=$cfg['last'];$d=$d->modify('+7 days')){
-            $date=$d->format('Y-m-d');
+        foreach(self::seriesDates($cfg['first'],$cfg['last'],$cfg['repeat']??'weekly') as $date){
             if(in_array($date,$cfg['exceptions'],true))continue;
             try{$a=CalendarRules::local($date,$cfg['start'],$zone);$b=CalendarRules::local($date,$cfg['end'],$zone);}catch(\InvalidArgumentException){continue;}
             if($b<=$now)continue;

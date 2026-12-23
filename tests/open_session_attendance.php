@@ -54,6 +54,15 @@ ck($att->fetch((int)$ids[1]['id'])===3,'reused meeting link matched to correct o
 ck($att->fetch((int)$ids[1]['id'])===3,'same report import idempotent');
 $d=$r->data($f)['sessions'];
 ck($d['total']['reports']===2&&$d['total']['missing']===0&&$d['total']['participations']===4&&$d['total']['identified']===1,'distinct email per meeting; repeat guests not merged');
+ck($d['total']['repeat']===1&&$d['total']['unknown']===2,'repeat participants and unidentifiable visits separately counted');
+ck(array_sum(array_column($d['groups']['month'],'sessions'))===2,'monthly session counts');
+$person=array_values(array_filter($d['participants'],fn($p)=>$p['email']==='person@example.invalid'))[0];
+ck(count($person['history'])===2,'individual participant history');
+ck(str_contains($r->render($f+['report_tab'=>'participants','report_person'=>$person['id']]),'Teilnahmeverlauf: CI Participant'),'participant detail accessible');
+$topic=$s->db->prepare('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,1)');$topic->execute([$org,'Attendance subject']);$tid=(int)$s->db->lastInsertId();
+$pid=$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$ids[0]['id']])['plan_id'];$s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$pid,$tid]);
+ck($r->data($f+['topic_filter'=>(string)$tid])['sessions']['total']['past']===1,'session subject filter');
+ck($r->filters(['year'=>'2028'])['from']==='2028-01-01'&&$r->filters(['year'=>'2028'])['until']==='2028-12-31','year filter leap year');
 ck(count($d['participants'])===3,'one recurring identified participant and two anonymous guests');
 ck(!str_contains($r->csv('sessions',$f),'person@example.invalid'),'aggregate export excludes personal attendee data');
 ck((new Reporting($make($v)))->data($f)['sessions']['participants']===[],'viewer sees aggregates only');

@@ -67,7 +67,7 @@ for(const scheme of ['light','dark']){
      }
      for(const form of document.querySelectorAll('.report-filter')){
        const fields=[...form.querySelectorAll('select,.r52-date-display,input[type=date],.report-filter-actions button,.report-filter-actions a')].filter(visible);
-       if(innerWidth>=1366&&fields.length&&Math.max(...fields.map(e=>r(e).bottom))-Math.min(...fields.map(e=>r(e).bottom))>t)out.push('report filter baseline not aligned: '+JSON.stringify(fields.map(e=>[e.className,e.name,r(e).bottom])));
+       if(innerWidth>=1366){const rows=fields.reduce((m,e)=>{const k=Math.round(r(e).top/10)*10;(m[k]??=[]).push(e);return m;},{});for(const row of Object.values(rows))if(Math.max(...row.map(e=>r(e).bottom))-Math.min(...row.map(e=>r(e).bottom))>t)out.push('report filter baseline not aligned');}
        for(const field of fields){const f=r(field),p=r(form);if(f.left<p.left-t||f.right>p.right+t)out.push('report filter overflow');}
      }
      return out;
@@ -326,9 +326,23 @@ await check('Monthly calendar event opens editor',async()=>{
  await page.goto(base+'?page=sessions&month='+f.month);
  const e=page.locator('.month-event').first();await e.click();await page.locator('#session-occurrence-fields').waitFor();assert.match(page.url(),/page=sessions&edit=\d+&occurrence=\d+/);
 });
+await check('Reports are reachable and tabs and year filter work',async()=>{
+ await page.goto(base+'?page=reports');
+ await page.locator('.report-tabs').getByRole('link',{name:'Sprechstunden',exact:true}).click();
+ assert.equal(await page.locator('.report-tabs [aria-current=page]').innerText(),'Sprechstunden');
+ await page.locator('.report-tabs').getByRole('link',{name:'Teilnehmer',exact:true}).click();
+ assert.equal(await page.locator('.report-tabs [aria-current=page]').innerText(),'Teilnehmer');
+ const form=page.locator('.report-filter');await form.locator('select[name=year]').selectOption('2027');
+ assert.equal(await form.locator('input[name=from]').inputValue(),'2027-01-01');
+ assert.equal(await form.locator('input[name=until]').inputValue(),'2027-12-31');
+ await form.getByRole('button',{name:'Filtern',exact:true}).click();
+ assert.match(page.url(),/year=2027/);
+});
 await check('Independent session planning: conflict, input retention, single occurrence move and confirmed deletion',async()=>{
  await page.goto(base+'?page=sessions');await page.getByRole('link',{name:'+ Sprechstunde planen'}).click();
  const form=page.locator('form:has(input[name=action][value=session_save])');
+ assert(await page.locator('#session-plan-dialog').isVisible());
+ assert(await page.locator('#session-plan-dialog').evaluate(x=>x.open));
  await form.locator('select[name=type]').selectOption(String(f.type));await form.locator('select[name=landing_id]').selectOption(String(f.published));
  await form.locator('select[name=open_host]').selectOption(String(f.admin));
  assert.equal(await form.locator('select[name=open_repeat]').inputValue(),'once');
@@ -489,7 +503,7 @@ await check('Graph navigation: empty state, new, cancel, existing connection, in
    assert.match(await editor.innerText(),/Neue Microsoft-Graph-Verbindung anlegen/);
    assert.equal(await editor.locator('input[name=connection_id]').inputValue(),'new');
    assert.equal(await editor.locator('input[name=return_advisor]').inputValue(),String(f.admin));
-   assert.equal(await page.getByRole('button',{name:'Laden',exact:true}).count(),0);
+   assert.equal(await panel.locator('select[name=graph_connection]').count(),0);
    await editor.getByRole('link',{name:'Abbrechen'}).click();
    assert.equal(await editor.count(),0);
  }
@@ -501,8 +515,8 @@ await check('Graph navigation: empty state, new, cancel, existing connection, in
  // Test the rendered UI against persisted synthetic registrations. No real Microsoft endpoint is invoked.
  const configPath='private/config.json', original=await fs.readFile(configPath,'utf8');
  const cfg=JSON.parse(original), a='111111111111111111111111', b='222222222222222222222222';
- const connection=(name,mailboxes)=>({name,readonly_enabled:true,tenant_id:'00000000-0000-0000-0000-000000000001',client_id:'00000000-0000-0000-0000-000000000002',client_secret:'ci-fixture-only-not-a-real-secret',mailboxes,mailbox_users:{},verified_at:'2026-12-01 10:00:00'});
- cfg.graph={readonly_enabled:true,revision:'a'.repeat(32),connections:{[a]:connection('Test-Mandant A',{}),[b]:connection('Test-Mandant B',{})}};
+ const connection=(name,mailboxes)=>({name,readonly_enabled:true,tenant_id:'00000000-0000-0000-0000-000000000001',client_id:'00000000-0000-0000-0000-000000000002',client_secret:'ci-fixture-only-not-a-real-secret',mailboxes,mailbox_users:[],verified_at:'2026-12-01 10:00:00'});
+ cfg.graph={readonly_enabled:true,revision:'a'.repeat(32),connections:{[a]:connection('Test-Mandant A',[]),[b]:connection('Test-Mandant B',[])}};
  try{
    await fs.writeFile(configPath,JSON.stringify(cfg));
    await page.goto(base+'?page=profiles&advisor='+f.admin);
@@ -520,7 +534,7 @@ await check('Graph navigation: empty state, new, cancel, existing connection, in
    assert.equal(await editor.locator('input[name=connection_name]').inputValue(),'Test-Mandant B');
    assert.equal(await editor.locator('input[name=client_secret]').inputValue(),'');
    await editor.getByRole('link',{name:'Abbrechen'}).click();
-   cfg.graph.connections[a].mailboxes[f.admin]='admin-calendar@example.invalid';
+   cfg.graph.connections[a].mailboxes={[f.admin]:'admin-calendar@example.invalid'};
    await fs.writeFile(configPath,JSON.stringify(cfg));
    await page.goto(base+'?page=profiles&advisor='+f.admin);
    assert.match(await panel.innerText(),/admin-calendar@example.invalid/);

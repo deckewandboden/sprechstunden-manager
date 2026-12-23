@@ -77,6 +77,7 @@ denied(fn()=>$r->csv('appointments',$input),'disabled appointment export denied'
 ck(str_contains($r->csv('questions',$input),'Reporting CI'),'independent questions remain');
 $s->setModules(['consultations','contacts','questions']);
 denied(fn()=>$r->data($input),'disabled reports module denied');
+ck(str_contains((new PortalController($s))->page('reports'),'Auswertungen aktivieren'),'admin sees disabled reports activation page');
 $s->setModules(PortalStore::MODULES);
 $m=new WorkerMonitor($s);$cron=new WorkerMonitor($guest);
 denied(fn()=>(new WorkerMonitor($v))->data(),'viewer monitor denied');
