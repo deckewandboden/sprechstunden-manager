@@ -65,3 +65,11 @@ ck($view->freeExcept(2,$when('10:15:00'),$when('10:45:00'),['own-id']),'owned im
 $events[]=$event('foreign-id','busy','10:30:00','11:00:00');
 ck(!$view->freeExcept(2,$when('10:15:00'),$when('10:45:00'),['own-id']),'foreign overlap still blocks');
 ck(!$view->freeExcept(2,$when('10:15:00'),$when('10:25:00'),['different']),'unrelated event not excluded');
+
+// Separate identity check; successful calendar access is not equivalent to directory access.
+$dirCfg=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture','mailboxes'=>[1=>'advisor@example.invalid']];
+$dir=new \SprechstundenManager\GraphAvailability($dirCfg,static function($url){if(str_contains($url,'oauth2'))return ['access_token'=>'fixture'];if(!str_contains($url,'/users/advisor%40example.invalid?%24select='))throw new RuntimeException('Unexpected directory query');return ['id'=>'00000000-0000-0000-0000-000000000003','mail'=>'advisor@example.invalid','userPrincipalName'=>'advisor@example.invalid'];});
+if($dir->directory(1)['mail']!=='advisor@example.invalid')throw new RuntimeException('Directory mismatch');
+$dirFail=new \SprechstundenManager\GraphAvailability($dirCfg,static fn($url)=>str_contains($url,'oauth2')?['access_token'=>'fixture']:['id'=>'00000000-0000-0000-0000-000000000003','mail'=>'foreign@example.invalid','userPrincipalName'=>'advisor@example.invalid']);
+try{$dirFail->directory(1);throw new RuntimeException('Foreign mailbox accepted');}catch(\SprechstundenManager\GraphConnectionError){}
+echo "PASS directory identity and rejection of mismatched mailbox\n";

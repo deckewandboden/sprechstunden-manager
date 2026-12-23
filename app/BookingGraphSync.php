@@ -44,6 +44,7 @@ final class BookingGraphSync {
                 if(!$d&&($current=self::booking($s,$id))&&$current['status']==='booked')return null;
                 if($d&&$row&&$row['state']==='synced'&&$row['payload_hash']===$d['hash']&&$row['mapping_key']===$d['mapping']&&(int)$row['advisor_id']===$d['advisor'])return null;
                 if($row&&$row['state']==='synced'){
+                    $current=self::booking($s,$id);if(!$current||!$this->writer->bookingAllowed((int)$row['advisor_id'],$current['email'])){$this->setState($id,'failed','recipient_not_approved');return null;}
                     if($row['mapping_key']!==$this->writer->identity((int)$row['advisor_id'])){$this->setState($id,'failed','mapping_changed');return null;}
                     // If organizer or online/offline mode changes, remove the old object before creating its successor.
                     $replace=$d&&((int)$row['advisor_id']!==$d['advisor']||$row['mapping_key']!==$d['mapping']||((''!==($row['join_url']??''))!==$d['body']['isOnlineMeeting']));

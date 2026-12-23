@@ -210,6 +210,15 @@ final class GraphAvailability {
         $records=$this->graphCollection($url.'/'.rawurlencode($report).'/attendanceRecords');
         return ['key'=>hash('sha256',$this->config['tenant_id']."\0".$meeting."\0".$report),'start'=>$a,'end'=>$b,'records'=>$records,'mailbox'=>strtolower($this->config['mailboxes'][$advisor])];
     }
+    /** Verify the explicitly assigned directory identity, not a tenant-wide directory dump. */
+    public function directory(int $advisor):array {
+        if($this->configurationError||!$this->mapped($advisor))throw new GraphConnectionError('Postfach nicht zugeordnet.');
+        if($this->aggregate)return $this->delegates[$advisor]->directory($advisor);
+        $user=$this->config['mailbox_users'][$advisor]??$this->config['mailboxes'][$advisor];
+        $r=($this->transport)('https://graph.microsoft.com/v1.0/users/'.rawurlencode($user).'?%24select=id,displayName,userPrincipalName,mail',['Authorization: Bearer '.$this->accessToken(),'Accept: application/json'],'');
+        if(!is_string($r['id']??null)||!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD',$r['id'])||!is_string($r['userPrincipalName']??null)||!is_string($r['mail']??null)||strcasecmp($r['mail'],$this->config['mailboxes'][$advisor])!==0||(strcasecmp($r['id'],$user)!==0&&strcasecmp($r['userPrincipalName'],$user)!==0))throw new GraphConnectionError('Entra-Benutzer und primäre SMTP-Zuordnung stimmen nicht überein.');
+        return ['id'=>$r['id'],'upn'=>$r['userPrincipalName'],'mail'=>$r['mail']];
+    }
     /** Same mapping as writer; no credentials included in the persisted key. */
     public function calendarIdentity(int $advisor):?string {
         if($this->configurationError||!$this->mapped($advisor))return null;

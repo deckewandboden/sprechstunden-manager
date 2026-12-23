@@ -33,6 +33,15 @@ $plans->remove($plan,'cancel_occurrence',$oid);ck($sync->run()['deleted']===1&&$
 $plan=$plans->save(0,$type,$page,array_replace($fields,['start'=>'15:00','end'=>'16:00']),'planned');$oid=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];
 $failedCalls=0;$fail=new OpenSessionGraphSync($worker,new GraphCalendarWriter($config,static function($method,$url)use(&$failedCalls){if(str_contains($url,'oauth2'))return [200,['access_token'=>'fixture-token']];$failedCalls++;throw new GraphConnectionError('unknown');}));
 ck($fail->run()['failed']===1,'ambiguous Graph write recorded');ck($fail->run()['failed']===0&&$failedCalls===1,'ambiguous creation not blindly repeated');
+// Recovery is explicit and read-only; a foreign event ID is rejected.
+$unknown=$s->one('SELECT transaction_id FROM open_session_graph_events WHERE occurrence_id=?',[$oid]);
+$recoveryCalls=[];$readOwned=new GraphCalendarWriter($config,static function($method,$url)use(&$recoveryCalls,$unknown){if(str_contains($url,'oauth2'))return [200,['access_token'=>'fixture-token']];$recoveryCalls[]=$method;$event=str_contains($url,'foreign-id')?'foreign-id':'recovered-id';return [200,['id'=>$event,'transactionId'=>$event==='foreign-id'?'not-owned':$unknown['transaction_id'],'isOnlineMeeting'=>true,'isCancelled'=>false,'attendees'=>[],'onlineMeeting'=>['joinUrl'=>'https://teams.microsoft.com/l/meetup-join/recovered-fixture']]];});
+$recovery=new \SprechstundenManager\GraphRecovery($s,$readOwned);
+try{$recovery->reconcile('open',$oid,'foreign-id',true);throw new RuntimeException('foreign event accepted');}catch(InvalidArgumentException){ck(true,'foreign transaction rejected');}
+ck($s->one('SELECT state FROM open_session_graph_events WHERE occurrence_id=?',[$oid])['state']==='unknown','failed verification preserves uncertainty');
+$recovery->reconcile('open',$oid,'recovered-id',true);
+$recovered=$s->one('SELECT state,event_id,payload_hash FROM open_session_graph_events WHERE occurrence_id=?',[$oid]);
+ck($recovered['state']==='synced'&&$recovered['event_id']==='recovered-id'&&$recovered['payload_hash']===null&&$recoveryCalls===['GET','GET'],'read-only recovery records proven ownership and schedules current-state reconciliation');
 // SMTP: direct fixture records for a dedicated isolated organization.
 final class DispatchChannel implements SmtpChannel{
     public array $writes=[];public function __construct(private array $replies){} public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);}public function write(string $data):void{$this->writes[]=$data;}public function startTls():void{}public function close():void{}

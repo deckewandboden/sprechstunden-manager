@@ -64,7 +64,21 @@ final class GraphSetup {
         catch(\Throwable){throw new \InvalidArgumentException($step.': Prüfung fehlgeschlagen. Konfiguration, Microsoft-Antwort und Verbindung prüfen.');}
         return $count;
     }
+    private function verifyDirectory(array $fields):string {
+        $this->guard();$s=$this->s;$advisor=PortalStore::positive($fields['return_advisor']??null);
+        if(!PortalAuth::rate($s->db,'graph-admin:'.$s->actor(),12,600))throw new PortalDenied('Zu viele Graph-Prüfungen. Bitte später erneut versuchen.');
+        $s->transaction(function()use($s,$advisor){$this->guard();$s->advisor($advisor);});
+        $raw=Config::load($this->path)['graph']??null;
+        if(self::string($fields,'revision')!==self::revision($raw))throw new \InvalidArgumentException('Graph-Konfiguration zwischenzeitlich geändert. Seite neu laden.');
+        $entry=self::connections($raw)[self::string($fields,'connection_id')]??null;
+        if(!$entry||empty($entry['readonly_enabled'])||!isset($entry['mailboxes'][$advisor]))throw new \InvalidArgumentException('Aktive Postfachzuordnung fehlt.');
+        try{$result=(new GraphAvailability($entry,$this->transport))->directory($advisor);}
+        catch(GraphConnectionError $e){throw new \InvalidArgumentException('Entra-Benutzerprüfung fehlgeschlagen. User.Read.All (Anwendung), Administratorzustimmung und die Postfachzuordnung prüfen.');}
+        $s->transaction(function()use($s,$raw,$advisor){$this->guard();$s->advisor($advisor);if((Config::load($this->path)['graph']??null)!==$raw)throw new \InvalidArgumentException('Zuordnung inzwischen geändert.');$s->audit('graph.directory_verified','user',$advisor);});
+        return 'Entra-Benutzer und primäre SMTP-Adresse bestätigt. Objekt-ID: '.$result['id'].' · UPN: '.$result['upn'].'. Kalender- und Teams-Berechtigungen separat prüfen.';
+    }
     public function process(string $action,array $fields):string {
+        if($action==='graph_test_directory')return $this->verifyDirectory($fields);
         if(array_key_exists('connection_id',$fields))return $this->processConnection($action,$fields);
         $this->guard();$s=$this->s;
         if(!in_array($action,['graph_save','graph_test','graph_disable','graph_remove'],true))throw new PortalDenied('Unbekannte Graph-Aktion.');
@@ -173,7 +187,7 @@ final class GraphSetup {
         $context=$inProfile?match($returnPage){'users'=>['page'=>'users','edit'=>$advisor],'account'=>['page'=>'account','section'=>'profile'],default=>['page'=>'profiles','advisor'=>$advisor]}:['page'=>'integrations'];
         $url=static fn(array $extra=[],string $anchor='graph-assignment'):string=>V::e('?'.http_build_query($context+$extra).($inProfile||$anchor==='graph-edit'?'#'.$anchor:''));
         $hidden=['revision'=>$revision]+($inProfile?['return_advisor'=>$advisor,'return_page'=>$returnPage]:[]);
-        $status=V::panel('Verbindungsstatus',($this->s->enabled('integrations')?'<p>Integrationsmodul aktiv.</p>':'<p>Integrationsmodul separat deaktiviert oder Voraussetzung fehlt. Einrichtung und Test sind unabhängig möglich. <a href="?page=modules">Module verwalten</a></p>').'<p>Kalender-Lesezugriff und Teams-Anwesenheitsberichte sind getrennt zu prüfen. Kein Outlook-Schreibzugriff, kein automatisch erzeugter Teams-Link und kein SMTP-Versand.</p>');
+        $status=V::panel('Verbindungsstatus',($this->s->enabled('integrations')?'<p>Integrationsmodul aktiv.</p>':'<p>Integrationsmodul separat deaktiviert oder Voraussetzung fehlt. Einrichtung und Test sind unabhängig möglich. <a href="?page=modules">Module verwalten</a></p>').'<p>Kalender-Lesezugriff und Teams-Anwesenheitsberichte sind getrennt zu prüfen. Outlook-Schreibzugriffe und Teams-Einladungen werden nur nach gesonderter Betreiberfreigabe durch den Hintergrunddienst verarbeitet. E-Mail-Versand separat konfigurieren.</p>');
         $newLink='<a class="button" href="'.$url(['graph_connection'=>'new'],'graph-edit').'">+ Verbindung anlegen</a>';
         $assigned='';foreach($entries as $id=>$entry)if($advisor&&isset($entry['mailboxes'][$advisor])){$assigned=(string)$id;break;}
         $h='';
@@ -184,6 +198,7 @@ final class GraphSetup {
                 $isAssigned=$assigned===(string)$id;$active=!empty($entry['readonly_enabled']);
                 if($assigned!==''&&!$isAssigned)continue;
                 $actions='';
+                if($isAssigned&&$active)$actions.=V::form('graph_test_directory','','Entra prüfen',$hidden+['connection_id'=>$id]);
                 if($isAssigned)$actions.=V::form('graph_unassign','','Zuordnung entfernen',$hidden+['connection_id'=>$id,'confirm'=>'1'],true,'Postfachzuordnung dieses Beraters entfernen? Die gemeinsame Graph-Verbindung und andere Berater bleiben erhalten.');
                 if($active)$actions.='<a class="button" href="'.$url(['graph_connection'=>$id],'graph-edit').'">'.($isAssigned?'Bearbeiten':'Zuordnen').'</a>';
                 else $actions.='<a class="button" href="?page=integrations&amp;graph_connection='.V::e($id).'#graph-edit">Verbindung aktivieren</a>';

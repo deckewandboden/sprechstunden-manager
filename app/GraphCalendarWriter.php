@@ -71,6 +71,20 @@ final class GraphCalendarWriter {
         if($status!==($method==='POST'?201:200))throw GraphAvailability::httpFailure(false,$status,$payload);
         return $payload;
     }
+    /** Read an explicitly identified event; never search or expose another person's calendar details. */
+    public function inspectOwned(int $advisor,string $event,string $transaction,bool $known):?array {
+        $a=$this->accounts[$advisor]??throw new GraphConnectionError('Kein freigegebenes Postfach.');
+        if($event===''||strlen($event)>1024||preg_match('/[\x00-\x20\x7f]/',$event))throw new \InvalidArgumentException('Ungültige Microsoft-Termin-ID.');
+        $url='https://graph.microsoft.com/v1.0/users/'.rawurlencode($a['user']).'/events/'.rawurlencode($event).'?%24select=id,transactionId,isOnlineMeeting,onlineMeeting,isCancelled,attendees';
+        [$status,$payload]=($this->transport)('GET',$url,['Authorization: Bearer '.$this->token($a),'Accept: application/json','Prefer: IdType="ImmutableId"'],'');
+        if($status===404&&$known&&($payload['error']['code']??'')==='ErrorItemNotFound')return null;
+        if($status!==200)throw GraphAvailability::httpFailure(false,$status,$payload);
+        if(($payload['id']??null)!==$event||!is_string($payload['transactionId']??null)||!hash_equals($transaction,$payload['transactionId'])||!is_bool($payload['isOnlineMeeting']??null)||!is_bool($payload['isCancelled']??null))throw new GraphConnectionError('Eigentum des Microsoft-Termins nicht eindeutig bestätigt.');
+        if($payload['isCancelled'])throw new GraphConnectionError('Microsoft-Termin ist als abgesagt markiert.');
+        if(!is_array($payload['attendees']??null)||!array_is_list($payload['attendees']))throw new GraphConnectionError('Teilnehmer nicht prüfbar.');
+        if($payload['attendees'])$this->authorizeAttendee($advisor,$payload);
+        return self::result($payload,$payload['isOnlineMeeting']);
+    }
     public static function payload(string $name,string $start,string $end,string $place,bool $online):array {
         $a=PortalStore::fromUtc($start);$b=PortalStore::fromUtc($end);if($a>=$b)throw new \InvalidArgumentException('Ungültiger Termin.');
         $fmt=static fn($d)=>['dateTime'=>$d->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];

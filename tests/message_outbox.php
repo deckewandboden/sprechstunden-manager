@@ -20,7 +20,7 @@ try{
 $s=new PortalStore($db,$org,$user,null,$path);$public=new PortalStore($db,$org,null,null,$path);$out=new MessageOutbox($public);
 $s->setModules(PortalStore::MODULES);
 $type=ConsultationTypes::create($db,$org,'Mail CI',30);
-$s->saveLanding($type,['title'=>'Mail CI','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true);
+$page=$s->saveLanding($type,['title'=>'Mail CI','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true);
 $consent=new ReminderConsent($public);$token=$consent->request($type,$email,'CI recipient');
 $r=$s->one("SELECT * FROM message_outbox WHERE organization_id=? AND kind='consent_confirm'",[$org]);
 ck($r&&$r['state']==='queued'&&!str_contains($r['sealed_body'],$token),'confirmation queued encrypted');
@@ -29,6 +29,15 @@ $revoke=$consent->confirm($token);
 ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'withdrawal link email accepted');
 ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'no duplicate delivery');
 $consent->revoke($revoke);ck(!$s->one('SELECT m.subscription_id FROM subscription_mail_tokens m JOIN reminder_subscriptions r ON r.id=m.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=?',[$org]),'withdrawal removes encrypted capability');
+// A scheduled open session creates a single announcement inside its 24-hour window.
+(new PortalController($s))->act('advisor_grant',['id'=>(string)$admin]);$s->user['roles']=PortalAuth::roles($db,$admin);
+(new PortalController($s))->act('profile',['id'=>(string)$admin,'name'=>'CI Gastgeber','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$start=(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->modify('+2 hours');$start=$start->setTime((int)$start->format('H'),0);if($start->format('H')==='23')$start=$start->modify('+1 hour');$end=$start->modify('+30 minutes');
+$plan=(new OpenSessionPlans($s))->save(0,$type,$page,['host'=>(string)$admin,'first'=>$start->format('Y-m-d'),'last'=>$start->format('Y-m-d'),'start'=>$start->format('H:i'),'end'=>$end->format('H:i'),'repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>''],'planned');
+$token=$consent->request($type,$email,'CI recipient');ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'new consent mail accepted');
+$revoke=$consent->confirm($token);ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===2,'confirmation and scheduled announcement accepted');
+ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'announcement deduplicated');
+$consent->revoke($revoke);
 $templates=new MailTemplates($s);$templates->save('question_reply','CI {{betreff}}',"Hallo,\n{{inhalt}}\nCI Organisation");
 $custom=$templates->apply('question_reply',new MailMessage($email,'Test','Text'));
 ck($custom->subject==='CI Test'&&str_contains($custom->text,'Text'),'template preserves operation content');
@@ -50,6 +59,11 @@ ck(count($s->rows("SELECT id FROM message_outbox WHERE organization_id=? AND kin
 ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'recovery mail accepted');
 $recover->requestEmail('absent@example.invalid');
 ck(count($s->rows("SELECT id FROM message_outbox WHERE organization_id=? AND kind='password_reset'",[$org]))===1,'unknown recovery account ignored');
+$w->answer($q,'Definitively rejected',true);$w->send($q);
+ck($out->dispatch($cfg,fn()=>new NotificationChannel(['220 ready','250 STARTTLS','454 unavailable']))===0,'definite SMTP rejection recorded');
+$failed=$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND state='failed' AND sealed_body IS NOT NULL",[$org]);
+ck((bool)$failed,'failed payload encrypted for explicit retry');(new MessageOutbox($s))->retry((int)$failed['id']);
+ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'manual retry accepted');
 $w->answer($q,'Ambiguous delivery',true);$w->send($q);
 ck($out->dispatch($cfg,fn()=>new NotificationChannel(array_slice($reply,0,8)))===0,'unknown delivery not accepted');
 ck((bool)$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND state='unknown' AND sealed_body IS NULL",[$org]),'unknown outcome retained without token or payload');

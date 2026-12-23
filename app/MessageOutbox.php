@@ -83,11 +83,28 @@ final class MessageOutbox {
         if($r['kind']!=='announcement'||!$s->enabled('consultations'))return false;
         return (bool)$s->one("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN landing_page_records l ON l.id=p.page_id AND l.published_json IS NOT NULL JOIN consultation_types t ON t.id=p.type_id AND t.active=1 JOIN users u ON u.id=p.advisor_id AND u.active=1 WHERE p.organization_id=? AND p.type_id=? AND p.status='planned' AND o.id=? AND o.starts_at=? AND o.cancelled=0 AND o.starts_at>UTC_TIMESTAMP() AND o.starts_at<=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[$s->org,$sub['type_id'],$r['occurrence_id'],$r['occurrence_start']]);
     }
+    /** Only definitively rejected messages are eligible for an explicit new attempt. */
+    public function retry(int $id):void {
+        $s=$this->s;$s->requireRole('administrator');
+        $s->transaction(function()use($s,$id){
+            $r=$s->one("SELECT * FROM message_outbox WHERE organization_id=? AND id=? AND state='failed' AND sealed_body IS NOT NULL",[$s->org,$id]);
+            if(!$r||!$this->configured()||!$this->valid($r))throw new \InvalidArgumentException('Nachricht ist nicht mehr aktuell oder der Versand nicht freigegeben.');
+            $s->run("UPDATE message_outbox SET state='queued',error_code=NULL,updated_at=UTC_TIMESTAMP() WHERE id=?",[$id]);$s->audit('message.retry','message',$id);
+        });
+    }
+    public function cancel(int $id):void {
+        $s=$this->s;$s->requireRole('administrator');
+        $s->transaction(function()use($s,$id){
+            if(!$s->run("UPDATE message_outbox SET state='superseded',sealed_body=NULL,error_code=NULL,updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND id=? AND state IN ('queued','failed')",[$s->org,$id]))throw new \InvalidArgumentException('Nachricht kann nicht mehr verworfen werden.');
+            $s->audit('message.cancelled','message',$id);
+        });
+    }
     public function dispatch(array $cfg,?callable $connector=null,int $limit=40):int {
         $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Versanddienst.');
         if(!$this->configured()||!self::base($cfg))return 0;
         $this->scheduleAnnouncements();
         $s->transaction(fn()=>$s->run("UPDATE message_outbox SET state='unknown',sealed_body=NULL,error_code='acceptance_unknown',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND state='sending' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]));
+        $s->transaction(function()use($s){foreach($s->rows("SELECT * FROM message_outbox WHERE organization_id=? AND state='failed' AND sealed_body IS NOT NULL ORDER BY id LIMIT 200",[$s->org]) as $r)if(!$this->valid($r))$s->run("UPDATE message_outbox SET state='superseded',sealed_body=NULL,updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);});
         $sent=0;$limit=max(1,min(100,$limit));
         foreach($s->rows("SELECT id FROM message_outbox WHERE organization_id=? AND state='queued' ORDER BY id LIMIT ".$limit,[$s->org]) as $item){
             $id=(int)$item['id'];
@@ -102,7 +119,7 @@ final class MessageOutbox {
                     catch(SmtpFailure $e){$code=$e->getMessage();$state=$code==='acceptance_unknown'?'unknown':'failed';}
                     catch(\Throwable){$code='delivery_error';$state='unknown';}
                 }
-                $s->run('UPDATE message_outbox SET state=?,error_code=?,sealed_body=NULL,updated_at=UTC_TIMESTAMP() WHERE id=?',[$state,$code,$id]);
+                $s->run('UPDATE message_outbox SET state=?,error_code=?,sealed_body=?,updated_at=UTC_TIMESTAMP() WHERE id=?',[$state,$code,$state==='failed'?$r['sealed_body']:null,$id]);
                 return $state==='sent'?1:0;
             });
         }
