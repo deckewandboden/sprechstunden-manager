@@ -123,16 +123,15 @@ jobs:
         uses: dev-proxy-tools/actions/setup@v1
         with:
           config-file: tests/devproxy/devproxyrc.json
-          auto-record: false
+          auto-record: 'false'
           log-file: devproxy-graph.log
       - name: Native TLS verified Graph cURL regression
         env:
           SM_GRAPH_MOCK_ONLY: '1'
-          https_proxy: ${{ steps.proxy.outputs.proxy-url }}
-          HTTPS_PROXY: ${{ steps.proxy.outputs.proxy-url }}
-          no_proxy: ''
-          NO_PROXY: ''
+          SM_PROXY_URL: ${{ steps.proxy.outputs.proxy-url }}
         run: |
+          export https_proxy="$SM_PROXY_URL" HTTPS_PROXY="$SM_PROXY_URL"
+          unset no_proxy NO_PROXY
           php -l tests/graph_devproxy.php
           php -d curl.cainfo=/etc/ssl/certs/ca-certificates.crt tests/graph_devproxy.php
       - uses: actions/upload-artifact@v4
