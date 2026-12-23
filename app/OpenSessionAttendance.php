@@ -15,7 +15,18 @@ final class OpenSessionAttendance {
             $name=$r['identity']['displayName']??'';if(!is_string($name))$name='';
             $name=mb_substr(trim($name),0,190);if($name==='')$name=$email?:'Nicht identifizierter Gast';
             $key=hash('sha256',$r['id']);
-            $value=['key'=>$key,'participant'=>$email!==''?hash('sha256',$email):null,'name'=>$name,'email'=>$email?:null,'seconds'=>$r['totalAttendanceInSeconds']];
+            $intervals=$r['attendanceIntervals']??[];if(!is_array($intervals)||!array_is_list($intervals)||count($intervals)>10000)throw new \InvalidArgumentException('Ungültige Microsoft-Anwesenheitsintervalle.');
+            $first=null;$last=null;$cleanIntervals=[];
+            foreach($intervals as $interval){
+                if(!is_array($interval))throw new \InvalidArgumentException('Ungültiges Microsoft-Anwesenheitsintervall.');
+                $join=$interval['joinDateTime']??null;$leave=$interval['leaveDateTime']??null;$duration=$interval['durationInSeconds']??null;
+                if(($join!==null&&!is_string($join))||($leave!==null&&!is_string($leave))||!is_int($duration)||$duration<0||$duration>604800)throw new \InvalidArgumentException('Ungültiges Microsoft-Anwesenheitsintervall.');
+                $a=$join!==null?PortalStore::utc(GraphAvailability::attendanceTime($join)):null;$b=$leave!==null?PortalStore::utc(GraphAvailability::attendanceTime($leave)):null;
+                if($a!==null&&$b!==null&&$b<$a)throw new \InvalidArgumentException('Ungültiges Microsoft-Anwesenheitsintervall.');
+                if($a!==null&&($first===null||$a<$first))$first=$a;if($b!==null&&($last===null||$b>$last))$last=$b;
+                $cleanIntervals[]=['join'=>$a,'leave'=>$b,'seconds'=>$duration];
+            }
+            $value=['key'=>$key,'participant'=>$email!==''?hash('sha256',$email):null,'name'=>$name,'email'=>$email?:null,'seconds'=>$r['totalAttendanceInSeconds'],'first'=>$first,'last'=>$last,'intervals'=>$cleanIntervals];
             if(isset($out[$key])&&$out[$key]!==$value)throw new \InvalidArgumentException('Microsoft liefert widersprüchliche Teilnehmerdaten.');
             $out[$key]=$value;
         }
@@ -95,7 +106,7 @@ final class OpenSessionAttendance {
             if($existing&&((int)$existing['occurrence_id']!==$id||$existing['report_key']!==$report['key']))throw new \InvalidArgumentException('Der Bericht ist einem anderen Termin zugeordnet oder hat sich geändert. Keine automatische Überschreibung.');
             $s->run('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,UTC_TIMESTAMP(),?,?) ON DUPLICATE KEY UPDATE received_at=VALUES(received_at),meeting_start=VALUES(meeting_start),meeting_end=VALUES(meeting_end)',[$id,$report['key'],$a,$b]);
             $s->run('DELETE FROM open_session_attendees WHERE occurrence_id=?',[$id]);
-            foreach($rows as $p)$s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,?,?,?,?)',[$id,$p['key'],$p['participant'],$p['name'],$p['email'],$p['seconds']]);
+            foreach($rows as $p)$s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)',[$id,$p['key'],$p['participant'],$p['name'],$p['email'],$p['seconds'],$p['first'],$p['last'],json_encode($p['intervals'],JSON_THROW_ON_ERROR)]);
             $this->mark($id,'imported');
             $s->audit('open_session.attendance_imported','open_session_occurrence',$id);return count($rows);
         });}catch(\InvalidArgumentException $e){if(!$auto)throw $e;$this->retry($id,$snapshot,'assignment_conflict');return null;}

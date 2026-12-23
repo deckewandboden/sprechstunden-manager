@@ -24,6 +24,7 @@ $ids=$s->rows('SELECT o.id,o.starts_at,o.ends_at FROM open_session_occurrences o
 $reportFor=fn($i)=>['id'=>'report-'.$i,'meetingStartDateTime'=>PortalStore::fromUtc($ids[$i]['starts_at'])->format(DATE_ATOM),'meetingEndDateTime'=>PortalStore::fromUtc($ids[$i]['ends_at'])->format(DATE_ATOM)];
 $reports=[$reportFor(0),$reportFor(1)];
 $records=[['id'=>'organizer','role'=>'Organizer','emailAddress'=>'host@example.invalid','identity'=>['displayName'=>'Host'],'totalAttendanceInSeconds'=>3600],['id'=>'visitor','role'=>'Attendee','emailAddress'=>'person@example.invalid','identity'=>['displayName'=>'CI Participant'],'totalAttendanceInSeconds'=>1200],['id'=>'anonymous','role'=>'Attendee','emailAddress'=>'','identity'=>['displayName'=>'Guest'],'totalAttendanceInSeconds'=>600],['id'=>'duplicate','role'=>'Attendee','emailAddress'=>'PERSON@example.invalid','identity'=>['displayName'=>'CI Participant'],'totalAttendanceInSeconds'=>400]];
+$records[1]['attendanceIntervals']=[['joinDateTime'=>$reports[0]['meetingStartDateTime'],'leaveDateTime'=>PortalStore::fromUtc($ids[0]['starts_at'])->modify('+20 minutes')->format(DATE_ATOM),'durationInSeconds'=>1200]];
 $config=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture-only','mailboxes'=>[$a=>'host@example.invalid'],'mailbox_users'=>[$a=>'00000000-0000-0000-0000-000000000003']];
 $requests=[];$ambiguous=false;$evil=false;
 $s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$requests,$reports,$records,&$ambiguous,&$evil){
@@ -50,6 +51,8 @@ deny(fn()=>$strictDates->attendance($a,$link,new DateTimeImmutable('2027-01-02')
 $ambiguous=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'ambiguous overlapping reports fail closed');$ambiguous=false;
 $evil=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'foreign pagination denied');$evil=false;
 ck($att->fetch((int)$ids[0]['id'])===3,'organizer excluded from report');
+$interval=$s->one('SELECT first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? AND record_key=?',[$ids[0]['id'],hash('sha256','visitor')]);
+ck($interval['first_join_at']===$ids[0]['starts_at']&&count(json_decode($interval['intervals_json'],true))===1,'actual Microsoft attendance interval archived');
 ck($att->fetch((int)$ids[1]['id'])===3,'reused meeting link matched to correct occurrence');
 ck($att->fetch((int)$ids[1]['id'])===3,'same report import idempotent');
 $d=$r->data($f)['sessions'];

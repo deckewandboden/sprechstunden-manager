@@ -183,7 +183,7 @@ jobs:
           cp -a tests "$old/tests"
           cp -a tests "$new/tests"
           # Exact previously shipped migration prefix. Existing data fixture has R08.56/58 schema.
-          rm "$old/database/migrations/020_open_session_plans.sql" "$old/database/migrations/021_open_session_attendance.sql" "$old/database/migrations/022_attendance_archive.sql"
+          rm "$old/database/migrations/020_open_session_plans.sql" "$old/database/migrations/021_open_session_attendance.sql" "$old/database/migrations/022_attendance_archive.sql" "$old/database/migrations/023_attendance_intervals.sql"
           touch "$old/public/assets/old-stale.js" "$old/public/old-stale.php"
           php "$old/tests/upgrade_release.php" seed
           sudo mariadb-dump --single-transaction sm_upgrade_test > /tmp/sm-upgrade-backup.sql

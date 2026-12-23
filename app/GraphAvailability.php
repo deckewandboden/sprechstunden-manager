@@ -178,7 +178,7 @@ final class GraphAvailability {
         }
         throw new GraphConnectionError('Microsoft-Anwesenheitsbericht ist nicht vollständig abrufbar.');
     }
-    private static function attendanceTime(string $value):\DateTimeImmutable {
+    public static function attendanceTime(string $value):\DateTimeImmutable {
         if(!preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,7})?(?:Z|[+-]([0-9]{2}):([0-9]{2}))$/D',$value,$m)
           ||!checkdate((int)$m[2],(int)$m[3],(int)$m[1])||(int)$m[4]>23||(int)$m[5]>59||(int)$m[6]>59
           ||(isset($m[7])&&((int)$m[7]>14||(int)$m[8]>59||((int)$m[7]===14&&(int)$m[8]!==0))))throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');

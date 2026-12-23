@@ -1,0 +1,4 @@
+ALTER TABLE open_session_attendees
+ ADD COLUMN IF NOT EXISTS first_join_at DATETIME NULL,
+ ADD COLUMN IF NOT EXISTS last_leave_at DATETIME NULL,
+ ADD COLUMN IF NOT EXISTS intervals_json LONGTEXT NULL;

@@ -216,9 +216,10 @@ await check('Module deletion, cancellation, catalog and reactivation',async()=>{
  await page.goto(base+'?page=modules');const row=page.locator('tbody tr').filter({hasText:'Auswertungen'});
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen',exact:true}).click();assert(await page.locator('.record-confirm-dialog').getByText(/Fach- und Konfigurationsdaten/).isVisible());await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
- assert.equal((await page.goto(base+'?page=reports')).status(),403);
+ assert.equal((await page.goto(base+'?page=reports')).status(),200);
+ assert(await page.getByRole('button',{name:'Auswertungen hinzufügen'}).isVisible());
  await page.goto(base+'?page=modules');await page.getByRole('link',{name:'+ Modul hinzufügen'}).click();await row.getByRole('button',{name:'Hinzufügen'}).click();await row.getByText('Inaktiv',{exact:true}).first().waitFor();
- await row.getByRole('button',{name:'Aktivieren'}).click();await row.getByText('Aktiv',{exact:true}).waitFor();assert.equal((await page.goto(base+'?page=reports')).status(),200);
+ await page.goto(base+'?page=reports');await page.getByRole('button',{name:'Auswertungen aktivieren'}).click();await page.locator('.report-tabs').waitFor();assert.match(page.url(),/page=reports/);
 });
 await check('Advisor invalid password stays on separate form; create, edit, publish, disable, enable, delete',async()=>{
  await page.goto(base+'?page=profiles');
@@ -346,6 +347,17 @@ await check('Independent session planning: conflict, input retention, single occ
  await form.locator('select[name=type]').selectOption(String(f.type));await form.locator('select[name=landing_id]').selectOption(String(f.published));
  await form.locator('select[name=open_host]').selectOption(String(f.admin));
  assert.equal(await form.locator('select[name=open_repeat]').inputValue(),'once');
+ const startDate=f.date.split('-').reverse().join('.');
+ await form.locator('label:has(input[name=open_first]) .r52-date-display').fill(startDate);
+ await form.locator('select[name=open_repeat]').selectOption('biweekly');
+ const endDate=new Date(f.date+'T00:00:00Z');endDate.setUTCDate(endDate.getUTCDate()+28);
+ await form.locator('label:has(input[name=open_last]) .r52-date-display').fill(endDate.toISOString().slice(0,10).split('-').reverse().join('.'));
+ assert.equal(await form.locator('[data-plan-date]').count(),3);
+ await form.locator('[data-plan-date]').last().uncheck();
+ assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),endDate.toISOString().slice(0,10));
+ await form.locator('select[name=open_repeat]').selectOption('once');
+ assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),'');
+
  const date=f.date.split('-').reverse().join('.');
  await form.locator('label:has(input[name=open_first]) .r52-date-display').fill(date);
  await form.locator('input[name=open_start]').fill('11:00');await form.locator('input[name=open_end]').fill('12:00');
@@ -356,7 +368,7 @@ await check('Independent session planning: conflict, input retention, single occ
  await form.locator('input[name=open_start]').fill('12:00');await form.locator('input[name=open_end]').fill('13:00');await form.getByRole('button',{name:'Speichern',exact:true}).click();
  const row=page.locator('tbody tr').filter({hasText:'12:00 – 13:00 Uhr'});await row.waitFor();await row.getByRole('link',{name:'Bearbeiten'}).click();
  const edit=page.locator('form:has(input[name=action][value=session_move])');await edit.locator('input[name=start]').fill('13:00');await edit.locator('input[name=end]').fill('14:00');await edit.getByRole('button',{name:'Einzeltermin speichern'}).click();
- await page.getByText(/13:00 – 14:00/).waitFor();await page.getByRole('link',{name:'Zurück zur Übersicht'}).click();
+ await page.locator('#session-occurrence-fields').getByText(/13:00 – 14:00/).waitFor();await page.locator('#session-plan-dialog').getByRole('link',{name:'Zurück zur Übersicht'}).click();
  const changed=page.locator('tbody tr').filter({hasText:'13:00 – 14:00 Uhr'});await changed.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await changed.isVisible());
  await changed.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await changed.waitFor({state:'detached'});
 });

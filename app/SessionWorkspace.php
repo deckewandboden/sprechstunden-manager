@@ -27,6 +27,9 @@ final class SessionWorkspace {
         }
         return $out;
     }
+    private function planningDialog(string $title,string $editor):string{
+        return $this->render(false).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">'.V::e($title).'</h2><a class="button cancel" href="?page=sessions" aria-label="Schließen">×</a></header><div class="plan-errors"></div>'.$editor.'</dialog>';
+    }
     public function page(bool $mine,array $filters):string {
         $s=$this->s;$edit=$filters['edit']??'';
         if($edit==='')return $this->render($mine,is_string($filters['month']??null)?$filters['month']:'');
@@ -78,26 +81,30 @@ final class SessionWorkspace {
             $detail=V::panel('Einzeltermin bearbeiten','<div id="session-occurrence-fields">'.$summary.'</div>',$series);
             if(isset($report)&&$report){
                 $seen=[];$attendees=[];
-                foreach($s->rows('SELECT record_key,participant_key,display_name,email FROM open_session_attendees WHERE occurrence_id=? ORDER BY display_name,record_key',[$oid]) as $at){
+                foreach($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$oid]) as $at){
                     $key=$at['participant_key']??('anon:'.$at['record_key']);if(isset($seen[$key]))continue;$seen[$key]=true;
-                    $attendees[]=[V::e($at['display_name']),V::e($at['email']??'Nicht identifizierbar')];
+                    $fmt=fn($v)=>$v===null?'–':PortalStore::fromUtc($v)->setTimezone($zone)->format('d.m.Y H:i:s');
+                    $attendees[]=[V::e($at['display_name']),V::e($at['email']??'Nicht identifizierbar'),V::e($fmt($at['first_join_at'])),V::e($fmt($at['last_leave_at'])),V::e(round((int)$at['seconds_attended']/60,1))];
                 }
-                $detail.=V::panel('Teilnehmer dieser Sprechstunde',V::table(['Name','E-Mail'],$attendees));
+                $detail.=V::panel('Teilnehmer dieser Sprechstunde',V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees));
             }
-            return $detail;
+            return $this->planningDialog('Sprechstunde bearbeiten',$detail.'<div class="actions"><a class="button cancel" href="?page=sessions">Zurück zur Übersicht</a></div>');
         }
         $past=$r&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]);$individual=$r&&(!empty($cfg['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND individually_edited=1 LIMIT 1',[$id]));
-        if(!$types||!$pages)return V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>');
+        if(!$types||!$pages)return $this->planningDialog('Sprechstunde planen',V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>'));
         $selected=$r?array_map('intval',array_column($s->rows('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$id]),'topic_id')):[];
         if(is_array($posted))$selected=is_array($posted['topics']??null)?array_map('intval',array_filter($posted['topics'],'is_string')):[];
         $topicFields='';foreach($s->rows('SELECT id,name FROM consultation_topics WHERE organization_id=? AND active=1 ORDER BY name',[$s->org]) as $t)$topicFields.='<label class="check"><input type="checkbox" name="topics[]" value="'.(int)$t['id'].'"'.(in_array((int)$t['id'],$selected,true)?' checked':'').'> '.V::e($t['name']).'</label>';
         $v=static fn($k,$default='')=>(string)($cfg[$k]??$default);
         $today=(new \DateTimeImmutable('tomorrow',new \DateTimeZone($s->organization()['timezone'])))->format('Y-m-d');
         $fields='<input type="hidden" name="open_enabled" value="1"><fieldset class="plan-group"><legend>Zuordnung</legend><div class="theme-field-grid">'.V::select('type','Sprechstundentyp',[''=>'Bitte auswählen']+$types,$type).V::select('landing_id','Landingpage',[''=>'Bitte auswählen']+$pages,$page).V::select('open_host','Berater / Gastgeber',[''=>'Bitte auswählen']+OpenConsultation::hosts($s),$v('host')).V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$status).'</div>'.($topicFields?'<div class="plan-topic-list"><strong>Beratungsthemen (optional)</strong>'.$topicFields.'</div>':'').'</fieldset>';
-        $fields.='<fieldset class="plan-group"><legend>Termin &amp; Wiederholung</legend><div class="theme-field-grid">'.V::field('open_first','Datum / erster Termin',$v('first',$today),'date').V::select('open_repeat','Wiederholung',['once'=>'Einmalig','weekly'=>'Wöchentlich','biweekly'=>'Alle zwei Wochen','monthly'=>'Monatlich'],$v('repeat','once')).V::field('open_start','Beginn',$v('start','11:00'),'time').V::field('open_end','Ende',$v('end','12:00'),'time').V::field('open_last','Letzter Termin spätestens am',$v('last',$today),'date').'</div><input type="hidden" name="open_exceptions" value="'.V::e(implode("\n",$cfg['exceptions']??[])).'"><div class="session-plan-preview" aria-live="polite"></div></fieldset>';
+        $zone=new \DateTimeZone($s->organization()['timezone']);$reservations=[];
+        foreach($s->rows("SELECT p.advisor_id,p.page_id,o.starts_at,o.ends_at FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.id<>? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() ORDER BY o.starts_at LIMIT 10000",[$s->org,$id]) as $res)$reservations[]=['host'=>(int)$res['advisor_id'],'page'=>(int)$res['page_id'],'start'=>PortalStore::fromUtc($res['starts_at'])->setTimezone($zone)->format('Y-m-d H:i'),'end'=>PortalStore::fromUtc($res['ends_at'])->setTimezone($zone)->format('Y-m-d H:i')];
+        $previewData=V::e(json_encode($reservations,JSON_THROW_ON_ERROR));
+        $fields.='<fieldset class="plan-group"><legend>Termin &amp; Wiederholung</legend><div class="theme-field-grid">'.V::field('open_first','Datum / erster Termin',$v('first',$today),'date').V::select('open_repeat','Wiederholung',['once'=>'Einmalig','weekly'=>'Wöchentlich','biweekly'=>'Alle zwei Wochen','monthly'=>'Monatlich'],$v('repeat','once')).V::field('open_start','Beginn',$v('start','11:00'),'time').V::field('open_end','Ende',$v('end','12:00'),'time').V::field('open_last','Letzter Termin spätestens am',$v('last',$today),'date').'</div><input type="hidden" name="open_exceptions" value="'.V::e(implode("\n",$cfg['exceptions']??[])).'"><div class="session-plan-preview" data-reservations="'.$previewData.'" aria-live="polite"></div></fieldset>';
         $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).V::field('open_place','Veranstaltungsort',$v('place'),'text',false).V::field('open_link','Teams-Link (optional)',$v('link'),'url',false).'</div></fieldset>';
         $editor=($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten. Zukünftige Termine können unten abgesagt werden.</p>':V::editorForm('sessions','session_save',$fields,'Speichern',['id'=>$id]);
-        $h=$id?V::panel('Sprechstunde bearbeiten',$editor):$this->render(false).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">Sprechstunde planen</h2><a class="button cancel" href="?page=sessions" aria-label="Schließen">×</a></header><div class="plan-errors"></div>'.$editor.'</dialog>';
+        $h=$editor;
         if($id){
             $rows=[];
             foreach($s->rows('SELECT id,local_date,starts_at,ends_at,cancelled FROM open_session_occurrences WHERE plan_id=? ORDER BY starts_at',[$id]) as $o){
@@ -105,7 +112,7 @@ final class SessionWorkspace {
             }
             $h.=V::panel('Einzeltermine',V::table(['Datum','Status','Aktionen'],$rows),V::form('session_cancel','','Zukünftige Termine absagen',['id'=>$id],true).(!$past?V::form('session_delete','','Löschen',['id'=>$id],true):''));
         }
-        return $h;
+        return $this->planningDialog($id?'Sprechstunde bearbeiten':'Sprechstunde planen',$h);
     }
     public function render(bool $mine=false,string $month='',string $route=''):string {
         $s=$this->s;$zone=new \DateTimeZone($s->organization()['timezone']);$events=$this->events($mine);

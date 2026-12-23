@@ -67,7 +67,9 @@ final class PortalController {
     public function page(string $p,string $message='',bool $error=false,array $filters=[]):string {
         $s=$this->s;
         if($p==='reports'&&!$s->enabled('reports')&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])){
-            return V::shell('Auswertungen',V::panel('Auswertungen aktivieren','<p>Das Modul ist derzeit nicht aktiv. Nach der Aktivierung stehen die gespeicherten Sprechstunden- und Anwesenheitsdaten wieder zur Verfügung. Benötigte Module werden mit aktiviert.</p>',V::form('module_toggle','','Auswertungen aktivieren',['module'=>'reports','enabled'=>1,'return_report'=>1])),$s,$this->nav(),$p,$message,$error);
+            $installed=$s->one("SELECT module_code FROM organization_modules WHERE organization_id=? AND module_code='reports'",[$s->org]);
+            $action=$installed?V::form('module_toggle','','Auswertungen aktivieren',['module'=>'reports','enabled'=>1,'return_report'=>1]):V::form('module_add','','Auswertungen hinzufügen',['module'=>'reports','return_report'=>1]);
+            return V::shell('Auswertungen',V::panel('Auswertungen aktivieren','<p>Das Modul ist derzeit nicht aktiv. Nach der Aktivierung stehen die gespeicherten Sprechstunden- und Anwesenheitsdaten wieder zur Verfügung. Benötigte Module werden mit aktiviert.</p>',$action),$s,$this->nav(),$p,$message,$error);
         }
         $this->guard($p);$org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
         $h=match($p){
