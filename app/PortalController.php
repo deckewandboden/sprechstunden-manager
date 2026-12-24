@@ -496,9 +496,9 @@ final class PortalController {
                 if($preview&&!$profiles)$h.=V::panel('Ihr Ansprechpartner','<p>Den gewünschten Gastgeber und öffentlichen Avatar im Profil hinterlegen.</p>');
             }elseif($section==='bookings'&&($preview||$type)&&($designer||($s->enabled('appointments')&&$s->enabled('calendar')&&$s->enabled('contacts')))){
                 if($preview){$h.=V::panel('Persönlichen Beratungstermin vereinbaren','<fieldset disabled class="landing-preview-fields">'.V::select('slot','Verfügbare Termine',[0=>'Termin auswählen']).$contact.'<button class="landing-cta">Bestätigungslink anfordern</button></fieldset>');continue;}
-                if(!(new MessageOutbox($s))->configured()){$h.=V::panel('Persönlichen Beratungstermin vereinbaren','<p>Die Online-Buchung ist noch nicht freigegeben. Bitte wenden Sie sich an die Organisation.</p>');continue;}
-                $options=[];foreach($s->publicSlots($type) as $r)$options[$r['id']]=$s->display($r['starts_at']).' – '.$r['advisor'];
                 $p=(new BookingPolicy($s))->get($type);$info='<p class="muted">Buchbar bis zu '.(int)$p['horizon_days'].' Tage im Voraus'.($p['lead_hours']?', mindestens '.(int)$p['lead_hours'].' Stunden Vorlauf':'').'.</p>';
+                if(!(new MessageOutbox($s))->configured()){$h.=V::panel('Persönlichen Beratungstermin vereinbaren',$info.'<p>Die Online-Buchung ist noch nicht freigegeben. Bitte wenden Sie sich an die Organisation.</p>');continue;}
+                $options=[];foreach($s->publicSlots($type) as $r)$options[$r['id']]=$s->display($r['starts_at']).' – '.$r['advisor'];
                 $h.=V::panel('Persönlichen Beratungstermin vereinbaren',$info.($options?V::form('public_book',V::select('slot','Verfügbare Termine ('.$s->organization()['timezone'].')',$options).$contact,'Bestätigungslink anfordern',['type'=>$pageId,'offer_type'=>$type]):'<p>Derzeit keine freien Termine.</p>'));
             }elseif($section==='reminders'&&($preview||$type)&&($designer||$s->enabled('reminders'))){
                 if($preview){$h.=V::panel('Erinnern Sie mich an die Sprechstunde','<fieldset disabled class="landing-preview-fields">'.$contact.'<button class="landing-cta">Einwilligung anfragen</button></fieldset>');continue;}
