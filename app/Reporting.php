@@ -85,7 +85,7 @@ final class Reporting {
                     $state=$reg['status']==='pending'&&$reg['verify_until']<=gmdate('Y-m-d H:i:s')?'expired':$reg['status'];
                     $registered[$state]++;
                     if($status==='Abgelaufen'&&$state==='confirmed')$registered[$reg['attendance']]++;
-                    if($s->role('administrator')&&$reg['verified_at'])$registrationPeople[]=['date'=>$r['local_date'],'plan'=>(int)$r['plan_id'],'id'=>$id,'type'=>$r['type_name'],'name'=>$reg['display_name'],'email'=>$reg['email'],'status'=>GroupRegistration::label($state),'attendance'=>$reg['attendance'],'contact'=>(int)$reg['contact_id']];
+                    if($s->role('administrator')&&$reg['verified_at']&&!str_ends_with($reg['email'],'@privacy.invalid'))$registrationPeople[]=['date'=>$r['local_date'],'plan'=>(int)$r['plan_id'],'id'=>$id,'type'=>$r['type_name'],'name'=>$reg['display_name'],'email'=>$reg['email'],'status'=>GroupRegistration::label($state),'attendance'=>$reg['attendance'],'contact'=>(int)$reg['contact_id']];
                 }
                 $registrationMeetings[]=['date'=>$r['local_date'],'plan'=>(int)$r['plan_id'],'id'=>$id,'type'=>$r['type_name'],'capacity'=>$capacity]+$registered;
             }
@@ -98,7 +98,7 @@ final class Reporting {
                         $pk=$at['participant_key'];$key=$pk??('anon:'.$at['record_key']);
                         if(isset($keys[$key]))continue;$keys[$key]=true;
                         if($pk!==null){$known[$pk]=($known[$pk]??0)+1;$identifiedKeys[$pk]=true;}else $tot['unknown']++;
-                        if($s->role('administrator')){
+                        if($s->role('administrator')&&!($pk===null&&$at['email']===null&&$at['display_name']==='Anonymisierte Teilnahme'&&(int)$at['seconds_attended']===0)){
                             $identity=$pk??('anon:'.$id.':'.$at['record_key']);
                             $persons[$identity]??=['id'=>hash('sha256',$identity),'name'=>$at['display_name'],'email'=>$at['email'],'visits'=>0,'seconds'=>0,'events'=>[],'history'=>[]];
                             $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['events'][]=$r['local_date'].' · '.$r['type_name'];$persons[$identity]['history'][]=['date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];

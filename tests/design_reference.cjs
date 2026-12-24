@@ -29,7 +29,7 @@ const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{
    for(const [r,a] of Object.entries(pairs)){
      const id=w+'-'+r.replaceAll('/','-');
      try{
-       await ref.goto('file://'+file+'#'+r);await ref.evaluate(()=>{readRoute();render();});await ref.locator('.page-heading h1').first().waitFor({state:'visible',timeout:3000});
+       await ref.goto('file://'+file+'#'+r);await ref.evaluate(()=>{readRoute();render();document.querySelectorAll(".dn-demo").forEach(e=>e.style.display="none");});await ref.locator('.page-heading h1').first().waitFor({state:'visible',timeout:3000});
        const res=await actual.goto(base+'?page='+a);assert.equal(res.status(),200);await actual.locator('.app-shell').waitFor({timeout:4000});
        const m=await measurements(ref,0),n=await measurements(actual,1),diffs=[];
        for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
@@ -47,7 +47,7 @@ const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{
  assert.equal(await actual.locator('input[name=days_contacts]').inputValue(),'30');
  await actual.locator('input[name=days_contacts]').fill('0');await actual.locator('form:has(input[name=action][value=privacy_save]) button').first().click();
  const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; large portrait replaced for transfer; seed data differs',exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['hours','absences','organization-calendar','system-views','my-hours','my-absences','reports/person/p1','reports/session/6','landing-preview/1/original','landing-preview/1/public','questions/1','settings'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],results};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; large portrait replaced for transfer; demo-only banner excluded from production comparison; seed data differs',exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['hours','absences','organization-calendar','system-views','my-hours','my-absences','reports/person/p1','reports/session/6','landing-preview/1/original','landing-preview/1/public','questions/1','settings'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],results};
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');

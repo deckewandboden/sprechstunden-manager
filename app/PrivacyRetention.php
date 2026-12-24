@@ -120,7 +120,7 @@ final class PrivacyRetention {
         return ['plan'=>$plan,'blocked'=>$blocked,'digest'=>hash('sha256',serialize([$p,$plan,$blocked]))];
     }
     public function preview():array {
-        $this->s->requireRole('administrator');return $this->s->transaction(fn()=>$this->collect());
+        $this->s->requireRole('administrator');return $this->s->db->inTransaction()?$this->collect():$this->s->transaction(fn()=>$this->collect());
     }
     private function surrogate():int {
         $s=$this->s;$r=$s->one('SELECT contact_id FROM privacy_history_contacts WHERE organization_id=?',[$s->org]);
@@ -151,7 +151,7 @@ final class PrivacyRetention {
             $s->run('UPDATE bookings SET contact_id=? WHERE id=? AND contact_id=?',[$history,$bid,$id]);
         }
         foreach($d['questions'] as $q){$qid=(int)$q['id'];$s->run('DELETE FROM question_notes WHERE question_id=?',[$qid]);$s->run('DELETE FROM question_answers WHERE question_id=?',[$qid]);$s->run("UPDATE questions SET contact_id=?,subject='Bereinigt',body='Bereinigt' WHERE id=? AND organization_id=?",[$history,$qid,$s->org]);}
-        foreach($d['groups'] as $g)$s->run("UPDATE group_registrations SET contact_id=NULL,email=?,display_name='Anonymisierte Anmeldung',verify_hash=NULL,verify_until=NULL,manage_hash=NULL,hold_seat=0,privacy_url='' WHERE id=?",['group-'.bin2hex(random_bytes(16)).'@privacy.invalid',$g['id']]);
+        foreach($d['groups'] as $g)$s->run("UPDATE group_registrations SET contact_id=NULL,email=?,display_name='Anonymisierte Anmeldung',status=IF(status='pending','expired',status),verify_hash=NULL,verify_until=NULL,manage_hash=NULL,hold_seat=0,privacy_url='' WHERE id=?",['group-'.bin2hex(random_bytes(16)).'@privacy.invalid',$g['id']]);
         foreach($d['consents'] as $r){$sid=(int)$r['id'];$s->run('DELETE FROM subscription_tokens WHERE subscription_id=?',[$sid]);$s->run('DELETE FROM subscription_mail_tokens WHERE subscription_id=?',[$sid]);$s->run('DELETE FROM reminder_subscriptions WHERE id=?',[$sid]);}
         foreach($d['attendance'] as $a)$this->maskAttendance((int)$a['occurrence_id'],$c['email']);
         foreach($d['messages'] as $m)$this->maskMail((int)$m['id']);

@@ -86,4 +86,8 @@ ck((new PrivacyRetention(new PortalStore($db,$org)))->automatic()===[],'cron dis
 $p->hold('contact',$held,false);$p->save($rules,true);
 ck((new PrivacyRetention(new PortalStore($db,$org)))->automatic()['contacts']===1,'explicit cron enable processes next eligible contact');
 ck(!Contacts::find($db,$org,$held),'released old contact removed');
+$reports=(new \SprechstundenManager\Reporting($s))->data(['year'=>'2020']);
+ck($reports['sessions']['total']['participations']===1,'redacted attendance aggregate remains');
+ck(count($reports['sessions']['participants'])===0&&count($reports['sessions']['registration_people'])===0,'redacted rows not exposed as identifiable personal histories');
+deny(fn()=>(new \SprechstundenManager\GroupRegistration($s))->attendance($group,$oid,'present'),'redacted group person cannot be edited');
 echo "Privacy retention PASS\n";
