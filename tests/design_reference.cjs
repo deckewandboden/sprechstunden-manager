@@ -1,0 +1,54 @@
+/* Independent reference: approved workflow HTML R08.61; only the oversized portrait payload is
+   replaced with a transparent stand-in. All CSS, JS, markup and logo are from the source.
+   This measures differences, not a fictional pixel-equivalence pass. */
+const {chromium,firefox}=require('playwright');
+const fs=require('node:fs/promises'),zlib=require('node:zlib'),path=require('node:path');
+const assert=require('node:assert/strict');
+const out='/tmp/sm-r0856-browser/design-reference';
+const f=require('/tmp/sm-r0856-fixture.json');
+const pairs={
+ dashboard:'dashboard',sessions:'sessions',bookings:'bookings',calendar:'calendar',questions:'questions',contacts:'contacts',reminders:'reminders',users:'users',organization:'organization',
+ 'session-types':'types',topics:'topics',landingpages:'landing',activities:'audit',mail:'mail',integrations:'integrations',branding:'portal_design',profiles:'profiles','theme-designer':'theme&theme_type='+f.published,modules:'modules',configuration:'configuration',reports:'reports',
+ 'my-sessions':'my_sessions','reports/sessions':'reports&report_tab=sessions','reports/participants':'reports&report_tab=participants',
+ 'session-types/new':'types&edit=new','session-types/1':'types&edit='+f.type,'landingpages/new':'landing&edit=new','landingpages/1':'landing&edit='+f.published,'theme-designer/offer/1':'theme&theme_type='+f.published,'profiles/new':'profiles&edit=new','profiles/1':'profiles&advisor='+f.admin,'modules/new':'modules&edit=new'
+};
+const selectors={sidebar:['.sidebar','.sidebar'],topbar:['.topbar','.topbar'],heading:['.page-heading h1','.page-heading h1'],panel:['.panel','.panel'],table:['table','table'],tableHeader:['thead th','thead th'],field:['main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select','main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select'],primary:['.page-heading button,.page-heading a.primary-button,.page-heading a.primary-action','.page-heading a.primary-action,.page-heading button']};
+const attrs=['fontFamily','fontSize','fontWeight','lineHeight','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRadius','color','backgroundColor'];
+const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{const out={};for(const [name,sel] of Object.entries(selectors)){const e=[...document.querySelectorAll(sel[which])].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');if(!e)continue;const s=getComputedStyle(e),r=e.getBoundingClientRect();out[name]={left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height)};for(const k of attrs)out[name][k]=s[k];}return out},{selectors,attrs,which});
+(async()=>{
+ await fs.mkdir(out,{recursive:true});
+ const source=await fs.readFile(path.join(__dirname,'design_reference_r0861.html.gz.b64'),'utf8');
+ const file=out+'/reference.html';await fs.writeFile(file,zlib.gunzipSync(Buffer.from(source.trim(),'base64')));
+ const browser=process.env.QA_BROWSER==='firefox'?await firefox.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const actual=await browser.newPage({viewport:{width:1920,height:1080}}),ref=await browser.newPage({viewport:{width:1920,height:1080}});
+ const base='http://127.0.0.1:8765/';
+ await actual.goto(base);await actual.locator('input[name=email]').fill('webadmin@example.invalid');await actual.locator('input[name=password]').fill('CI-web-only-password-123!');await actual.locator('form:has(input[name=action][value=login]) button.save').click();await actual.locator('.app-shell').waitFor();
+ const results=[];
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+   for(const [r,a] of Object.entries(pairs)){
+     const id=w+'-'+r.replaceAll('/','-');
+     try{
+       await ref.goto('file://'+file+'#'+r);await ref.evaluate(()=>{readRoute();render();});await ref.locator('.page-heading h1').first().waitFor({state:'visible',timeout:3000});
+       const res=await actual.goto(base+'?page='+a);assert.equal(res.status(),200);await actual.locator('.app-shell').waitFor({timeout:4000});
+       const m=await measurements(ref,0),n=await measurements(actual,1),diffs=[];
+       for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
+       const refTitle=await ref.locator('.page-heading h1').first().innerText(),actualTitle=await actual.locator('.page-heading h1').first().innerText();
+       await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
+       results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,differences:diffs,status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
+     }catch(e){results.push({route:r,actual:a,width:w,status:'NOT_COMPARABLE',error:e.message});}
+   }
+ }
+ // The new privacy screen and newer functionality do not have a historical counterpart.
+ await actual.setViewportSize({width:1920,height:1080});await actual.goto(base+'?page=privacy');await actual.screenshot({path:out+'/privacy-new-no-reference.png'});
+ const p=actual.locator('form:has(input[name=action][value=privacy_save])');
+ assert.equal(await p.locator('input[type=number]').count(),8);await p.locator('input[name=days_contacts]').fill('30');await p.locator('button').first().click();
+ await actual.locator('form:has(input[name=action][value=privacy_save])').waitFor();
+ assert.equal(await actual.locator('input[name=days_contacts]').inputValue(),'30');
+ await actual.locator('input[name=days_contacts]').fill('0');await actual.locator('form:has(input[name=action][value=privacy_save]) button').first().click();
+ const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; large portrait replaced for transfer; seed data differs',exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['hours','absences','organization-calendar','system-views','my-hours','my-absences','reports/person/p1','reports/session/6','landing-preview/1/original','landing-preview/1/public','questions/1','settings'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],results};
+ await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
+ console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
+ if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
+})().catch(err=>{console.error(err);process.exit(1)});

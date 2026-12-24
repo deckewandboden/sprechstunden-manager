@@ -95,6 +95,7 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           export CHROME_BIN=$(command -v google-chrome || command -v chromium)
           php tests/r0856_workflows.php || rc=1
+          node tests/design_reference.cjs || rc=1
           node tests/r0856_browser.cjs || rc=1
           # Ensure private/runtime paths are not reachable.
           for f in private/config.json private/mfa.key app/PortalStore.php database/migrations/019_independent_landingpages.sql; do
