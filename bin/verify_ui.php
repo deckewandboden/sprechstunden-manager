@@ -22,7 +22,7 @@ try{
         if(!$c->allowed($page)){echo "SKIP $page (Modul inaktiv)\n";continue;}
         try{
             $html=$c->page($page);
-            if(!str_contains($html,'R08.69 Prüfstand')||!str_contains($html,'<main'))throw new RuntimeException('Markup missing');
+            if(!str_contains($html,'R08.70 Prüfstand')||!str_contains($html,'<main'))throw new RuntimeException('Markup missing');
             if($page==='dashboard'){
                 foreach(['class="layout app-shell"','class="page-heading"','class="kpi-grid"','class="dashboard-main"','class="dashboard-side dn-stack"','Systemstatus','portal-reference.css?v=0869'] as $marker)if(!str_contains($html,$marker))throw new RuntimeException('Reference component missing');
                 if(substr_count($html,'class="kpi-card ')!==4)throw new RuntimeException('Four KPI cards required');

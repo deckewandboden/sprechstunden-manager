@@ -9,6 +9,7 @@ require_once __DIR__.'/LandingSections.php';
 require_once __DIR__.'/OpenConsultation.php';
 require_once __DIR__.'/OpenSessionPlans.php';
 require_once __DIR__.'/GroupRegistration.php';
+require_once __DIR__.'/IndividualBooking.php';
 require_once __DIR__.'/OpenSessionGraphSync.php';
 require_once __DIR__.'/BookingGraphSync.php';
 require_once __DIR__.'/LandingReference.php';
@@ -387,7 +388,7 @@ final class PortalStore {
             return $n;
         });
     }
-    private function assertContactAvailable(int $contact,\DateTimeImmutable $start,\DateTimeImmutable $end,int $except=0):void {
+    public function assertContactAvailable(int $contact,\DateTimeImmutable $start,\DateTimeImmutable $end,int $except=0):void {
         if($this->one("SELECT b.id FROM bookings b JOIN consultation_slots x ON x.id=b.slot_id WHERE x.organization_id=? AND b.contact_id=? AND x.status='booked' AND x.id<>? AND x.starts_at<? AND x.ends_at>? LIMIT 1",[$this->org,$contact,$except,self::utc($end),self::utc($start)]))throw new \InvalidArgumentException('Der Kontakt hat bereits einen zeitgleichen Beratungstermin.');
     }
     private function moveLocked(array $r,int $target,\DateTimeImmutable $start,\DateTimeImmutable $end,string $kind):void {
@@ -480,7 +481,7 @@ final class PortalStore {
         $now=new \DateTimeImmutable('@'.$stamp);$graphLimit=$now->modify('+30 days');
         // Keyset paging: an externally busy first batch must not hide a later free appointment.
         do{
-            $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(bf.minutes,0) buffer,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND (s.starts_at>? OR (s.starts_at=? AND s.id>?)) AND DATE_ADD(s.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)<=? ORDER BY s.starts_at,s.id LIMIT 200",[$this->org,$type,$cursorTime,$cursorTime,$cursorId,$horizon]);
+            $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(bf.minutes,0) buffer,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND NOT EXISTS(SELECT 1 FROM booking_requests br WHERE br.organization_id=s.organization_id AND br.slot_id=s.id AND br.verify_until>UTC_TIMESTAMP()) AND (s.starts_at>? OR (s.starts_at=? AND s.id>?)) AND DATE_ADD(s.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)<=? ORDER BY s.starts_at,s.id LIMIT 200",[$this->org,$type,$cursorTime,$cursorTime,$cursorId,$horizon]);
             foreach($list as $row){
                 $cursorTime=$row['starts_at'];$cursorId=(int)$row['id'];$advisor=(int)$row['advisor_id'];
                 $start=self::fromUtc($row['starts_at']);$end=self::fromUtc($row['ends_at']);$buffer=(int)$row['buffer'];
@@ -497,11 +498,12 @@ final class PortalStore {
         }while(count($list)===200);
         return $result;
     }
-    public function book(int $type,int $slot,string $email,string $name,bool $public=true):int {
-        return $this->transaction(function()use($type,$slot,$email,$name,$public){
+    public function bookingSlotLocked(int $type,int $slot,bool $public=true,int $request=0):array {
+        if(!$this->db->inTransaction())throw new \LogicException('Booking transaction required');
             $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
             if($public)$this->publicSection($type,'bookings');else $this->requireRole('administrator','advisor');
             $this->type($type,true);
+            if($this->one('SELECT id FROM booking_requests WHERE organization_id=? AND slot_id=? AND verify_until>UTC_TIMESTAMP() AND id<>? LIMIT 1',[$this->org,$slot,$request]))throw new \InvalidArgumentException('Termin ist vorübergehend reserviert.');
             $s=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND type_id=? AND id=? AND status='open' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$type,$slot])??throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
             $this->advisor((int)$s['advisor_id']);if(!$public)$this->advisorScope((int)$s['advisor_id']);
             $policy=new BookingPolicy($this);$p=$policy->get($type);$buffer=$policy->minutes($slot);$start=self::fromUtc($s['starts_at']);$end=self::fromUtc($s['ends_at']);
@@ -510,6 +512,13 @@ final class PortalStore {
                 if(!BookingPolicy::allowed($p,$start->getTimestamp(),BookingPolicy::bufferedEnd($end,$buffer)->getTimestamp(),time(),$mapped))throw new \InvalidArgumentException('Termin liegt außerhalb des Buchungszeitraums.');
             }
             if(!$policy->available((int)$s['advisor_id'],$start,$end,$buffer,$slot))throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
+        return [$s,$p,$start,$end];
+    }
+    public function book(int $type,int $slot,string $email,string $name,bool $public=true):int {
+        return $this->transaction(fn()=>$this->bookLocked($type,$slot,$email,$name,$public));
+    }
+    public function bookLocked(int $type,int $slot,string $email,string $name,bool $public=true,int $request=0):int {
+        [$s,$p,$start,$end]=$this->bookingSlotLocked($type,$slot,$public,$request);
             $contact=ContactLifecycle::findOrReactivate($this,$email,$name);
             $this->assertContactAvailable($contact,$start,$end,$slot);
             $this->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$id=$this->id();
@@ -520,7 +529,6 @@ final class PortalStore {
                 $due=BookingPolicy::reminderDue($p,$start->getTimestamp(),time());if($due!==null)DeliveryQueue::enqueue($this,$id,'reminder',$due);
             }
             $this->audit('booking.created','booking',$id);return $id;
-        });
     }
     public function intake(int $type,string $email,string $name,string $subject,string $body,?int $topic=null):int {
         return $this->transaction(function()use($type,$email,$name,$subject,$body,$topic){

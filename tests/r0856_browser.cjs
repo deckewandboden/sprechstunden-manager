@@ -38,6 +38,7 @@ await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#
 
 const routes=new Set(await page.locator('.app-shell nav a[href*="?page="]').evaluateAll(as=>as.map(a=>a.getAttribute('href'))));
 for (const r of ['?page=sessions&edit=new','?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=users&edit='+f.admin,'?page=account','?page=portal_design&edit=profile&profile=netstyle%20Blau','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new','?page=mail&edit=confirmation','?page=contacts&contact='+f.contact])routes.add(r);
+routes.add('?booking=confirm');routes.add('?booking=manage');
 for(const scheme of ['light','dark']){
  await page.emulateMedia({colorScheme:scheme});
  for(const [w,h] of sizes){
@@ -46,7 +47,7 @@ for(const scheme of ['light','dark']){
    const url=new URL(path,base),label=scheme+' '+w+'px '+url.search;
    try{
     const response=await page.goto(url.href);assert.equal(response.status(),200);
-    await page.locator('.app-shell').waitFor({timeout:5000});
+    await page.locator(url.searchParams.has('booking')?'main':'.app-shell').waitFor({timeout:5000});
     if(url.searchParams.get('page')==='sessions'&&url.searchParams.get('edit')) await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
     const issues=await page.evaluate(()=>{
      const out=[],t=3,r=e=>e.getBoundingClientRect(),visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';

@@ -1,0 +1,68 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,IndividualBooking,MessageOutbox,SmtpChannel,SmtpFailure,Config,PortalDenied,DeliveryQueue};
+$db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
+function deny(callable $f,string $msg){try{$f();}catch(InvalidArgumentException|PortalDenied){ck(true,$msg);return;}throw new RuntimeException('FAIL accepted '.$msg);}
+final class IndividualFixtureChannel implements SmtpChannel{
+ public array $writes=[];private array $replies=['220 ready','250 STARTTLS','220 go','250 AUTH PLAIN','235 accepted','250 sender','250 recipient','354 data','250 accepted','221 bye'];
+ public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);} public function write(string $data):void{$this->writes[]=$data;} public function startTls():void{} public function close():void{}
+ public function token(string $kind):string{$mime=implode('',$this->writes);if(!preg_match('/Content-Transfer-Encoding: base64\r\n\r\n(.*?)\r\n\.\r\n/s',$mime,$m)||!preg_match('/\?booking='.$kind.'#([a-f0-9]{64})/',base64_decode($m[1]),$matches))throw new RuntimeException('Missing token in captured MIME');return $matches[1];}
+}
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Individual booking CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
+$admin=Users::create($db,$org,'individual-admin@example.invalid','CI-individual-password-123!','administrator');
+$dir=sys_get_temp_dir().'/sm-individual-'.bin2hex(random_bytes(8));mkdir($dir,0700);$path=$dir.'/config.json';
+$cfg=['mode'=>'production','public_base_url'=>'https://example.invalid/sm/','database'=>['dsn'=>'mysql:dbname=sm_test','username'=>'test','password'=>'test'],'smtp_delivery'=>['enabled'=>true,'live_approved'=>true,'host'=>'smtp.example.invalid','port'=>587,'username'=>'fixture','password'=>'fixture-secret','sender'=>'stage@example.invalid']];
+Config::create($path,$cfg);
+try {
+ $s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'individual-admin@example.invalid','roles'=>PortalAuth::roles($db,$admin)],null,$path);
+ $guest=new PortalStore($db,$org,null,null,$path);$manager=new IndividualBooking($guest);$out=new MessageOutbox($guest);
+ $s->setModules(PortalStore::MODULES);
+ $advisor=Users::create($db,$org,'individual-advisor@example.invalid','CI-individual-advisor-123!','advisor');
+ (new PortalController($s))->act('profile',['id'=>(string)$advisor,'name'=>'CI Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+ $type=ConsultationTypes::create($db,$org,'Individual CI',30);
+ $page=$s->saveLanding($type,['title'=>'Independent booking landing','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['bookings']],true,0);
+ $date=(new DateTimeImmutable('+7 days',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
+ for($day=1;$day<=7;$day++)$s->addHours($advisor,$day,'09:00','17:00');
+ $first=$s->createSlot($type,$advisor,$date.'T10:00');$second=$s->createSlot($type,$advisor,$date.'T11:00');$third=$s->createSlot($type,$advisor,$date.'T12:00');
+ $html=(new PortalController($guest))->publicPage($page);ck(str_contains($html,'public_book')&&str_contains($html,'Bestätigungslink anfordern'),'live booking form requires verification');
+ $noMail=new PortalStore($db,$org);ck(!str_contains((new PortalController($noMail))->publicPage($page),'value="public_book"'),'public form closed without verified mail configuration');
+ deny(fn()=>(new IndividualBooking($noMail))->request($page,$type,$first,'person@example.invalid','Person'),'direct request denied without mail configuration');
+ deny(fn()=>$manager->request(999999,$type,$first,'person@example.invalid','Person'),'wrong page rejected');
+ $email='person@example.invalid';$manager->request($page,$type,$first,$email,'Person');$manager->request($page,$type,$first,'other@example.invalid','Other');
+ ck((int)$s->one('SELECT COUNT(*) n FROM booking_requests WHERE organization_id=?',[$org])['n']===1,'only one active hold');
+ ck(!$s->one('SELECT id FROM contacts WHERE organization_id=?',[$org]),'no contact before verification');
+ ck(!in_array($first,array_map('intval',array_column($guest->publicSlots($type),'id')),true),'hold hidden from public availability');
+ deny(fn()=>$s->book($type,$first,'staff@example.invalid','Staff',false),'admin cannot book concurrently held slot');
+ $channels=[];$connector=function()use(&$channels){$ch=new IndividualFixtureChannel();$channels[]=$ch;return $ch;};
+ ck($out->dispatch($cfg,$connector)===1,'verification mail dispatched once');
+ $token=$channels[0]->token('confirm');$manage=$manager->confirm($token);$r=$manager->manage($manage);$id=(int)$r['booking_id'];
+ ck($r['status']==='booked'&&(int)$r['slot_id']===$first,'verified request creates booking');
+ deny(fn()=>$manager->confirm($token),'single-use confirmation');
+ deny(fn()=>$manager->manage(str_repeat('a',64)),'invalid management token');
+ ck($out->dispatch($cfg,$connector)===1&&$channels[1]->token('manage')===$manage,'personal management mail delivered');
+ $uid=DeliveryQueue::identity($s,$id);
+ ck(str_contains($manager->screen('manage',$manage),'booking_move'),'personal management includes rebooking action');
+ $manager->move($manage,$second);$r=$manager->manage($manage);
+ ck((int)$r['booking_id']===$id&&(int)$r['slot_id']===$second&&DeliveryQueue::identity($s,$id)===$uid,'stable booking and calendar identity after move');
+ ck($s->one('SELECT status FROM consultation_slots WHERE id=?',[$first])['status']==='open','previous slot released');
+ ck((int)$s->one('SELECT COUNT(*) n FROM booking_self_changes WHERE booking_id=?',[$id])['n']===1,'change history retained');
+ $manager->request($page,$type,$third,'other@example.invalid','Other');
+ deny(fn()=>$manager->move($manage,$third),'rebooking into held slot rejected');
+ ck((int)$manager->manage($manage)['slot_id']===$second,'failed move atomic');
+ $s->run('UPDATE booking_requests SET verify_until=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE slot_id=?',[$third]);
+ $manager->sweep();ck(!$s->one('SELECT id FROM booking_requests WHERE slot_id=?',[$third]),'expired unverified personal request removed');
+ $manager->move($manage,$third);
+ ck((int)$manager->manage($manage)['slot_id']===$third,'expired hold released');
+ $manager->cancel($manage);$manager->cancel($manage);
+ ck($manager->manage($manage)['status']==='cancelled','participant cancellation idempotent');
+ ck((int)$s->one('SELECT COUNT(*) n FROM booking_self_changes WHERE booking_id=?',[$id])['n']===3,'two reschedules and cancellation retained');
+ ck((int)$s->one('SELECT COUNT(*) n FROM booking_cancellations WHERE booking_id=?',[$id])['n']===1,'one cancellation record');
+ deny(fn()=>$manager->move($manage,$first),'cancelled booking cannot rebook');
+ $jobs=$s->rows('SELECT kind,state FROM delivery_jobs WHERE booking_id=?',[$id]);ck(in_array('cancellation',array_column($jobs,'kind'),true),'cancellation queued');
+ $other=new PortalStore($db,$org+10000,null,null,$path);deny(fn()=>(new IndividualBooking($other))->manage($manage),'tenant scope prevents cross-organization token access');
+ echo "Individual booking suite PASS\n";
+} finally {foreach(glob($dir.'/*')?:[] as $f)unlink($f);rmdir($dir);}

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer,ThemeDesigner,ThemeDesign,ThemeFonts,GraphSetup,OpenConsultation,CalendarInvitation,ContactInput,MessageOutbox,GroupRegistration};
+use SprechstundenManager\{Config,Security,PortalAuth,PortalStore,PortalController,PortalView,PortalDenied,WebInstall,PortalImages,GraphAvailability,ReminderConsent,CalendarWorkspace,DeliveryQueue,AccountSecurity,AccountSecurityView,PasswordRecovery,Reporting,ConfigurationTransfer,ThemeDesigner,ThemeDesign,ThemeFonts,GraphSetup,OpenConsultation,CalendarInvitation,ContactInput,MessageOutbox,GroupRegistration,IndividualBooking};
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require dirname(__DIR__).'/app/WebInstall.php';
@@ -150,9 +150,9 @@ try {
                 require_once dirname(__DIR__).'/app/Migrator.php';
                 \SprechstundenManager\Migrator::apply($db);
                 PortalImages::upgrade($db);
-                $_SESSION['notice']='Datenbankupdate R08.69 abgeschlossen.';$redirect('?page=dashboard');
+                $_SESSION['notice']='Datenbankupdate R08.70 abgeschlossen.';$redirect('?page=dashboard');
             }
-            echo PortalView::shell('Datenbankupdate R08.69',PortalView::panel('Update durchführen','<p>Ausstehende Migrationen: '.count($pendingMigrations).'. Bestehende Konten, Landingpages, Termine, Konfiguration und Historie werden übernommen. Führen Sie das Update ausschließlich nach geprüfter vollständiger Sicherung und ohne parallele Nutzung durch.</p>'.PortalView::form('update_database','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
+            echo PortalView::shell('Datenbankupdate R08.70',PortalView::panel('Update durchführen','<p>Ausstehende Migrationen: '.count($pendingMigrations).'. Bestehende Konten, Landingpages, Termine, Konfiguration und Historie werden übernommen. Führen Sie das Update ausschließlich nach geprüfter vollständiger Sicherung und ohne parallele Nutzung durch.</p>'.PortalView::form('update_database','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
         }
     }
     if(!$post&&isset($_GET['design_preview'])){
@@ -169,6 +169,17 @@ try {
         $uid=hash('sha256',$s->org.':open:'.($d['open']['occurrence_id']??($type.':'.$event['start']->getTimestamp())));
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="sprechstunde.ics"');
         echo CalendarInvitation::ics($uid,0,$d['title'],$event['start'],$event['end']);exit;
+    }
+    if((!$post&&isset($_GET['booking']))||($post&&in_array($action,['booking_confirm','booking_manage','booking_move','booking_cancel'],true))){
+        $manager=new IndividualBooking(new PortalStore($db,$org,null,$graph,$configPath));
+        if(!$post){echo $manager->screen($input($_GET,'booking'));exit;}
+        if(!PortalAuth::rate($db,'booking-link:'.($_SERVER['REMOTE_ADDR']??''),30,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
+        $token=$input($_POST,'token');
+        if($action==='booking_confirm'){$token=$manager->confirm($token);echo $manager->screen('manage',$token,'Ihr Beratungstermin wurde gebucht.');}
+        elseif($action==='booking_cancel'){$manager->cancel($token);echo $manager->screen('manage',$token,'Ihr Termin wurde abgesagt.');}
+        elseif($action==='booking_move'){$manager->move($token,PortalStore::positive($input($_POST,'slot')));echo $manager->screen('manage',$token,'Ihr Termin wurde umgebucht.');}
+        else echo $manager->screen('manage',$token);
+        exit;
     }
     if((!$post&&isset($_GET['group']))||($post&&in_array($action,['group_request','group_confirm','group_manage','group_cancel'],true))){
         $public=new PortalStore($db,$org,null,$graph,$configPath);$groups=new GroupRegistration($public);
@@ -203,7 +214,7 @@ try {
         $pageId=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org,null,$graph,$configPath);$public->publicPageId=$pageId;$type=$public->landingType($pageId,true);
         $submitted=$input($_POST,'offer_type');$default=(int)$public->landingRecord($pageId)['published_type_id'];
         if(!$type||($submitted!==''?PortalStore::positive($submitted)!==$type:$default!==$type))throw new PortalDenied('Der zugeordnete Termin hat sich geändert. Bitte die Landingpage neu laden.');
-        if($action==='public_book')$public->book($type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
+        if($action==='public_book')(new IndividualBooking($public))->request($pageId,$type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
         elseif($action==='public_question'){
             $name=$input($_POST,'name');$body=$input($_POST,'body');
             if(isset($_POST['first_name'])||isset($_POST['last_name'])){
@@ -219,7 +230,7 @@ try {
             (new ReminderConsent($public))->request($type,$input($_POST,'email'),$input($_POST,'name'));
             // Token is not disclosed or sent in staging.
         }
-        $_SESSION['public_notice']=$action==='public_book'?($public->smtpDispatchConfigured()?'Termin wurde gespeichert. Die Bestätigung ist zum Versand vorgemerkt.':'Termin wurde gespeichert. Es wurde keine E-Mail versendet.'):($action==='public_question'?'Ihre Frage wurde gespeichert.':((new MessageOutbox($public))->configured()?'Anfrage gespeichert. Wenn erforderlich, wurde eine Bestätigungsmail zum Versand vorgemerkt.':'Anfrage gespeichert. Es wurde keine Bestätigungsmail versendet.'));
+        $_SESSION['public_notice']=$action==='public_book'?'Wenn der Termin noch verfügbar ist, erhalten Sie einen Bestätigungslink per E-Mail. Erst danach wird verbindlich gebucht.':($action==='public_question'?'Ihre Frage wurde gespeichert.':((new MessageOutbox($public))->configured()?'Anfrage gespeichert. Wenn erforderlich, wurde eine Bestätigungsmail zum Versand vorgemerkt.':'Anfrage gespeichert. Es wurde keine Bestätigungsmail versendet.'));
         $redirect('?public='.$pageId);
     }
     if(!$post&&isset($_GET['public'])){$notice=$_SESSION['public_notice']??'';unset($_SESSION['public_notice']);echo $controller->publicPage(PortalStore::positive($input($_GET,'public')),false,$notice);exit;}

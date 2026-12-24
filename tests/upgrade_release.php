@@ -60,7 +60,7 @@ if($mode==='pending'){
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db),'all 27 migrations valid and applied');
+ck(!Migrator::pending($db),'all 28 migrations valid and applied');
 ck(snapshots($db)===$e['snapshot'],'16 business tables retain exact original rows');
 ck(hash_file('sha256',$root.'/private/config.json')===$e['config'],'private DB/Graph configuration byte identical');
 ck(hash_file('sha256',$root.'/private/mfa.key')===$e['mfa'],'MFA key byte identical');

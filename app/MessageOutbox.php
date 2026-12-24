@@ -74,6 +74,7 @@ final class MessageOutbox {
             $q=$s->one("SELECT c.email,a.draft_body,a.state FROM questions q JOIN contacts c ON c.id=q.contact_id JOIN question_answers a ON a.question_id=q.id LEFT JOIN contact_archives ca ON ca.contact_id=c.id WHERE ca.contact_id IS NULL AND q.organization_id=? AND q.id=?",[$s->org,$id]);
             return $q&&$q['email']===$r['recipient']&&$q['state']==='prepared'&&hash_equals(hash('sha256',$q['draft_body']),$hash);
         }
+        if(str_starts_with($r['kind'],'booking_'))return (new IndividualBooking($s))->guardMail($r);
         if(str_starts_with($r['kind'],'group_'))return (new GroupRegistration($s))->guardMail($r);
         if(!$s->enabled('reminders'))return false;
         $sub=$this->subscription($id);
@@ -104,6 +105,7 @@ final class MessageOutbox {
         $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Versanddienst.');
         if(!$this->configured()||!self::base($cfg))return 0;
         (new GroupRegistration($s))->sweep();
+        (new IndividualBooking($s))->sweep();
         $this->scheduleAnnouncements();
         $s->transaction(fn()=>$s->run("UPDATE message_outbox SET state='unknown',sealed_body=NULL,error_code='acceptance_unknown',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND state='sending' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]));
         $s->transaction(function()use($s){foreach($s->rows("SELECT * FROM message_outbox WHERE organization_id=? AND state='failed' AND sealed_body IS NOT NULL ORDER BY id LIMIT 200",[$s->org]) as $r)if(!$this->valid($r))$s->run("UPDATE message_outbox SET state='superseded',sealed_body=NULL,updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);});
