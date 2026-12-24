@@ -14,6 +14,7 @@ final class ContactLifecycle {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
         $s->transaction(function()use($s,$id){
             $s->requireModule('contacts');
+            if(PrivacyRetention::placeholder($s,$id))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             if(!Contacts::find($s->db,$s->org,$id))throw new \InvalidArgumentException('Kontakt fehlt.');
             if($s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Kontakt bereits archiviert.');
             if($s->one("SELECT b.id FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE sl.organization_id=? AND b.contact_id=? AND sl.status='booked' AND sl.ends_at>UTC_TIMESTAMP() LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Kontakt besitzt einen zukünftigen gebuchten Termin.');
@@ -27,8 +28,11 @@ final class ContactLifecycle {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
         $s->transaction(function()use($s,$id){
             $s->requireModule('contacts');
-            if(!$s->one('SELECT id FROM contacts WHERE organization_id=? AND id=? FOR UPDATE',[$s->org,$id]))throw new \InvalidArgumentException('Kontakt fehlt.');
+            if(PrivacyRetention::placeholder($s,$id))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
+            PrivacyRetention::requireNoHold($s,'contact',$id);
+            if(!($contact=$s->one('SELECT id,email FROM contacts WHERE organization_id=? AND id=? FOR UPDATE',[$s->org,$id])))throw new \InvalidArgumentException('Kontakt fehlt.');
             foreach(['bookings','questions','reminder_subscriptions','group_registrations'] as $table)if($s->one('SELECT id FROM '.$table.' WHERE contact_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Dieser Kontakt hat verknüpfte Termine, Fragen oder Einwilligungen. Bitte archivieren, statt die Historie zu löschen.');
+            foreach(["SELECT a.record_key FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND a.email=? LIMIT 1","SELECT g.id FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.email=? LIMIT 1","SELECT id FROM booking_requests WHERE organization_id=? AND email=? LIMIT 1","SELECT id FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset' LIMIT 1"] as $query)if($s->one($query,[$s->org,$contact['email']]))throw new \InvalidArgumentException('Dieser Kontakt besitzt weitere personenbezogene Verlaufsdaten. Bitte archivieren und Aufbewahrungsregeln anwenden.');
             $s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]);$s->run('DELETE FROM contacts WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('contact.deleted','contact',$id);
         });
     }
@@ -36,6 +40,7 @@ final class ContactLifecycle {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
         $s->transaction(function()use($s,$id){
             $s->requireModule('contacts');
+            if(PrivacyRetention::placeholder($s,$id))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             if(!Contacts::find($s->db,$s->org,$id)||!$s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Archivierter Kontakt fehlt.');
             $s->audit('contact.restored','contact',$id);
         });

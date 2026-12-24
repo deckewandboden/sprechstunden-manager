@@ -1,0 +1,8 @@
+# R08.71 – Aufbewahrung und kontrollierte Bereinigung
+- Additive Migration 029; bei Installation keine automatische Löschung. Acht Fristen sind zunächst 0 (aus). Nur Administratoren verwalten den Arbeitsbereich Datenschutz.
+- Kontaktakten zuerst archivieren; offene Fragen, zukünftige Termine, aktive Einwilligungen, ungeklärte Zustellung/Synchronisation und Löschsperren verhindern Bereinigung. Alle zugehörigen aktiven Fristen müssen abgelaufen sein.
+- Vorschau, bestätigter irreversibler Lauf mit Aktualitätsprüfung, protokollierte Mengen, optionaler Cron-Lauf. Löschsperren für Kontakte und Teams-Berichte.
+- Datenauszug nach Identitätsprüfung; Namenskorrektur, E-Mail-Korrektur nur ohne zugehörige Vorgänge und ohne Identitätskonflikt. Keine ungeprüfte Zusammenführung.
+- Lokale Bereinigung von identifizierenden Kontakt-, Fragen-, Buchungs-, Gruppen-, Einwilligungs-, Anwesenheits- und Nachrichteninformationen. Statistikdatensätze bleiben erhalten; bereinigte Anwesenheiten werden nicht erneut importiert. Administrative Vorgangs-IDs und ggf. indirekt identifizierende Termine bleiben als operative Historie erhalten; keine Garantie irreversibler Anonymität gegenüber externen Informationen.
+- Externe Microsoft-365-Daten, tatsächliche Zustellungen, Daten in Sicherungen und deren Fristen sind separat zu verwalten. Keine automatische Entfernung aus Fremdsystemen. Bestehende Sicherheitsbereinigung abgelaufener Buchungsanfragen bleibt bestehen.
+- Keine Freigabe ohne nachgewiesene erfolgreiche Tests der jeweiligen Revision. Die ältere Produkt-Roadmap enthält optionale, nicht freigegebene Erweiterungen; sie ist nicht vollständig umgesetzt.

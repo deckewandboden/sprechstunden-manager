@@ -16,6 +16,7 @@ require_once __DIR__.'/LandingReference.php';
 require_once __DIR__.'/ThemeDesign.php';
 require_once __DIR__.'/BookingPolicy.php';
 require_once __DIR__.'/ContactLifecycle.php';
+require_once __DIR__.'/PrivacyRetention.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
 
 final class PortalStore {
@@ -543,6 +544,7 @@ final class PortalStore {
         $this->transaction(function()use($id,$status,$advisor){
             $this->requireModule('questions');
             $q=$this->one('SELECT q.status,q.contact_id,a.advisor_id FROM questions q LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND q.id=?',[$this->org,$id])??throw new \InvalidArgumentException('Frage fehlt.');
+            if(PrivacyRetention::placeholder($this,(int)$q['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             if(!$this->role('administrator')&&((int)$q['advisor_id']!==$this->actor()||$advisor!==null))throw new PortalDenied('Nur zugewiesene Fragen.');
             if($status!=='closed'&&$this->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$q['contact_id']]))throw new \InvalidArgumentException('Kontakt zuerst reaktivieren.');
             if($status!=='closed'&&$advisor===null&&!empty($q['advisor_id']))$this->advisor((int)$q['advisor_id']);

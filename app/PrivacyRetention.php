@@ -1,0 +1,215 @@
+<?php
+declare(strict_types=1);
+namespace SprechstundenManager;
+use SprechstundenManager\PortalView as V;
+/** No production data is changed until a policy is explicitly saved and a preview is approved,
+ * or the administrator separately enables automatic retention. All mutations share the org lock. */
+final class PrivacyRetention {
+    public const CATEGORIES=[
+        'contacts'=>'Archivierte Kontakte','bookings'=>'Abgeschlossene Einzelberatungen',
+        'questions'=>'Abgeschlossene Fragen & Antworten','groups'=>'Abgelaufene Gruppenanmeldungen',
+        'consents'=>'Widerrufene Einwilligungen','attendance'=>'Teams-Anwesenheitsberichte',
+        'messages'=>'Abgeschlossene Nachrichten','pending'=>'Abgelaufene unverifizierte Anfragen'
+    ];
+    public function __construct(private PortalStore $s){}
+    public function policy():array {
+        $r=$this->s->one('SELECT * FROM privacy_policies WHERE organization_id=?',[$this->s->org]);
+        return ['rules'=>array_replace(array_fill_keys(array_keys(self::CATEGORIES),0),$r?json_decode($r['rules_json'],true,16,JSON_THROW_ON_ERROR):[]),'automatic'=>(bool)($r['automatic']??false),'revision'=>(int)($r['revision']??0)];
+    }
+    public function save(array $rules,bool $auto):void {
+        $s=$this->s;$s->requireRole('administrator');
+        $clean=[];foreach(self::CATEGORIES as $key=>$label){
+            $v=filter_var($rules[$key]??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>36500]]);
+            if($v===false||!isset($rules[$key]))throw new \InvalidArgumentException('Ungültige Frist für '.$label.'. 0 bedeutet keine automatische Bereinigung.');
+            $clean[$key]=$v;
+        }
+        $s->transaction(function()use($s,$clean,$auto){
+            $s->run('INSERT INTO privacy_policies(organization_id,rules_json,automatic) VALUES(?,?,?) ON DUPLICATE KEY UPDATE rules_json=VALUES(rules_json),automatic=VALUES(automatic),revision=revision+1',[$s->org,json_encode($clean,JSON_THROW_ON_ERROR),(int)$auto]);
+            $s->audit('privacy.policy_updated','organization',$s->org);
+        });
+    }
+    public static function held(PortalStore $s,string $kind,int $id):bool {
+        return $s->one('SELECT entity_id FROM privacy_holds WHERE organization_id=? AND entity_kind=? AND entity_id=?',[$s->org,$kind,$id])!==null;
+    }
+    public static function placeholder(PortalStore $s,int $id):bool {
+        return $s->one('SELECT contact_id FROM privacy_history_contacts WHERE organization_id=? AND contact_id=?',[$s->org,$id])!==null;
+    }
+    public static function requireNoHold(PortalStore $s,string $kind,int $id):void {
+        if(self::held($s,$kind,$id))throw new \InvalidArgumentException('Dieser Datensatz unterliegt einer Löschsperre.');
+    }
+    private function target(string $kind,int $id):array {
+        $s=$this->s;
+        if($kind==='contact'){
+            if(self::placeholder($s,$id))throw new \InvalidArgumentException('Statistikdatensatz nicht bearbeitbar.');
+            $r=$s->one('SELECT c.*,a.archived_at FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id=?',[$s->org,$id]);
+        }elseif($kind==='attendance'){
+            $r=$s->one('SELECT o.id,o.ends_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND o.id=? AND o.ends_at<=UTC_TIMESTAMP()',[$s->org,$id]);
+        }else throw new \InvalidArgumentException('Unbekannter Datentyp.');
+        return $r??throw new \InvalidArgumentException('Datensatz nicht gefunden.');
+    }
+    public function hold(string $kind,int $id,bool $on,string $reason=''):void {
+        $s=$this->s;$s->requireRole('administrator');
+        $s->transaction(function()use($s,$kind,$id,$on,$reason){
+            $this->target($kind,$id);
+            if($on){$reason=PortalStore::text($reason,190);$s->run('INSERT INTO privacy_holds(organization_id,entity_kind,entity_id,reason) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE reason=VALUES(reason)',[$s->org,$kind,$id,$reason]);}
+            else $s->run('DELETE FROM privacy_holds WHERE organization_id=? AND entity_kind=? AND entity_id=?',[$s->org,$kind,$id]);
+            $s->audit($on?'privacy.hold_set':'privacy.hold_removed',$kind,$id);
+        });
+    }
+    private function mature(?string $date,int $days):bool {
+        return $days>0&&$date!==null&&strtotime($date.' UTC')<=time()-86400*$days;
+    }
+    private function lastAudit(string $kind,int $id,?string $fallback):?string {
+        // IDs are globally unique inside their corresponding entity table. No notes or PII in audit.
+        return $this->s->one('SELECT MAX(created_at) at_time FROM audit_events WHERE entity_type=? AND entity_id=?',[$kind,$id])['at_time']??$fallback;
+    }
+    private function caseData(array $c):array {
+        $s=$this->s;$id=(int)$c['id'];$email=$c['email'];$org=$s->org;
+        return [
+            'bookings'=>$s->rows("SELECT b.id,sl.starts_at,sl.ends_at,sl.status,bc.cancelled_at,g.state graph_state FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id LEFT JOIN booking_graph_events g ON g.booking_id=b.id AND g.organization_id=sl.organization_id WHERE sl.organization_id=? AND b.contact_id=? ORDER BY b.id",[$org,$id]),
+            'questions'=>$s->rows('SELECT id,status,created_at FROM questions WHERE organization_id=? AND contact_id=? ORDER BY id',[$org,$id]),
+            'groups'=>$s->rows('SELECT g.id,g.status,g.updated_at,g.occurrence_id,o.ends_at FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND (g.contact_id=? OR g.email=?) ORDER BY g.id',[$org,$id,$email]),
+            'consents'=>$s->rows('SELECT r.id,r.status,r.consent_at FROM reminder_subscriptions r JOIN consultation_types t ON t.id=r.type_id WHERE t.organization_id=? AND r.contact_id=? ORDER BY r.id',[$org,$id]),
+            'attendance'=>$s->rows('SELECT DISTINCT a.occurrence_id,o.ends_at,r.received_at FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN open_session_reports r ON r.occurrence_id=o.id WHERE p.organization_id=? AND a.email=? ORDER BY a.occurrence_id',[$org,$email]),
+            'messages'=>$s->rows("SELECT id,state,updated_at FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset' ORDER BY id",[$org,$email]),
+            'pending'=>$s->rows('SELECT id,verify_until FROM booking_requests WHERE organization_id=? AND email=? ORDER BY id',[$org,$email]),
+        ];
+    }
+    private function caseEligible(array $c,array $rules,array $data):bool {
+        $s=$this->s;$id=(int)$c['id'];
+        if(!$this->mature($c['archived_at'],$rules['contacts'])||self::held($s,'contact',$id)||self::placeholder($s,$id))return false;
+        foreach($data['bookings'] as $r){
+            if(!$this->mature(max($r['ends_at'],$r['cancelled_at']??''),$rules['bookings']))return false;
+            // Keep unresolved external writes and ambiguous SMTP transmissions for reconciliation.
+            if($r['graph_state']!==null&&!in_array($r['graph_state'],['synced','deleted'],true))return false;
+            if($r['status']==='cancelled'&&$r['graph_state']==='synced')return false;
+            if($s->one("SELECT j.id FROM delivery_jobs j LEFT JOIN delivery_transmissions d ON d.job_id=j.id AND d.generation=j.generation WHERE j.organization_id=? AND j.booking_id=? AND (d.state IN ('sending','unknown','retry','failed') OR (j.state='pending' AND d.state IS NULL AND j.kind='cancellation')) LIMIT 1",[$s->org,$r['id']]))return false;
+        }
+        foreach($data['questions'] as $r)if($r['status']!=='closed'||!$this->mature($this->lastAudit('question',(int)$r['id'],$r['created_at']),$rules['questions']))return false;
+        foreach($data['groups'] as $r)if(!$this->mature(max($r['ends_at'],$r['updated_at']),$rules['groups'])||self::held($s,'attendance',(int)$r['occurrence_id']))return false;
+        foreach($data['consents'] as $r)if($r['status']!=='revoked'||!$this->mature($this->lastAudit('subscription',(int)$r['id'],$r['consent_at']),$rules['consents']))return false;
+        foreach($data['attendance'] as $r)if(!$this->mature(max($r['ends_at'],$r['received_at']),$rules['attendance'])||self::held($s,'attendance',(int)$r['occurrence_id']))return false;
+        foreach($data['messages'] as $r)if(!in_array($r['state'],['sent','superseded'],true)||!$this->mature($r['updated_at'],$rules['messages']))return false;
+        foreach($data['pending'] as $r)if(!$this->mature($r['verify_until'],$rules['pending']))return false;
+        return true;
+    }
+    private function collect():array {
+        $s=$this->s;$p=$this->policy();$r=$p['rules'];$plan=['contacts'=>[],'attendance'=>[],'messages'=>[],'pending'=>[],'groups'=>[]];$blocked=0;
+        if($r['contacts']>0){
+            foreach($s->rows('SELECT c.*,a.archived_at FROM contacts c JOIN contact_archives a ON a.contact_id=c.id LEFT JOIN privacy_history_contacts ph ON ph.contact_id=c.id WHERE c.organization_id=? AND ph.contact_id IS NULL ORDER BY c.id',[$s->org]) as $c){
+                if(!$this->mature($c['archived_at'],$r['contacts']))continue;
+                $data=$this->caseData($c);
+                if(!$this->caseEligible($c,$r,$data)){$blocked++;continue;}
+                $plan['contacts'][(int)$c['id']]=hash('sha256',serialize([$c,$data]));
+                if(count($plan['contacts'])>=100)break;
+            }
+        }
+        if($r['attendance']>0)foreach($s->rows("SELECT a.occurrence_id,o.ends_at,a.received_at FROM open_session_reports a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN privacy_attendance_locked l ON l.occurrence_id=o.id AND l.organization_id=p.organization_id WHERE p.organization_id=? AND COALESCE(l.fully_redacted,0)=0 ORDER BY o.ends_at,o.id",[$s->org]) as $at){
+            $id=(int)$at['occurrence_id'];if(!$this->mature(max($at['ends_at'],$at['received_at']),$r['attendance']))continue;
+            if(self::held($s,'attendance',$id)||$s->one("SELECT a.record_key FROM open_session_attendees a JOIN contacts c ON c.organization_id=? AND c.email=a.email JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE a.occurrence_id=? LIMIT 1",[$s->org,$id])){$blocked++;continue;}
+            $records=$s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=? ORDER BY record_key',[$id]);$plan['attendance'][$id]=hash('sha256',serialize([$at,$records]));if(count($plan['attendance'])>=100)break;
+        }
+        // Terminal messages only; preserve deduplication and status, remove message contents.
+        if($r['messages']>0)foreach($s->rows("SELECT m.id,m.updated_at,m.recipient FROM message_outbox m LEFT JOIN contacts c ON c.organization_id=m.organization_id AND c.email=m.recipient LEFT JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id LEFT JOIN privacy_holds e ON e.organization_id=m.organization_id AND e.entity_kind='attendance' AND e.entity_id=m.occurrence_id WHERE m.organization_id=? AND m.state IN ('sent','superseded') AND m.kind<>'password_reset' AND m.recipient NOT LIKE '%@privacy.invalid' AND h.entity_id IS NULL AND e.entity_id IS NULL ORDER BY m.id",[$s->org]) as $m){
+            if($this->mature($m['updated_at'],$r['messages']))$plan['messages'][(int)$m['id']]=hash('sha256',serialize($m));if(count($plan['messages'])>=500)break;
+        }
+        if($r['pending']>0){
+            foreach($s->rows("SELECT b.id,b.verify_until FROM booking_requests b LEFT JOIN contacts c ON c.organization_id=b.organization_id AND c.email=b.email LEFT JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE b.organization_id=? AND h.entity_id IS NULL AND NOT EXISTS(SELECT 1 FROM message_outbox m WHERE m.organization_id=b.organization_id AND m.recipient=b.email AND m.state IN ('sending','unknown')) ORDER BY b.id",[$s->org]) as $b){if($this->mature($b['verify_until'],$r['pending']))$plan['pending'][(int)$b['id']]=$b['verify_until'];if(count($plan['pending'])>=500)break;}
+            foreach($s->rows("SELECT g.id,g.updated_at FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN contacts c ON c.organization_id=p.organization_id AND c.email=g.email LEFT JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id LEFT JOIN privacy_holds e ON e.organization_id=p.organization_id AND e.entity_kind='attendance' AND e.entity_id=o.id WHERE p.organization_id=? AND g.verified_at IS NULL AND g.status='expired' AND h.entity_id IS NULL AND e.entity_id IS NULL AND NOT EXISTS(SELECT 1 FROM message_outbox m WHERE m.organization_id=p.organization_id AND m.recipient=g.email AND m.state IN ('sending','unknown')) ORDER BY g.id",[$s->org]) as $g){if($this->mature($g['updated_at'],$r['pending']))$plan['groups'][(int)$g['id']]=$g['updated_at'];if(count($plan['groups'])>=500)break;}
+        }
+        return ['plan'=>$plan,'blocked'=>$blocked,'digest'=>hash('sha256',serialize([$p,$plan,$blocked]))];
+    }
+    public function preview():array {
+        $this->s->requireRole('administrator');return $this->s->transaction(fn()=>$this->collect());
+    }
+    private function surrogate():int {
+        $s=$this->s;$r=$s->one('SELECT contact_id FROM privacy_history_contacts WHERE organization_id=?',[$s->org]);
+        if($r)return (int)$r['contact_id'];
+        $s->run('INSERT INTO contacts(organization_id,email,display_name) VALUES(?,?,?)',[$s->org,'history-'.bin2hex(random_bytes(16)).'@privacy.invalid','Anonymisierte Historie']);$id=$s->id();
+        $s->run('INSERT INTO privacy_history_contacts(organization_id,contact_id) VALUES(?,?)',[$s->org,$id]);return $id;
+    }
+    private function maskMail(int $id):void{
+        $this->s->run("UPDATE message_outbox SET recipient=?,subject='Bereinigt',sealed_body=NULL,guard_hash=?,error_code=NULL WHERE organization_id=? AND id=? AND state IN ('sent','superseded') AND recipient NOT LIKE '%@privacy.invalid'",['mail-'.bin2hex(random_bytes(16)).'@privacy.invalid',bin2hex(random_bytes(32)),$this->s->org,$id]);
+    }
+    private function maskAttendance(int $id,?string $email=null):void {
+        $s=$this->s;
+        $rows=$s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=?'.($email!==null?' AND email=?':'').' ORDER BY seconds_attended DESC,record_key',$email!==null?[$id,$email]:[$id]);
+        $seen=[];foreach($rows as $a){$key=$a['participant_key']??$a['record_key'];$s->run('DELETE FROM open_session_attendees WHERE occurrence_id=? AND record_key=?',[$id,$a['record_key']]);if(isset($seen[$key]))continue;$seen[$key]=true;
+            // Preserve a count but no individual durations, intervals, identity or stable external record key.
+            $s->run("INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,NULL,'Anonymisierte Teilnahme',NULL,0)",[$id,bin2hex(random_bytes(32))]);
+        }
+        $s->run('INSERT INTO privacy_attendance_locked(organization_id,occurrence_id,fully_redacted) VALUES(?,?,?) ON DUPLICATE KEY UPDATE fully_redacted=GREATEST(fully_redacted,VALUES(fully_redacted))',[$s->org,$id,$email===null?1:0]);
+    }
+    private function eraseContact(int $id):void {
+        $s=$this->s;$c=$this->target('contact',$id);$d=$this->caseData($c);
+        $history=($d['bookings']||$d['questions'])?$this->surrogate():0;
+        foreach($d['bookings'] as $b){$bid=(int)$b['id'];
+            $s->run("UPDATE delivery_jobs SET state='cancelled' WHERE booking_id=? AND organization_id=? AND state='pending'",[$bid,$s->org]);
+            $s->run('DELETE FROM booking_access WHERE booking_id=? AND organization_id=?',[$bid,$s->org]);
+            $s->run('DELETE FROM booking_graph_events WHERE booking_id=? AND organization_id=?',[$bid,$s->org]);
+            $s->run("UPDATE booking_cancellations SET reason='Bereinigt' WHERE booking_id=? AND organization_id=?",[$bid,$s->org]);
+            $s->run('UPDATE bookings SET contact_id=? WHERE id=? AND contact_id=?',[$history,$bid,$id]);
+        }
+        foreach($d['questions'] as $q){$qid=(int)$q['id'];$s->run('DELETE FROM question_notes WHERE question_id=?',[$qid]);$s->run('DELETE FROM question_answers WHERE question_id=?',[$qid]);$s->run("UPDATE questions SET contact_id=?,subject='Bereinigt',body='Bereinigt' WHERE id=? AND organization_id=?",[$history,$qid,$s->org]);}
+        foreach($d['groups'] as $g)$s->run("UPDATE group_registrations SET contact_id=NULL,email=?,display_name='Anonymisierte Anmeldung',verify_hash=NULL,verify_until=NULL,manage_hash=NULL,hold_seat=0,privacy_url='' WHERE id=?",['group-'.bin2hex(random_bytes(16)).'@privacy.invalid',$g['id']]);
+        foreach($d['consents'] as $r){$sid=(int)$r['id'];$s->run('DELETE FROM subscription_tokens WHERE subscription_id=?',[$sid]);$s->run('DELETE FROM subscription_mail_tokens WHERE subscription_id=?',[$sid]);$s->run('DELETE FROM reminder_subscriptions WHERE id=?',[$sid]);}
+        foreach($d['attendance'] as $a)$this->maskAttendance((int)$a['occurrence_id'],$c['email']);
+        foreach($d['messages'] as $m)$this->maskMail((int)$m['id']);
+        foreach($d['pending'] as $b)$s->run('DELETE FROM booking_requests WHERE id=? AND organization_id=?',[$b['id'],$s->org]);
+        $s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]);$s->run('DELETE FROM contacts WHERE id=? AND organization_id=?',[$id,$s->org]);$s->audit('privacy.contact_erased','contact',$id);
+    }
+    private function execute(array $snapshot):array {
+        $s=$this->s;$p=$snapshot['plan'];$counts=array_map('count',$p);
+        foreach(array_keys($p['contacts']) as $id)$this->eraseContact($id);
+        foreach(array_keys($p['attendance']) as $id)$this->maskAttendance($id);
+        foreach(array_keys($p['messages']) as $id)$this->maskMail($id);
+        foreach(array_keys($p['pending']) as $id)$s->run('DELETE FROM booking_requests WHERE id=? AND organization_id=?',[$id,$s->org]);
+        foreach(array_keys($p['groups']) as $id)$s->run("DELETE g FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.id=? AND g.status='expired' AND g.verified_at IS NULL",[$s->org,$id]);
+        if(array_sum($counts)){$s->run('INSERT INTO privacy_runs(organization_id,actor_id,contact_count,attendance_count,message_count,pending_count) VALUES(?,?,?,?,?,?)',[$s->org,$s->actor()?:null,$counts['contacts'],$counts['attendance'],$counts['messages'],$counts['pending']+$counts['groups']]);$s->audit('privacy.retention_completed','organization',$s->org);}
+        return $counts;
+    }
+    public function apply(string $digest,bool $approved):array {
+        $s=$this->s;$s->requireRole('administrator');if(!$approved)throw new \InvalidArgumentException('Datensicherung und irreversible Bereinigung ausdrücklich bestätigen.');
+        return $s->transaction(function()use($digest){$p=$this->collect();if(!hash_equals($p['digest'],$digest))throw new \InvalidArgumentException('Die Vorschau ist nicht mehr aktuell. Bitte erneut prüfen.');return $this->execute($p);});
+    }
+    public function automatic():array {
+        $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Aufbewahrungsdienst.');
+        return $s->transaction(fn()=>$this->policy()['automatic']?$this->execute($this->collect()):[]);
+    }
+    public function correct(int $id,string $name,string $email,bool $verified):void {
+        $s=$this->s;$s->requireRole('administrator');if(!$verified)throw new \InvalidArgumentException('Identität und neue Angaben bestätigen.');
+        $name=ContactInput::name($name);$email=ContactInput::email($email);
+        $s->transaction(function()use($s,$id,$name,$email){
+            $c=$this->target('contact',$id);self::requireNoHold($s,'contact',$id);
+            if($email!==$c['email']){
+                $d=$this->caseData($c);
+                if(array_sum(array_map('count',$d)))throw new \InvalidArgumentException('E-Mail-Änderung bei verknüpften Vorgängen erfordert eine manuelle Identitätsprüfung und Auflösung der Verknüpfungen; keine Historie wird überschrieben.');
+                if($s->one('SELECT id FROM contacts WHERE organization_id=? AND email=? AND id<>?',[$s->org,$email,$id]))throw new \InvalidArgumentException('Diese E-Mail existiert bereits; keine automatische Zusammenführung.');
+            }
+            $s->run('UPDATE contacts SET display_name=?,email=? WHERE organization_id=? AND id=?',[$name,$email,$s->org,$id]);
+            $s->audit('privacy.contact_corrected','contact',$id);
+        });
+    }
+    public function exportContact(int $id,bool $verified):array{
+        $s=$this->s;$s->requireRole('administrator');if(!$verified)throw new \InvalidArgumentException('Identität der betroffenen Person bestätigen.');
+        return $s->transaction(function()use($s,$id){
+            $c=$this->target('contact',$id);$r=$this->caseData($c);$questions=[];
+            foreach($r['questions'] as $q){$qid=(int)$q['id'];$questions[]=['question'=>$s->one('SELECT subject,body,status,created_at FROM questions WHERE id=? AND organization_id=?',[$qid,$s->org]),'answer'=>$s->one('SELECT draft_body,state,updated_at FROM question_answers WHERE question_id=?',[$qid]),'notes'=>$s->rows('SELECT note_body,created_at FROM question_notes WHERE question_id=? ORDER BY id',[$qid])];}
+            $result=['contact'=>['name'=>$c['display_name'],'email'=>$c['email'],'archived_at'=>$c['archived_at']],'bookings'=>$r['bookings'],'questions'=>$questions,'group_registrations'=>$r['groups'],'consents'=>$r['consents'],'attendance'=>$s->rows('SELECT a.occurrence_id,a.display_name,a.seconds_attended,a.first_join_at,a.last_leave_at,a.intervals_json FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND a.email=?',[$s->org,$c['email']]),'messages'=>$s->rows("SELECT kind,subject,state,created_at,updated_at FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset'",[$s->org,$c['email']]),'pending_requests'=>$r['pending'],'exported_at'=>gmdate('c')];
+            $s->audit('privacy.contact_exported','contact',$id);return $result;
+        });
+    }
+    public function render():string {
+        $s=$this->s;$s->requireRole('administrator');$p=$this->policy();$preview=$this->preview();$fields='';
+        foreach(self::CATEGORIES as $k=>$label)$fields.='<label>'.V::e($label).' (Tage)<input type="number" min="0" max="36500" required name="days_'.$k.'" value="'.(int)$p['rules'][$k].'"></label>';
+        $h=V::panel('Aufbewahrungsregeln','<p>0 = keine Bereinigung dieser Kategorie. Kontaktakten werden erst nach Ablauf aller zutreffenden Fristen und Abschluss aller Vorgänge bereinigt. Fristen müssen durch die Organisation freigegeben werden.</p>'.V::form('privacy_save','<div class="grid two">'.$fields.'</div>'.V::select('automatic','Automatische Ausführung per Cron',[0=>'Aus – nur manuell nach Vorschau',1=>'Ein – freigegebene Regeln ausführen'],$p['automatic']?1:0),'Regeln speichern'));
+        $labels=['contacts'=>'Kontaktakten','attendance'=>'Teams-Berichte','messages'=>'Nachrichten','pending'=>'Einzelbuchungsanfragen','groups'=>'Unverifizierte Gruppenanmeldungen'];$rows=[];foreach($preview['plan'] as $k=>$ids)$rows[]=[V::e($labels[$k]),V::e(count($ids))];
+        $h.=V::panel('Vorschau der nächsten Bereinigung','<p>Nur Vorschau; keine Daten geändert. Gesperrte bzw. noch nicht bereinigungsfähige Fälle: '.(int)$preview['blocked'].'. Stapelgrenzen: 100 Kontaktakten/Berichte, 500 Nachrichten/Anfragen pro Lauf.</p>'.V::table(['Kategorie','Datensätze'],$rows).(array_sum(array_map('count',$preview['plan']))?V::form('privacy_apply','<label class="check"><input type="checkbox" name="approved" value="1" required> Sicherung geprüft, Fristen freigegeben und irreversible Bereinigung bestätigt.</label>','Bereinigung ausführen',['digest'=>$preview['digest']],true,'Die angezeigten Daten werden unwiderruflich bereinigt. Fortfahren?'):'<p>Keine fälligen Datensätze.</p>'));
+        $holds=$s->rows('SELECT entity_kind,entity_id,reason,created_at FROM privacy_holds WHERE organization_id=? ORDER BY created_at DESC',[$s->org]);
+        $rows=[];foreach($holds as $r)$rows[]=[V::e($r['entity_kind']==='contact'?'Kontakt':'Teams-Bericht'),V::e($r['entity_id']),V::e($r['reason']),V::e($r['created_at']),V::form('privacy_hold','','Sperre aufheben',['kind'=>$r['entity_kind'],'id'=>$r['entity_id'],'enabled'=>0],true)];
+        $h.=V::panel('Löschsperren',V::table(['Kategorie','ID','Begründung','Zeit (UTC)','Aktionen'],$rows).V::form('privacy_hold',V::select('kind','Datentyp',['contact'=>'Kontakt','attendance'=>'Sprechstundentermin / Teams-Bericht']).V::field('id','Datensatz-ID','','number').V::field('reason','Begründung'),'Sperre setzen',['enabled'=>1]));
+        $runs=$s->rows('SELECT created_at,contact_count,attendance_count,message_count,pending_count FROM privacy_runs WHERE organization_id=? ORDER BY id DESC LIMIT 100',[$s->org]);
+        $h.=V::panel('Bereinigungsprotokoll',V::table(['Zeit (UTC)','Kontaktakten','Teams-Berichte','Nachrichten','Unverifizierte Anfragen'],array_map(fn($r)=>array_map([V::class,'e'],array_values($r)),$runs)));
+        return $h.V::panel('Datensicherungen und externe Systeme','<p>Die Bereinigung betrifft diese lokale Datenbank. Microsoft 365, externe Mailarchive und vorhandene Sicherungen bleiben getrennt. Sicherungen vor Zugriff schützen, nach eigener Frist vernichten und eine Rücksicherung vor Freigabe auf bereits erfolgte Bereinigungen prüfen. Anonymisierte Statistikwerte dürfen keine Personenidentität mehr ausweisen.</p>');
+    }
+}

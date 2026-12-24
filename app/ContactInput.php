@@ -5,7 +5,7 @@ final class ContactInput {
  public static function email(string $value): string {
   if(preg_match('/[\x00-\x1F\x7F]/',$value))throw new \InvalidArgumentException('Invalid email');
   $value=strtolower(trim($value));
-  if (strlen($value)>254 || !filter_var($value,FILTER_VALIDATE_EMAIL)) throw new \InvalidArgumentException('Invalid email');
+  if (str_ends_with($value,'@privacy.invalid') || strlen($value)>254 || !filter_var($value,FILTER_VALIDATE_EMAIL)) throw new \InvalidArgumentException('Invalid email');
   return $value;
  }
  public static function name(string $value): string {

@@ -13,7 +13,9 @@ final class QuestionWorkflow {
     public function delete(int $id):void {
         $s=$this->s;$s->requireRole('administrator');
         $s->transaction(function()use($s,$id){
-            $this->question($id);
+            $q=$this->question($id);PrivacyRetention::requireNoHold($s,'contact',(int)$q['contact_id']);
+            if(PrivacyRetention::placeholder($s,(int)$q['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
+            if($s->one("SELECT id FROM message_outbox WHERE organization_id=? AND kind='question_reply' AND entity_id=? LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Zustellungshistorie vorhanden. Frage abschließen und Aufbewahrungsregeln anwenden.');
             if($this->notes($id)||$this->draft($id))throw new \InvalidArgumentException('Diese Frage enthält Notizen oder einen Antwortentwurf. Bitte abschließen, um die Bearbeitungshistorie zu erhalten.');
             foreach(['question_topics','question_assignments'] as $table)$s->run('DELETE FROM '.$table.' WHERE question_id=?',[$id]);
             $s->run('DELETE FROM questions WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('question.deleted','question',$id);
@@ -22,21 +24,21 @@ final class QuestionWorkflow {
     public function note(int $id,string $body):int {
         $s=$this->s;$body=PortalStore::text($body,10000);
         return $s->transaction(function()use($s,$id,$body){
-            $this->question($id);
+            $q=$this->question($id);if(PrivacyRetention::placeholder($s,(int)$q['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             $s->run('INSERT INTO question_notes(question_id,actor_id,note_body) VALUES(?,?,?)',[$id,$s->actor(),$body]);$note=$s->id();$s->audit('question.note_added','question',$id);return $note;
         });
     }
     public function answer(int $id,string $body,bool $prepared):void {
         $s=$this->s;$body=PortalStore::text($body,10000);
         $s->transaction(function()use($s,$id,$body,$prepared){
-            $this->question($id);
+            $q=$this->question($id);if(PrivacyRetention::placeholder($s,(int)$q['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             $s->run('INSERT INTO question_answers(question_id,actor_id,draft_body,state) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE actor_id=VALUES(actor_id),draft_body=VALUES(draft_body),state=VALUES(state),updated_at=UTC_TIMESTAMP()',[$id,$s->actor(),$body,$prepared?'prepared':'draft']);
             $s->audit($prepared?'question.answer_prepared':'question.answer_draft','question',$id);
         });
     }
     public function send(int $id):void {
         $s=$this->s;$s->transaction(function()use($s,$id){
-            $q=$this->question($id);$draft=$this->draft($id);
+            $q=$this->question($id);if(PrivacyRetention::placeholder($s,(int)$q['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');$draft=$this->draft($id);
             if(!$draft||$draft['state']!=='prepared')throw new \InvalidArgumentException('Bitte Antwort zuerst zur Zustellung vorbereiten.');
             $outbox=new MessageOutbox($s);
             if(!$outbox->configured())throw new \InvalidArgumentException('E-Mail-Versand noch nicht freigegeben oder öffentliche URL fehlt.');
