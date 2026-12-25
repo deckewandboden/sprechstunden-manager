@@ -46,10 +46,11 @@ $base=['title'=>'Original open page','intro'=>'Reference copy','privacy'=>'https
 $s->saveLanding($type,$base+['open_settings'=>$fields],false);
 deny(fn()=>$pc->publicPage($type),'draft not public');
 $preview=$c->publicPage($type,true);
-ck(str_contains($preview,'Nächste Sprechstunde')&&str_contains($preview,'landing-portrait')&&str_contains($preview,'Open CI host'),'original preview contains schedule and host portrait');
+ck(str_contains($preview,'Nächster Termin')&&str_contains($preview,'landing-portrait')&&str_contains($preview,'Open CI host'),'original preview contains schedule and host portrait');
 ck(!str_contains($preview,$cfg['link']),'preview never emits meeting link');
+ck(str_contains($preview,'preview-appearance')&&str_contains($preview,'Microsoft Teams')&&!str_contains($preview,'Online · Microsoft Teams'),'preview retains control design without enabling navigation or redundant location text');
 $s->saveLanding($type,$base+['open_settings'=>$fields],true);
-ck(str_contains($pc->publicPage($type),'Nächste Sprechstunde')&&!str_contains($pc->publicPage($type),'test@example.invalid'),'public page uses explicit profile, not login');
+ck(str_contains($pc->publicPage($type),'Nächster Termin')&&!str_contains($pc->publicPage($type),'test@example.invalid'),'public page uses explicit profile, not login');
 $meta=['id'=>(string)$a,'name'=>'Open CI host','email'=>'advisor-contact@example.invalid','phone'=>'+49 1234 98765','bio'=>'Public bio','published'=>'1','company'=>'CI Partner','website'=>'https://advisor.example.invalid/','show_contact'=>'1'];
 $c->act('profile_self',$meta);
 $row=$s->one('SELECT public_company,public_website,public_contact_visible FROM advisor_profiles WHERE user_id=?',[$a]);
@@ -79,6 +80,8 @@ ck(str_contains($c->publicPage(0,true,'',true),'assets/landing-r02.css'),'real R
 ck(str_contains($c->publicPage(0,true,'',true),'reference-question'),'reference preview question-first');
 ck(\SprechstundenManager\LandingReference::clean(['header_phone'=>'+49 2732 59 28 0'])['header_phone']==='+49 2732 59 28 0','public header telephone');
 deny(fn()=>\SprechstundenManager\LandingReference::clean(['header_site'=>'javascript:alert(1)']),'unsafe header link denied');
+deny(fn()=>\SprechstundenManager\LandingReference::clean(['footer_contact_url'=>'javascript:alert(1)']),'unsafe footer contact link denied');
+ck(\SprechstundenManager\LandingReference::clean(['footer_contact_url'=>'https://example.invalid/contact'])['footer_contact_url']==='https://example.invalid/contact','validated independent footer contact URL');
 deny(fn()=>\SprechstundenManager\LandingReference::clean(['logo_tint'=>'invalid']),'unknown logo tint denied');
 $prefs=['name'=>'Persönlicher CI Name','mode'=>'dark','colors'=>'contrast','density'=>'compact','motion'=>'1'];
 $c->act('personal_preferences',$prefs);

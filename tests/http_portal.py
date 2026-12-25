@@ -64,7 +64,7 @@ check('data-theme="dark"' in account and 'data-density="compact"' in account and
 account=post(admin,account,"personal_preferences",name="",mode="organization",colors="organization",density="organization",motion="0")
 check('data-reduced-motion="0"' in account,"Personal default restored")
 status,frame,headers=get(admin,"?design_preview=0")
-check(status==200 and "Nächste Sprechstunde" in frame and "landing-hero" in frame,"Original reference preview before any configuration")
+check(status==200 and "Nächster Termin" in frame and "landing-hero" in frame,"Original reference preview before any configuration")
 check("frame-ancestors 'self'" in headers["Content-Security-Policy"] and "form-action 'none'" in headers["Content-Security-Policy"],"Only authenticated preview allows same-origin framing, no submit")
 check(get(browser(),"?design_preview=0")[0]==403,"Anonymous theme frame denied")
 page=get(admin,"?page=modules")[1]

@@ -580,7 +580,7 @@ final class PortalController {
         $eyebrow='';
         if(isset($d['open'])&&in_array('appointment',LandingSections::get($d),true)){
             $o=$d['open'];$weekday=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][(int)(new \DateTimeImmutable($o['first']))->format('N')-1];
-            $eyebrow=(match($o['repeat']){'weekly'=>'Jeden '.$weekday,'biweekly'=>'Alle zwei Wochen · '.$weekday,'monthly'=>'Monatlich',default=>'Einmaliger Termin'}).' · '.($o['format']==='online'?'Online':($o['format']==='hybrid'?'Hybrid':'Vor Ort'));
+            $eyebrow=(match($o['series_repeat']??$o['repeat']){'weekly'=>$weekday,'biweekly'=>'Alle zwei Wochen · '.$weekday,'monthly'=>'Monatlich',default=>'Einmaliger Termin'}).' · '.($o['format']==='online'?(!empty($o['link'])||($o['meeting_mode']??'manual')==='graph'?'Microsoft Teams':'Online'):($o['format']==='hybrid'?'Hybrid':'Vor Ort'));
         }
         $title=V::e($d['title']);
         if(preg_match('/^(Offene[rns]?) (.+)$/u',$d['title'],$parts))$title='<span>'.V::e($parts[1]).'</span><span>'.V::e($parts[2]).'</span>';
@@ -623,7 +623,7 @@ final class PortalController {
         }
         $company=Organization::settings($s->db,$s->org);
         $companyAddress=implode(' · ',array_filter([$s->organization()['name'],trim(($company['company_street']??'').' '.($company['company_house_number']??'')),trim(($company['company_postal_code']??'').' '.($company['company_city']??''))]));
-        return V::shell($d['title'],$h,$s,[],'',$message,false,$design,['privacy'=>$d['privacy'],'imprint'=>$d['imprint']],($preview?'?preview=':'?public=').$pageId,$hero,['phone'=>$d['header_phone']??(($profiles[0]['public_phone']??'')?:($company['company_phone']??'')),'email'=>$d['header_email']??(($profiles[0]['public_email']??'')?:($company['company_email']??'')),'site'=>$d['header_site']??(($profiles[0]['public_website']??'')?:($company['company_website']??'')),'address'=>$d['footer_address']??$companyAddress,'logo_tint'=>$d['logo_tint']??'original','layout_keys'=>$layout['keys']],$designer||$inspection!=='');
+        return V::shell($d['title'],$h,$s,[],'',$message,false,$design,['privacy'=>$d['privacy'],'imprint'=>$d['imprint'],'contact'=>$d['footer_contact_url']??''],($preview?'?preview=':'?public=').$pageId,$hero,['phone'=>$d['header_phone']??(($profiles[0]['public_phone']??'')?:($company['company_phone']??'')),'email'=>$d['header_email']??(($profiles[0]['public_email']??'')?:($company['company_email']??'')),'site'=>$d['header_site']??(($profiles[0]['public_website']??'')?:($company['company_website']??'')),'address'=>$d['footer_address']??$companyAddress,'logo_tint'=>$d['logo_tint']??'original','layout_keys'=>$layout['keys']],$designer||$inspection!=='');
     }
     public static function actionPage(string $action):string {
         return match($action){

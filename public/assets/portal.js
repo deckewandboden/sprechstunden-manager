@@ -186,7 +186,7 @@ for(const timer of document.querySelectorAll('.count[data-start][data-end]')){
     previous=state;const label=timer.querySelector('.count-label'),value=timer.querySelector('.count-value'),detail=timer.querySelector('.count-detail');
     if(state==='live'){label.textContent='Jetzt';value.textContent='Live';value.classList.add('live');detail.textContent='Sprechstunde läuft';}
     else if(state==='ended'){label.textContent='Termin';value.textContent='Beendet';value.classList.remove('live');detail.textContent='Sprechstunde beendet';}
-    else{const secs=Math.max(0,Math.floor((start-now)/1000)),days=Math.floor(secs/86400),hours=Math.floor(secs%86400/3600),mins=Math.floor(secs%3600/60);label.textContent='Noch';value.textContent=days?days+' T. '+hours+' Std.':hours?hours+' Std. '+mins+' Min.':mins+' Min. '+secs%60+' Sek.';detail.textContent='bis zum Start';}
+    else{const secs=Math.max(0,Math.floor((start-now)/1000)),days=Math.floor(secs/86400),hours=Math.floor(secs%86400/3600),mins=Math.floor(secs%3600/60);label.textContent='Noch';const pad=n=>String(n).padStart(2,'0');value.textContent=days?days+' T '+pad(hours)+':'+pad(mins):pad(hours)+':'+pad(mins)+':'+pad(secs%60);detail.textContent='bis zum Start';}
   };tick();setInterval(tick,1000);
 }
 document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addEventListener('click',()=>{
@@ -196,7 +196,7 @@ document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addE
     intro:'Stellen Sie Ihre Fragen rund um künstliche Intelligenz – von den ersten Schritten über den Einsatz im Unternehmen bis hin zur Automatisierung von Prozessen. Auch Unsicherheiten und Bedenken haben hier ihren Platz.',
     claim:'Kostenlos, unverbindlich und ohne Anmeldung.',privacy:'https://www.netstyle.de/datenschutzerklaerung/',imprint:'https://www.netstyle.de/impressum/',
     logo_tint:'primary',host_caption:'digital.navigator · netstyle',header_phone:'+49 2732 59 28 0',header_email:'info@netstyle.de',header_site:'https://www.netstyle.de/',
-    footer_address:'netstyle Informationstechnik GmbH · Am Bühl 2 · 57223 Kreuztal',question_title:'Haben Sie bereits eine konkrete Frage?',
+    footer_address:'netstyle Informationstechnik GmbH · Am Bühl 2 · 57223 Kreuztal',footer_contact_url:'https://www.netstyle.de/kontakt/',question_title:'Haben Sie bereits eine konkrete Frage?',
     question_intro:'Schicken Sie uns Ihr Anliegen gerne vorab. So können wir in der Sprechstunde direkt auf Ihre Fragen eingehen.',question_label:'Was möchten Sie über KI wissen?',join_label:'Zur KI-Sprechstunde',
     section_0:'appointment',section_1:'advisors',section_2:'questions',section_3:'none',section_4:'none',section_5:'none'
   };for(const [k,v] of Object.entries(values)){const input=form.elements.namedItem(k);if(input)input.value=v;}

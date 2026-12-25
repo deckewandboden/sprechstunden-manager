@@ -659,3 +659,24 @@ html[data-r02-palette=original][data-theme=light]:not([data-question-section-sty
  html[data-avatar-position=original][data-avatar-mobile=original][data-avatar-vertical=original] .landing-page .portrait-panel{width:calc(100% - 32px);max-width:100%;height:clamp(280px,87.2vw,400px);margin:0 auto 24px}
 }
 @media(max-width:370px){.landing-page .public-header .brand-logo.brand-mask{width:132px}}
+
+/* R08.61: single-line action labels where space permits, consistent button
+   heights and a stacked footer on mobile. Explicit element positioning wins. */
+.landing-page .hero .actions{align-items:stretch}
+.landing-page .brand-logo.brand-mask{font:400 16px/24px var(--theme-font)}
+.landing-page .public-footer .public-legal a{text-decoration:none}
+.landing-page .public-footer .public-legal a:hover{text-decoration:underline}
+@media(max-width:760px){
+ .landing-page .hero-content{padding-top:24px;padding-bottom:20px}
+ .landing-page .actions .btn{gap:4px}
+ .landing-page .actions .action-arrow{font-size:14px}
+ html[data-footer-layout=split][data-footer-text-align=original][data-footer-links-align=original] .landing-page .footer-inner{flex-direction:column;align-items:flex-start;justify-content:center;gap:14px}
+}
+@media(min-width:371px) and (max-width:760px){
+ .landing-page .hero .actions .btn{padding-inline:7px}
+}
+/* An explicitly read-only visual preview shows the intended enabled styling
+   without enabling any endpoint or control. Unavailable live actions are not
+   changed. The frame is also protected by form-action/script-src CSP. */
+html:root:root:root:root body.landing-page :is(.hero .btn,.ask .form-submit).preview-appearance:disabled{opacity:1!important;cursor:not-allowed!important}
+html:root:not([data-calendar-style=custom]) body.landing-page .hero .btn-secondary.preview-appearance:disabled{color:white;background:transparent;border-color:#ffffff60}

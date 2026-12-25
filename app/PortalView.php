@@ -153,7 +153,7 @@ final class PortalView {
         if($message!=='')$h.='<div role="'.($error?'alert':'status').'" class="notice'.($error?' error':'').'">'.self::e($message).'</div>';
         $h.=$body.'</main>';
         $links='';
-        if($legal)$links='<nav class="public-legal" aria-label="Rechtliche Hinweise">'.($legal['imprint']!==''?'<a href="'.self::e($legal['imprint']).'">Impressum</a>':'<span>Impressum</span>').($legal['privacy']!==''?'<a href="'.self::e($legal['privacy']).'">Datenschutz</a>':'<span>Datenschutz</span>').'</nav>';
+        if($legal)$links='<nav class="public-legal" aria-label="Rechtliche Hinweise und Kontakt">'.(!empty($legal['contact'])?'<a href="'.self::e($legal['contact']).'">Kontakt</a>':'').($legal['imprint']!==''?'<a href="'.self::e($legal['imprint']).'">Impressum</a>':'<span>Impressum</span>').($legal['privacy']!==''?'<a href="'.self::e($legal['privacy']).'">Datenschutz</a>':'<span>Datenschutz</span>').'</nav>';
         if($hero!==''&&is_array($publicContact)){
             $address=$publicContact['address']??'';$ft=$d['footer_text']!==''?$d['footer_text']:($address?:$name);
             $h.='<footer class="footer public-footer"><div class="wrap footer-inner public-footer-inner"><span class="footer-text" data-default="'.self::e($address?:$name).'">'.self::e($ft).'</span>'.$links.'</div></footer>';
