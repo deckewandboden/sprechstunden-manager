@@ -169,3 +169,20 @@ html[data-portal-palette] .app-shell .workspace .dn-element-fields :is(input:not
 @media(max-width:720px){
  html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* R08.74aw same-data comparison: all four fixture table heights now
+ * match at 390px. Desktop bounding boxes also match (the remaining 1px
+ * screenshot-size difference is rounding at unequal page origins).
+ * Remove obsolete pre-master select padding and status width constraints. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .r55-table-tools .dn-toolbar-fields>select{
+ display:block!important;padding:9px 36px 9px 12px!important;gap:normal;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td).dn-status-col{
+ width:auto!important;min-width:0!important;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-action-col>.dn-row-action-wrap{
+ display:flex;justify-content:flex-end;width:max-content;max-width:100%;margin-inline-start:auto;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .r55-table-tools .dn-aligned-toolbar>button.secondary-button{
+ border-color:color-mix(in srgb,var(--ref-secondary-text) 42%,var(--ref-secondary))!important;
+}
