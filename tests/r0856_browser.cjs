@@ -123,6 +123,21 @@ await check('Reference controls and mobile table actions remain visible and keyb
  assert(result.scrollable&&result.focused&&result.reached&&!result.documentOverflow,JSON.stringify(result));
  await page.setViewportSize({width:1920,height:1080});
 });
+await check('Landingpage content/design reference tabs and copy control; calendar filter alignment',async()=>{
+ await page.goto(base+'?page=landing&edit='+f.published);
+ const tabs=page.locator('.record-tabs');assert.equal(await tabs.locator('[aria-current=page]').innerText(),'Inhalte');
+ const link=page.locator('.landing-link-bar');const a=await link.locator('.public-url').boundingBox(),b=await link.locator('.copy-public-url').boundingBox();
+ assert(Math.abs(a.y+a.height-b.y-b.height)<=3,'URL and copy button baseline');
+ await tabs.getByRole('link',{name:'Design',exact:true}).click();
+ await page.locator('#theme-editor').waitFor();
+ assert.equal(await tabs.locator('[aria-current=page]').innerText(),'Design');
+ await tabs.getByRole('link',{name:'Inhalte',exact:true}).click();
+ await page.locator('#landing-edit').waitFor();
+ await page.goto(base+'?page=calendar');
+ const filter=page.locator('.calendar-week-filter');
+ const fields=await filter.locator('select,.r52-date-display,button:has-text("Zeigen")').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().bottom));
+ assert(fields.length>=2&&Math.max(...fields)-Math.min(...fields)<=3,'calendar filter baseline');
+});
 await check('Personal settings reference layout and persisted choices, separate security profile',async()=>{
  await page.goto(base+'?page=account');
  assert.equal(await page.locator('h1').innerText(),'Meine Einstellungen');

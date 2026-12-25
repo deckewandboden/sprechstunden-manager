@@ -430,3 +430,41 @@ html[data-portal-palette] .app-shell .workspace .form:not(.personal-settings-for
 html[data-portal-palette] .app-shell .workspace .form:not(.personal-settings-form)>.actions :is(.save,.cancel):hover{
  filter:brightness(.88);
 }
+
+/* R08.72 record-specific navigation follows the approved reference;
+   content and publishing remain separate from visual editing. */
+html[data-portal-palette] .app-shell .workspace .record-tabs{
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--ref-line);margin:-12px 0 0;
+}
+html[data-portal-palette] .app-shell .workspace .record-tabs a{
+ display:inline-flex;align-items:center;min-height:40px;padding:0 15px;color:var(--ref-primary);
+ font-weight:600;text-decoration:none;border-bottom:3px solid transparent;
+}
+html[data-portal-palette] .app-shell .workspace .record-tabs a[aria-current=page]{border-bottom-color:var(--ref-primary)}
+html[data-portal-palette] .app-shell .workspace .landing-link-bar{
+ display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:end;
+}
+html[data-portal-palette] .app-shell .workspace .landing-link-bar>.inline-actions{grid-column:1/-1}
+html[data-portal-palette] .app-shell .workspace .landing-link-bar .copy-public-url,
+html[data-portal-palette] .app-shell .workspace .landing-link-bar .public-url{height:40px;min-height:40px;margin:0}
+html[data-portal-palette] .app-shell .workspace .designer-context{
+ display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:0 0 12px;margin:0 0 12px;border-bottom:1px solid var(--ref-line);
+}
+html[data-portal-palette] .app-shell .workspace .designer-context>.record-context{flex:1;min-width:min(100%,360px)}
+html[data-portal-palette] .app-shell .workspace .designer-context>.button{min-height:40px;display:inline-flex;align-items:center}
+html[data-portal-palette] .app-shell .workspace .panel>.calendar-week-filter{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) max-content;gap:12px;align-items:end;
+}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter>label{margin:0;align-self:end}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter>button,
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter :is(select,.r52-date-display,input[type=date]:not([hidden])){
+ min-height:40px;height:40px;margin:0;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel>.calendar-week-filter{grid-template-columns:1fr}
+ html[data-portal-palette] .app-shell .workspace .designer-context>.record-context{min-width:0;flex-basis:100%}
+}
+@media(max-width:520px){
+ html[data-portal-palette] .app-shell .workspace .landing-link-bar{grid-template-columns:1fr}
+ html[data-portal-palette] .app-shell .workspace .landing-link-bar>.copy-public-url{justify-self:end}
+}

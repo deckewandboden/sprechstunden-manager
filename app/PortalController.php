@@ -116,7 +116,10 @@ final class PortalController {
         if(($p==='contacts'&&isset($filters['contact']))||!empty($filters['edit'])||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button" href="?page=dashboard">‹ Zurück</a>';
-        return V::shell($p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0],$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null);
+        $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
+        if($p==='landing'&&!empty($filters['edit']))$title=$filters['edit']==='new'?'Landingpage anlegen':'Landingpage bearbeiten';
+        if($p==='theme'&&!empty($filters['theme_type']))$title='Landingpage bearbeiten';
+        return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null);
     }
     private function dashboard(string $page):string {
         $s=$this->s;
@@ -290,7 +293,7 @@ final class PortalController {
         $links='';
         if($r){
             $live=!empty($r['published_json']);
-            $links='<div class="landing-link-bar"><label>Öffentliche URL <input readonly class="public-url" value="?public='.$id.'"></label><div class="inline-actions"><button type="button" class="copy-public-url">URL kopieren</button><a class="button" href="?preview='.$id.'" target="_blank" rel="noopener">Entwurf öffnen</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Original öffnen</a>':'').($s->role('administrator')?'<a class="button" href="?page=theme&amp;theme_type='.$id.'">Design bearbeiten</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true).'</div></div>';
+            $links='<div class="landing-link-bar"><label>Öffentliche URL <input readonly class="public-url" value="?public='.$id.'"></label><button type="button" class="copy-public-url">URL kopieren</button><div class="inline-actions"><a class="button" href="?preview='.$id.'" target="_blank" rel="noopener">Entwurf öffnen</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Original öffnen</a>':'').($s->role('administrator')?'<a class="button" href="?page=theme&amp;theme_type='.$id.'">Design bearbeiten</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true).'</div></div>';
             $versions=$s->rows('SELECT id,published_at FROM landing_page_versions WHERE organization_id=? AND page_id=? ORDER BY id DESC LIMIT 20',[$s->org,$id]);
             if($versions)$links.='<details><summary>Veröffentlichte Versionen</summary>'.V::table(['Version','Veröffentlicht (UTC)','Aktion'],array_map(fn($v)=>[V::e($v['id']),V::e($v['published_at']),V::form('landing_restore','','Als Entwurf übernehmen',['id'=>$id,'version'=>$v['id']])],$versions)).'</details>';
         }
@@ -299,7 +302,9 @@ final class PortalController {
             $ordered=($r||$submitted)?($d['sections']??LandingSections::DEFAULT):['appointment','advisors','questions'];$fields.='<p class="form-wide">Reihenfolge der öffentlichen Module. Nicht benötigte Positionen auf „Ausblenden“ setzen. Jedes Modul höchstens einmal.</p>';
             for($i=0;$i<count(LandingSections::LABELS);$i++)$fields.=V::select('section_'.$i,'Position '.($i+1),['none'=>'Ausblenden']+LandingSections::LABELS,$ordered[$i]??'none');
             $fields.='<label class="check"><input type="checkbox" name="publish" value="1"> Änderungen jetzt veröffentlichen (Einleitung und Rechtslinks erforderlich)</label>';
-        return $h.'<div id="landing-edit">'.V::panel($id?'Landingpage bearbeiten':'Landingpage anlegen',$links.V::editorForm(($filters['from']??'')==='theme'?'theme':'landing','landing_save',$fields,'Speichern',['id'=>$id,'from'=>($filters['from']??'')==='theme'?'theme':'landing'])).'</div>';
+        $h.=V::landingTabs($id,'content',$s->role('administrator'));
+        if($id)$h.=V::panel('Veröffentlichung & Vorschau',$links);
+        return $h.'<div id="landing-edit">'.V::panel($id?'Inhalte':'Landingpage anlegen',V::editorForm(($filters['from']??'')==='theme'?'theme':'landing','landing_save',$fields,'Speichern',['id'=>$id,'from'=>($filters['from']??'')==='theme'?'theme':'landing'])).'</div>';
     }
     public static function profilePermit(PortalStore $s,int $id,bool $allowInactiveAdmin=false):void {
         if(!$s->actor()||!empty($s->user['mfa_setup_required'])||(!$s->role('administrator')&&$s->actor()!==$id))throw new PortalDenied('Nur eigenes Profil.');
