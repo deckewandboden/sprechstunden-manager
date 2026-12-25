@@ -362,8 +362,8 @@ final class PortalStore {
         return $this->rows($sql.' ORDER BY c.display_name,c.id',$args);
     }
     /** Create the slot, booking, calendar identity and delivery jobs as one atomic operation. */
-    public function planBooking(int $type,int $advisor,string $start,int $contact,string $email,string $name):int {
-        return $this->transaction(function()use($type,$advisor,$start,$contact,$email,$name){
+    public function planBooking(int $type,int $advisor,string $start,int $contact,string $email,string $name,?int $topic=null,?int $reminder=null):int {
+        return $this->transaction(function()use($type,$advisor,$start,$contact,$email,$name,$topic,$reminder){
             $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
             $this->advisorScope($advisor);
             if($contact<0)throw new \InvalidArgumentException('Ungültiger Kontakt.');
@@ -375,8 +375,11 @@ final class PortalStore {
                 $old=$this->one('SELECT id FROM contacts WHERE organization_id=? AND email=?',[$this->org,$email]);
                 if($old&&PrivacyRetention::placeholder($this,(int)$old['id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             }
+            if($reminder!==null&&($reminder<0||$reminder>10080))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
+            $topicName=null;
+            if($topic!==null)$topicName=($this->one('SELECT name FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.'))['name'];
             $slot=$this->insertSlot($type,$advisor,$this->local($start));
-            return $this->bookLocked($type,$slot,$email,$name,false);
+            return $this->bookLocked($type,$slot,$email,$name,false,0,['topic_id'=>$topic,'topic_name'=>$topicName,'reminder_minutes'=>$reminder]);
         });
     }
     public function createSlot(int $type,int $advisor,string $start):int {
@@ -565,16 +568,17 @@ final class PortalStore {
     public function book(int $type,int $slot,string $email,string $name,bool $public=true):int {
         return $this->transaction(fn()=>$this->bookLocked($type,$slot,$email,$name,$public));
     }
-    public function bookLocked(int $type,int $slot,string $email,string $name,bool $public=true,int $request=0):int {
+    public function bookLocked(int $type,int $slot,string $email,string $name,bool $public=true,int $request=0,?array $details=null):int {
         [$s,$p,$start,$end]=$this->bookingSlotLocked($type,$slot,$public,$request);
             $contact=ContactLifecycle::findOrReactivate($this,$email,$name);
             $this->assertContactAvailable($contact,$start,$end,$slot);
             $this->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$id=$this->id();
+            if($details!==null)$this->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,?,1)',[$id,$details['topic_id'],$details['topic_name'],$details['reminder_minutes']]);
             $this->run("UPDATE consultation_slots SET status='booked' WHERE id=?",[$slot]);
             DeliveryQueue::identity($this,$id);
             if($this->enabled('reminders')){
                 DeliveryQueue::enqueue($this,$id,'confirmation',gmdate('Y-m-d H:i:s'));
-                $due=BookingPolicy::reminderDue($p,$start->getTimestamp(),time());if($due!==null)DeliveryQueue::enqueue($this,$id,'reminder',$due);
+                DeliveryQueue::scheduleReminders($this,$id,$p,$start->getTimestamp(),$details!==null?($details+['advisor_reminder'=>1]):null);
             }
             $this->audit('booking.created','booking',$id);return $id;
     }

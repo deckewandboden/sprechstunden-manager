@@ -40,3 +40,9 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - Direkte Buchung aus der Beratungsterminliste im modalen Dialog statt zweistufiger Anlage eines freien Zeitfensters. Kontaktwahl organisations- und beraterbezogen; kein Zugriff auf archivierte/anonymisierte Kontakte. Atomare Anlage und Kollisionsprüfung; bisherige freie Zeitfenster und Serien bleiben erhalten.
 - Regression für Kontakt-/Beraterkollision, Rückabwicklung aller Datensätze, kanonische Kontaktdaten, Kalenderkennung und Versandaufträge ergänzt. Browserdialog und Originalvergleich ergänzt; Ergebnis des neuen CI-Laufs noch offen.
 - Noch offen: eigenständiges Beratungsthema und individuelle Erinnerungsoption pro Buchung analog Referenz; Bearbeitungs-/Detaildialog; exakte visuelle Abnahme, echte Microsoft-365-/SMTP-Liveabnahme und weitere historische Anforderungen. Keine Produktivfreigabe.
+
+### R08.74u – Beratungsthemen und individuelle Erinnerungen
+- Additive Migration 033: Metadaten einer neu direkt gebuchten Einzelberatung, Thema mit historischer Namensmomentaufnahme, individueller Erinnerungsvorlauf (NULL = Typvorgabe). Frühere Buchungen bleiben unverändert und erhalten keine erfundenen Themen.
+- Themenzuordnung in Terminliste, Kalender, ICS, Graph-Titel, Mail und Auswertung; verwendete Themen sind vor Löschung geschützt. CSV und Themenfilter berücksichtigen neue Beziehungen.
+- Zwei separat deduplizierte Erinnerungsaufträge (Berater/Teilnehmer) für direkt geplante Beratungen, bei Terminänderung neu berechnet, bei Absage aufgehoben. Kein Versand an echte Empfänger in CI. Historischer Beraterempfänger wird nicht aus der aktuellen Zuordnung als tatsächliches Versandziel abgeleitet.
+- CI-Abnahme noch offen; bestehende öffentliche Buchungen nutzen weiter ihre bisherige Erinnerungslogik, bis diese Erweiterung separat freigegeben ist. Graph-/SMTP-Livefreigabe bleibt offen.

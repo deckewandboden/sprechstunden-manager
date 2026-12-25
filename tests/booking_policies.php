@@ -89,11 +89,21 @@ $job=$s->one("SELECT due_at,state FROM delivery_jobs WHERE booking_id=? AND kind
 ck($job['state']==='pending'&&$job['due_at']===gmdate('Y-m-d H:i:s',strtotime($row['starts_at'].' UTC')-6*3600),'reschedule applies latest reminder rule');
 ck(str_contains($c->page('bookings'),'15 Min. Puffer'),'booking list displays snapshot');
 ck(str_contains((new PortalController($guest))->publicPage($type),'48 Stunden Vorlauf'),'public booking rule visible');
-$plan=$s->planBooking($plain,$advisor,$date.'T15:00',0,'direct-policy@example.invalid','Direct booking');
+$s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,'Direct booking topic']);$topic=$s->id();
+$plan=$s->planBooking($plain,$advisor,$date.'T15:00',0,'direct-policy@example.invalid','Direct booking',$topic,30);
 $booked=$s->one('SELECT b.contact_id,sl.status,sl.advisor_id,sl.starts_at FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.id=?',[$plan]);
 ck($booked['status']==='booked'&&(int)$booked['advisor_id']===$advisor,'direct booking creates reserved slot');
 ck($s->one('SELECT uid FROM booking_calendar_identity WHERE booking_id=?',[$plan])!==null,'direct booking calendar identity');
-ck(count($s->rows('SELECT id FROM delivery_jobs WHERE booking_id=?',[$plan]))===2,'direct booking queues confirmation and reminder');
+ck(count($s->rows('SELECT id FROM delivery_jobs WHERE booking_id=?',[$plan]))===3,'direct booking queues confirmation and two separate reminders');
+$detail=$s->one('SELECT * FROM booking_details WHERE booking_id=?',[$plan]);ck((int)$detail['topic_id']===$topic&&$detail['topic_name']==='Direct booking topic'&&(int)$detail['reminder_minutes']===30,'topic snapshot and explicit reminder preserved');
+$jobs=$s->rows("SELECT id,kind,due_at FROM delivery_jobs WHERE booking_id=? AND kind IN ('reminder','advisor_reminder') ORDER BY kind",[$plan]);
+ck(count($jobs)===2&&$jobs[0]['due_at']===$jobs[1]['due_at']&&$jobs[0]['due_at']===gmdate('Y-m-d H:i:s',strtotime($booked['starts_at'].' UTC')-1800),'both reminders due exactly 30 minutes beforehand');
+$reminder=(new SprechstundenManager\DeliveryQueue($s))->preview((int)$jobs[0]['id']);
+ck($reminder->to==='policy-advisor@example.invalid'&&str_contains($reminder->text,'Direct booking topic'),'advisor reminder goes to actual advisor, not participant');
+$participant=(new SprechstundenManager\DeliveryQueue($s))->preview((int)$jobs[1]['id']);
+ck($participant->to==='direct-policy@example.invalid','participant reminder independently addressed');
+denied(fn()=>$c->act('topic_delete',['id'=>(string)$topic]),'referenced booking topic cannot be deleted');
+
 $contact=(int)$booked['contact_id'];
 ck(count($a->bookingContacts($contact))===1&&count($make($other)->bookingContacts($contact))===0,'contact choices scoped to advisor');
 $counts=fn()=>array_map(fn($t)=>(int)$s->one('SELECT COUNT(*) n FROM '.$t)['n'],['consultation_slots','bookings','delivery_jobs','audit_events','contacts']);
@@ -109,4 +119,16 @@ ck($c->act('booking_plan',['type'=>(string)$plain,'advisor'=>(string)$advisor,'c
 ck(count($s->rows('SELECT b.id FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE sl.organization_id=? AND b.contact_id=?',[$org,$contact]))===2,'same contact later appointment persisted');
 $html=$c->page('bookings','',false,['edit'=>'plan']);
 ck(str_contains($html,'id="booking-plan-dialog"')&&str_contains($html,'value="booking_plan"'),'direct booking modal is served');
+$newslot=(int)$s->one('SELECT slot_id FROM bookings WHERE id=?',[$plan])['slot_id'];
+$s->reschedule($newslot,$date.'T15:15');
+$newstart=$s->one('SELECT starts_at FROM consultation_slots WHERE id=?',[$newslot])['starts_at'];
+$jobs=$s->rows("SELECT due_at FROM delivery_jobs WHERE booking_id=? AND kind IN ('reminder','advisor_reminder')",[$plan]);
+ck(count($jobs)===2&&$jobs[0]['due_at']===$jobs[1]['due_at']&&$jobs[0]['due_at']===gmdate('Y-m-d H:i:s',strtotime($newstart.' UTC')-1800),'reschedule retains explicit reminder for both');
+ck(str_contains((new CalendarWorkspace($s))->export($newslot),'Direct booking topic'),'calendar export uses selected topic');
+$f=['from'=>$date,'until'=>$date,'topic_filter'=>(string)$topic];
+$report=(new SprechstundenManager\Reporting($s))->data($f);
+ck($report['appointments']['total']['bookings']===1&&$report['appointments']['topics'][0]['name']==='Direct booking topic','appointment statistics filter by selected topic');
+$s->cancelSlot($newslot,'CI');
+ck(count($s->rows("SELECT id FROM delivery_jobs WHERE booking_id=? AND kind IN ('reminder','advisor_reminder') AND state='cancelled'",[$plan]))===2,'cancellation supersedes both reminders');
+
 echo "Booking policies $n checks PASS\n";

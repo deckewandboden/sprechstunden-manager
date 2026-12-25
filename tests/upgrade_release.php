@@ -55,12 +55,13 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
-    ck(count(Migrator::pending($db))===13,'migration gate detects all thirteen pending migrations');
+    ck(count(Migrator::pending($db))===14,'migration gate detects all fourteen pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db),'all 32 migrations valid and applied');
+ck(!Migrator::pending($db),'all 33 migrations valid and applied');
+ck((int)$db->query('SELECT COUNT(*) FROM booking_details')->fetchColumn()===0,'new booking metadata does not fabricate topic or reminder on existing records');
 ck(snapshots($db)===$e['snapshot'],'16 business tables retain exact original rows');
 $profile=$s->one('SELECT public_company,public_website,public_contact_visible FROM advisor_profiles WHERE user_id=?',[$e['advisor']]);ck($profile['public_company']===''&&$profile['public_website']===''&&(int)$profile['public_contact_visible']===1,'new profile metadata defaults preserve existing publication');
 ck(hash_file('sha256',$root.'/private/config.json')===$e['config'],'private DB/Graph configuration byte identical');

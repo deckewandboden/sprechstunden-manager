@@ -47,17 +47,19 @@ final class Reporting {
         $s=$this->s;$where='sl.organization_id=? AND sl.starts_at>=? AND sl.starts_at<?';$args=[$s->org,$f['fromUtc'],$f['endUtc']];
         if($f['type']){$where.=' AND sl.type_id=?';$args[]=$f['type'];}
         if($f['advisor']){$where.=' AND sl.advisor_id=?';$args[]=$f['advisor'];}
-        $rows=$s->rows("SELECT sl.type_id,sl.advisor_id,t.name type_name,COALESCE(NULLIF(p.public_name,''),CONCAT('Berater #',sl.advisor_id)) advisor_name,COUNT(sl.id) slots,SUM(sl.status='booked') booked,SUM(sl.status='open') unbooked,SUM(sl.status='cancelled') cancelled,COUNT(b.id) bookings,SUM(CASE WHEN sl.status='cancelled' AND b.id IS NOT NULL THEN 1 ELSE 0 END) cancelled_bookings FROM consultation_slots sl JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id LEFT JOIN advisor_profiles p ON p.user_id=sl.advisor_id AND p.published=1 LEFT JOIN bookings b ON b.slot_id=sl.id WHERE ".$where." GROUP BY sl.type_id,sl.advisor_id,t.name,advisor_name ORDER BY t.name,advisor_name",$args);
-        $total=self::totals();$types=[];$advisors=[];
+        if($f['topic']){$where.=' AND bd.topic_id=?';$args[]=$f['topic'];}
+        $rows=$s->rows("SELECT sl.type_id,sl.advisor_id,t.name type_name,bd.topic_id,COALESCE(bd.topic_name,'Ohne Themenzuordnung') topic_name,COALESCE(NULLIF(p.public_name,''),CONCAT('Berater #',sl.advisor_id)) advisor_name,COUNT(sl.id) slots,SUM(sl.status='booked') booked,SUM(sl.status='open') unbooked,SUM(sl.status='cancelled') cancelled,COUNT(b.id) bookings,SUM(CASE WHEN sl.status='cancelled' AND b.id IS NOT NULL THEN 1 ELSE 0 END) cancelled_bookings FROM consultation_slots sl JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id LEFT JOIN advisor_profiles p ON p.user_id=sl.advisor_id AND p.published=1 LEFT JOIN bookings b ON b.slot_id=sl.id LEFT JOIN booking_details bd ON bd.booking_id=b.id WHERE ".$where." GROUP BY sl.type_id,sl.advisor_id,t.name,advisor_name,bd.topic_id,bd.topic_name ORDER BY t.name,advisor_name",$args);
+        $total=self::totals();$types=[];$advisors=[];$topics=[];
         foreach($rows as $r){
-            $tid=(int)$r['type_id'];$aid=(int)$r['advisor_id'];
+            $tid=(int)$r['type_id'];$aid=(int)$r['advisor_id'];$topicKey=($r['topic_id']??0).':'.$r['topic_name'];$topics[$topicKey]??=['name'=>$r['topic_name']]+self::totals();
             $types[$tid]??=['name'=>$r['type_name']]+self::totals();$advisors[$aid]??=['name'=>$r['advisor_name']]+self::totals();
-            foreach(array_keys($total) as $k){$value=(int)$r[$k];$types[$tid][$k]+=$value;$advisors[$aid][$k]+=$value;$total[$k]+=$value;}
+            foreach(array_keys($total) as $k){$value=(int)$r[$k];$types[$tid][$k]+=$value;$advisors[$aid][$k]+=$value;$topics[$topicKey][$k]+=$value;$total[$k]+=$value;}
         }
         foreach($types as &$r)$r['occupancy']=self::percent($r);unset($r);
         foreach($advisors as &$r)$r['occupancy']=self::percent($r);unset($r);
+        foreach($topics as &$r)$r['occupancy']=self::percent($r);unset($r);
         $total['occupancy']=self::percent($total);
-        return ['total'=>$total,'types'=>array_values($types),'advisors'=>array_values($advisors)];
+        return ['total'=>$total,'types'=>array_values($types),'advisors'=>array_values($advisors),'topics'=>array_values($topics)];
     }
     private function questionData(array $f):array {
         $s=$this->s;$where='q.organization_id=? AND q.created_at>=? AND q.created_at<?';$args=[$s->org,$f['fromUtc'],$f['endUtc']];
@@ -133,7 +135,7 @@ final class Reporting {
         // A consistent read snapshot without blocking the organization's appointment lock.
         $ownTransaction=!$s->db->inTransaction();if($ownTransaction)$s->db->beginTransaction();
         try{
-            $result=['filters'=>$f,'sessions'=>$s->enabled('consultations')?$this->sessionData($f):null,'appointments'=>$s->enabled('appointments')&&!$f['topic']?$this->appointmentData($f):null,'questions'=>$s->enabled('questions')?$this->questionData($f):null];if($ownTransaction)$s->db->commit();return $result;
+            $result=['filters'=>$f,'sessions'=>$s->enabled('consultations')?$this->sessionData($f):null,'appointments'=>$s->enabled('appointments')?$this->appointmentData($f):null,'questions'=>$s->enabled('questions')?$this->questionData($f):null];if($ownTransaction)$s->db->commit();return $result;
         }catch(\Throwable $e){if($ownTransaction&&$s->db->inTransaction())$s->db->rollBack();throw $e;}
     }
     private static function metric(string $label,mixed $value):string{return V::panel($label,'<div class="metric">'.V::e($value).'</div>');}
@@ -232,11 +234,10 @@ final class Reporting {
         }
         $h.=$supplemental.$archivePanel;
         if($tab!=='overview')return $h;
-        if($f['topic']&&$s->enabled('appointments'))$h.=V::panel('Beratungstermine','<p>Einzelberatungstermine besitzen keine direkte Themenzuordnung und werden bei ausgewähltem Beratungsthema nicht in den Bericht einbezogen.</p>');
         if($d['appointments']!==null){
             $a=$d['appointments'];$t=$a['total'];
             $h.='<div class="grid">'.self::metric('Termine gesamt',$t['slots']).self::metric('Gebucht',$t['booked']).self::metric('Abgesagte Buchungen',$t['cancelled_bookings']).self::metric('Buchungsquote',$t['occupancy']===null?'–':$t['occupancy'].' %').'</div>';
-            $h.=V::panel('Nach Sprechstundentyp',self::bookingTable($a['types'])).V::panel('Nach Berater',self::bookingTable($a['advisors']).'<p><a class="button" href="?export=report_appointments&amp;'.V::e(self::query($f)).'">Terminbericht als CSV</a></p>');
+            $h.=V::panel('Nach Sprechstundentyp',self::bookingTable($a['types'])).V::panel('Nach Berater',self::bookingTable($a['advisors'])).V::panel('Nach Beratungsthema',self::bookingTable($a['topics']).'<p><a class="button" href="?export=report_appointments&amp;'.V::e(self::query($f)).'">Terminbericht als CSV</a></p>');
         }
         if($d['questions']!==null){
             $q=$d['questions'];$t=$q['total'];
@@ -280,7 +281,7 @@ final class Reporting {
         }elseif($kind==='appointments'){
             $write(['Von','Bis','Zeitzone','Typ/Auswertung','Name','Termine gesamt','Gebucht','Nicht gebucht','Storniert','Buchungen gesamt','Abgesagte Buchungen','Buchungsquote (%)']);
             $a=$d['appointments'];
-            foreach(['types'=>'Sprechstundentyp','advisors'=>'Berater'] as $key=>$label)foreach($a[$key] as $r)$write([$f['from'],$f['until'],$f['zone'],$label,...array_values($r)]);
+            foreach(['types'=>'Sprechstundentyp','advisors'=>'Berater','topics'=>'Beratungsthema'] as $key=>$label)foreach($a[$key] as $r)$write([$f['from'],$f['until'],$f['zone'],$label,...array_values($r)]);
         }else{
             $write(['Von','Bis','Zeitzone','Typ','Thema','Eingänge','Offen','In Bearbeitung','Abgeschlossen','Nicht zugewiesen']);
             foreach($d['questions']['topics'] as $r)$write([$f['from'],$f['until'],$f['zone'],...array_values($r)]);

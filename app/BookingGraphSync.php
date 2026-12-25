@@ -7,7 +7,7 @@ require_once __DIR__.'/GraphCalendarWriter.php';
 final class BookingGraphSync {
     public function __construct(private PortalStore $s,private GraphCalendarWriter $writer){}
     private static function booking(PortalStore $s,int $id):?array {
-        return $s->one("SELECT b.id,sl.status,sl.advisor_id,sl.starts_at,sl.ends_at,t.name,c.email FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id JOIN contacts c ON c.id=b.contact_id AND c.organization_id=sl.organization_id WHERE sl.organization_id=? AND b.id=?",[$s->org,$id]);
+        return $s->one("SELECT b.id,sl.status,sl.advisor_id,sl.starts_at,sl.ends_at,COALESCE(bd.topic_name,t.name) name,c.email FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id LEFT JOIN booking_details bd ON bd.booking_id=b.id JOIN contacts c ON c.id=b.contact_id AND c.organization_id=sl.organization_id WHERE sl.organization_id=? AND b.id=?",[$s->org,$id]);
     }
     public static function link(PortalStore $s,int $id):string {
         $r=self::booking($s,$id);if(!$r||$r['status']!=='booked')return '';
