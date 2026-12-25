@@ -146,3 +146,11 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - Die R08.61-Typentabelle enthält Wochentag, Uhrzeit, Berater, Anzahl Termine und Landingpages. Der separate Stammdateneditor enthält Beschreibung, Status und optionalen Standardtermin. Die bereits implementierten Regeln und die individuelle Beratungsdauer bleiben verfügbar. Neue Vorgaben reservieren niemals selbstständig Termine; im Planungsdialog werden nur noch nicht manuell bearbeitete Felder vorgeschlagen.
 - Additive Migration 038 bewahrt Altvorgänge; bisherige Typen haben keine erfundene Standardzuordnung. Konfiguration v8 transferiert Beschreibung/Wochentag/Uhrzeit ohne Benutzerbezug, v1–v7 bleiben importierbar. Doppelte Angebote übernehmen die Stammdaten, keine Terminreservierung.
 - Serverseitige Prüfung von Statuswechseln, Zeiten und Beraterrolle, transaktionale Rückabwicklung und Eingabewerterhalt bei Fehlern; Typanlage/-änderung/-löschung sowie Vorschlag und manuelle Überschreibung im Browser ergänzt. Erneute CI ausstehend.
+
+### R08.74am – Kompatibilitätsprüfung
+- R08.74al: Graph-Proxy, SMTP und Apache erfolgreich; die Regression meldete einen alten V1-Transfer-Test, der beim Herunterstufen des Testdokuments das neue v8-Feld nicht entfernte, und einen HTTP-Upgrade-Test mit alter Erwartung „18“ statt „19“ Migrationen. Beide Testfixtures aktualisiert, keine Lockerung der Anwendungsvalidierung.
+- R08.74am CI 51854588716: PHP-Gesamtregression, Upgrade inklusive Backup/Wiederherstellung und Bestandsdatennachweis, Graph-Proxy, SMTP und Apache erfolgreich; Browserjobs weiterhin in Ausführung.
+
+### R08.74an – Komponentenmessung und Typdetail
+- Tabellencontainer belegt nun als Ganzes den Referenzbereich statt optisch über seine eigenen Grenzen hinausreichende Unterelemente zu haben. Tabellen-only-Panels verwenden den ursprünglichen vollflächigen Aufbau; derselbe Komponentenvergleich umfasst neben dem Pixelbild auch relative Geometrie, Farben, Typografie, Boxmodell und Kontrollanordnung pro Element.
+- Verknüpfte Landingpages zeigen die tatsächlichen Gastgeber aus geplanten Sprechstunden (keine versteckte Gastgeberzuordnung bei der Landingpage). Der Typeditor verwendet die originalen Stammdaten-Feldgruppen. Zusätzliche Upgrade-Prüfung bestätigt, dass alte Sprechstunden keine erfundenen Standardwerte erhalten.

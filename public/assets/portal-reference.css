@@ -49,8 +49,9 @@ html[data-portal-palette] .app-shell .panel-header h2{margin:0;color:var(--ref-h
 html[data-portal-palette] .app-shell .panel-header p{margin:4px 0 0;font-size:11px;color:var(--ref-muted)}
 html[data-portal-palette] .app-shell .enterprise-list-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0}
 html[data-portal-palette] .app-shell .panel:has(>.dn-data-table:last-child){padding-bottom:0}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-tools{margin:0 -21px;padding:0 16px 12px;width:calc(100% + 42px);max-width:calc(100% + 42px)}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll{margin:0 -21px;width:calc(100% + 42px);max-width:calc(100% + 42px);border:0;border-radius:0 0 10px 10px}
+html[data-portal-palette] .app-shell .panel>.dn-data-table{margin-inline:-21px;width:calc(100% + 42px);max-width:calc(100% + 42px)}
+html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-tools{margin:0;padding:0 16px 12px;width:100%;max-width:100%}
+html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll{margin:0;width:100%;max-width:100%;border:0;border-radius:0 0 10px 10px}
 html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll table{border:0;border-collapse:collapse;min-width:0}
 html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll th{height:auto;padding:13px 16px;font-size:10px;line-height:1.3;background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));border-top:0;border-bottom:1px solid var(--ref-line);vertical-align:middle}
 html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll td{padding:15px 16px;font-size:12px;vertical-align:middle;line-height:1.4;border-bottom:1px solid var(--ref-line)}
@@ -142,8 +143,8 @@ html[data-portal-palette] .app-shell .sr-only{position:absolute;width:1px;height
  html[data-portal-palette] .app-shell .kpi-grid{grid-template-columns:minmax(0,1fr)}
  html[data-portal-palette] .app-shell .panel{padding-inline:13px}
  html[data-portal-palette] .app-shell .panel-header{padding-inline:13px;margin-inline:-13px}
- html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-tools{margin-inline:-13px;width:calc(100% + 26px);max-width:calc(100% + 26px);padding-inline:9px}
- html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll{margin-inline:-13px;width:calc(100% + 26px);max-width:calc(100% + 26px)}
+ html[data-portal-palette] .app-shell .panel>.dn-data-table{margin-inline:-13px;width:calc(100% + 26px);max-width:calc(100% + 26px)}
+ html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-tools{padding-inline:9px}
 }
 html[data-portal-palette] .app-shell .page-heading-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0}
 html[data-portal-palette] .app-shell .page-heading-actions :is(a,button){min-height:36px;border-radius:8px;padding:7px 12px;line-height:1.2;white-space:nowrap}
@@ -156,13 +157,13 @@ html[data-personal-colors="monochrome"] .app-shell .workspace .badge{background:
 
 /* Table-only panels use the original edge-to-edge master structure. Mixed
    content panels retain their interior padding for descriptive text and forms. */
-html[data-portal-palette] .app-shell .panel:has(>.panel-header + .table-tools):has(>.table-scroll:last-child){
+html[data-portal-palette] .app-shell .panel:has(>.panel-header + .dn-data-table:last-child){
  padding:0;line-height:normal;
 }
-html[data-portal-palette] .app-shell .panel:has(>.panel-header + .table-tools):has(>.table-scroll:last-child)>.panel-header{
+html[data-portal-palette] .app-shell .panel:has(>.panel-header + .dn-data-table:last-child)>.panel-header{
  margin:0 0 12px;
 }
-html[data-portal-palette] .app-shell .panel:has(>.panel-header + .table-tools):has(>.table-scroll:last-child)>:is(.table-tools,.table-scroll){
+html[data-portal-palette] .app-shell .panel:has(>.panel-header + .dn-data-table:last-child)>.dn-data-table{
  margin-inline:0;width:100%;max-width:100%;
 }
 html[data-portal-palette] .app-shell :is(.sidebar,.topbar){line-height:normal}
@@ -186,3 +187,11 @@ html[data-portal-palette] .app-shell .workspace .dn-data-toolbar .enterprise-lis
 html[data-portal-palette] .app-shell .workspace .dn-data-toolbar .enterprise-list-search>span{position:absolute;top:50%;left:13px;transform:translateY(-50%);color:var(--ref-muted);pointer-events:none}
 html[data-portal-palette] .app-shell .workspace .dn-data-toolbar .enterprise-list-search input{box-sizing:border-box;width:100%;height:40px;min-height:40px;padding-left:37px!important}
 html[data-portal-palette] .app-shell .workspace .dn-data-toolbar .dn-table-count{align-self:end;min-height:40px;display:flex;align-items:center;justify-content:flex-end}
+
+/* Original two-column record section; independent of the dialog-only style. */
+html[data-portal-palette] .app-shell .workspace .form>.r52-section{min-width:0;width:100%;padding:16px;border-radius:8px;margin:0}
+html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
+html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid>label:has(textarea){grid-column:1/-1}
+html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid>label>:is(input,select,textarea){width:100%;min-width:0;max-width:none;box-sizing:border-box}
+html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid textarea{min-height:92px;resize:vertical}
+@media(max-width:620px){html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid{grid-template-columns:minmax(0,1fr)}}

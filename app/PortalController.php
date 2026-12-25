@@ -287,9 +287,13 @@ final class PortalController {
                     V::field('horizon_days','Buchungshorizont (1–90 Tage)',(string)$p['horizon_days'],'number').
                     V::field('buffer_minutes','Nachlauf pro neuem Termin (0–120 Min.)',(string)$p['buffer_minutes'],'number').
                     V::field('reminder_hours','Erinnerung vorher (0 = aus; max. 168 Std.)',(string)$p['reminder_hours'],'number'),'Speichern',['id'=>$id]));
-                $rows=[];foreach($s->rows('SELECT l.id,l.draft_json,l.published_json FROM landing_page_records l WHERE type_id=? ORDER BY id',[$id]) as $l){$d=json_decode($l['draft_json'],true,16,JSON_THROW_ON_ERROR);$rows[]=[V::e($d['title']),V::badge($l['published_json']?'Veröffentlicht':'Entwurf'),'<a class="button" href="?page=landing&amp;edit='.$l['id'].'">Bearbeiten</a>'];}
+                $rows=[];foreach($s->rows('SELECT l.id,l.draft_json,l.published_json FROM landing_page_records l WHERE type_id=? AND organization_id=? ORDER BY id',[$id,$s->org]) as $l){
+                    $d=json_decode($l['draft_json'],true,16,JSON_THROW_ON_ERROR);
+                    $hosts=array_column($s->rows("SELECT DISTINCT COALESCE(a.public_name,u.email) name FROM open_session_plans p JOIN users u ON u.id=p.advisor_id LEFT JOIN advisor_profiles a ON a.user_id=u.id WHERE p.organization_id=? AND p.type_id=? AND p.page_id=? AND p.status<>'cancelled' ORDER BY name",[$s->org,$id,$l['id']]),'name');
+                    $rows[]=[V::e($d['title']),V::e($hosts?implode(', ',$hosts):'–'),V::badge($l['published_json']?'Veröffentlicht':'Entwurf'),'<a class="button" href="?page=landing&amp;edit='.$l['id'].'">Bearbeiten</a>'];
+                }
                 $choices=[];foreach($s->rows('SELECT id,draft_json FROM landing_page_records WHERE organization_id=? AND type_id IS NULL ORDER BY id',[$s->org]) as $candidate){$doc=json_decode($candidate['draft_json'],true,16,JSON_THROW_ON_ERROR);$choices[$candidate['id']]=$doc['title'];}
-                $h.=V::panel('Zugeordnete Landingpages',V::table(['Landingpage','Status','Aktionen'],$rows).($choices&&$r['active']?V::form('landing_assign',V::select('landing_id','Vorhandene Landingpage zuordnen',$choices),'Zuordnen',['id'=>$id]):'').'<div class="panel-actions"><a class="button" href="?page=landing&amp;edit=new&amp;type='.$id.'">+ Landingpage anlegen</a></div>');
+                $h.=V::panel('Verknüpfte Landingpages',V::table(['Landingpage','Gastgeber','Status','Aktionen'],$rows).($choices&&$r['active']?V::form('landing_assign',V::select('landing_id','Vorhandene Landingpage zuordnen',$choices),'Zuordnen',['id'=>$id]):'').'<div class="panel-actions"><a class="button" href="?page=landing&amp;edit=new&amp;type='.$id.'">+ Landingpage anlegen</a></div>');
             }
             return $h;
         }

@@ -148,7 +148,7 @@ function pixelDifference(reference,actual){
        await actual.locator('.workspace .panel').first().evaluate((el,html)=>{el.outerHTML=html;},fixture.html);
        await ref.goto('file://'+file+'#topics');
        await ref.evaluate(fixture=>{
-         readRoute();pages.topics=()=>head('Beratungsthemen','Identischer Komponenten-Testdatensatz')+panel('Beratungsthemen',table(fixture.headers,fixture.data.map((r,i)=>[e(r[0]),e(r[1]),badge(r[2]),actions(button('Bearbeiten','topic',i+1),danger('Löschen','delete-topic',i+1))]),{id:'identical-table-component-fixture'}));render();
+         readRoute();pages.topics=()=>head('Beratungsthemen','Identischer Komponenten-Testdatensatz')+panel('Beratungsthemen',table(fixture.headers,fixture.data.map((r,i)=>[...r.map((v,j)=>fixture.headers[j]==='Status'?badge(v):e(v)),actions(...fixture.actions.map(label=>label==='Löschen'?danger(label,'delete-topic',i+1):label==='Deaktivieren'?button(label,'toggle-topic',i+1):button(label,'topic',i+1)))]),{id:'identical-table-component-fixture'}));render();
        },fixture);
        const original=ref.locator('.dn-data-table').first(),production=actual.locator('.dn-data-table').first();
        await Promise.all([original.waitFor(),production.waitFor()]);
@@ -159,7 +159,21 @@ function pixelDifference(reference,actual){
        const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'});
        const actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
        const pix=pixelDifference(refShot,actualShot);
-       componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,data:fixture.data});
+       // Capture matched elements relative to the table component, not the
+       // unrelated position of the surrounding page. Preserve pixel proof.
+       const inspect=el=>{
+         const root=el.getBoundingClientRect(),out={};
+         const selectors={root:':scope',toolbar:'.dn-data-toolbar',filterRow:'.dn-aligned-toolbar',fields:'.dn-toolbar-fields',search:'.enterprise-list-search .portal-input',quick:'.dn-toolbar-fields select',filterButton:'.enterprise-filter-button',resetButton:'.enterprise-reset-button',advanced:'.dn-advanced-toolbar',count:'.dn-table-count',table:'.workorder-table',th:'.workorder-table th',td:'.workorder-table td',status:'.workorder-table .dn-status-col span',actions:'.dn-row-action-wrap',edit:'.dn-row-action-wrap :is(button,a)',delete:'.dn-row-action-wrap :is(button,a):last-child'};
+         for(const [key,selector] of Object.entries(selectors)){
+           const node=key==='root'?el:el.querySelector(selector);if(!node)continue;
+           const r=node.getBoundingClientRect(),css=getComputedStyle(node),style={x:Math.round((r.left-root.left)*100)/100,y:Math.round((r.top-root.top)*100)/100,w:Math.round(r.width*100)/100,h:Math.round(r.height*100)/100};
+           for(const prop of ['display','fontSize','fontWeight','fontFamily','lineHeight','padding','margin','border','borderRadius','gap','gridTemplateColumns','backgroundColor','color','boxSizing','alignItems','justifyContent','whiteSpace'])style[prop]=css[prop];
+           out[key]=style;
+         }return out;
+       };
+       const sourceStyles=await original.evaluate(inspect),targetStyles=await production.evaluate(inspect),differences=[];
+       for(const [component,style] of Object.entries(sourceStyles))for(const [attribute,value] of Object.entries(style)){const other=targetStyles[component]?.[attribute];if(typeof value==='number'?typeof other!=='number'||Math.abs(value-other)>.5:value!==other)differences.push({component,attribute,reference:value,actual:other??null});}
+       componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,data:fixture.data,differences,sourceStyles,targetStyles});
      }catch(e){componentResults.push({route:'same-data-table-'+w+'-'+key,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
