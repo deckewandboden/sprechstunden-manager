@@ -165,6 +165,17 @@ await check('Personal working hours CRUD returns to separate table and keeps cal
  assert.equal(await page.locator('main tbody tr').count(),before);
  await page.goto(base+'?page=calendar');assert.equal(await page.locator('main').getByText('Arbeitszeitfenster',{exact:true}).count(),0);
 });
+await check('Organization work hours reference grid and responsive alignment',async()=>{
+ await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=hours');
+ const grid=page.locator('.organization-hours-grid');assert.equal(await grid.locator('.organization-hours-row').count(),7);
+ assert.equal(await grid.locator('input[type=checkbox]').count(),7);
+ for(const row of await grid.locator('.organization-hours-row').all()){
+  const bounds=await row.locator('input:not([type=checkbox])').evaluateAll(es=>es.map(e=>e.getBoundingClientRect()));
+  assert.equal(bounds.length,3);assert(Math.max(...bounds.map(r=>r.bottom))-Math.min(...bounds.map(r=>r.bottom))<=3,'weekly hours input baseline');
+ }
+ await page.setViewportSize({width:390,height:844});assert.equal(await grid.locator('input[type=time]').count(),14);assert((await grid.boundingBox()).width<=390);
+ await page.setViewportSize({width:1920,height:1080});
+});
 await check('Direct personal booking, conflict rollback, calendar modal and cancellation',async()=>{
  await page.setViewportSize({width:1366,height:900});
  const day=new Date(f.date+'T12:00:00Z').getUTCDay()||7;

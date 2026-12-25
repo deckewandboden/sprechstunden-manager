@@ -38,9 +38,13 @@ $guest->book($type,$slot,'source-contact-transfer@example.invalid','CI private c
 $guest->intake($type,'source-contact-transfer@example.invalid','CI private contact','Private transfer question','Private transfer body',$topic1);
 (new ReminderConsent($guest))->request($type,'source-contact-transfer@example.invalid','CI private contact');
 $draft=array_replace($landing,['title'=>'Latest editable draft']);$s->saveLanding($type,$draft,false);
+$standard=[];foreach(range(1,7) as $day)$standard[$day]=['active'=>$day<=5,'start'=>'09:00','end'=>'17:00','pause'=>30];
+$s->saveOrganizationHours($standard);
 $source=new ConfigurationTransfer($s);$target=new ConfigurationTransfer($t);
 $json=$source->export();$doc=ConfigurationTransfer::decode($json);
 ck($doc['format']===ConfigurationTransfer::FORMAT,'versioned portable file');
+ck($doc['organization']['calendar_default_hours']===$standard,'portable organization hours without advisor data');
+$previous=$doc;$previous['format']=ConfigurationTransfer::V5;unset($previous['organization']['calendar_default_hours']);ck(!isset(ConfigurationTransfer::validate($previous)['organization']['calendar_default_hours']),'v5 import does not silently activate hours');
 ck($doc['organization']['name']==='CI Source'&&$doc['organization']['timezone']==='Europe/Berlin','organization configuration');
 ck($doc['branding']['brand_name']==='CI Source Brand'&&$doc['branding']['theme']==='dark','branding configuration');
 ck(!in_array('integrations',$doc['modules'],true)&&in_array('appointments',$doc['modules'],true),'external integrations excluded');
@@ -97,6 +101,7 @@ ck(!$t->enabled('integrations')&&$t->enabled('appointments'),'modules applied wi
 $targetType=(int)$t->one('SELECT id FROM consultation_types WHERE organization_id=? AND name=?',[$t->org,'CI active type'])['id'];
 ck($targetType!==$type,'new target database identifiers');
 ck((new BookingPolicy($t))->get($targetType)===$policy,'target booking rules restored');
+ck($t->organizationHours()===$standard,'target default hours restored');
 $targetLanding=$t->one('SELECT draft_json,published_json FROM landing_page_records WHERE type_id=?',[$targetType]);
 ck($targetLanding['published_json']===null,'no automatic publication');
 ck(json_decode($targetLanding['draft_json'],true)['title']==='Latest editable draft','target draft restored');

@@ -7,7 +7,8 @@ require_once __DIR__.'/ThemeDesigner.php';
 use SprechstundenManager\PortalView as V;
 /** Portable configuration only. No raw database export, users, visitors, private credentials, images or jobs. */
 final class ConfigurationTransfer {
-    const FORMAT='sprechstunden-manager/configuration/v5';
+    const FORMAT='sprechstunden-manager/configuration/v6';
+    const V5='sprechstunden-manager/configuration/v5';
     const V4='sprechstunden-manager/configuration/v4';
     const V3='sprechstunden-manager/configuration/v3';
     const V2='sprechstunden-manager/configuration/v2';
@@ -53,7 +54,7 @@ final class ConfigurationTransfer {
     }
     public static function validate(mixed $doc):array {
         $d=self::object($doc);$legacy=($d['format']??null)===self::LEGACY;
-        $v5=($d['format']??null)===self::FORMAT;$v4=$v5||($d['format']??null)===self::V4;$v3=$v4||($d['format']??null)===self::V3;
+        $v6=($d['format']??null)===self::FORMAT;$v5=$v6||($d['format']??null)===self::V5;$v4=$v5||($d['format']??null)===self::V4;$v3=$v4||($d['format']??null)===self::V3;
         if(!$legacy&&!$v3&&($d['format']??null)!==self::V2)throw new \InvalidArgumentException('Konfigurationsformat wird nicht unterstützt.');
         self::fields($d,['format','organization','branding','modules','topics','types',...($legacy?[]:['theme','templates']),...($v4?['unassigned_landings']:[])]);
         $branding=self::branding($d['branding']);
@@ -65,8 +66,12 @@ final class ConfigurationTransfer {
             if(isset($templateNames[$nameKey]))throw new \InvalidArgumentException('Doppelter Vorlagenname.');
             $templateNames[$nameKey]=true;$templates[]=$t;
         }
-        $org=self::object($d['organization']);self::fields($org,['name','timezone',...array_keys(array_intersect_key($org,array_flip(self::COMPANY)))]);
+        $org=self::object($d['organization']);self::fields($org,['name','timezone',...array_keys(array_intersect_key($org,array_flip(self::COMPANY))),...($v6&&array_key_exists('calendar_default_hours',$org)?['calendar_default_hours']:[])]);
         $company=[];foreach(self::COMPANY as $key)if(array_key_exists($key,$org)){$v=PortalStore::text(self::text($org[$key]),254,false);if($v!==''&&$key==='company_email')$v=ContactInput::email($v);if($v!==''&&$key==='company_website')$v=PortalStore::legalUrl($v);$company[$key]=$v;}
+        if($v6&&array_key_exists('calendar_default_hours',$org)){
+            if(!is_array($org['calendar_default_hours']))throw new \InvalidArgumentException('Ungültiger Arbeitszeitstandard.');
+            $company['calendar_default_hours']=PortalStore::validatedOrganizationHours($org['calendar_default_hours']);
+        }
         $name=ContactInput::name(self::text($org['name']));$zone=CalendarRules::timezone(self::text($org['timezone']))->getName();
         $modules=self::sequence($d['modules'],count(PortalStore::MODULES));
         foreach($modules as $m)if(!is_string($m)||!in_array($m,PortalStore::MODULES,true)||$m==='integrations')throw new \InvalidArgumentException('Unzulässiges Modul im Konfigurationspaket.');
@@ -104,7 +109,7 @@ final class ConfigurationTransfer {
             }
             $templates=array_map(fn($r)=>['format'=>ThemeDesign::FORMAT,'name'=>$r['name'],'design'=>json_decode($r['design_json'],true,16,JSON_THROW_ON_ERROR)],(new ThemeDesigner($s))->templates());
             $unassigned=[];foreach($s->rows('SELECT draft_json FROM landing_page_records WHERE organization_id=? AND type_id IS NULL ORDER BY id',[$s->org]) as $r){$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['sections']=LandingSections::get($draft);unset($draft['open']);$unassigned[]=$draft;}
-            $data=self::validate(['format'=>self::FORMAT,'organization'=>['name'=>$org['name'],'timezone'=>$org['timezone']]+array_intersect_key(Organization::settings($s->db,$s->org),array_flip(self::COMPANY)),'branding'=>$b,'modules'=>$modules,'topics'=>$topics,'types'=>$types,'theme'=>ThemeDesigner::global($s),'templates'=>$templates,'unassigned_landings'=>$unassigned]);
+            $data=self::validate(['format'=>self::FORMAT,'organization'=>['name'=>$org['name'],'timezone'=>$org['timezone']]+array_intersect_key(Organization::settings($s->db,$s->org),array_flip(self::COMPANY))+($s->organizationHours()===null?[]:['calendar_default_hours'=>$s->organizationHours()]),'branding'=>$b,'modules'=>$modules,'topics'=>$topics,'types'=>$types,'theme'=>ThemeDesigner::global($s),'templates'=>$templates,'unassigned_landings'=>$unassigned]);
             $json=json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT);
             if(strlen($json)>self::MAX_BYTES)throw new \InvalidArgumentException('Konfiguration überschreitet das Transferlimit.');
             $s->db->commit();return $json;
@@ -124,6 +129,7 @@ final class ConfigurationTransfer {
             if(!$this->ready())throw new \InvalidArgumentException('Import nur in eine neue Installation ohne weitere Konten oder Vorgänge.');
             Organization::update($s->db,$s->org,$d['organization']['name'],$d['organization']['timezone']);
             foreach(self::COMPANY as $key)if(array_key_exists($key,$d['organization']))$s->setting($key,$d['organization'][$key]);
+            if(isset($d['organization']['calendar_default_hours']))$s->setting('calendar_default_hours',json_encode($d['organization']['calendar_default_hours'],JSON_THROW_ON_ERROR));
             foreach($d['branding'] as $k=>$value)$s->setting($k,$value);
             ThemeDesigner::persistGlobal($s,$d['theme']);
             foreach($d['templates'] as $template)ThemeDesigner::insertLocked($s,$template);
@@ -157,7 +163,7 @@ final class ConfigurationTransfer {
     }
     public function render():string {
         $this->guard();$s=$this->s;$ready=$this->ready();
-        $h=V::panel('Konfiguration exportieren','<p>Organisationsdaten, Design einschließlich Vorlagen, Module, Themen, Typen, Buchungsregeln und aktuelle Landingpage-Entwürfe. Keine Benutzer, Kontaktdaten, Kalender, Einwilligungen, Bilder, Historie, Jobs, Zugangsdaten oder externe Integrationskonfiguration.</p>','<a class="button" href="?export=configuration">JSON exportieren</a>');
+        $h=V::panel('Konfiguration exportieren','<p>Organisationsdaten und Wochenarbeitszeitstandard, Design einschließlich Vorlagen, Module, Themen, Typen, Buchungsregeln und aktuelle Landingpage-Entwürfe. Keine Benutzer, Kontaktdaten, Kalender, Einwilligungen, Bilder, Historie, Jobs, Zugangsdaten oder externe Integrationskonfiguration.</p>','<a class="button" href="?export=configuration">JSON exportieren</a>');
         $h.=V::panel('Neue Installation einrichten',$ready?'<p>Importierte Seiten bleiben unveröffentlicht. Bestehende Landingpages werden nie überschrieben.</p><form method="post" class="form configuration-file-row" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="configuration_preview"><label>JSON-Datei (max. 1 MB)<input type="file" name="configuration" accept=".json,application/json" required></label><button>Vorschau prüfen</button></form>':'<p class="notice error">Import gesperrt: Diese Installation ist nicht leer. Für einen Transfer eine neue Installation mit eigenem Erstadministrator einrichten.</p>');
         if($p=$this->preview()){
             $d=$p['data'];$rows=array_map(fn($t)=>[V::e($t['name']),V::e($t['duration']),V::e(count($t['topic_refs'])),!empty($t['landings'])?'Entwurf':'–'],$d['types']);

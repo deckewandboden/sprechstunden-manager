@@ -248,11 +248,68 @@ final class PortalStore {
         if(isset($d['open'])&&(int)$d['open']['type_id']!==$type)unset($d['open']);return $d;
     }
 
+    /** Legacy organizations retain their previous rules until an administrator explicitly saves a standard. */
+    public function organizationHours():?array {
+        $r=$this->one("SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key='calendar_default_hours'",[$this->org]);
+        return $r?json_decode($r['setting_value'],true,16,JSON_THROW_ON_ERROR):null;
+    }
+    public static function validatedOrganizationHours(array $days):array {
+        if(count($days)!==7||array_diff(array_keys($days),range(1,7)))throw new \InvalidArgumentException('Genau sieben Wochentage erforderlich.');
+        $result=[];
+        foreach(range(1,7) as $day){
+            $r=$days[$day]??null;
+            if(!is_array($r)||count($r)!==4||array_diff(array_keys($r),['active','start','end','pause'])||!in_array($r['active']??null,[true,false,'0','1'],true))throw new \InvalidArgumentException('Ungültiger Arbeitstag.');
+            $start=$r['start']??null;$end=$r['end']??null;$pause=$r['pause']??null;
+            if(!is_string($start)||!is_string($end)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$start)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$end)||$start>=$end||(!is_int($pause)&&(!is_string($pause)||!preg_match('/^\d{1,3}$/D',$pause))))throw new \InvalidArgumentException('Ungültige Wochenarbeitszeit.');
+            $minute=static fn($time)=>(int)substr($time,0,2)*60+(int)substr($time,3,2);
+            $length=$minute($end)-$minute($start);$pause=(int)$pause;
+            if($pause<0||$pause>480||$pause>=$length)throw new \InvalidArgumentException('Die Pause muss kürzer als der Arbeitstag sein.');
+            $result[$day]=['active'=>in_array($r['active'],[true,'1'],true),'start'=>$start,'end'=>$end,'pause'=>$pause];
+        }
+        return $result;
+    }
+    private function hasIndividualHours(int $advisor):bool {
+        return (bool)$this->one('SELECT id FROM working_hours WHERE organization_id=? AND advisor_id=? LIMIT 1',[$this->org,$advisor]);
+    }
+    public function hasWorkingHours(int $advisor):bool {
+        return $this->hasIndividualHours($advisor)||$this->organizationHours()!==null;
+    }
+    public function effectiveWorkingHours(int $advisor):array {
+        $own=$this->rows('SELECT weekday,start_time,end_time FROM working_hours WHERE organization_id=? AND advisor_id=? ORDER BY weekday,start_time',[$this->org,$advisor]);
+        if($own)return $own;
+        $standard=$this->organizationHours();if($standard===null)return [];
+        $out=[];$minute=static fn($time)=>(int)substr($time,0,2)*60+(int)substr($time,3,2);
+        $clock=static fn($m)=>sprintf('%02d:%02d',intdiv($m,60),$m%60);
+        foreach(self::validatedOrganizationHours($standard) as $day=>$r){
+            if(!$r['active'])continue;
+            if(!$r['pause']){$out[]=['weekday'=>$day,'start_time'=>$r['start'],'end_time'=>$r['end']];continue;}
+            $a=$minute($r['start']);$b=$minute($r['end']);$pauseStart=$a+intdiv($b-$a-$r['pause'],2);$pauseEnd=$pauseStart+$r['pause'];
+            if($pauseStart>$a)$out[]=['weekday'=>$day,'start_time'=>$r['start'],'end_time'=>$clock($pauseStart)];
+            if($pauseEnd<$b)$out[]=['weekday'=>$day,'start_time'=>$clock($pauseEnd),'end_time'=>$r['end']];
+        }
+        return $out;
+    }
+    public function saveOrganizationHours(array $days):void {
+        $this->requireRole('administrator');$this->requireModule('calendar');$days=self::validatedOrganizationHours($days);
+        $this->transaction(function()use($days){
+            $this->requireModule('calendar');
+            $this->setting('calendar_default_hours',json_encode($days,JSON_THROW_ON_ERROR));
+            foreach($this->rows("SELECT u.id FROM users u WHERE u.organization_id=? AND u.active=1 AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code IN ('administrator','advisor'))",[$this->org]) as $host){$advisor=(int)$host['id'];if(!$this->hasIndividualHours($advisor))$this->validateEffectiveHours($advisor);}
+            $this->audit('hours.organization_updated','organization',$this->org);
+        });
+    }
+    /** Check all affected future records within the same organization lock as booking. */
+    private function validateEffectiveHours(int $advisor):void {
+        foreach($this->rows("SELECT sl.starts_at,sl.ends_at,COALESCE(b.minutes,0) buffer FROM consultation_slots sl LEFT JOIN slot_buffers b ON b.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(b.minutes,0) MINUTE)>UTC_TIMESTAMP()",[$this->org,$advisor]) as $r)
+            if(!$this->withinWorkingHours($advisor,self::fromUtc($r['starts_at']),BookingPolicy::bufferedEnd(self::fromUtc($r['ends_at']),(int)$r['buffer'])))throw new \InvalidArgumentException('Arbeitszeiten kollidieren mit bestehenden Beratungsterminen. Bitte zuerst die Termine bearbeiten.');
+        foreach($this->rows("SELECT o.starts_at,o.ends_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP()",[$this->org,$advisor]) as $r)
+            if(!$this->withinWorkingHours($advisor,self::fromUtc($r['starts_at']),self::fromUtc($r['ends_at'])))throw new \InvalidArgumentException('Arbeitszeiten kollidieren mit bestehenden Sprechstunden. Bitte zuerst die Termine bearbeiten.');
+    }
     public function withinWorkingHours(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
         if($start>=$end)return false;
         $z=CalendarRules::timezone($this->organization()['timezone']);$a=$start->setTimezone($z);$b=$end->setTimezone($z);
         if($a->format('Y-m-d')!==$b->format('Y-m-d'))return false;
-        $windows=$this->rows('SELECT start_time,end_time FROM working_hours WHERE organization_id=? AND advisor_id=? AND weekday=?',[$this->org,$advisor,(int)$a->format('N')]);
+        $windows=array_filter($this->effectiveWorkingHours($advisor),static fn($w)=>(int)$w['weekday']===(int)$a->format('N'));
         $allowed=false;
         foreach($windows as $w) {
             try{$from=CalendarRules::local($a->format('Y-m-d'),substr($w['start_time'],0,5),$z->getName());$to=CalendarRules::local($a->format('Y-m-d'),substr($w['end_time'],0,5),$z->getName());if($from<=$start&&$end<=$to)$allowed=true;}catch(\InvalidArgumentException){}
@@ -285,11 +342,12 @@ final class PortalStore {
             if($this->one('SELECT id FROM working_hours WHERE advisor_id=? AND weekday=? AND start_time<? AND end_time>? AND id<>?',[$advisor,$weekday,$end,$start,$edit]))throw new \InvalidArgumentException('Arbeitszeiten überlappen.');
             if($old){
                 $this->run('UPDATE working_hours SET weekday=?,start_time=?,end_time=? WHERE organization_id=? AND id=?',[$weekday,$start,$end,$this->org,$edit]);
-                $this->validateHoursChange($old);
+                if($this->organizationHours()!==null)$this->validateEffectiveHours($advisor);else $this->validateHoursChange($old);
                 $this->audit('hours.updated','working_hours',$edit);return $edit;
             }
+            $wasInherited=!$this->hasIndividualHours($advisor)&&$this->organizationHours()!==null;
             $this->run('INSERT INTO working_hours(organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,?,?,?)',[$this->org,$advisor,$weekday,$start,$end]);
-            $id=$this->id();$this->audit('hours.created','working_hours',$id);return $id;
+            $id=$this->id();if($wasInherited)$this->validateEffectiveHours($advisor);$this->audit('hours.created','working_hours',$id);return $id;
         });
     }
     public function removeHours(int $id):void {
@@ -299,7 +357,7 @@ final class PortalStore {
             $r=$this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Arbeitszeit fehlt.');
             if(!$this->role('administrator'))$this->advisorScope((int)$r['advisor_id']);
             $this->run('DELETE FROM working_hours WHERE id=?',[$id]);
-            $this->validateHoursChange($r);
+            if($this->organizationHours()!==null)$this->validateEffectiveHours((int)$r['advisor_id']);else $this->validateHoursChange($r);
             $this->audit('hours.removed','working_hours',$id);
         });
     }

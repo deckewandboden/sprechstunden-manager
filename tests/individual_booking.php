@@ -32,6 +32,28 @@ try {
  $other=Users::create($db,$org,'individual-other@example.invalid','CI-individual-other-123!','advisor');
  $owner=new PortalStore($db,$org,['id'=>$advisor,'organization_id'=>$org,'email'=>'individual-advisor@example.invalid','roles'=>PortalAuth::roles($db,$advisor)],null,$path);
  $foreign=new PortalStore($db,$org,['id'=>$other,'organization_id'=>$org,'email'=>'individual-other@example.invalid','roles'=>PortalAuth::roles($db,$other)],null,$path);
+ ck($s->organizationHours()===null&&!$s->hasWorkingHours($other),'existing organization does not inherit silently');
+ $standard=[];foreach(range(1,7) as $day)$standard[$day]=['active'=>true,'start'=>'09:00','end'=>'17:00','pause'=>60];
+ deny(fn()=>$owner->saveOrganizationHours($standard),'advisor cannot change organization hours');
+ $bad=$standard;$bad[1]['pause']=480;deny(fn()=>$s->saveOrganizationHours($bad),'invalid pause rejected');
+ $form=[];foreach($standard as $day=>$r){$form['work_active_'.$day]='1';$form['work_start_'.$day]=$r['start'];$form['work_end_'.$day]=$r['end'];$form['work_pause_'.$day]=(string)$r['pause'];}
+ ck((new PortalController($s))->act('hours_org_save',$form)==='hours','organization hours save routed to own page');
+ ck($s->organizationHours()===$standard,'organization standard persisted');
+ ck(count($s->effectiveWorkingHours($other))===14,'inherited days and split pauses');
+ ck(count($s->effectiveWorkingHours($advisor))===7,'individual hours take precedence');
+ $workday=(int)$s->local($date.'T10:00')->format('N');
+ $herited=$s->createSlot($type,$other,$date.'T10:00');
+ deny(fn()=>$s->createSlot($type,$other,$date.'T12:30'),'standard pause blocks appointment');
+ $changed=$standard;$changed[$workday]['active']=false;
+ deny(fn()=>$s->saveOrganizationHours($changed),'default edit cannot invalidate inherited appointment');
+ ck($s->organizationHours()===$standard,'conflicting standard update rolled back');
+ deny(fn()=>$s->addHours($other,$workday,'13:00','17:00'),'first individual override cannot invalidate inherited appointment');
+ ck(count($s->effectiveWorkingHours($other))===14,'invalid individual override rolled back');
+ $s->deleteSlot($herited);
+ $personal=$s->addHours($other,$workday,'13:00','17:00');
+ ck(count($s->effectiveWorkingHours($other))===1,'individual override replaces full standard');
+ $s->removeHours($personal);
+ ck(count($s->effectiveWorkingHours($other))===14,'removed override restores inheritance');
  deny(fn()=>$foreign->deleteSlot($unused),'foreign slot deletion denied');
  ck($owner->slotDeletionReason($unused)===null,'unused future slot deletable');
  $owner->deleteSlot($unused);

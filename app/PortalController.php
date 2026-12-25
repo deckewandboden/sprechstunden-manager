@@ -139,6 +139,8 @@ final class PortalController {
         if($p==='profiles'&&(!empty($filters['advisor'])||!$s->role('administrator')))$title='Beraterprofil bearbeiten';
         elseif($p==='profiles'&&($filters['edit']??'')==='new')$title='Berater anlegen';
         $description=$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null;
+        if($p==='hours')$description='Organisationsstandard und persönliche Arbeitszeitprofile.';
+        if($p==='my_hours')$description='Meine Arbeitszeit und verfügbare Zeitfenster.';
         if($p==='profiles'&&$title==='Beraterprofil bearbeiten'){
             $id=$s->role('administrator')?PortalStore::positive($filters['advisor']):$s->actor();
             $description=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'';
@@ -411,7 +413,28 @@ final class PortalController {
                 if($edit!=='new'&&(!$r||(int)$r['id']!==PortalStore::positive($edit)))throw new \InvalidArgumentException('Arbeitszeit fehlt.');
                 return V::panel($r?'Arbeitszeit bearbeiten':'Arbeitszeit anlegen',V::editorForm($page,'hours_add',V::select('advisor','Berater',$r?[(int)$r['advisor_id']=>$r['name']]:$adv,$r['advisor_id']??'').V::select('weekday','Wochentag',$days,$r['weekday']??1).V::field('start','Beginn',substr($r['start_time']??'09:00',0,5),'time').V::field('end','Ende',substr($r['end_time']??'17:00',0,5),'time'),'Speichern',$return+['id'=>$r['id']??0]));
             }
-            return $this->list('Arbeitszeitfenster',['Berater','Tag','Beginn','Ende','Aktionen'],array_map(fn($r)=>[V::e($r['name']),$days[$r['weekday']],V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5)),V::form('hours_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows));
+            $standard=$s->organizationHours();$standardPanel='';
+            if(!$personal){
+                $fields='<fieldset class="organization-hours-grid"><legend>Arbeitstage und Zeiten</legend><div class="organization-hours-header" aria-hidden="true"><span>Wochentag</span><span>Beginn</span><span>Ende</span><span>Pause (Min.)</span></div>';
+                foreach($days as $day=>$name){
+                    $r=$standard[$day]??['active'=>$day<=5,'start'=>'09:00','end'=>'17:00','pause'=>0];
+                    if(is_array($filters['hours_draft']??null)){$draft=$filters['hours_draft'];$r['active']=($draft['work_active_'.$day]??null)==='1';foreach(['start','end','pause'] as $key){$value=$draft['work_'.$key.'_'.$day]??null;if(is_string($value)&&strlen($value)<=20)$r[$key]=$value;}}
+                    $fields.='<div class="organization-hours-row"><label class="organization-hours-day"><input type="checkbox" name="work_active_'.$day.'" value="1"'.($r['active']?' checked':'').'> '.V::e($name).'</label>'
+                        .'<label><span class="sr-only">Beginn '.V::e($name).'</span><input type="time" name="work_start_'.$day.'" value="'.V::e($r['start']).'" required></label>'
+                        .'<label><span class="sr-only">Ende '.V::e($name).'</span><input type="time" name="work_end_'.$day.'" value="'.V::e($r['end']).'" required></label>'
+                        .'<label><span class="sr-only">Pause '.V::e($name).'</span><input type="number" min="0" max="480" name="work_pause_'.$day.'" value="'.(int)$r['pause'].'" required></label></div>';
+                }
+                $fields.='</fieldset><p class="muted">'.($standard===null?'Noch keine Organisationsvorgabe gespeichert. Die dargestellten Werte werden erst beim Speichern wirksam. ':'').'Die Pause liegt mittig im Arbeitszeitfenster. Individuelle Arbeitszeiten ersetzen die Organisationsvorgabe vollständig.</p>';
+                $form=str_replace('<form method="post" class="form">','<form method="post" class="form organization-hours-form">',V::form('hours_org_save',$fields,'Arbeitszeiten speichern'));
+                $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
+                $standardPanel=V::panel('Wochenarbeitszeiten der Organisation',$form,'','Benutzer ohne individuelles Profil übernehmen diese Vorgabe.');
+            }elseif(!$rows){
+                if($standard!==null){
+                    $effective=$s->effectiveWorkingHours($s->actor());$values=array_map(fn($r)=>[V::e($days[$r['weekday']]),V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5))],$effective);
+                    $standardPanel=V::panel('Arbeitszeitregel: Organisationsvorgabe',V::table(['Wochentag','Beginn','Ende'],$values),'','Individuelle Arbeitszeitfenster können über die Schaltfläche angelegt werden.');
+                }else $standardPanel='<p class="notice">Keine persönlichen Arbeitszeiten und keine Organisationsvorgabe eingerichtet.</p>';
+            }
+            return $standardPanel.$this->list('Arbeitszeitfenster',['Berater','Tag','Beginn','Ende','Aktionen'],array_map(fn($r)=>[V::e($r['name']),$days[$r['weekday']],V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5)),V::form('hours_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows));
         }
         $scope=$holidays?" AND b.kind='holiday'":" AND b.kind<>'holiday'";
         if($personal)$scope.=' AND b.advisor_id=?';
@@ -699,7 +722,7 @@ final class PortalController {
             'attendance_archive_enable','attendance_archive_disable'=>'reports','modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_roles','user_identity','profile_user','user_advisor_grant','user_delete'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
             'group_attendance','session_save','session_move','session_edit_occurrence','session_attendance','session_attendance_delete','session_occurrence_delete','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
-            'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_delete','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal','booking_plan'=>'bookings',
+            'hours_org_save'=>'hours','hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_delete','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal','booking_plan'=>'bookings',
             'privacy_save','privacy_apply','privacy_hold','privacy_correct'=>'privacy','graph_reconcile'=>'integrations','mail_template_save','mail_template_reset','mail_retry','mail_cancel'=>'mail','question','question_note','question_answer','question_send','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
     }
@@ -832,6 +855,7 @@ final class PortalController {
             });break;
             case 'landing_publish':$s->transaction(function()use($s,$i){$id=$i('id');$r=$s->landingRecord($id);$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$s->saveLandingLocked((int)$r['type_id'],$draft,true,$id);});break;
             case 'profile':case 'profile_user':case 'profile_self':$s->transaction(function()use($s,$str,$i,$action,$f){$id=$i('id');if($action==='profile_self'&&$id!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');self::profilePermit($s,$id,$action==='profile_user');$email=$str('email')!==''?ContactInput::email($str('email')):'';$s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,public_phone,bio,published) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_name=VALUES(public_name),public_email=VALUES(public_email),public_phone=VALUES(public_phone),bio=VALUES(bio),published=VALUES(published)',[$id,ContactInput::name($str('name')),$email,PortalStore::text($str('phone'),80,false),PortalStore::text($str('bio'),5000,false),(int)($str('published')==='1')]);if($s->role('administrator')&&$str('login_email')!==''){$login=ContactInput::email($str('login_email'));if($s->one('SELECT id FROM users WHERE organization_id=? AND email=? AND id<>?',[$s->org,$login,$id]))throw new \InvalidArgumentException('Diese Login-E-Mail ist bereits vorhanden.');if($s->one('SELECT email FROM users WHERE organization_id=? AND id=?',[$s->org,$id])['email']!==$login){$s->run('UPDATE users SET email=? WHERE organization_id=? AND id=?',[$login,$s->org,$id]);$s->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($s->db,$id);}}if(array_key_exists('function',$f))$s->setting('advisor_function_'.$id,PortalStore::text($str('function'),190,false));if(array_key_exists('company',$f))$s->run('UPDATE advisor_profiles SET public_company=? WHERE user_id=?',[PortalStore::text($str('company'),190,false),$id]);if(array_key_exists('website',$f)){$site=trim($str('website'));if($site!=='')$site=PortalStore::legalUrl($site);$s->run('UPDATE advisor_profiles SET public_website=? WHERE user_id=?',[$site,$id]);}if(array_key_exists('show_contact',$f)){if(!in_array($str('show_contact'),['0','1'],true))throw new \InvalidArgumentException('Ungültige Sichtbarkeit der Kontaktdaten.');$s->run('UPDATE advisor_profiles SET public_contact_visible=? WHERE user_id=?',[(int)$str('show_contact'),$id]);}$s->audit('profile.updated','user',$id);});break;
+            case 'hours_org_save':$days=[];foreach(range(1,7) as $day)$days[$day]=['active'=>array_key_exists('work_active_'.$day,$f)?$bool('work_active_'.$day):false,'start'=>$str('work_start_'.$day),'end'=>$str('work_end_'.$day),'pause'=>$str('work_pause_'.$day)];$s->saveOrganizationHours($days);break;
             case 'hours_add':$s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
             case 'hours_remove':$s->removeHours($i('id'));break;
             case 'block_add':$s->addBlock($str('advisor')==='0'?null:$i('advisor'),$str('start'),$str('end'),$str('kind'),$str('label'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
