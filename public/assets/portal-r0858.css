@@ -142,7 +142,7 @@ html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-p
 }
 
 /* R08.58 – align every administrative record editor on two full-width tracks. */
-html[data-portal-palette] .workspace .panel .form:not(.report-filter):not(.image-upload-form):not(.configuration-file-row):not(.r52-inline-actions *):not(.inline-actions *):not(.record-context-actions *):not(dialog *) {
+html[data-portal-palette] .workspace .panel .form:not(.report-filter):not(.calendar-week-filter):not(.image-upload-form):not(.configuration-file-row):not(.r52-inline-actions *):not(.inline-actions *):not(.record-context-actions *):not(dialog *) {
  grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:12px 16px;
 }
 html[data-portal-palette] .workspace .panel :is(.form,.theme-field-grid)>label:not(.check) {min-width:0;justify-content:flex-end;align-self:stretch;}
@@ -456,6 +456,8 @@ html[data-portal-palette] .app-shell .workspace .panel>.calendar-week-filter{
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) max-content;gap:12px;align-items:end;
 }
 html[data-portal-palette] .app-shell .workspace .calendar-week-filter>label{margin:0;align-self:end}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter>button{grid-column:auto;align-self:end;width:auto;justify-self:end}
+@media(max-width:850px){html[data-portal-palette] .app-shell .workspace .calendar-week-filter>button{justify-self:stretch;width:100%}}
 html[data-portal-palette] .app-shell .workspace .calendar-week-filter>button,
 html[data-portal-palette] .app-shell .workspace .calendar-week-filter :is(select,.r52-date-display,input[type=date]:not([hidden])){
  min-height:40px;height:40px;margin:0;
