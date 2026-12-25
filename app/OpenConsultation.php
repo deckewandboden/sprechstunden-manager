@@ -87,7 +87,7 @@ final class OpenConsultation {
         foreach(self::occurrences($cfg,$zone) as [$a,$b]){
             if($b<=$now)continue;
             if(self::reserved($s,$advisor,$a,$b,$planId,$legacyPage,$excludeOccurrence))throw new \InvalidArgumentException('Berater bereits für eine andere Sprechstunde eingeplant: '.$a->format('d.m.Y H:i'));
-            if($s->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>? LIMIT 1',[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Sprechstunde kollidiert mit einer Sperrzeit: '.$a->format('d.m.Y H:i'));
+            if($s->blockConflict($advisor,$a,$b))throw new \InvalidArgumentException('Sprechstunde kollidiert mit einer Sperrzeit: '.$a->format('d.m.Y H:i'));
             if($s->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Berater hat bereits ein reserviertes Beratungszeitfenster: '.$a->format('d.m.Y H:i'));
         }
     }

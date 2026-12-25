@@ -19,6 +19,7 @@ if(($argv[1]??'')==='cleanup'){
             $db->prepare('DELETE r FROM open_session_reports r JOIN open_session_occurrences o ON o.id=r.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.id=? AND p.organization_id=? AND p.legacy_kind IS NULL')->execute([$pid,$x['org']]);
             $db->prepare('DELETE FROM open_session_plans WHERE id=? AND organization_id=? AND legacy_kind IS NULL')->execute([$pid,$x['org']]);
         }
+        foreach($x['fixture_periods']??[] as $pid)$db->prepare('DELETE FROM calendar_periods WHERE id=? AND organization_id=?')->execute([$pid,$x['org']]);
         foreach($x['fixture_topics'] as $tid)$db->prepare('DELETE FROM consultation_topics WHERE id=? AND organization_id=?')->execute([$tid,$x['org']]);
         $db->prepare('DELETE FROM questions WHERE id=? AND subject=?')->execute([$x['question'],'CI design reference question']);
         $db->commit();unlink($state);
@@ -90,5 +91,12 @@ try{
     foreach($expected as $key=>$value)if($report['total'][$key]!==$value)throw new RuntimeException('Reference aggregate mismatch: '.$key);
     $question=Questions::create($db,$org,(int)$f['contact'],(int)$f['type'],'CI design reference question','Wie lassen sich KI-Werkzeuge sinnvoll einsetzen?');
     $db->commit();
-    file_put_contents($state,json_encode(['org'=>$org,'fixture_plans'=>$fixturePlans,'fixture_topics'=>$fixtureTopics,'occurrence'=>$firstId,'person'=>hash('sha256',hash('sha256',$emails[0])),'question'=>$question],JSON_THROW_ON_ERROR));
+    $fixturePeriods=[];foreach([
+        ['school','Beispiel-Schulferien','2027-01-01','2027-01-07',0],
+        ['company','Betriebsferien (Beispiel)','2027-12-27','2027-12-31',1],
+    ] as [$kind,$label,$from,$until,$closed]){
+        $store->run('INSERT INTO calendar_periods (organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?,?,?,?,?,?,?)',[$org,PortalStore::utc($store->local($from.'T00:00')),PortalStore::utc($store->local($until.'T00:00')),$kind,$label,'Nordrhein-Westfalen',$closed]);
+        $fixturePeriods[]=$store->id();
+    }
+    file_put_contents($state,json_encode(['org'=>$org,'fixture_plans'=>$fixturePlans,'fixture_topics'=>$fixtureTopics,'fixture_periods'=>$fixturePeriods,'occurrence'=>$firstId,'person'=>hash('sha256',hash('sha256',$emails[0])),'question'=>$question],JSON_THROW_ON_ERROR));
 }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}

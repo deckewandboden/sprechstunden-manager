@@ -38,6 +38,11 @@ final class CalendarWorkspace {
         $slots=$s->rows("SELECT sl.id,sl.advisor_id,sl.starts_at,sl.ends_at,sl.status,COALESCE(bf.minutes,0) buffer,COALESCE(bd.topic_name,t.name) type_name,COALESCE(p.public_name,u.email) advisor FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id LEFT JOIN bookings b ON b.slot_id=sl.id LEFT JOIN booking_details bd ON bd.booking_id=b.id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id JOIN users u ON u.id=sl.advisor_id AND u.organization_id=sl.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE sl.organization_id=? AND sl.starts_at<? AND sl.ends_at>?".$scope.' ORDER BY sl.starts_at,sl.id LIMIT '.($limit+1),$args);
         $scope=$advisor?' AND (b.advisor_id=? OR b.advisor_id IS NULL)':'';
         $blocks=$s->rows("SELECT b.id,b.advisor_id,b.starts_at,b.ends_at,b.kind,b.label,COALESCE(p.public_name,u.email,'Alle') advisor FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=? AND b.starts_at<? AND b.ends_at>?".$scope.' ORDER BY b.starts_at,b.id LIMIT '.($limit+1),$args);
+        $policy=$s->calendarPolicy();
+        foreach($blocks as &$block)$block['blocking']=$block['kind']!=='holiday'||$policy['holiday'];unset($block);
+        $periods=$s->rows("SELECT id,NULL advisor_id,starts_at,ends_at,kind,label,'Alle' advisor,closed blocking FROM calendar_periods WHERE organization_id=? AND starts_at<? AND ends_at>?".($policy['school']?'':" AND kind<>'school'").' ORDER BY starts_at,id LIMIT '.($limit+1),array_slice($args,0,3));
+        $blocks=array_merge($blocks,$periods);
+        usort($blocks,static fn($a,$b)=>strcmp($a['starts_at'],$b['starts_at']));
         $hours=[];
         foreach(OpenConsultation::hosts($s) as $id=>$name){if($advisor&&(int)$id!==$advisor)continue;foreach($s->effectiveWorkingHours((int)$id) as $row)$hours[]=$row+['advisor_id'=>(int)$id,'advisor'=>$name];}
         $sessions=(new SessionWorkspace($s))->events(false,$monday->format('Y-m-d'),$end->format('Y-m-d'));
@@ -70,7 +75,7 @@ final class CalendarWorkspace {
             foreach($day['hours'] as $r)$h.='<div class="calendar-hours">'.V::e(substr($r['start_time'],0,5).'–'.substr($r['end_time'],0,5).' '.$r['advisor']).'</div>';
             foreach($day['sessions'] as $e)$h.='<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'"><strong>'.V::e($e['start'].'–'.$e['end'].' Uhr').'</strong><div>'.V::e($e['name']).'</div><small>'.V::e($e['host']).'</small>'.V::badge($e['status']).'</a>';
             foreach($day['slots'] as $r)$h.=($s->enabled('appointments')?'<a href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='.$selected.'&amp;slot_edit='.(int)$r['id'].'" class="calendar-event status-'.V::e($r['status']).'">':'<div class="calendar-event status-block">').'<strong>'.V::e($s->display($r['starts_at'])).'</strong><div>'.V::e($r['type_name']).'</div><small>'.V::e($r['advisor']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').'</small>'.V::badge($r['status']).($s->enabled('appointments')?'</a>':'</div>');
-            foreach($day['blocks'] as $r)$h.='<div class="calendar-event status-block"><strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong><small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small></div>';
+            foreach($day['blocks'] as $r)$h.='<div class="calendar-event '.($r['blocking']?'status-block':'status-hint').'"><strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small></div>';
             if(!$day['slots']&&!$day['blocks']&&!$day['sessions'])$h.='<p class="muted">Keine Termine oder Sperren</p>';
             $h.='</section>';
         }
@@ -130,7 +135,7 @@ final class CalendarWorkspace {
                 $link=$s->enabled('appointments');
                 $entries[]=['time'=>$start,'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<small>'.V::e($start.'–'.$end).'</small><strong>'.V::e($r['type_name']).'</strong><small>'.V::e($r['advisor']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').'</small>'.V::badge($r['status']).($link?'</a>':'</div>')];
             }
-            foreach($day['blocks'] as $r)$entries[]=['time'=>$localTime($r['starts_at']),'html'=>'<div class="calendar-event status-block"><strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong><small>'.V::e($r['advisor']).'</small></div>'];
+            foreach($day['blocks'] as $r)$entries[]=['time'=>$localTime($r['starts_at']),'html'=>'<div class="calendar-event '.($r['blocking']?'status-block':'status-hint').'"><strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($r['advisor']).'</small></div>'];
             foreach($external as [$a,$b])if($a<$next&&$b>$d){
                 $start=max($a,$d)->setTimezone($m->getTimezone())->format('H:i');$end=min($b,$next)==$next?'24:00':$b->setTimezone($m->getTimezone())->format('H:i');
                 $entries[]=['time'=>$start,'html'=>'<div class="calendar-event status-outlook"><small>'.V::e($start.'–'.$end).'</small><strong>Belegt (Outlook)</strong></div>'];

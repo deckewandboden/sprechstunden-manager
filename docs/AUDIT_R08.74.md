@@ -96,3 +96,10 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 ### R08.74ad – Kompatibilitätsregression
 - R08.74ab, CI 51848741101: alle sieben technischen Jobs bestanden; exakte Freigabeschranke fehlgeschlagen.
 - R08.74ac, CI 51849282975: Upgrade, Graph-Proxy, SMTP und Apache bestanden; der PHP-Test für V4 hatte aus dem V6-Dokument ein erst ab V6 zulässiges Organisationsfeld übernommen. Der Testdatensatz wird auf den tatsächlichen V4-Umfang korrigiert, ohne die Importvalidierung zu lockern.
+
+### R08.74ae – Feiertage, Sondertage und Ferien
+- R08.74ad, CI 51849636179: PHP einschließlich Konfigurationstransfer wieder bestanden; SMTP, Graph-Proxy, Apache, Upgrade und Chromium bestanden; Firefox lief beim letzten Abruf noch.
+- Referenzseite „Feiertage & Ferien“ um die nachweislich fehlenden Kalenderregeln, Kalenderjahr, getrennte Tabellen für Feiertage, Sondertage/Betriebsferien und Schulferien erweitert. Anlegen, Bearbeiten, Löschen mit zentraler gestalteter Sicherheitsabfrage. Keine vorgetäuschte automatische Synchronisation: Daten werden manuell gepflegt, Feiertage auch per bestehendem Import. Die Referenz selbst kennzeichnet die Beispieldaten als nicht amtlich synchronisiert.
+- Feierfestlegung und tatsächliche Reservierungsprüfung verwenden dieselbe Logik für Einzeltermine einschließlich Puffer und offene Sprechstunden. Reaktivierung einer widersprüchlichen Feiertagsregel wird mit Rollback abgelehnt; Schulferien bleiben reine Hinweise, auch bei vorhandenen Terminen. Organisationsweite Sperrzeiten werden unter derselben Transaktion überprüft.
+- Additive Migration 035 für Ferienzeiträume; vorhandene Feiertage bleiben erhalten und blockieren standardmäßig wie zuvor. Neue Einstellungen sind V6-portabel; v1–v5 werden unverändert akzeptiert. Zeiträume selbst bleiben als operative Kalenderdaten aus dem Konfigurationsexport ausgeschlossen.
+- Ergänzte PHP-, Rollen-, Kollisions-, Datenhaltungs-, Browser- und Importtests; exakte Referenzprüfung weiterhin als Freigabeschranke. Die expliziten Referenzperioden werden nur in der isolierten visuellen Fixture erzeugt und wieder entfernt.

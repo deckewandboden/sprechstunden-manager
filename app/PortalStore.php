@@ -316,6 +316,58 @@ final class PortalStore {
         }
         return $allowed;
     }
+    /** Defaults preserve existing holiday blocking. School holidays are informational only. */
+    public function calendarPolicy():array {
+        $r=$this->one("SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key='calendar_policy'",[$this->org]);
+        return $r?json_decode($r['setting_value'],true,8,JSON_THROW_ON_ERROR):['holiday'=>true,'school'=>true];
+    }
+    public function blockConflict(int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b):bool {
+        $holiday=$this->calendarPolicy()['holiday']?'':" AND kind<>'holiday'";
+        return (bool)$this->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>?'.$holiday.' LIMIT 1',[$this->org,$advisor,self::utc($b),self::utc($a)])
+            ||(bool)$this->one('SELECT id FROM calendar_periods WHERE organization_id=? AND closed=1 AND starts_at<? AND ends_at>? LIMIT 1',[$this->org,self::utc($b),self::utc($a)]);
+    }
+    private function assertCalendarBlockFree(?int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b):void {
+        $args=[$this->org,self::utc($b),self::utc($a)];$scope='';if($advisor!==null){$scope=' AND sl.advisor_id=?';$args[]=$advisor;}
+        if($this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>?".$scope.' LIMIT 1',$args))throw new \InvalidArgumentException('Sperre kollidiert mit bestehenden Beratungsterminen. Bitte zuerst die Termine bearbeiten.');
+        if(OpenConsultation::reserved($this,$advisor,$a,$b))throw new \InvalidArgumentException('Sperre kollidiert mit bestehenden Sprechstunden. Bitte zuerst die Termine bearbeiten.');
+    }
+    public function saveCalendarPolicy(bool $holiday,bool $school):void {
+        $this->requireRole('administrator');$this->requireModule('calendar');
+        $this->transaction(function()use($holiday,$school){
+            $this->requireModule('calendar');
+            if($holiday&&!$this->calendarPolicy()['holiday']){
+                $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
+                foreach($this->rows("SELECT advisor_id,starts_at,ends_at FROM calendar_blocks WHERE organization_id=? AND kind='holiday' AND ends_at>UTC_TIMESTAMP()",[$this->org]) as $r)
+                    $this->assertCalendarBlockFree($r['advisor_id']===null?null:(int)$r['advisor_id'],max($now,self::fromUtc($r['starts_at'])),self::fromUtc($r['ends_at']));
+            }
+            $this->setting('calendar_policy',json_encode(['holiday'=>$holiday,'school'=>$school],JSON_THROW_ON_ERROR));
+            $this->audit('calendar.policy_updated','organization',$this->org);
+        });
+    }
+    public function saveCalendarPeriod(string $kind,string $label,string $start,string $end,string $region,bool $closed,int $id=0):int {
+        $this->requireRole('administrator');$this->requireModule('calendar');
+        if(!in_array($kind,['school','special','company'],true)||($kind==='school'&&$closed))throw new \InvalidArgumentException('Ungültiger Zeitraum.');
+        $label=self::text($label,190);$region=self::text($region,190,$kind==='school');
+        return $this->transaction(function()use($kind,$label,$region,$closed,$id,$start,$end){
+            $this->requireModule('calendar');
+            $a=$this->local($start.'T00:00');$last=$this->local($end.'T00:00');
+            if($last<$a||(int)$a->format('Y')<2000||(int)$last->format('Y')>2100)throw new \InvalidArgumentException('Ungültiger Datumsbereich.');
+            $b=$this->local($last->modify('+1 day')->format('Y-m-d').'T00:00');
+            if($id&&!$this->one('SELECT id FROM calendar_periods WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Zeitraum fehlt.');
+            if($closed)$this->assertCalendarBlockFree(null,$a,$b);
+            if($id)$this->run('UPDATE calendar_periods SET starts_at=?,ends_at=?,kind=?,label=?,region=?,closed=? WHERE organization_id=? AND id=?',[self::utc($a),self::utc($b),$kind,$label,$region,(int)$closed,$this->org,$id]);
+            else {$this->run('INSERT INTO calendar_periods(organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?,?,?,?,?,?,?)',[$this->org,self::utc($a),self::utc($b),$kind,$label,$region,(int)$closed]);$id=$this->id();}
+            $this->audit('calendar.period_saved','calendar_period',$id);return $id;
+        });
+    }
+    public function deleteCalendarPeriod(int $id):void {
+        $this->requireRole('administrator');$this->requireModule('calendar');
+        $this->transaction(function()use($id){
+            $this->requireModule('calendar');
+            if(!$this->run('DELETE FROM calendar_periods WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Zeitraum fehlt.');
+            $this->audit('calendar.period_deleted','calendar_period',$id);
+        });
+    }
     public function availability(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $except=0):bool {
         if(!$this->withinWorkingHours($advisor,$start,$end))return false;
         if(OpenConsultation::reserved($this,$advisor,$start,$end))return false;
@@ -324,7 +376,7 @@ final class PortalStore {
             if($except&&$key){$r=$this->one("SELECT g.event_id FROM booking_graph_events g JOIN bookings b ON b.id=g.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id WHERE g.organization_id=? AND sl.organization_id=? AND sl.id=? AND g.advisor_id=? AND g.mapping_key=? AND g.state='synced' AND g.event_id IS NOT NULL",[$this->org,$this->org,$except,$advisor,$key]);if($r)$ids[]=$r['event_id'];}
             if(!$this->graph->freeExcept($advisor,$start,$end,$ids))return false;
         }
-        return !$this->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND (advisor_id IS NULL OR advisor_id=?) AND starts_at<? AND ends_at>? LIMIT 1',[$this->org,$advisor,self::utc($end),self::utc($start)]);
+        return !$this->blockConflict($advisor,$start,$end);
     }
     public static function utc(\DateTimeImmutable $d):string {return $d->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');}
     public static function fromUtc(string $d):\DateTimeImmutable {return new \DateTimeImmutable($d,new \DateTimeZone('UTC'));}
@@ -380,9 +432,7 @@ final class PortalStore {
                 if($old['advisor_id']===null)$this->requireRole('administrator');else $this->advisorScope((int)$old['advisor_id']);
             }
             $a=$this->local($start);$b=$this->local($end);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Intervall.');
-            $args=[$this->org,self::utc($b),self::utc($a)];$scope='';if($advisor!==null){$scope=' AND sl.advisor_id=?';$args[]=$advisor;}
-            if($this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>?".$scope.' LIMIT 1',$args))throw new \InvalidArgumentException('Bestehende Termine zuerst stornieren.');
-            if(OpenConsultation::reserved($this,$advisor,$a,$b))throw new \InvalidArgumentException('Bestehende Sprechstunden zuerst verschieben oder absagen.');
+            if($kind!=='holiday'||$this->calendarPolicy()['holiday'])$this->assertCalendarBlockFree($advisor,$a,$b);
             if($edit){
                 $this->run('UPDATE calendar_blocks SET advisor_id=?,starts_at=?,ends_at=?,kind=?,label=? WHERE organization_id=? AND id=?',[$advisor,self::utc($a),self::utc($b),$kind,$label,$this->org,$edit]);
                 $this->audit('block.updated','calendar_block',$edit);return $edit;
@@ -626,8 +676,7 @@ final class PortalStore {
                 $from=self::utc($a);$to=self::utc($b);
                 $old=$this->one("SELECT id,label FROM calendar_blocks WHERE organization_id=? AND advisor_id IS NULL AND kind='holiday' AND starts_at=? AND ends_at=?",[$this->org,$from,$to]);
                 if($old){if($old['label']===$label)continue;throw new \InvalidArgumentException('Feiertag bereits mit anderer Bezeichnung vorhanden.');}
-                if($this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$this->org,$to,$from]))throw new \InvalidArgumentException('Feiertag kollidiert mit Termin. Import vollständig zurückgesetzt.');
-                if(OpenConsultation::reserved($this,null,$a,$b))throw new \InvalidArgumentException('Feiertag kollidiert mit Sprechstunde. Import vollständig zurückgesetzt.');
+                if($this->calendarPolicy()['holiday'])$this->assertCalendarBlockFree(null,$a,$b);
                 $this->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,NULL,?,?,'holiday',?)",[$this->org,$from,$to,$label]);
                 $this->audit('holiday.imported','calendar_block',$this->id());$n++;
             }return $n;

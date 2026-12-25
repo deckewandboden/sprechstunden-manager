@@ -737,3 +737,16 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-row input[ty
 html[data-portal-palette] .app-shell .workspace .organization-hours-row :is(input[type=time],input[type=number]){width:100%;height:36px;min-height:36px}
 html[data-portal-palette] .app-shell .workspace .organization-hours-form>.actions{justify-content:flex-end;margin:0;border-top:1px solid var(--ref-line);padding-top:12px}
 @media(max-width:650px){.organization-hours-header{display:none}.organization-hours-row{grid-template-columns:1fr 1fr}.organization-hours-row .organization-hours-day{grid-column:1/-1}.organization-hours-row label:not(.organization-hours-day) .sr-only{position:static;width:auto;height:auto;clip:auto;white-space:normal}}
+
+/* R08.61 calendar-policy cards and year controls. */
+html[data-portal-palette] .app-shell .workspace .panel .calendar-policy-form{display:grid;grid-template-columns:1fr;gap:12px}
+.calendar-policy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+html[data-portal-palette] .app-shell .workspace .calendar-toggle-card{display:flex;flex-direction:row;align-items:flex-start;gap:10px;padding:14px;border:1px solid var(--ref-line);border-radius:8px;min-width:0;margin:0}
+html[data-portal-palette] .app-shell .workspace .calendar-toggle-card input[type=checkbox]{width:15px;height:15px;min-height:0;flex:none;margin:3px 0}
+.calendar-toggle-card span{display:grid;gap:5px;min-width:0}
+.calendar-toggle-card small{color:var(--ref-muted);font-weight:400}
+html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form{display:grid;grid-template-columns:minmax(0,180px) max-content;gap:10px;align-items:end}
+html[data-portal-palette] .app-shell .workspace .calendar-year-form label{margin:0}
+html[data-portal-palette] .app-shell .workspace .calendar-year-form button{height:40px;min-height:40px;margin:0}
+html[data-portal-palette] .app-shell .workspace .calendar-event.status-hint{border-left:3px solid #bc8e3d;background:color-mix(in srgb,#bc8e3d 12%,var(--ref-surface))}
+@media(max-width:650px){.calendar-policy-grid{grid-template-columns:1fr}html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form{grid-template-columns:minmax(0,1fr) max-content}}

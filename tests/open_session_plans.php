@@ -24,7 +24,13 @@ ck(!str_contains($c->page('landing','',false,['edit'=>(string)$page]),'name="ope
 ck(str_contains($c->page('sessions','',false,['edit'=>'new']),'id="session-plan-dialog"'),'planning dialog follows table');
 $standalone=$s->saveLanding(0,['title'=>'Independent public page','intro'=>'Standalone','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true,0);
 $guest->publicPageId=$standalone;ck($guest->landingType($standalone,true)===0&&$guest->publicLanding(0)['title']==='Independent public page','standalone published page without planning or default type');$guest->publicPageId=0;
+$closure=$s->saveCalendarPeriod('company','CI company close',$date,$date,'',true);
+deny(fn()=>$plans->save(0,$type,$page,$f,'planned'),'company closure blocks open session planning');
+$s->deleteCalendarPeriod($closure);
+$hint=$s->saveCalendarPeriod('school','CI nonblocking school holiday',$date,$date,'CI Region',false);
 $id=$plans->save(0,$type,$page,$f,'planned');
+$s->deleteCalendarPeriod($hint);
+deny(fn()=>$s->saveCalendarPeriod('company','CI company close',$date,$date,'',true),'existing open session prevents company closure');
 ck($s->landingType($page)===0,'planning never rewrites independent page');
 ck(!isset(json_decode($s->landingRecord($page)['draft_json'],true)['open']),'no schedule in landing JSON');
 $id2=$plans->save(0,$type,$page,array_replace($f,['first'=>$next,'last'=>$next,'host'=>(string)$b]),'planned');

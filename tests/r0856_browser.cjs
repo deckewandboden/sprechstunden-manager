@@ -176,6 +176,22 @@ await check('Organization work hours reference grid and responsive alignment',as
  await page.setViewportSize({width:390,height:844});assert.equal(await grid.locator('input[type=time]').count(),14);assert((await grid.boundingBox()).width<=390);
  await page.setViewportSize({width:1920,height:1080});
 });
+await check('Organization calendar policy, annual filtering, school holiday CRUD and confirmation',async()=>{
+ const year=f.date.slice(0,4);await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=organization_calendar&year='+year);
+ const policy=page.locator('.calendar-policy-grid');assert.equal(await policy.locator('input').count(),2);
+ const yearForm=page.locator('.calendar-year-form');
+ const coords=await yearForm.locator('input[type=number],button').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().bottom));assert(Math.abs(coords[0]-coords[1])<=3,'year control baseline');
+ await page.setViewportSize({width:390,height:844});assert((await policy.boundingBox()).width<=390);
+ await page.setViewportSize({width:1920,height:1080});await page.getByRole('link',{name:'+ Schulferien',exact:true}).click();
+ const form=page.locator('form:has(input[name=action][value=calendar_period_save])');
+ await form.locator('[name=label]').fill('Browser Ferien Test');await form.locator('[name=region]').fill('Browser Region');
+ for(const name of ['start','end'])await form.locator('label:has(input[name='+name+']) .r52-date-display').fill(f.date.split('-').reverse().join('.'));
+ await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
+ const row=page.locator('main tbody tr').filter({hasText:'Browser Ferien Test'});await row.waitFor();assert(await row.getByText('Browser Region').isVisible());
+ await row.getByRole('link',{name:'Bearbeiten'}).click();await form.locator('[name=label]').fill('Browser Ferien Test geändert');await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
+ await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
+ await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
+});
 await check('Direct personal booking, conflict rollback, calendar modal and cancellation',async()=>{
  await page.setViewportSize({width:1366,height:900});
  const day=new Date(f.date+'T12:00:00Z').getUTCDay()||7;

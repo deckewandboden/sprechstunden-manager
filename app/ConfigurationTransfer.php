@@ -66,11 +66,15 @@ final class ConfigurationTransfer {
             if(isset($templateNames[$nameKey]))throw new \InvalidArgumentException('Doppelter Vorlagenname.');
             $templateNames[$nameKey]=true;$templates[]=$t;
         }
-        $org=self::object($d['organization']);self::fields($org,['name','timezone',...array_keys(array_intersect_key($org,array_flip(self::COMPANY))),...($v6&&array_key_exists('calendar_default_hours',$org)?['calendar_default_hours']:[])]);
+        $org=self::object($d['organization']);self::fields($org,['name','timezone',...array_keys(array_intersect_key($org,array_flip(self::COMPANY))),...($v6&&array_key_exists('calendar_default_hours',$org)?['calendar_default_hours']:[]),...($v6&&array_key_exists('calendar_policy',$org)?['calendar_policy']:[])]);
         $company=[];foreach(self::COMPANY as $key)if(array_key_exists($key,$org)){$v=PortalStore::text(self::text($org[$key]),254,false);if($v!==''&&$key==='company_email')$v=ContactInput::email($v);if($v!==''&&$key==='company_website')$v=PortalStore::legalUrl($v);$company[$key]=$v;}
         if($v6&&array_key_exists('calendar_default_hours',$org)){
             if(!is_array($org['calendar_default_hours']))throw new \InvalidArgumentException('Ungültiger Arbeitszeitstandard.');
             $company['calendar_default_hours']=PortalStore::validatedOrganizationHours($org['calendar_default_hours']);
+        }
+        if($v6&&array_key_exists('calendar_policy',$org)){
+            $policy=self::object($org['calendar_policy']);self::fields($policy,['holiday','school']);
+            $company['calendar_policy']=['holiday'=>self::boolean($policy['holiday']),'school'=>self::boolean($policy['school'])];
         }
         $name=ContactInput::name(self::text($org['name']));$zone=CalendarRules::timezone(self::text($org['timezone']))->getName();
         $modules=self::sequence($d['modules'],count(PortalStore::MODULES));
@@ -109,7 +113,7 @@ final class ConfigurationTransfer {
             }
             $templates=array_map(fn($r)=>['format'=>ThemeDesign::FORMAT,'name'=>$r['name'],'design'=>json_decode($r['design_json'],true,16,JSON_THROW_ON_ERROR)],(new ThemeDesigner($s))->templates());
             $unassigned=[];foreach($s->rows('SELECT draft_json FROM landing_page_records WHERE organization_id=? AND type_id IS NULL ORDER BY id',[$s->org]) as $r){$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['sections']=LandingSections::get($draft);unset($draft['open']);$unassigned[]=$draft;}
-            $data=self::validate(['format'=>self::FORMAT,'organization'=>['name'=>$org['name'],'timezone'=>$org['timezone']]+array_intersect_key(Organization::settings($s->db,$s->org),array_flip(self::COMPANY))+($s->organizationHours()===null?[]:['calendar_default_hours'=>$s->organizationHours()]),'branding'=>$b,'modules'=>$modules,'topics'=>$topics,'types'=>$types,'theme'=>ThemeDesigner::global($s),'templates'=>$templates,'unassigned_landings'=>$unassigned]);
+            $data=self::validate(['format'=>self::FORMAT,'organization'=>['name'=>$org['name'],'timezone'=>$org['timezone']]+array_intersect_key(Organization::settings($s->db,$s->org),array_flip(self::COMPANY))+($s->organizationHours()===null?[]:['calendar_default_hours'=>$s->organizationHours()])+['calendar_policy'=>$s->calendarPolicy()],'branding'=>$b,'modules'=>$modules,'topics'=>$topics,'types'=>$types,'theme'=>ThemeDesigner::global($s),'templates'=>$templates,'unassigned_landings'=>$unassigned]);
             $json=json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT);
             if(strlen($json)>self::MAX_BYTES)throw new \InvalidArgumentException('Konfiguration überschreitet das Transferlimit.');
             $s->db->commit();return $json;
@@ -119,7 +123,7 @@ final class ConfigurationTransfer {
         $this->guard();$s=$this->s;
         if((int)$s->one('SELECT COUNT(*) n FROM users WHERE organization_id=?',[$s->org])['n']!==1)return false;
         if($s->one("SELECT id FROM audit_events WHERE event_code='configuration.imported' AND entity_type='organization' AND entity_id=? LIMIT 1",[$s->org]))return false;
-        foreach(['consultation_types','consultation_topics','contacts','consultation_slots','questions','working_hours','calendar_blocks','session_series','delivery_jobs','theme_templates','landing_page_records'] as $table)
+        foreach(['consultation_types','consultation_topics','contacts','consultation_slots','questions','working_hours','calendar_blocks','calendar_periods','session_series','delivery_jobs','theme_templates','landing_page_records'] as $table)
             if($s->one('SELECT 1 FROM '.$table.' WHERE organization_id=? LIMIT 1',[$s->org]))return false;
         return true;
     }
@@ -130,6 +134,7 @@ final class ConfigurationTransfer {
             Organization::update($s->db,$s->org,$d['organization']['name'],$d['organization']['timezone']);
             foreach(self::COMPANY as $key)if(array_key_exists($key,$d['organization']))$s->setting($key,$d['organization'][$key]);
             if(isset($d['organization']['calendar_default_hours']))$s->setting('calendar_default_hours',json_encode($d['organization']['calendar_default_hours'],JSON_THROW_ON_ERROR));
+            if(isset($d['organization']['calendar_policy']))$s->setting('calendar_policy',json_encode($d['organization']['calendar_policy'],JSON_THROW_ON_ERROR));
             foreach($d['branding'] as $k=>$value)$s->setting($k,$value);
             ThemeDesigner::persistGlobal($s,$d['theme']);
             foreach($d['templates'] as $template)ThemeDesigner::insertLocked($s,$template);
