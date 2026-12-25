@@ -68,7 +68,7 @@ final class PrivacyRetention {
         return [
             'bookings'=>$s->rows("SELECT b.id,sl.starts_at,sl.ends_at,sl.status,bc.cancelled_at,g.state graph_state FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id LEFT JOIN booking_graph_events g ON g.booking_id=b.id AND g.organization_id=sl.organization_id WHERE sl.organization_id=? AND b.contact_id=? ORDER BY b.id",[$org,$id]),
             'questions'=>$s->rows('SELECT id,status,created_at FROM questions WHERE organization_id=? AND contact_id=? ORDER BY id',[$org,$id]),
-            'groups'=>$s->rows('SELECT g.id,g.status,g.updated_at,g.occurrence_id,o.ends_at FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND (g.contact_id=? OR g.email=?) ORDER BY g.id',[$org,$id,$email]),
+            'groups'=>$s->rows('SELECT g.id,g.status,g.updated_at,g.occurrence_id,g.verified_at,o.ends_at FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND (g.contact_id=? OR g.email=?) ORDER BY g.id',[$org,$id,$email]),
             'consents'=>$s->rows('SELECT r.id,r.status,r.consent_at FROM reminder_subscriptions r JOIN consultation_types t ON t.id=r.type_id WHERE t.organization_id=? AND r.contact_id=? ORDER BY r.id',[$org,$id]),
             'attendance'=>$s->rows('SELECT DISTINCT a.occurrence_id,o.ends_at,r.received_at FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN open_session_reports r ON r.occurrence_id=o.id WHERE p.organization_id=? AND a.email=? ORDER BY a.occurrence_id',[$org,$email]),
             'messages'=>$s->rows("SELECT id,state,updated_at FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset' ORDER BY id",[$org,$email]),
@@ -117,7 +117,7 @@ final class PrivacyRetention {
                     $eligible=match($kind){
                         'bookings'=>$this->bookingReady($r,$rules[$rule]),
                         'questions'=>$r['status']==='closed'&&$this->mature($this->lastAudit('question',$id,$r['created_at']),$rules[$rule]),
-                        'registrations'=>$r['status']!=='pending'&&$this->mature(max($r['ends_at'],$r['updated_at']),$rules[$rule])&&!self::held($s,'attendance',(int)$r['occurrence_id']),
+                        'registrations'=>$r['verified_at']!==null&&$r['status']!=='pending'&&$this->mature(max($r['ends_at'],$r['updated_at']),$rules[$rule])&&!self::held($s,'attendance',(int)$r['occurrence_id']),
                         'consents'=>$r['status']==='revoked'&&$this->mature($this->lastAudit('subscription',$id,$r['consent_at']),$rules[$rule]),
                     };
                     if(!$eligible)continue;
@@ -133,7 +133,12 @@ final class PrivacyRetention {
         if(!$this->mature($c['archived_at'],$rules['contacts'])||self::held($s,'contact',$id)||self::placeholder($s,$id))return false;
         foreach($data['bookings'] as $r)if(!$this->bookingReady($r,$rules['bookings']))return false;
         foreach($data['questions'] as $r)if($r['status']!=='closed'||!$this->mature($this->lastAudit('question',(int)$r['id'],$r['created_at']),$rules['questions']))return false;
-        foreach($data['groups'] as $r)if(!$this->mature(max($r['ends_at'],$r['updated_at']),$rules['groups'])||self::held($s,'attendance',(int)$r['occurrence_id']))return false;
+        foreach($data['groups'] as $r){
+            if(self::held($s,'attendance',(int)$r['occurrence_id']))return false;
+            if($r['verified_at']===null){
+                if(!in_array($r['status'],['expired','event_cancelled'],true)||!$this->mature($r['updated_at'],$rules['pending']))return false;
+            }elseif(!$this->mature(max($r['ends_at'],$r['updated_at']),$rules['groups']))return false;
+        }
         foreach($data['consents'] as $r)if($r['status']!=='revoked'||!$this->mature($this->lastAudit('subscription',(int)$r['id'],$r['consent_at']),$rules['consents']))return false;
         foreach($data['attendance'] as $r)if(!$this->mature(max($r['ends_at'],$r['received_at']),$rules['attendance'])||self::held($s,'attendance',(int)$r['occurrence_id']))return false;
         foreach($data['messages'] as $r)if(!in_array($r['state'],['sent','superseded'],true)||!$this->mature($r['updated_at'],$rules['messages']))return false;
@@ -163,7 +168,7 @@ final class PrivacyRetention {
         }
         if($r['pending']>0){
             foreach($s->rows("SELECT b.id,b.verify_until FROM booking_requests b LEFT JOIN contacts c ON c.organization_id=b.organization_id AND c.email=b.email LEFT JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE b.organization_id=? AND h.entity_id IS NULL AND NOT EXISTS(SELECT 1 FROM message_outbox m WHERE m.organization_id=b.organization_id AND m.recipient=b.email AND m.state IN ('sending','unknown')) ORDER BY b.id",[$s->org]) as $b){if($this->mature($b['verify_until'],$r['pending']))$plan['pending'][(int)$b['id']]=$b['verify_until'];if(count($plan['pending'])>=500)break;}
-            foreach($s->rows("SELECT g.id,g.updated_at FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN contacts c ON c.organization_id=p.organization_id AND c.email=g.email LEFT JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id LEFT JOIN privacy_holds e ON e.organization_id=p.organization_id AND e.entity_kind='attendance' AND e.entity_id=o.id WHERE p.organization_id=? AND g.verified_at IS NULL AND g.status='expired' AND h.entity_id IS NULL AND e.entity_id IS NULL AND NOT EXISTS(SELECT 1 FROM message_outbox m WHERE m.organization_id=p.organization_id AND m.recipient=g.email AND m.state IN ('sending','unknown')) ORDER BY g.id",[$s->org]) as $g){if(!isset($plan['registrations'][(int)$g['id']])&&$this->mature($g['updated_at'],$r['pending']))$plan['groups'][(int)$g['id']]=$g['updated_at'];if(count($plan['groups'])>=500)break;}
+            foreach($s->rows("SELECT g.id,g.updated_at FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN contacts c ON c.organization_id=p.organization_id AND c.email=g.email LEFT JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id LEFT JOIN privacy_holds e ON e.organization_id=p.organization_id AND e.entity_kind='attendance' AND e.entity_id=o.id WHERE p.organization_id=? AND g.verified_at IS NULL AND g.status IN ('expired','event_cancelled') AND h.entity_id IS NULL AND e.entity_id IS NULL AND NOT EXISTS(SELECT 1 FROM message_outbox m WHERE m.organization_id=p.organization_id AND m.recipient=g.email AND m.state IN ('sending','unknown')) ORDER BY g.id",[$s->org]) as $g){if(!isset($plan['registrations'][(int)$g['id']])&&$this->mature($g['updated_at'],$r['pending']))$plan['groups'][(int)$g['id']]=$g['updated_at'];if(count($plan['groups'])>=500)break;}
         }
         return ['plan'=>$plan,'blocked'=>$blocked,'digest'=>hash('sha256',serialize([$p,$plan,$blocked]))];
     }
@@ -211,7 +216,10 @@ final class PrivacyRetention {
         $history=($d['bookings']||$d['questions'])?$this->surrogate():0;
         foreach($d['bookings'] as $b)$this->eraseBooking((int)$b['id'],$history);
         foreach($d['questions'] as $q)$this->eraseQuestion((int)$q['id'],$history);
-        foreach($d['groups'] as $g)$this->eraseRegistration((int)$g['id']);
+        foreach($d['groups'] as $g){
+            if($g['verified_at']===null)$s->run("DELETE g FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.id=? AND g.status IN ('expired','event_cancelled') AND g.verified_at IS NULL",[$s->org,$g['id']]);
+            else $this->eraseRegistration((int)$g['id']);
+        }
         foreach($d['consents'] as $r)$this->eraseConsent((int)$r['id']);
         foreach($d['attendance'] as $a)$this->maskAttendance((int)$a['occurrence_id'],$c['email']);
         foreach($d['messages'] as $m)$this->maskMail((int)$m['id']);
@@ -234,7 +242,7 @@ final class PrivacyRetention {
         foreach(array_keys($p['attendance']) as $id)$this->maskAttendance($id);
         foreach(array_keys($p['messages']) as $id)$this->maskMail($id);
         foreach(array_keys($p['pending']) as $id)$s->run('DELETE FROM booking_requests WHERE id=? AND organization_id=?',[$id,$s->org]);
-        foreach(array_keys($p['groups']) as $id)$s->run("DELETE g FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.id=? AND g.status='expired' AND g.verified_at IS NULL",[$s->org,$id]);
+        foreach(array_keys($p['groups']) as $id)$s->run("DELETE g FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.id=? AND g.status IN ('expired','event_cancelled') AND g.verified_at IS NULL",[$s->org,$id]);
         if(array_sum($counts)){$s->run('INSERT INTO privacy_runs(organization_id,actor_id,contact_count,attendance_count,message_count,pending_count,category_counts_json) VALUES(?,?,?,?,?,?,?)',[$s->org,$s->actor()?:null,$counts['contacts'],$counts['attendance'],$counts['messages'],$counts['pending']+$counts['groups'],json_encode(array_intersect_key($counts,array_flip(['bookings','questions','registrations','consents'])),JSON_THROW_ON_ERROR)]);$s->audit('privacy.retention_completed','organization',$s->org);}
         return $counts;
     }
@@ -272,7 +280,7 @@ final class PrivacyRetention {
     public function render():string {
         $s=$this->s;$s->requireRole('administrator');$p=$this->policy();$preview=$this->preview();$fields='';
         foreach(self::CATEGORIES as $k=>$label)$fields.='<label>'.V::e($label).' (Tage)<input type="number" min="0" max="36500" required name="days_'.$k.'" value="'.(int)$p['rules'][$k].'"></label>';
-        $h=V::panel('Aufbewahrungsregeln','<p>0 = keine Bereinigung dieser Kategorie. Abgeschlossene Vorgänge können unabhängig von einer weiterhin aktiven Kontaktakte anonymisiert werden. Die Kontaktakte selbst wird erst nach Ablauf aller zutreffenden Fristen und Abschluss aller Vorgänge gelöscht. Offene Zustellungen und Löschsperren verhindern die Bereinigung. Fristen müssen durch die Organisation freigegeben werden.</p>'.V::form('privacy_save','<div class="grid two">'.$fields.'</div>'.V::select('automatic','Automatische Ausführung per Cron',[0=>'Aus – nur manuell nach Vorschau',1=>'Ein – freigegebene Regeln ausführen'],$p['automatic']?1:0),'Regeln speichern'));
+        $h=V::panel('Aufbewahrungsregeln','<p>0 = keine fristgesteuerte Bereinigung dieser Kategorie. Bestätigungslinks und Reservierungen laufen unabhängig davon ab, unverifizierte Anfragen werden nur nach der dafür freigegebenen Frist gelöscht. Abgeschlossene Vorgänge können unabhängig von einer weiterhin aktiven Kontaktakte anonymisiert werden. Die Kontaktakte selbst wird erst nach Ablauf aller zutreffenden Fristen und Abschluss aller Vorgänge gelöscht. Offene Zustellungen und Löschsperren verhindern die Bereinigung. Fristen müssen durch die Organisation freigegeben werden.</p>'.V::form('privacy_save','<div class="grid two">'.$fields.'</div>'.V::select('automatic','Automatische Ausführung per Cron',[0=>'Aus – nur manuell nach Vorschau',1=>'Ein – freigegebene Regeln ausführen'],$p['automatic']?1:0),'Regeln speichern'));
         $labels=['contacts'=>'Kontaktakten','bookings'=>'Einzelberatungen','questions'=>'Fragen & Antworten','registrations'=>'Gruppenanmeldungen','consents'=>'Einwilligungen','attendance'=>'Teams-Berichte','messages'=>'Nachrichten','pending'=>'Einzelbuchungsanfragen','groups'=>'Unverifizierte Gruppenanmeldungen'];$rows=[];foreach($preview['plan'] as $k=>$ids)$rows[]=[V::e($labels[$k]),V::e(count($ids))];
         $h.=V::panel('Vorschau der nächsten Bereinigung','<p>Nur Vorschau; keine Daten geändert. Gesperrte bzw. noch nicht bereinigungsfähige Fälle: '.(int)$preview['blocked'].'. Stapelgrenzen: 100 je Kontaktakte, Vorgangs- oder Berichtskategorie, 500 Nachrichten/Anfragen pro Lauf.</p>'.V::table(['Kategorie','Datensätze'],$rows).(array_sum(array_map('count',$preview['plan']))?V::form('privacy_apply','<label class="check"><input type="checkbox" name="approved" value="1" required> Sicherung geprüft, Fristen freigegeben und irreversible Bereinigung bestätigt.</label>','Bereinigung ausführen',['digest'=>$preview['digest']],true,'Die angezeigten Daten werden unwiderruflich bereinigt. Fortfahren?'):'<p>Keine fälligen Datensätze.</p>'));
         $holds=$s->rows('SELECT entity_kind,entity_id,reason,created_at FROM privacy_holds WHERE organization_id=? ORDER BY created_at DESC',[$s->org]);

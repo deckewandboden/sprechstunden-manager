@@ -54,7 +54,8 @@ try {
  deny(fn()=>$manager->move($manage,$third),'rebooking into held slot rejected');
  ck((int)$manager->manage($manage)['slot_id']===$second,'failed move atomic');
  $s->run('UPDATE booking_requests SET verify_until=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE slot_id=?',[$third]);
- $manager->sweep();ck(!$s->one('SELECT id FROM booking_requests WHERE slot_id=?',[$third]),'expired unverified personal request removed');
+ $manager->sweep();ck($s->one('SELECT id FROM booking_requests WHERE slot_id=?',[$third])!==null,'expired request retained with disabled retention');
+ ck($s->one("SELECT m.state FROM message_outbox m JOIN booking_requests r ON r.id=m.entity_id AND r.organization_id=m.organization_id WHERE r.slot_id=? AND m.kind='booking_verify'",[$third])['state']==='superseded','expired verification mail superseded');
  $manager->move($manage,$third);
  ck((int)$manager->manage($manage)['slot_id']===$third,'expired hold released');
  $manager->cancel($manage);$manager->cancel($manage);

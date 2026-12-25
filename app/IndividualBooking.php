@@ -113,11 +113,12 @@ final class IndividualBooking {
             default=>false
         };
     }
-    /** Expired, unverified requests are short-lived personal data; preserve verified history. */
+    /** Expiry releases the reservation and stops mail. Personal request records
+     * are deleted only through the approved privacy retention workflow. */
     public function sweep():void {
         $s=$this->s;$s->transaction(function()use($s){
             $s->run("UPDATE message_outbox m JOIN booking_requests r ON m.entity_id=r.id AND m.organization_id=r.organization_id SET m.state='superseded',m.sealed_body=NULL WHERE m.organization_id=? AND m.kind='booking_verify' AND m.state IN ('queued','failed') AND r.verify_until<=UTC_TIMESTAMP()",[$s->org]);
-            $s->run("DELETE r FROM booking_requests r LEFT JOIN contacts c ON c.organization_id=r.organization_id AND c.email=r.email LEFT JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE r.organization_id=? AND r.verify_until<=UTC_TIMESTAMP() AND h.entity_id IS NULL",[$s->org]);
+
             $s->run("UPDATE booking_access a JOIN bookings b ON b.id=a.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id SET a.token_hash=NULL,a.email='' WHERE a.organization_id=? AND a.token_hash IS NOT NULL AND sl.ends_at<=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)",[$s->org]);
         });
     }

@@ -116,4 +116,23 @@ ck(PrivacyRetention::placeholder($s,(int)$s->one('SELECT contact_id FROM booking
 ck((int)$s->one('SELECT contact_id FROM questions WHERE id=?',[$qOpen])['contact_id']===$live&&(int)$s->one('SELECT contact_id FROM questions WHERE id=?',[$qMail])['contact_id']===$live,'ongoing and unreconciled records unchanged');
 ck(!$s->one('SELECT id FROM reminder_subscriptions WHERE id=?',[$sub2])&&$s->one('SELECT contact_id FROM group_registrations WHERE id=?',[$group2])['contact_id']===null,'retired consent removed and group identity erased');
 ck(array_sum(array_map('count',$p->preview()['plan']))===0,'independent category execution idempotent');
+// Unverified requests must not be erased by the completed registration rule,
+ // nor by expiring an authentication token/reservation. Distinct retention and hold.
+$s->run("INSERT INTO booking_requests(organization_id,page_id,type_id,slot_id,starts_at,email,display_name,privacy_url,verify_hash,verify_until) VALUES(?,?,?,?,?,?,?,?,?,?)",[$org,$page,$type,$slot2,$old,'privacy-live@example.invalid','Active contact','https://example.invalid/privacy',hash('sha256','privacy-pending-book'),$old]);$pending=$s->id();
+$s->run("INSERT INTO group_registrations(occurrence_id,email,display_name,status,privacy_url,requested_at,updated_at) VALUES(?,?,?,'expired',?,?,?)",[$occ2,'privacy-live@example.invalid','Active contact','https://example.invalid/privacy',$old,$old]);$unverified=$s->id();
+$s->run("INSERT INTO group_registrations(occurrence_id,email,display_name,status,privacy_url,requested_at,updated_at) VALUES(?,?,?,'expired',?,UTC_TIMESTAMP(),UTC_TIMESTAMP())",[$occ2,'privacy-recent-request@example.invalid','Recent request','https://example.invalid/privacy']);$recentRequest=$s->id();
+$s->run("INSERT INTO group_registrations(occurrence_id,email,display_name,status,privacy_url,requested_at,updated_at) VALUES(?,?,?,'event_cancelled',?,?,?)",[$occ2,'privacy-cancelled-request@example.invalid','Cancelled before verification','https://example.invalid/privacy',$old,$old]);$eventCancelled=$s->id();
+$p->save(array_replace($rules,['contacts'=>0,'pending'=>0]),false);
+(new \SprechstundenManager\IndividualBooking(new PortalStore($db,$org)))->sweep();
+$pendingOff=$p->preview()['plan'];
+ck($s->one('SELECT id FROM booking_requests WHERE id=?',[$pending])!==null,'expired booking request data retained when privacy rule disabled');
+ck(!isset($pendingOff['pending'][$pending])&&!isset($pendingOff['groups'][$unverified])&&!isset($pendingOff['registrations'][$unverified])&&!isset($pendingOff['groups'][$eventCancelled]),'disabled pending rule never uses completed group rule');
+$p->save(array_replace($rules,['contacts'=>0]),false);
+$p->hold('contact',$live,true,'Pending request hold');$heldPending=$p->preview()['plan'];
+ck(!isset($heldPending['pending'][$pending])&&!isset($heldPending['groups'][$unverified]),'contact hold protects both pending request categories');
+$p->hold('contact',$live,false);
+$pendingPlan=$p->preview();
+ck(isset($pendingPlan['plan']['pending'][$pending],$pendingPlan['plan']['groups'][$unverified],$pendingPlan['plan']['groups'][$eventCancelled])&&!isset($pendingPlan['plan']['groups'][$recentRequest]),'pending category has own age limit');
+$p->apply($pendingPlan['digest'],true);
+ck(!$s->one('SELECT id FROM booking_requests WHERE id=?',[$pending])&&!$s->one('SELECT id FROM group_registrations WHERE id=?',[$unverified])&&!$s->one('SELECT id FROM group_registrations WHERE id=?',[$eventCancelled])&&$s->one('SELECT id FROM group_registrations WHERE id=?',[$recentRequest]),'approved pending cleanup removes only expired eligible requests');
 echo "Privacy retention PASS\n";
