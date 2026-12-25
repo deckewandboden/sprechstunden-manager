@@ -109,7 +109,7 @@ ck(count($t->rows('SELECT x.topic_id FROM type_topics x JOIN consultation_topics
 ck(!(bool)$t->one('SELECT active FROM consultation_types WHERE organization_id=? AND name=?',[$t->org,'CI archived type'])['active'],'inactive type preserved');
 ck(!(bool)$t->one('SELECT active FROM consultation_topics WHERE organization_id=? AND name=?',[$t->org,'CI archived topic'])['active'],'inactive topic preserved');
 ck((int)$t->one('SELECT duration_minutes FROM consultation_topics WHERE organization_id=? AND name=?',[$t->org,'CI transfer topic'])['duration_minutes']===45,'topic duration transferred');
-$old=$doc;$old['format']=ConfigurationTransfer::V4;foreach($old['topics'] as &$topic)unset($topic['duration']);unset($topic);ck(ConfigurationTransfer::validate($old)['topics'][0]['duration']===null,'v4 topic without duration remains compatible');
+$old=$doc;$old['format']=ConfigurationTransfer::V4;unset($old['organization']['calendar_default_hours']);foreach($old['topics'] as &$topic)unset($topic['duration']);unset($topic);ck(ConfigurationTransfer::validate($old)['topics'][0]['duration']===null,'v4 topic without duration remains compatible');
 ck(count($t->rows('SELECT id FROM users WHERE organization_id=?',[$t->org]))===1&&$t->actor()===$targetAdmin,'target administrator retained');
 ck(!$t->one('SELECT id FROM contacts WHERE organization_id=?',[$t->org])&&!$t->one('SELECT id FROM consultation_slots WHERE organization_id=?',[$t->org])&&!$t->one('SELECT id FROM delivery_jobs WHERE organization_id=?',[$t->org]),'no imported operational data');
 ck($target->preview()===null,'preview single use after commit');

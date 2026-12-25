@@ -92,3 +92,7 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - Verfügbarkeits- und Kalenderlogik, offene Sprechstunden und Einzelterminanlage nutzen dieselben effektiven Stunden. Änderungen prüfen bereits vor Commit betroffene zukünftige Sprechstunden, Einzeltermine einschließlich Puffer und erstmalige persönliche Überschreibungen. Fehler führen zu Rollback und bleiben im Formular sichtbar.
 - Das Portable Konfigurationsformat v6 enthält den freiwillig gespeicherten Organisationsstandard; v1–v5 bleiben lesbar und lösen keine stillschweigende Aktivierung aus. Keine neue Migration nötig.
 - PHP-Regression für Standard, individuelle Priorität, Pause, Kollision, Rollback, Wiedervererbung, Rollen und Export/Import sowie Browserprüfung des Original-Wochenrasters ergänzt. Keine Freigabe vor neuen Ergebnissen.
+
+### R08.74ad – Kompatibilitätsregression
+- R08.74ab, CI 51848741101: alle sieben technischen Jobs bestanden; exakte Freigabeschranke fehlgeschlagen.
+- R08.74ac, CI 51849282975: Upgrade, Graph-Proxy, SMTP und Apache bestanden; der PHP-Test für V4 hatte aus dem V6-Dokument ein erst ab V6 zulässiges Organisationsfeld übernommen. Der Testdatensatz wird auf den tatsächlichen V4-Umfang korrigiert, ohne die Importvalidierung zu lockern.
