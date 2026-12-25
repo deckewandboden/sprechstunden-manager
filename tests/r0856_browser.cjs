@@ -198,6 +198,19 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await d.locator('.plan-errors .notice.error').waitFor();
  assert.equal(await d.locator('[name=reminder]').inputValue(),'30');
  await d.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.waitForURL(/page=bookings$/);assert.equal(await row.count(),1);
+ await row.getByRole('link',{name:'Details',exact:true}).click();
+ let details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.match(await details.innerText(),/KI im Unternehmen/);
+ assert.equal(await details.locator('form:has(input[name=action][value=slot_reschedule])').count(),0);
+ await details.getByRole('link',{name:'Schließen',exact:true}).last().click();
+ await row.getByRole('link',{name:'Löschen',exact:true}).click();
+ let protectedRecord=page.locator('#booking-record-dialog[open]');await protectedRecord.waitFor();
+ assert.match(await protectedRecord.innerText(),/Buchungs- und Auswertungshistorie/);
+ assert.equal(await protectedRecord.locator('form:has(input[name=action][value=slot_delete])').count(),0);
+ await protectedRecord.getByRole('link',{name:'Schließen',exact:true}).last().click();
+ await page.locator('.record-tabs').getByRole('link',{name:'Terminserien'}).click();
+ assert.equal(await page.locator('.record-tabs [aria-current=page]').innerText(),'Terminserien');
+ assert.equal(await page.locator('main tbody').count(),1);
+ await page.locator('.record-tabs').getByRole('link',{name:'Buchungen'}).click();
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  let record=page.locator('#booking-record-dialog[open]');await record.waitFor();assert.match(await record.innerText(),/KI im Unternehmen/);
  assert.match(await record.innerText(),/Terminerinnerung \(Berater\)/);
@@ -211,6 +224,18 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await record.locator('form:has(input[name=action][value=slot_cancel]) button.danger').click();
  await page.locator('.record-confirm-dialog .danger').click();
  await page.locator('#booking-record-dialog[open]').getByText('Abgesagt',{exact:true}).waitFor({timeout:5000}).catch(async()=>{assert.match(await page.locator('#booking-record-dialog[open]').innerText(),/Storniert|Abgesagt|cancelled/i);});
+ // A free record may be removed, but only after explicit confirmation.
+ await page.goto(base+'?page=bookings&edit=new');
+ const freeForm=page.locator('form:has(input[name=action][value=slot_create])');
+ await freeForm.locator('[name=type]').selectOption(String(f.type));await freeForm.locator('[name=advisor]').selectOption(String(f.admin));
+ await freeForm.locator('.r54-datetime-control .r52-date-display').fill(f.date.split('-').reverse().join('.'));
+ await freeForm.locator('.r54-datetime-control input[type=time]').fill('16:00');
+ assert.equal(await freeForm.locator('[name=start]').inputValue(),f.date+'T16:00');
+ await freeForm.locator('button.save').click();await page.waitForURL(/page=bookings$/);
+ const freeRow=page.locator('main tbody tr').filter({hasText:'16:00 Uhr'});assert.equal(await freeRow.count(),1);
+ await freeRow.getByRole('link',{name:'Löschen',exact:true}).click();let freeDialog=page.locator('#booking-record-dialog[open]');await freeDialog.waitFor();
+ await freeDialog.locator('form:has(input[name=action][value=slot_delete]) .danger').click();
+ await page.locator('.record-confirm-dialog .danger').click();await page.waitForURL(/page=bookings$/);assert.equal(await freeRow.count(),0);
  await page.goto(base+'?page=my_hours');const hours=page.locator('main tbody tr').filter({hasText:'14:00'}).filter({hasText:'17:00'});await hours.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();
  await page.waitForURL(/page=my_hours$/);await page.setViewportSize({width:1920,height:1080});
 });

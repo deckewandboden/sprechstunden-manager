@@ -69,6 +69,7 @@ ck(array_sum(array_map(fn($day)=>count($day['slots']),$week['days']))===1,'filte
 ck(str_contains((new CalendarWorkspace($s))->render($date,$other),'Wochenkalender'),'week HTML rendered');
 $series=$s->series($type,$advisor,$date.'T14:00',$d->modify('+14 days')->format('Y-m-d'),1);
 $seriesSlots=$s->rows('SELECT sl.id FROM series_slots x JOIN consultation_slots sl ON sl.id=x.slot_id WHERE x.series_id=? ORDER BY sl.starts_at',[$series]);
+denied(fn()=>$s->deleteSlot((int)$seriesSlots[1]['id']),'individual deletion of series slot denied');
 $seriesBooked=(int)$seriesSlots[0]['id'];$p->book($type,$seriesBooked,'workflow-series@example.invalid','Series contact');
 ck($s->cancelSeries($series,'Cancel open only')===2,'series cancels only unbooked by default');
 ck($s->one('SELECT status FROM consultation_slots WHERE id=?',[$seriesBooked])['status']==='booked','series preserves booking');

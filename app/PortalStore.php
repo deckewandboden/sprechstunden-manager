@@ -446,6 +446,27 @@ final class PortalStore {
         $this->recordRevision($slot,(int)$slot['advisor_id'],$slot['starts_at'],$slot['ends_at'],'cancelled');
         $this->audit('slot.cancelled','slot',$id);
     }
+    /** Permanent removal is limited to unused, future, individual slots. Historical records are retained. */
+    public function slotDeletionReason(int $id):?string {
+        $this->requireModule('appointments');$this->requireRole('administrator','advisor');
+        [$scope,$args]=$this->scope('sl.advisor_id');
+        $r=$this->one("SELECT sl.starts_at,sl.status,EXISTS(SELECT 1 FROM bookings b WHERE b.slot_id=sl.id) booked,EXISTS(SELECT 1 FROM series_slots ss WHERE ss.slot_id=sl.id) in_series,EXISTS(SELECT 1 FROM slot_revisions sr WHERE sr.slot_id=sl.id) has_history,EXISTS(SELECT 1 FROM booking_requests br WHERE br.organization_id=sl.organization_id AND br.slot_id=sl.id) has_requests,EXISTS(SELECT 1 FROM booking_self_changes sc WHERE sc.organization_id=sl.organization_id AND (sc.old_slot_id=sl.id OR sc.new_slot_id=sl.id)) has_self_history FROM consultation_slots sl WHERE sl.organization_id=? AND sl.id=?".$scope,[$this->org,$id,...$args])??throw new \InvalidArgumentException('Termin nicht gefunden.');
+        if($r['booked'])return 'Gebuchte Termine sind Teil der Buchungs- und Auswertungshistorie. Eine Absage bleibt möglich; personenbezogene Daten werden nach den Aufbewahrungsregeln anonymisiert.';
+        if($r['has_requests'])return 'Zu diesem Zeitfenster sind Buchungsanfragen gespeichert. Bitte die vorgesehenen Aufbewahrungsregeln anwenden; eine manuelle Löschung würde die Anfragen entfernen.';
+        if($r['has_self_history'])return 'Dieser Termin enthält Verweise aus der Umbuchungshistorie und bleibt deshalb erhalten.';
+        if($r['in_series'])return 'Dieser Termin gehört zu einer Terminserie. Bitte den Termin stornieren oder die Serie verwalten.';
+        if($r['has_history']||$r['status']!=='open'||strtotime($r['starts_at'].' UTC')<=time())return 'Vergangene, stornierte oder bereits geänderte Termine bleiben in der Verlaufshistorie erhalten.';
+        return null;
+    }
+    public function deleteSlot(int $id):void {
+        $this->transaction(function()use($id){
+            $reason=$this->slotDeletionReason($id);
+            if($reason!==null)throw new \InvalidArgumentException($reason);
+            $this->run('DELETE FROM slot_buffers WHERE slot_id=?',[$id]);
+            $this->run('DELETE FROM consultation_slots WHERE organization_id=? AND id=?',[$this->org,$id]);
+            $this->audit('slot.deleted','slot',$id);
+        });
+    }
     public function cancelSlot(int $id,string $reason):void {
         $this->requireModule('appointments');
         $this->transaction(function()use($id,$reason){

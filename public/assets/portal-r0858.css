@@ -719,3 +719,7 @@ html[data-portal-palette] .workspace .booking-plan-dialog .booking-time-grid>but
 html[data-portal-palette] .app-shell .workspace .unified-month-filter>label{display:flex;flex-direction:column;justify-content:flex-end;align-self:end;gap:6px;min-width:0}
 html[data-portal-palette] .app-shell .workspace .unified-month-filter>button{height:40px;min-height:40px;margin:0;align-self:end}
 html[data-portal-palette] .app-shell .workspace .unified-month-filter :is(input[type=month],select){box-sizing:border-box;margin:0}
+
+/* Destructive record links use the same outline/hover as the actual confirmation action. */
+html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions a.button.danger-outline{color:var(--danger,#a81c37);border-color:color-mix(in srgb,var(--danger,#a81c37) 50%,var(--ref-line));background:var(--ref-surface)}
+html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions a.button.danger-outline:hover{color:#fff;background:#a81c37;border-color:#a81c37}
