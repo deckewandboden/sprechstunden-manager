@@ -1,0 +1,10 @@
+# R08.74 – weitere Korrekturen und technische Nachweise
+
+Keine Installationsfreigabe. Die unabhängige Freigabeprüfung bleibt verbindlich.
+
+- R08.61 Original-HTML inklusive Originalporträt wird im CI-Testbestand rekonstruiert und anhand des SHA-256 der ursprünglichen, unveränderten Datei geprüft. Das Porträt und die Originaltexte werden auch in der isolierten Anwendungsfixture verwendet; keine Produktivdatensätze werden angesprochen.
+- Dashboard auf fünf nächste Termine begrenzt; Beraterfelder nach Verantwortlichkeiten gegliedert, additive Migration 031 ergänzt Unternehmen, Webseite und Sichtbarkeit personenbezogener Kontaktdaten. Bestandswerte werden durch den Upgrade-Test verglichen.
+- Landingpage-Designer mit Elementgruppen, Original-R02-Rücksetzung, angeglichenen Abständen, einheitlicher Toolbar. Gespeicherter Entwurf und veröffentlichter Stand erhalten getrennte, authentifizierte Vorschauen; Vorschauframe ohne Skripte und Formularübermittlung.
+- R08.74c CI 51836557522: PHP-Regression, Datenübernahme, Apache, Microsoft-Graph-Proxy, SMTP-Test, integrierter Chromium und Firefox erfolgreich; je Browser 612 Geometrieprüfungen erfolgreich. Der Freigabejob ist fehlgeschlagen: keine exakte visuelle Gleichheit nachgewiesen. Die eigenständigen Original-/öffentlichen Vorschauzustände werden nun separat im Frame geprüft; kein verborgenes Portalheading mehr vorausgesetzt.
+- R08.74d implementiert Teilnehmer-Umbuchung für Gruppentermine unter Organisationssperre. Gleicher Typ, gleiche Landingpage, gleicher Datenschutzhinweis, freier Platz und Vorrang für verifizierte Warteliste. Neuer Verwaltungstoken, alter Datensatz bleibt als storniert in der Historie. Tests für ungültige Auswahl, Belegung, Rückabwicklung, Nachrücker und Bestätigung im Browser. Erneute CI erforderlich.
+- Reale Microsoft-365-, SMTP- und Zielhosting-Abnahme fehlen weiterhin; Proxy/Fixture ist keine Live-Abnahme. Alle historischen Anforderungen und visuellen Abweichungen bleiben bis zum nachgewiesenen Abschluss in der Soll-Ist-Matrix offen.

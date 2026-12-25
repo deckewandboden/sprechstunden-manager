@@ -534,3 +534,34 @@ html[data-portal-palette] .app-shell .workspace .landing-inspection-canvas ifram
 html[data-portal-palette] .app-shell .workspace .panel:has(>.theme-designer-bar)>.panel-header{margin-bottom:18px}
 html[data-portal-palette] .app-shell .workspace .theme-preview-switch>label select{height:40px;min-height:40px;padding:8px 12px}
 html[data-portal-palette] .app-shell .workspace .theme-element-section .element-settings>summary{box-sizing:border-box;min-height:39px;padding:10px 12px;line-height:1.35}
+
+/* R08.61 intrinsic spacing: use the same body wrapper geometry, without
+   changing the additional functional sections or their server handlers. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.theme-studio){
+ padding:0;line-height:normal;
+}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.theme-studio)>.panel-header{margin:0}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.theme-studio)>.theme-designer-bar{
+ padding:12px 21px 0;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace .theme-studio{padding:18px 21px;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .theme-element-section{line-height:normal}
+html[data-portal-palette] .app-shell .workspace .theme-element-section h3{line-height:normal}
+html[data-portal-palette] .app-shell .workspace .theme-element-section .theme-fields.element-settings{display:block}
+html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-switch{line-height:normal}
+html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-switch>label{gap:3px}
+html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview{
+ font:inherit;line-height:normal;color:var(--ref-heading);background:#fff;
+}
+html[data-portal-palette] .app-shell .workspace .theme-studio+.designer-context{margin:0;padding:14px 21px 18px}
+html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-fields :is(input:not([type=hidden]),select){padding-block:8px!important}
+html[data-portal-palette] .app-shell .workspace .panel>.table-scroll :is(th,td){padding-right:17px}
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .page-heading{align-items:flex-start}
+ html[data-portal-palette] .app-shell .page-heading-actions .primary-action{border-width:0}
+}
+@media(max-width:520px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.theme-studio)>.theme-designer-bar{padding-inline:13px}
+ html[data-portal-palette] .app-shell .workspace .theme-studio{padding:12px 13px}
+ html[data-portal-palette] .app-shell .workspace .theme-studio+.designer-context{padding:12px 13px}
+}
