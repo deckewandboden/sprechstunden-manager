@@ -328,3 +328,16 @@ html[data-portal-palette] .workspace .booking-record-dialog .session-plan-body>.
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td:is([data-label="E-Mail"],[data-label="Login-E-Mail"],[data-label="Login"],[data-label="E-Mail-Adresse"]){min-width:200px!important}
 }
 html[data-theme=dark][data-portal-palette] .workspace .booking-record-dialog .dn-workflow>div{background:color-mix(in srgb,var(--background) 50%,var(--ref-surface))}
+
+/* Exact source action rail: 6 px spacing, 16 px right cell inset.
+   Action forms remain real forms; do not shrink or overlay buttons. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.action-cell{padding-right:16px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.action-cell :is(.r52-inline-actions,.inline-actions,.enterprise-row-actions){gap:6px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(a.button,button):not(dialog *){text-align:center}
+/* The source detail dialog retains 19 px outer edge on narrow screens.
+   Keep the same inner edge and font on recently added workflow cards. */
+@media(max-width:600px){
+ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail){width:min(920px,calc(100vw - 38px));font-size:16px}
+ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail)>header{padding-inline:21px}
+ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail) .session-plan-body{padding-inline:20px}
+}
