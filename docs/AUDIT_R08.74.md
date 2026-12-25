@@ -178,3 +178,8 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - Profilstatus ist wieder das originalgetreue Auswahlfeld Entwurf/Veröffentlicht mit unveränderten Serverwerten 0/1; schreibgeschützte Kontodaten verwenden normale Schriftstärke. Browserprüfung des Statuswechsels und systemweite Geometrieprüfung sichtbarer Checkboxzeilen ergänzt.
 - Suchsymbolprüfung an die originale, sichtbare Symbolstruktur statt an die entfernte doppelte Pseudografik angepasst.
 - CI 51856493630 für Vorgänger R08.74as tatsächlich in Ausführung; die hier dokumentierten Änderungen sind noch nicht in diesem Lauf enthalten.
+
+### R08.74au – Daten- und Aktionsspalten
+- CI 51856493630, R08.74as: Graph-Proxy, SMTP, Apache, Upgrade/Bestandserhalt erfolgreich; PHP-Test acceptance_seed meldete die alte Erwartung einer allgemeinen data-cell-Klasse für Aktion. Der Originalmaster verwendet ausdrücklich dn-status-col für diese Datenspalte.
+- Semantik nicht mehr dynamisch aus vorhandenen HTML-Zeilen ableiten: Singular „Aktion“ ist ein sortier- und filterbarer Datenwert; Plural „Aktionen“ ist ausschließlich die Schaltflächenspalte. Alle produktiven Aktionsüberschriften vereinheitlicht. Leere Listen und fehlende Rechte ändern ihre Spaltensemantik nicht.
+- Regression prüft beide Fälle explizit mit/ohne Datensätze, Filter und Sortierung; keine bloße Entfernung der vorherigen Prüfung.

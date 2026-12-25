@@ -74,7 +74,9 @@ final class PortalView {
         return $h;
     }
     public static function table(array $headers,array $rows):string {
-        $actionColumns=[];foreach($headers as $index=>$label)$actionColumns[$index]=$label==='Aktionen'||($label==='Aktion'&&(!$rows||array_filter($rows,fn($row)=>str_contains((string)($row[$index]??''),'<form')||str_contains((string)($row[$index]??''),'<a '))));
+        // A singular Aktion is an auditable data value; only Aktionen is a controls column.
+        // Never infer column semantics from whether rows happen to be present or editable.
+        $actionColumns=[];foreach($headers as $index=>$label)$actionColumns[$index]=$label==='Aktionen';
         $opts='<option value="">Weitere Spaltenfilter</option>';foreach($headers as $index=>$label)if(!$actionColumns[$index])$opts.='<option value="'.$index.'">'.self::e($label).'</option>';
         $quickLabels=['Sprechstundentyp'=>'Alle Sprechstundentypen','Status'=>'Alle Status','Profilstatus'=>'Alle Profilstatus','Rolle'=>'Alle Rollen','Quelle'=>'Alle Quellen','Art'=>'Alle Arten','Aktion'=>'Alle Aktionen','Zuständig'=>'Alle Zuständigen','Berater'=>'Alle Berater','Eingeplant'=>'Alle Eingeplanten','Gastgeber'=>'Alle Gastgeber','Durchführung'=>'Alle Durchführenden','Synchronisation'=>'Alle Synchronisationsstatus'];
         $quick='';$quickCount=0;

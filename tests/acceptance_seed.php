@@ -58,7 +58,12 @@ ck(count((new SessionWorkspace($make($alex)))->events(false))===1,'advisor scope
 ck(str_contains($controller->page('sessions','',false,['month'=>'2027-02']),'CI Cyber'),'month view');
 ck(str_contains($controller->page('landing'),'inline-actions'),'landing action row');
 ck(ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['portal_font_size'=>'10']))['portal_font_size']==='10','free font size');
-ck(str_contains(PortalView::table(['Aktion'],[[PortalView::badge('Bearbeitet')]]),'data-cell'),'audit value not action');
+foreach([[],[[PortalView::badge('Bearbeitet')]]] as $auditRows){
+    $auditTable=PortalView::table(['Aktion'],$auditRows);
+    ck(str_contains($auditTable,'status-cell dn-status-col')&&!str_contains($auditTable,'action-cell')&&str_contains($auditTable,'aria-sort="none"')&&str_contains($auditTable,'Alle Aktionen'),'audit value is sortable and filterable, even when empty');
+}
+$actionsTable=PortalView::table(['Aktionen'],[['–']]);
+ck(str_contains($actionsTable,'action-cell dn-action-col')&&!str_contains($actionsTable,'aria-sort=')&&!str_contains($actionsTable,'Alle Aktionen'),'action controls excluded from data filters, even without permission');
 \SprechstundenManager\Config::create($folder.'/graph.json',['database'=>['dsn'=>'mysql:test','username'=>'fixture','password'=>'fixture']]);
 $graphController=new PortalController($s,$folder.'/graph.json');
 ck(str_contains($graphController->page('integrations'),'Einrichtung und Test sind unabhängig möglich'),'visible inactive integration');
