@@ -75,7 +75,7 @@ final class Reporting {
         if($f['advisor']){$where.=' AND p.advisor_id=?';$args[]=$f['advisor'];}
         if($f['topic']){$where.=' AND EXISTS(SELECT 1 FROM open_session_topics ot WHERE ot.plan_id=p.id AND ot.topic_id=?)';$args[]=$f['topic'];}
         $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.local_date,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,r.received_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
-        $tot=['planned'=>0,'draft'=>0,'cancelled'=>0,'past'=>0,'reports'=>0,'missing'=>0,'not_applicable'=>0,'participations'=>0,'identified'=>0,'topics'=>0,'repeat'=>0,'unknown'=>0];$meetings=[];$topics=[];$persons=[];$known=[];$registrationMeetings=[];$registrationPeople=[];$groups=['month'=>[],'type'=>[],'topic'=>[],'advisor'=>[]];
+        $tot=['planned'=>0,'draft'=>0,'cancelled'=>0,'past'=>0,'reports'=>0,'missing'=>0,'not_applicable'=>0,'participations'=>0,'identified'=>0,'topics'=>0,'repeat'=>0,'unknown'=>0];$meetings=[];$topics=[];$persons=[];$known=[];$registrationMeetings=[];$registrationPeople=[];$registrationTotals=['sessions'=>0,'confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'past_confirmed'=>0,'present'=>0,'absent'=>0,'unknown'=>0];$groups=['month'=>[],'type'=>[],'topic'=>[],'advisor'=>[]];
         foreach($rows as $r){
             $id=(int)$r['occurrence_id'];$status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':($r['status']==='draft'?'Entwurf':(strtotime($r['ends_at'].' UTC')<=time()?'Abgelaufen':'Geplant'));
             $key=match($status){'Abgesagt'=>'cancelled','Entwurf'=>'draft','Abgelaufen'=>'past',default=>'planned'};$tot[$key]++;
@@ -91,20 +91,23 @@ final class Reporting {
                     if($s->role('administrator')&&$reg['verified_at']&&!str_ends_with($reg['email'],'@privacy.invalid'))$registrationPeople[]=['date'=>$r['local_date'],'plan'=>(int)$r['plan_id'],'id'=>$id,'type'=>$r['type_name'],'name'=>$reg['display_name'],'email'=>$reg['email'],'status'=>GroupRegistration::label($state),'attendance'=>$reg['attendance'],'contact'=>(int)$reg['contact_id']];
                 }
                 $registrationMeetings[]=['date'=>$r['local_date'],'plan'=>(int)$r['plan_id'],'id'=>$id,'type'=>$r['type_name'],'capacity'=>$capacity]+$registered;
+                $registrationTotals['sessions']++;
+                foreach(array_keys($registered) as $k)$registrationTotals[$k]+=$registered[$k];
+                if($status==='Abgelaufen')$registrationTotals['past_confirmed']+=$registered['confirmed'];
             }
             $count=null;$keys=[];$identifiedKeys=[];
             if($status==='Abgelaufen'){
-                if($r['received_at']===null){$cfg=OpenSessionPlans::config($r);if(($cfg['format']??'')==='onsite'||(($cfg['meeting_mode']??'manual')!=='graph'&&empty($cfg['link'])))$tot['not_applicable']++;else $tot['missing']++;}
+                if($r['received_at']===null){$cfg=OpenSessionPlans::config($r);if(OpenSessionAttendance::expected($cfg))$tot['missing']++;else $tot['not_applicable']++;}
                 else{
                     $tot['reports']++;$keys=[];
-                    foreach($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$id]) as $at){
+                    foreach(OpenSessionAttendance::summaries($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$id])) as $at){
                         $pk=$at['participant_key'];$key=$pk??('anon:'.$at['record_key']);
                         if(isset($keys[$key]))continue;$keys[$key]=true;
                         if($pk!==null){$known[$pk]=($known[$pk]??0)+1;$identifiedKeys[$pk]=true;}else $tot['unknown']++;
                         if($s->role('administrator')&&!($pk===null&&$at['email']===null&&$at['display_name']==='Anonymisierte Teilnahme'&&(int)$at['seconds_attended']===0)){
                             $identity=$pk??('anon:'.$id.':'.$at['record_key']);
-                            $persons[$identity]??=['id'=>hash('sha256',$identity),'name'=>$at['display_name'],'email'=>$at['email'],'visits'=>0,'seconds'=>0,'events'=>[],'history'=>[]];
-                            $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['events'][]=$r['local_date'].' · '.$r['type_name'];$persons[$identity]['history'][]=['date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];
+                            $persons[$identity]??=['id'=>hash('sha256',$identity),'name'=>$at['display_name'],'email'=>$at['email'],'visits'=>0,'seconds'=>0,'duration_lower_bound'=>false,'events'=>[],'history'=>[]];
+                            $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['duration_lower_bound']=$persons[$identity]['duration_lower_bound']||$at['duration_lower_bound'];$persons[$identity]['events'][]=$r['local_date'].' · '.$r['type_name'];$persons[$identity]['history'][]=['date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'duration_lower_bound'=>$at['duration_lower_bound'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];
                         }
                     }
                     $count=count($keys);$tot['participations']+=$count;
@@ -113,14 +116,17 @@ final class Reporting {
             if($status==='Abgelaufen'){
                 foreach(['month'=>[substr($r['local_date'],0,7)=>substr($r['local_date'],0,7)],'type'=>[$r['type_id']=>$r['type_name']],'topic'=>$topicGroups?:[0=>'Ohne Themenzuordnung'],'advisor'=>[$r['advisor_id']=>$r['advisor_name']]] as $group=>$names)foreach($names as $key=>$name){
                     $groups[$group][$key]??=['name'=>$name,'sessions'=>0,'reports'=>0,'missing'=>0,'participations'=>0,'identified_keys'=>[]];
-                    $groups[$group][$key]['sessions']++;if($count!==null){$groups[$group][$key]['reports']++;$groups[$group][$key]['participations']+=$count;$groups[$group][$key]['identified_keys']+=$identifiedKeys;}elseif(($cfg['format']??'')!=='onsite'&&!empty($cfg['link']))$groups[$group][$key]['missing']++;
+                    $groups[$group][$key]['sessions']++;if($count!==null){$groups[$group][$key]['reports']++;$groups[$group][$key]['participations']+=$count;$groups[$group][$key]['identified_keys']+=$identifiedKeys;}elseif(OpenSessionAttendance::expected($cfg))$groups[$group][$key]['missing']++;
                 }
             }
             $meetings[]=['id'=>$id,'plan'=>(int)$r['plan_id'],'date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'status'=>$status,'count'=>$count,'report'=>$r['received_at']!==null];
         }
         foreach($groups as &$group)foreach($group as &$entry){$entry['identified']=count($entry['identified_keys']);unset($entry['identified_keys']);}unset($group,$entry);
         $tot['identified']=count($known);$tot['topics']=count($topics);$tot['repeat']=count(array_filter($known,fn($n)=>$n>1));ksort($groups['month']);
-        return ['total'=>$tot,'meetings'=>$meetings,'participants'=>array_values($persons),'groups'=>$groups,'registration_meetings'=>$registrationMeetings,'registration_people'=>$registrationPeople];
+        $classified=$registrationTotals['present']+$registrationTotals['absent'];
+        $registrationTotals['attendance_coverage']=$registrationTotals['past_confirmed']?(int)round($classified*100/$registrationTotals['past_confirmed']):null;
+        $registrationTotals['no_show_rate']=$classified?(int)round($registrationTotals['absent']*100/$classified):null;
+        return ['total'=>$tot,'meetings'=>$meetings,'participants'=>array_values($persons),'groups'=>$groups,'registration_meetings'=>$registrationMeetings,'registration_people'=>$registrationPeople,'registration_totals'=>$registrationTotals];
     }
     public function data(array $input):array {
         $f=$this->filters($input);$s=$this->s;
@@ -144,8 +150,8 @@ final class Reporting {
         $csv='<a class="button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.$q.'">CSV exportieren</a>';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $this->detailTitle=$r['name'];$this->detailDescription=$r['email']??'Nicht identifizierbar';$this->detailActions=$back.$csv;
-        $summary='<div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Anwesenheit (Min.)</small><strong>'.V::e(round($r['seconds']/60,1)).'</strong></div></div>';
-        return $tabs.V::panel('Teilnahmeverlauf: '.$r['name'],'<p>'.V::e($r['email']??'Nicht identifizierbar').'</p>'.$summary).V::panel('Teilnehmerhistorie',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[V::e((new \DateTimeImmutable($e['date']))->format('d.m.Y')),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(round($e['seconds']/60,1)),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
+        $summary='<div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Anwesenheit (Min.)</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).'</strong></div></div>';
+        return $tabs.V::panel('Teilnahmeverlauf: '.$r['name'],'<p>'.V::e($r['email']??'Nicht identifizierbar').'</p>'.$summary).V::panel('Teilnehmerhistorie',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[V::e((new \DateTimeImmutable($e['date']))->format('d.m.Y')),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
     }
     private function sessionDetail(array $data,int $id,string $tabs):string {
         $this->s->requireRole('administrator');
@@ -154,7 +160,7 @@ final class Reporting {
         $q=V::e(self::query($f));$back='<a class="button" href="?page=reports&amp;report_tab=sessions&amp;'.$q.'">‹ Zur Übersicht</a>';
         $csv=$r['report']?'<a class="button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
-        $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($p['name']),V::e($p['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(round($e['seconds']/60,1)),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
+        $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($p['name']),V::e($p['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
         $this->detailTitle=$r['type'];$this->detailDescription=$r['date'];$this->detailActions=$back.$csv.'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'">Termin bearbeiten</a>';
         $summary='<div class="report-detail-info">';
         foreach(['Beratungsthemen'=>$r['topics']?:'–','Berater'=>$r['advisor'],'Status'=>$r['status'],'Teilnahmen'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
@@ -196,15 +202,18 @@ final class Reporting {
             $h.=V::panel('Teilnahmen nach Monat',$bars!==''?'<div class="report-bars">'.$bars.'</div>':'<p>Keine abgelaufenen Sprechstunden im gewählten Zeitraum.</p>');
             foreach(['type'=>'Sprechstunden nach Typ','topic'=>'Sprechstunden nach Beratungsthema','advisor'=>'Sprechstunden nach Berater'] as $group=>$label)$h.=V::panel($label,($group==='topic'?'<p class="muted">Bei mehreren Themen je Termin kann die Summe höher ausfallen.</p>':'').V::table(['Name','Abgelaufen','Mit Bericht','Bericht fehlt','Teilnahmen','Identifizierte Teilnehmer'],array_map(fn($r)=>array_map([V::class,'e'],array_values($r)),array_values($x['groups'][$group]))));
             }
-            if($tab!=='participants')$h.=V::panel('Sprechstunden', '<p class="muted">Abgelaufen bedeutet nicht automatisch durchgeführt. Teilnehmerzahlen nur aus importierten Microsoft-Anwesenheitsberichten, ohne Organisator. Identifizierbare Personen werden anhand der gemeldeten E-Mail-Adresse über Termine hinweg gezählt. Nicht identifizierbare Gäste werden nicht terminübergreifend zusammengeführt.</p>'.V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Status','Teilnahmen','Aktionen'],array_map(fn($r)=>[V::e((new \DateTimeImmutable($r['date']))->format('d.m.Y')),V::e($r['type']),V::e($r['advisor']),V::e($r['topics']?:'–'),V::badge($r['status']),V::e($r['count']??'–'),$s->role('administrator')?'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$r['id'].'&amp;'.V::e(self::query($f)).'">Öffnen</a>':'–'],$x['meetings'])), '<a class="button" href="?export=report_sessions&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
+            if($tab!=='participants')$h.=V::panel('Sprechstunden', '<p class="muted">Abgelaufen bedeutet nicht automatisch durchgeführt. Teilnehmerzahlen nur aus importierten Microsoft-Anwesenheitsberichten, ohne Organisator. Identifizierbare Personen werden anhand der gemeldeten E-Mail-Adresse über Termine hinweg gezählt. Nicht identifizierbare Gäste werden nicht terminübergreifend zusammengeführt. ≥ kennzeichnet eine Mindestdauer bei unvollständigen Beitrittsintervallen.</p>'.V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Status','Teilnahmen','Aktionen'],array_map(fn($r)=>[V::e((new \DateTimeImmutable($r['date']))->format('d.m.Y')),V::e($r['type']),V::e($r['advisor']),V::e($r['topics']?:'–'),V::badge($r['status']),V::e($r['count']??'–'),$s->role('administrator')?'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$r['id'].'&amp;'.V::e(self::query($f)).'">Öffnen</a>':'–'],$x['meetings'])), '<a class="button" href="?export=report_sessions&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
             if($x['registration_meetings']&&$tab!=='participants'){
-                $h.=V::panel('Gruppenanmeldungen und manuelle Anwesenheit','<p class="muted">Anmeldungen und manuell erfasste Anwesenheiten sind von Microsoft-Berichten getrennt. Es erfolgt keine Doppelzählung.</p>'.V::table(['Datum','Sprechstundentyp','Plätze','Bestätigt','Warteliste','Ausstehend','Abgesagt','Teilgenommen','Nicht erschienen','Nicht erfasst','Aktion'],array_map(fn($r)=>[V::e($r['date']),V::e($r['type']),V::e($r['capacity']),V::e($r['confirmed']),V::e($r['waiting']),V::e($r['pending']),V::e($r['cancelled']+$r['event_cancelled']),V::e($r['present']),V::e($r['absent']),V::e($r['unknown']),$s->role('administrator')?'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$r['id'].'">Öffnen</a>':'–'],$x['registration_meetings'])));
+                $g=$x['registration_totals'];$percent=fn($v)=>$v===null?'–':$v.' %';
+                $summary='<div class="report-detail-info">';
+                foreach(['Bestätigte Anmeldungen (abgelaufen)'=>$g['past_confirmed'],'Teilgenommen'=>$g['present'],'Nicht erschienen'=>$g['absent'],'Erfassungsgrad'=>$percent($g['attendance_coverage']),'Nichterscheinensquote (erfasst)'=>$percent($g['no_show_rate'])] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
+                $h.=V::panel('Gruppenanmeldungen und manuelle Anwesenheit','<p class="muted">Anmeldungen und manuell erfasste Anwesenheiten sind von Microsoft-Berichten getrennt. Die Nichterscheinensquote bezieht sich nur auf erfasste Anwesenheiten abgeschlossener Gruppen. Nicht erfasst ist nicht gleich nicht erschienen.</p>'.$summary.'</div>'.V::table(['Datum','Sprechstundentyp','Plätze','Bestätigt','Warteliste','Ausstehend','Abgesagt','Teilgenommen','Nicht erschienen','Nicht erfasst','Aktion'],array_map(fn($r)=>[V::e($r['date']),V::e($r['type']),V::e($r['capacity']),V::e($r['confirmed']),V::e($r['waiting']),V::e($r['pending']),V::e($r['cancelled']+$r['event_cancelled']),V::e($r['present']),V::e($r['absent']),V::e($r['unknown']),$s->role('administrator')?'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$r['id'].'">Öffnen</a>':'–'],$x['registration_meetings'])));
             }
             if($s->role('administrator')&&$tab==='participants'&&$x['registration_people']){
                 $h.=V::panel('Gruppenteilnehmer',V::table(['Datum','Sprechstundentyp','Name','E-Mail','Anmeldestatus','Anwesenheit','Aktionen'],array_map(fn($r)=>[V::e($r['date']),V::e($r['type']),V::e($r['name']),V::e($r['email']),V::e($r['status']),V::e(match($r['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'}),'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$r['id'].'">Termin öffnen</a>'.($r['contact']&&$s->enabled('contacts')?'<a class="button" href="?page=contacts&amp;contact='.$r['contact'].'">Kontaktakte</a>':'')],$x['registration_people'])),'<a class="button" href="?export=report_groups&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
             }
             if($s->role('administrator')&&$tab!=='sessions'){
-                $h.=V::panel('Teilnehmer',V::table(['Name','E-Mail','Teilnahmen','Gesamtdauer (Min.)','Zuordnung','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['email']??'Nicht identifizierbar'),V::e($r['visits']),V::e(round($r['seconds']/60,1)),V::badge($r['email']?'Identifiziert':'Nicht zuordenbar'),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.$r['id'].'&amp;'.V::e(self::query($f)).'">Verlauf öffnen</a>'],$x['participants'])),'<a class="button" href="?export=report_participants&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
+                $h.=V::panel('Teilnehmer',V::table(['Name','E-Mail','Teilnahmen','Gesamtdauer (Min.)','Zuordnung','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['email']??'Nicht identifizierbar'),V::e($r['visits']),V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])),V::badge($r['email']?'Identifiziert':'Nicht zuordenbar'),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.$r['id'].'&amp;'.V::e(self::query($f)).'">Verlauf öffnen</a>'],$x['participants'])),'<a class="button" href="?export=report_participants&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
 
             }
         }
@@ -237,20 +246,20 @@ final class Reporting {
             $write(['Datum','Sprechstundentyp','Teilnehmer','E-Mail','Anmeldestatus','Anwesenheit','Quelle']);
             foreach($d['sessions']['registration_people'] as $r)$write([$r['date'],$r['type'],$r['name'],$r['email'],$r['status'],match($r['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'},'Manuelle Erfassung']);
         }elseif($kind==='participants'){
-            $write(['Teilnehmer','E-Mail','Teilnahmen','Sekunden','Zuordnung','Quelle']);
-            foreach($d['sessions']['participants'] as $r)$write([$r['name'],$r['email']??'',$r['visits'],$r['seconds'],$r['email']?'Identifiziert':'Nicht zuordenbar','Microsoft Teams']);
+            $write(['Teilnehmer','E-Mail','Teilnahmen','Sekunden','Dauerstatus','Zuordnung','Quelle']);
+            foreach($d['sessions']['participants'] as $r)$write([$r['name'],$r['email']??'',$r['visits'],$r['seconds'],$r['duration_lower_bound']?'Mindestens':'Gemeldet',$r['email']?'Identifiziert':'Nicht zuordenbar','Microsoft Teams']);
         }elseif($kind==='person'){
             $person=$input['report_person']??'';if(!is_string($person))throw new \InvalidArgumentException('Ungültiger Teilnehmer.');
             $matches=array_values(array_filter($d['sessions']['participants'],fn($r)=>$r['id']===$person));
             if(!$matches)throw new \InvalidArgumentException('Teilnehmer im gewählten Zeitraum nicht gefunden.');
-            $r=$matches[0];$write(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Teilnehmer','E-Mail','Erster Beitritt (UTC)','Letztes Verlassen (UTC)','Sekunden','Quelle']);
-            foreach($r['history'] as $e)$write([$e['date'],$e['type'],$e['advisor'],$e['topics'],$r['name'],$r['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],'Microsoft Teams']);
+            $r=$matches[0];$write(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Teilnehmer','E-Mail','Erster Beitritt (UTC)','Letztes Verlassen (UTC)','Sekunden','Dauerstatus','Quelle']);
+            foreach($r['history'] as $e)$write([$e['date'],$e['type'],$e['advisor'],$e['topics'],$r['name'],$r['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams']);
         }elseif($kind==='attendance'){
             $raw=$input['occurrence']??'';if(!is_string($raw))throw new \InvalidArgumentException('Ungültiger Termin.');$id=PortalStore::positive($raw);
             $matches=array_values(array_filter($d['sessions']['meetings'],fn($r)=>$r['id']===$id&&$r['report']));
             if(!$matches)throw new PortalDenied('Anwesenheitsbericht nicht verfügbar.');
-            $meeting=$matches[0];$write(['Datum','Sprechstundentyp','Teilnehmer','E-Mail','Erster Beitritt (UTC)','Letztes Verlassen (UTC)','Sekunden','Quelle']);
-            foreach($d['sessions']['participants'] as $r)foreach($r['history'] as $e)if($e['id']===$id)$write([$meeting['date'],$meeting['type'],$r['name'],$r['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],'Microsoft Teams']);
+            $meeting=$matches[0];$write(['Datum','Sprechstundentyp','Teilnehmer','E-Mail','Erster Beitritt (UTC)','Letztes Verlassen (UTC)','Sekunden','Dauerstatus','Quelle']);
+            foreach($d['sessions']['participants'] as $r)foreach($r['history'] as $e)if($e['id']===$id)$write([$meeting['date'],$meeting['type'],$r['name'],$r['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams']);
         }elseif($kind==='sessions'){
             $write(['Datum','Sprechstundentyp','Berater','Themen','Status','Teilnahmen']);
             foreach($d['sessions']['meetings'] as $r)$write([$r['date'],$r['type'],$r['advisor'],$r['topics'],$r['status'],$r['count']??'']);

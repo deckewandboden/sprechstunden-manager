@@ -76,6 +76,15 @@ try {
  $report=new SprechstundenManager\Reporting($s);$reportData=$report->data(['year'=>'all'])['sessions'];
  ck($reportData['registration_meetings'][0]['present']===1&&$reportData['total']['participations']===0,'manual attendance reported separately without duplicate Teams counts');
  ck(str_contains($report->csv('groups',['year'=>'all']),'b@example.invalid'),'group participant CSV with attendance');
+ ck($reportData['registration_totals']['past_confirmed']===1&&$reportData['registration_totals']['attendance_coverage']===100&&$reportData['registration_totals']['no_show_rate']===0,'classified participation statistics');
+ (new GroupRegistration($s))->attendance($bid,$oid,'unknown');
+ $tot=$report->data(['year'=>'all'])['sessions']['registration_totals'];
+ ck($tot['past_confirmed']===1&&$tot['attendance_coverage']===0&&$tot['no_show_rate']===null,'unclassified attendance is not a no-show');
+ (new GroupRegistration($s))->attendance($bid,$oid,'absent');
+ $tot=$report->data(['year'=>'all'])['sessions']['registration_totals'];
+ ck($tot['attendance_coverage']===100&&$tot['no_show_rate']===100,'explicit no-show is counted');
+ (new GroupRegistration($s))->attendance($bid,$oid,'present');
+
 
  $plan2=$plans->save(0,$type,$page,$fields,'planned');$oid2=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan2])['id'];
  $groups->request($page,$oid2,'c@example.invalid','C');$groups->request($page,$oid2,'d@example.invalid','D');$i=count($channels);ck($out->dispatch($cfg,$connector)===2,'new group confirmation mail');

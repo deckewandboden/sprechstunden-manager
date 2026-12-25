@@ -81,11 +81,11 @@ final class SessionWorkspace {
                 $report=$s->one('SELECT received_at FROM open_session_reports WHERE occurrence_id=?',[$oid]);
                 $archiveState=$s->one('SELECT state,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$oid]);
                 $teams=$cfg['format']!=='onsite'&&OpenSessionGraphSync::link($s,$oid,$cfg)!=='';
-                $message=$report?'Anwesenheitsbericht lokal archiviert.':(!$teams?'Kein Teams-Anwesenheitsbericht vorgesehen.':match($archiveState['state']??''){
+                $message=$report?'Anwesenheitsbericht lokal archiviert.':(!OpenSessionAttendance::expected($cfg)?'Kein Teams-Anwesenheitsbericht vorgesehen.':(!$teams?'Teams-Link ausstehend – noch kein Anwesenheitsbericht abrufbar.':match($archiveState['state']??''){
                     'deleted'=>'Bericht bewusst gelöscht. Kein automatischer Wiederimport.',
                     'retry'=>'Bericht ausstehend. Nächster Abrufversuch: '.($archiveState['next_attempt_at']??'–').' UTC.',
                     default=>'Kein Anwesenheitsbericht vorhanden.'
-                });
+                }));
                 $summary.='<p>'.V::e($message).'</p><div class="panel-actions">';
                 if($report)$summary.=V::form('session_attendance_delete','','Anwesenheitsbericht löschen',['id'=>$id,'occurrence'=>$oid],true,'Anwesenheitsbericht und Teilnehmerdaten löschen? Ein automatischer Wiederimport bleibt gesperrt.');
                 if($s->enabled('integrations')&&$s->graph?->attendanceIdentity((int)$r['advisor_id'])!==null&&$teams)$summary.=V::form('session_attendance','',($archiveState['state']??'')==='deleted'?'Bericht erneut importieren':'Microsoft-Anwesenheitsbericht abrufen',['id'=>$id,'occurrence'=>$oid]);
@@ -94,10 +94,10 @@ final class SessionWorkspace {
             $detail=V::panel('Einzeltermin bearbeiten','<div id="session-occurrence-fields">'.$summary.'</div>',$series);
             if(isset($report)&&$report){
                 $seen=[];$attendees=[];
-                foreach($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$oid]) as $at){
+                foreach(OpenSessionAttendance::summaries($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$oid])) as $at){
                     $key=$at['participant_key']??('anon:'.$at['record_key']);if(isset($seen[$key]))continue;$seen[$key]=true;
                     $fmt=fn($v)=>$v===null?'–':PortalStore::fromUtc($v)->setTimezone($zone)->format('d.m.Y H:i:s');
-                    $attendees[]=[V::e($at['display_name']),V::e($at['email']??'Nicht identifizierbar'),V::e($fmt($at['first_join_at'])),V::e($fmt($at['last_leave_at'])),V::e(round((int)$at['seconds_attended']/60,1))];
+                    $attendees[]=[V::e($at['display_name']),V::e($at['email']??'Nicht identifizierbar'),V::e($fmt($at['first_join_at'])),V::e($fmt($at['last_leave_at'])),V::e(OpenSessionAttendance::minutes($at['seconds_attended'],$at['duration_lower_bound']))];
                 }
                 $detail.=V::panel('Teilnehmer dieser Sprechstunde',V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees),'<a class="button" href="?export=report_attendance&amp;occurrence='.$oid.'&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">CSV exportieren</a>');
             }

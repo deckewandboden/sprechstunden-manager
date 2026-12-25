@@ -37,6 +37,22 @@ $s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$reque
 });
 $r=new Reporting($s);$f=['from'=>$next,'until'=>$date];
 ck($r->data($f)['sessions']['total']['missing']===2,'missing reports not zero attendees');
+// Missing automatically generated Teams links must count consistently in all breakdowns.
+$planRow=$s->one('SELECT p.id,p.config_json FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE o.id=?',[$ids[0]['id']]);
+$cfg=json_decode($planRow['config_json'],true,16,JSON_THROW_ON_ERROR);
+$s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[json_encode(array_replace($cfg,['meeting_mode'=>'graph','link'=>'']),JSON_THROW_ON_ERROR),$planRow['id']]);
+$missing=$r->data($f)['sessions'];
+ck($missing['total']['missing']===2&&array_sum(array_column($missing['groups']['type'],'missing'))===2&&array_sum(array_column($missing['groups']['advisor'],'missing'))===2,'missing not-yet-generated Graph links counted consistently');
+$s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[$planRow['config_json'],$planRow['id']]);
+$attendanceRow=fn($id,$participant,$from,$until,$seconds,$intervals)=>['record_key'=>$id,'participant_key'=>$participant,'display_name'=>'CI','email'=>$participant?'person@example.invalid':null,'seconds_attended'=>$seconds,'first_join_at'=>$from,'last_leave_at'=>$until,'intervals_json'=>json_encode($intervals)];
+$first=$attendanceRow('one','person','2025-01-01 10:00:00','2025-01-01 10:20:00',1200,[['join'=>'2025-01-01 10:00:00','leave'=>'2025-01-01 10:20:00','seconds'=>1200]]);
+$second=$attendanceRow('two','person','2025-01-01 10:15:00','2025-01-01 10:30:00',900,[['join'=>'2025-01-01 10:15:00','leave'=>'2025-01-01 10:30:00','seconds'=>900]]);
+$third=$attendanceRow('three','person','2025-01-01 10:40:00','2025-01-01 10:45:00',300,[['join'=>'2025-01-01 10:40:00','leave'=>'2025-01-01 10:45:00','seconds'=>300]]);
+$anonymous=$attendanceRow('four',null,null,null,300,[]);
+$dedup=OpenSessionAttendance::summaries([$first,$second,$third,$anonymous]);
+ck(count($dedup)===2&&$dedup[0]['seconds_attended']===2100&&!$dedup[0]['duration_lower_bound']&&$dedup[0]['first_join_at']==='2025-01-01 10:00:00'&&$dedup[0]['last_leave_at']==='2025-01-01 10:45:00','overlapping connections unioned and repeat arrival retained');
+$dedup=OpenSessionAttendance::summaries([$first,array_replace($second,['intervals_json'=>null])]);
+ck($dedup[0]['seconds_attended']===1200&&$dedup[0]['duration_lower_bound']&&OpenSessionAttendance::minutes(1200,true)==='≥ 20','incomplete multiple records labeled lower bound');
 $att=new OpenSessionAttendance($s);
 $strictDates=new GraphAvailability($config,function($url)use(&$badDate,$reports){
     if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'mock-only'];
@@ -60,7 +76,7 @@ ck($d['total']['reports']===2&&$d['total']['missing']===0&&$d['total']['particip
 ck($d['total']['repeat']===1&&$d['total']['unknown']===2,'repeat participants and unidentifiable visits separately counted');
 ck(array_sum(array_column($d['groups']['month'],'sessions'))===2,'monthly session counts');
 $person=array_values(array_filter($d['participants'],fn($p)=>$p['email']==='person@example.invalid'))[0];
-ck(count($person['history'])===2,'individual participant history');
+ck(count($person['history'])===2&&$person['duration_lower_bound']&&$person['seconds']===2400,'individual participant history and conservative duration');
 ck(str_contains($r->render($f+['report_tab'=>'participants','report_person'=>$person['id']]),'Teilnahmeverlauf: CI Participant'),'participant detail accessible');
 $meetingDetail=$r->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]);
 ck(str_contains($meetingDetail,'Termin &amp; Anwesenheitsbericht')&&str_contains($meetingDetail,'person@example.invalid')&&str_contains($meetingDetail,'report_person='),'meeting report detail links to participant journey');

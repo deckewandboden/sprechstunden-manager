@@ -32,6 +32,59 @@ final class OpenSessionAttendance {
         }
         return array_values($out);
     }
+    /** One consistent definition for reporting, session details and planned automatic meetings. */
+    public static function expected(array $cfg):bool{
+        return ($cfg['format']??'')!=='onsite'&&(($cfg['meeting_mode']??'manual')==='graph'||!empty($cfg['link']));
+    }
+    /** Keep raw Graph rows unchanged. Display a single participation per identified
+     * account and meeting. For multiple connection records, union known time intervals
+     * rather than discarding shorter connections or double-counting simultaneous ones.
+     * With incomplete interval evidence, the result is a conservative lower bound. */
+    public static function summaries(array $rows):array{
+        $groups=[];
+        foreach($rows as $row){
+            $key=$row['participant_key']??('anon:'.$row['record_key']);
+            $groups[$key][]=$row;
+        }
+        $out=[];
+        foreach($groups as $g){
+            usort($g,fn($a,$b)=>(int)$b['seconds_attended']<=>(int)$a['seconds_attended']?:strcmp($a['record_key'],$b['record_key']));
+            $r=$g[0];$r['seconds_attended']=(int)$r['seconds_attended'];$r['duration_lower_bound']=false;
+            if(count($g)>1){
+                $spans=[];$complete=true;
+                foreach($g as $a){
+                    foreach(['first_join_at','last_leave_at'] as $k){
+                        if($a[$k]!==null&&($r[$k]===null||($k==='first_join_at'?$a[$k]<$r[$k]:$a[$k]>$r[$k])))$r[$k]=$a[$k];
+                    }
+                    $intervals=json_decode($a['intervals_json']??'null',true);
+                    if(!is_array($intervals)||!array_is_list($intervals)||(!$intervals&&(int)$a['seconds_attended']>0)){$complete=false;continue;}
+                    $sum=0;
+                    foreach($intervals as $i){
+                        if(!is_array($i)||!is_string($i['join']??null)||!is_string($i['leave']??null)){$complete=false;continue;}
+                        $start=strtotime($i['join'].' UTC');$end=strtotime($i['leave'].' UTC');
+                        if($start===false||$end===false||$end<$start){$complete=false;continue;}
+                        $spans[]=[$start,$end];$sum+=$end-$start;
+                    }
+                    if($sum!==(int)$a['seconds_attended'])$complete=false;
+                }
+                usort($spans,fn($a,$b)=>$a[0]<=>$b[0]?:$a[1]<=>$b[1]);
+                $union=0;$start=null;$end=null;
+                foreach($spans as [$a,$b]){
+                    if($start===null){$start=$a;$end=$b;}
+                    elseif($a<=$end)$end=max($end,$b);
+                    else{$union+=$end-$start;$start=$a;$end=$b;}
+                }
+                if($start!==null)$union+=$end-$start;
+                $r['seconds_attended']=max($r['seconds_attended'],$union);
+                $r['duration_lower_bound']=!$complete;
+            }
+            $out[]=$r;
+        }
+        return $out;
+    }
+    public static function minutes(int $seconds,bool $lowerBound=false):string{
+        return ($lowerBound?'≥ ':'').(string)round($seconds/60,1);
+    }
     private function target(int $id):array{
         $s=$this->s;
         return $s->one("SELECT o.*,p.advisor_id,p.organization_id,p.status,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND o.id=? AND o.cancelled=0 AND p.status='planned' AND o.ends_at<=UTC_TIMESTAMP()",[$s->org,$id])??throw new \InvalidArgumentException('Nur abgeschlossene, nicht abgesagte Sprechstunden können abgefragt werden.');
