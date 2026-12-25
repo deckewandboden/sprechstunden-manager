@@ -301,3 +301,22 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
 }
 html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palette{font-weight:400}
 html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-swatches{display:flex!important;grid-template-columns:none;gap:normal}
+
+/* R08.74bk: original R08.61 booking detail composition. Actual statuses,
+   scoped data and available actions remain server-controlled. */
+html[data-portal-palette] .workspace .booking-record-dialog .dn-booking-detail{min-width:0}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-booking-detail h3{margin:20px 0 10px}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-question-summary{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:16px 21px;background:var(--ref-surface);border:1px solid var(--ref-line);border-radius:10px}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-question-summary>span:not(.badge){display:flex;flex-direction:column;gap:4px}
+html[data-portal-palette] .workspace .booking-record-dialog :is(.dn-question-summary,.dn-detail-grid,.dn-workflow) small{color:var(--ref-muted);font-size:12px}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-detail-grid>div{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--ref-line);border-radius:8px;overflow-wrap:anywhere;min-width:0}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-workflow{display:grid;gap:8px}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-workflow>div{display:grid;gap:7px;justify-items:start;background:var(--ref-surface-muted,var(--ref-field));border:1px solid var(--ref-line);border-radius:8px;padding:12px;min-width:0}
+html[data-portal-palette] .workspace .booking-record-dialog .booking-meta{overflow-wrap:anywhere;margin:12px 0}
+html[data-portal-palette] .workspace .booking-record-dialog .session-plan-body>.booking-record-footer{position:sticky;bottom:0;z-index:2;margin:18px 0 0;padding:12px 0 4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;background:var(--ref-surface);border-top:1px solid var(--ref-line)}
+@media(max-width:600px){
+ html[data-portal-palette] .workspace .booking-record-dialog .dn-detail-grid{grid-template-columns:minmax(0,1fr)}
+ html[data-portal-palette] .workspace .booking-record-dialog .dn-question-summary{gap:12px;padding:12px}
+ html[data-portal-palette] .workspace .booking-record-dialog .booking-record-footer>a{max-width:100%;white-space:normal;text-align:center}
+}

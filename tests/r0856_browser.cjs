@@ -307,6 +307,14 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await row.getByRole('link',{name:'Details',exact:true}).click();
  let details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.match(await details.innerText(),/KI im Unternehmen/);
  assert.equal(await details.locator('form:has(input[name=action][value=slot_reschedule])').count(),0);
+ assert.equal(await details.locator('.dn-workflow > div').count(),3,'separate Outlook, Teams and reminders cards');
+ assert.equal(await details.locator('.dn-detail-grid > div').count(),2);
+ assert.equal(await details.locator('.booking-record-footer a').count(),3,'actual recipient-specific previews and close');
+ assert.equal(await details.getByRole('button',{name:'Teams-Besprechung öffnen',exact:true}).isDisabled(),true,'no synthetic Teams link');
+ const card=await details.locator('.booking-record-footer').boundingBox();
+ for(const button of await details.locator('.booking-record-footer a').all()){const b=await button.boundingBox();assert.ok(b.x>=card.x-1&&b.x+b.width<=card.x+card.width+1,'footer action contained');}
+ await details.getByRole('link',{name:'E-Mail-Vorschau · Teilnehmer',exact:true}).click();
+ await page.locator('main').getByText('Nur Vorschau – nicht versendet',{exact:true}).waitFor();await page.goBack();details=page.locator('#booking-record-dialog[open]');await details.waitFor();
  await details.getByRole('link',{name:'Schließen',exact:true}).last().click();
  await row.getByRole('link',{name:'Löschen',exact:true}).click();
  let protectedRecord=page.locator('#booking-record-dialog[open]');await protectedRecord.waitFor();

@@ -144,7 +144,8 @@ ck(!$s->one('SELECT id FROM users WHERE email=?',['audit-second@example.invalid'
 // Public pagination must count genuinely bookable slots rather than only the first candidates.
 $bulkType=ConsultationTypes::create($db,$org,'Audit paging',5);
 $s->saveLanding($bulkType,$landing,true);
-$bulkDate=(new DateTimeImmutable('today',new DateTimeZone('UTC')))->modify('+8 days');
+// Anchor the second working weekday to the already-created first calendar date, not a second timezone's "today".
+$bulkDate=(new DateTimeImmutable($day->format('Y-m-d').' 00:00:00',new DateTimeZone('UTC')))->modify('+1 day');
 $s->addHours($advisor,(int)$bulkDate->format('N'),'00:00','23:59');
 $base=$bulkDate->setTime(1,0);$ids=[];
 for($j=0;$j<201;$j++){
