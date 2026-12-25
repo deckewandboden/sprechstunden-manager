@@ -38,6 +38,7 @@ await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#
 
 const routes=new Set(await page.locator('.app-shell nav a[href*="?page="]').evaluateAll(as=>as.map(a=>a.getAttribute('href'))));
 for (const r of ['?page=sessions&edit=new','?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=users&edit='+f.admin,'?page=account','?page=portal_design&edit=profile&profile=netstyle%20Blau','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new','?page=mail&edit=confirmation','?page=contacts&contact='+f.contact])routes.add(r);
+routes.add('?page=landing_preview&id='+f.published+'&variant=draft');routes.add('?page=landing_preview&id='+f.published+'&variant=live');
 routes.add('?booking=confirm');routes.add('?booking=manage');
 for(const scheme of ['light','dark']){
  await page.emulateMedia({colorScheme:scheme});
@@ -550,6 +551,37 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert(await frame.locator('#theme-contact-preview').evaluate(e=>e.open));
  await page.locator('#theme-preview-dialog').click();
  assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
+});
+await check('Landingpage preview navigation, saved snapshots, responsive viewport and read-only contact dialog',async()=>{
+ await page.goto(base+'?page=landing&edit='+f.published);
+ await page.getByRole('link',{name:'Vorschau öffnen',exact:true}).click();
+ await page.locator('#landing-preview-frame').waitFor();
+ const frame=page.frameLocator('#landing-preview-frame');
+ await frame.locator('h1#headline').waitFor();
+ assert.equal(await page.locator('#landing-preview-frame').getAttribute('sandbox'),'allow-same-origin');
+ assert.equal(await frame.locator('script').count(),0);
+ await page.locator('#landing-preview-width').selectOption('mobile');
+ assert.equal(await page.locator('#landing-preview-frame').evaluate(e=>e.style.width),'390px');
+ await page.locator('#landing-preview-mode').selectOption('dark');
+ assert.equal(await frame.locator('html').getAttribute('data-theme'),'dark');
+ if(await frame.locator('#theme-contact-preview').count()){
+  await page.locator('#landing-preview-dialog').click();
+  assert(await frame.locator('#theme-contact-preview').evaluate(e=>e.open));
+  assert.equal(await frame.locator('#theme-contact-preview input:not(:disabled)').count(),0);
+  await page.locator('#landing-preview-dialog').click();
+  assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
+ }else assert(await page.locator('#landing-preview-dialog').isDisabled());
+ await page.locator('#landing-preview-footer').click();
+ assert(await page.locator('#landing-preview-viewport').evaluate(e=>Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<=2));
+ await page.locator('#landing-preview-header').click();
+ assert.equal(await page.locator('#landing-preview-viewport').evaluate(e=>e.scrollTop),0);
+ await page.getByRole('link',{name:'Zur Bearbeitung',exact:true}).click();
+ await page.getByRole('link',{name:'Veröffentlichte Fassung',exact:true}).click();
+ await frame.locator('h1#headline').waitFor();
+ assert((await page.locator('h1').first().innerText()).includes('Veröffentlicht'));
+ const invalid=await page.request.get(base+'?page=landing_preview&id='+f.unassigned+'&variant=live');assert.equal(invalid.status(),403);
+ const guest=await browser.newPage();const unauthorized=await guest.goto(base+'?preview_frame='+f.published+'&variant=draft');
+ assert(!(await guest.locator('#headline').count()),'anonymous visitor cannot inspect a draft');await guest.close();
 });
 await check('Table search, clear, date validation, calendar picker and sort',async()=>{
  await page.goto(base+'?page=dashboard');

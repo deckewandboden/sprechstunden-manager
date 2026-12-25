@@ -35,6 +35,7 @@ final class PortalController {
         'types'=>['Sprechstundentypen','consultations',['administrator','editor']],
         'topics'=>['Beratungsthemen','consultations',['administrator','editor']],
         'landing'=>['Landingpages','consultations',['administrator','editor']],
+        'landing_preview'=>['Landingpage – Vorschau','consultations',['administrator','editor']],
         'calendar'=>['Terminplanung & Kalender','consultations',['administrator','advisor']],
         'hours'=>['Arbeitszeiten','calendar',['administrator']],
         'absences'=>['Abwesenheiten','calendar',['administrator']],
@@ -81,7 +82,9 @@ final class PortalController {
             $action=$installed?V::form('module_toggle','','Auswertungen aktivieren',['module'=>'reports','enabled'=>1,'return_report'=>1]):V::form('module_add','','Auswertungen hinzufügen',['module'=>'reports','return_report'=>1]);
             return V::shell('Auswertungen',V::panel('Auswertungen aktivieren','<p>Das Modul ist derzeit nicht aktiv. Nach der Aktivierung stehen die gespeicherten Sprechstunden- und Anwesenheitsdaten wieder zur Verfügung. Benötigte Module werden mit aktiviert.</p>',$action),$s,$this->nav(),$p,$message,$error);
         }
-        $this->guard($p);$org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
+        $this->guard($p);
+        if($p==='landing_preview')return $this->landingPreview($filters);
+        $org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
         $reporter=$p==='reports'?new Reporting($s):null;
         $h=match($p){
             'dashboard'=>$this->dashboard($p),
@@ -294,7 +297,7 @@ final class PortalController {
             foreach($s->rows('SELECT l.*,t.name type_name FROM landing_page_records l LEFT JOIN consultation_types t ON t.id=l.type_id AND t.organization_id=l.organization_id WHERE l.organization_id=? ORDER BY t.name,l.id',[$s->org]) as $r){
                 $d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$id=(int)$r['id'];$live=!empty($r['published_json']);
                 $plans=$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=? AND page_id=?',[$s->org,$id])['n'];
-                $actions='<a class="button" href="?page=landing&amp;edit='.$id.'">Bearbeiten</a><a class="button" href="?preview='.$id.'" target="_blank" rel="noopener">Vorschau</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Live öffnen</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true);
+                $actions='<a class="button" href="?page=landing&amp;edit='.$id.'">Bearbeiten</a><a class="button" href="?page=landing_preview&amp;id='.$id.'&amp;variant=draft">Vorschau</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Live öffnen</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true);
                 $rows[]=[V::e($d['title']),V::e($r['type_name']??'Nicht zugeordnet'),V::e($plans),V::badge($live?($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id']?'Änderungen offen':'Veröffentlicht'):'Entwurf'),$actions];
             }
             return V::panel('Landingpages verwalten',V::table(['Landingpage','Standardtyp (Formulare)','Planungen','Status','Aktionen'],$rows));
@@ -316,7 +319,7 @@ final class PortalController {
         $links='';
         if($r){
             $live=!empty($r['published_json']);
-            $links='<div class="landing-link-bar"><label>Öffentliche URL <input readonly class="public-url" value="?public='.$id.'"></label><button type="button" class="copy-public-url">URL kopieren</button><div class="inline-actions"><a class="button" href="?preview='.$id.'" target="_blank" rel="noopener">Entwurf öffnen</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Original öffnen</a>':'').($s->role('administrator')?'<a class="button" href="?page=theme&amp;theme_type='.$id.'">Design bearbeiten</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true).'</div></div>';
+            $links='<div class="landing-link-bar"><label>Öffentliche URL <input readonly class="public-url" value="?public='.$id.'"></label><button type="button" class="copy-public-url">URL kopieren</button><div class="inline-actions"><a class="button" href="?page=landing_preview&amp;id='.$id.'&amp;variant=draft">Entwurf öffnen</a>'.($live?'<a class="button" href="?page=landing_preview&amp;id='.$id.'&amp;variant=live">Veröffentlichte Fassung</a><a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Öffentlich öffnen</a>':'').($s->role('administrator')?'<a class="button" href="?page=theme&amp;theme_type='.$id.'">Design bearbeiten</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true).'</div></div>';
             $versions=$s->rows('SELECT id,published_at FROM landing_page_versions WHERE organization_id=? AND page_id=? ORDER BY id DESC LIMIT 20',[$s->org,$id]);
             if($versions)$links.='<details><summary>Veröffentlichte Versionen</summary>'.V::table(['Version','Veröffentlicht (UTC)','Aktion'],array_map(fn($v)=>[V::e($v['id']),V::e($v['published_at']),V::form('landing_restore','','Als Entwurf übernehmen',['id'=>$id,'version'=>$v['id']])],$versions)).'</details>';
         }
@@ -509,17 +512,37 @@ final class PortalController {
         $body=$result!==''?'<p class="notice">'.V::e($result).'</p>':'<p>Der Link allein ändert noch keine Einstellung. Bitte bestätigen Sie den Vorgang.</p>'.V::form('consent_'.$purpose,V::field('token','Bestätigungscode','','password'),$purpose==='confirm'?'Einwilligung bestätigen':'Einwilligung widerrufen');
         return V::shell($title,V::panel($title,$body),$this->s);
     }
-    public function publicPage(int $type,bool $preview=false,string $message='',bool $designer=false):string {
-        $s=$this->s;$pageId=$type;if(($preview||$designer)&&$pageId)$this->guard('landing');if($pageId){$type=$s->landingType($pageId,!$preview&&!$designer);$s->publicPageId=$pageId;}
-        if($designer){
+    private function landingPreview(array $filters):string {
+        $id=PortalStore::positive($filters['id']??'');
+        $variant=$filters['variant']??'draft';
+        if(!is_string($variant)||!in_array($variant,['draft','live'],true))throw new PortalDenied('Ungültige Vorschau.');
+        $r=$this->s->landingRecord($id);
+        if($variant==='live'&&$r['published_json']===null)throw new PortalDenied('Nicht veröffentlicht.');
+        $d=json_decode($variant==='live'?$r['published_json']:$r['draft_json'],true,16,JSON_THROW_ON_ERROR);
+        $buttons='<a class="button" href="?page=landing&amp;edit='.$id.'">Zur Bearbeitung</a>'.($this->allowed('theme')?'<a class="button" href="?page=theme&amp;theme_type='.$id.'">Design</a>':'');
+        $options='<option value="desktop">Desktop · 1366 px</option><option value="tablet">Tablet · 768 px</option><option value="mobile">Mobil · 390 px</option><option value="small">Mobil · 320 px</option>';
+        $controls='<div class="theme-preview-switch"><label>Gerät<select id="landing-preview-width">'.$options.'</select></label><label>Darstellung<select id="landing-preview-mode"><option value="light">Hell</option><option value="dark">Dunkel</option></select></label><button type="button" class="secondary-button" id="landing-preview-dialog">Kontakt-Dialog</button><button type="button" class="secondary-button" id="landing-preview-header">Zum Header</button><button type="button" class="secondary-button" id="landing-preview-footer">Zum Footer</button></div>';
+        $view='<div id="landing-preview-viewport" class="landing-inspection-viewport"><div class="landing-inspection-canvas"><iframe title="Landingpage – Vorschau" id="landing-preview-frame" sandbox="allow-same-origin" src="?preview_frame='.$id.'&amp;variant='.$variant.'"></iframe></div></div>';
+        return V::shell($variant==='live'?'Landingpage – Veröffentlicht':'Landingpage – Entwurf',V::panel('Ansicht','<div class="landing-inspection">'.$controls.$view.'</div>'),$this->s,$this->nav(),'landing',headingActions:$buttons,description:($d['title']??'').' · Vorschau ohne Datenübermittlung.');
+    }
+    public function publicPage(int $type,bool $preview=false,string $message='',bool $designer=false,string $inspection=''):string {
+        $s=$this->s;$pageId=$type;
+        if($inspection!==''){
+            if(!$pageId||$designer||!in_array($inspection,['draft','live'],true))throw new PortalDenied('Ungültige Vorschau.');
+            $this->guard('landing');$preview=true;
+        }
+        $publishedInspection=$inspection==='live';
+        if(($preview||$designer)&&$pageId)$this->guard('landing');if($pageId){$type=$s->landingType($pageId,$publishedInspection||(!$preview&&!$designer));$s->publicPageId=$pageId;}
+        if($publishedInspection)$d=$s->publicLanding($type);
+        elseif($designer){
             $s->requireRole('administrator');
             if(!empty($s->user['mfa_setup_required']))throw new PortalDenied('Mehrfaktor-Anmeldung zuerst einrichten.');
             if($pageId){$this->guard('landing');$r=$s->landingRecord($pageId);$d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);}
             else $d=['title'=>'Offene KI-Sprechstunde','lead'=>'Sie haben Fragen zu KI? Wir nehmen uns Zeit für Sie.','intro'=>'Stellen Sie Ihre Fragen rund um künstliche Intelligenz – von den ersten Schritten über den Einsatz im Unternehmen bis hin zur Automatisierung von Prozessen. Auch Unsicherheiten und Bedenken haben hier ihren Platz.','claim'=>'Kostenlos, unverbindlich und ohne Anmeldung.','question_label'=>'Was möchten Sie über KI wissen?','join_label'=>'Zur KI-Sprechstunde','sections'=>['appointment','advisors','questions'],'privacy'=>'','imprint'=>''];
         }elseif($preview){$this->guard('landing');$r=$s->landingRecord($pageId);$d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);}
         else $d=$s->publicLanding($type);
-        if($pageId&&($preview||$designer)){$d=(new OpenSessionPlans($s))->attach($d,$pageId,$type,true);$type=(int)($d['open']['type_id']??$type);}
-        $h=$preview&&!$designer?'<div class="notice" role="status">Entwurf (nicht öffentlich) – keine Übermittlung möglich.</div>':'';
+        if($pageId&&!$publishedInspection&&($preview||$designer)){$d=(new OpenSessionPlans($s))->attach($d,$pageId,$type,true);$type=(int)($d['open']['type_id']??$type);}
+        $h=$preview&&!$designer&&$inspection===''?'<div class="notice" role="status">Entwurf (nicht öffentlich) – keine Übermittlung möglich.</div>':'';
         // Verified R02 landing design, 16 December 2026: asymmetric blue hero, portrait and question-first form.
         $profiles=[];
         if(in_array('advisors',LandingSections::get($d),true)){
@@ -527,7 +550,7 @@ final class PortalController {
         }
         if(in_array('advisors',LandingSections::get($d),true)){
             $host=$d['open']['host']??($designer&&!$type?$s->actor():0);
-            if($host&&($p=OpenConsultation::host($s,(int)$host,!$preview||!$s->role('administrator')))){
+            if($host&&($p=OpenConsultation::host($s,(int)$host,$publishedInspection||!$preview||!$s->role('administrator')))){
                 if($p['public_name']!==null){$p['user_id']=$p['id'];$profiles=array_values(array_filter($profiles,fn($r)=>(int)$r['user_id']!==(int)$p['id']));array_unshift($profiles,$p);}
                 elseif($designer&&PortalImages::exists($s,'public_avatar',(int)$host))array_unshift($profiles,['user_id'=>$host,'public_name'=>'Gastgeber','bio'=>'','public_phone'=>'','public_email'=>'']);
             }
@@ -600,7 +623,7 @@ final class PortalController {
         }
         $company=Organization::settings($s->db,$s->org);
         $companyAddress=implode(' · ',array_filter([$s->organization()['name'],trim(($company['company_street']??'').' '.($company['company_house_number']??'')),trim(($company['company_postal_code']??'').' '.($company['company_city']??''))]));
-        return V::shell($d['title'],$h,$s,[],'',$message,false,$design,['privacy'=>$d['privacy'],'imprint'=>$d['imprint']],($preview?'?preview=':'?public=').$pageId,$hero,['phone'=>$d['header_phone']??(($profiles[0]['public_phone']??'')?:($company['company_phone']??'')),'email'=>$d['header_email']??(($profiles[0]['public_email']??'')?:($company['company_email']??'')),'site'=>$d['header_site']??(($profiles[0]['public_website']??'')?:($company['company_website']??'')),'address'=>$d['footer_address']??$companyAddress,'logo_tint'=>$d['logo_tint']??'original','layout_keys'=>$layout['keys']],$designer);
+        return V::shell($d['title'],$h,$s,[],'',$message,false,$design,['privacy'=>$d['privacy'],'imprint'=>$d['imprint']],($preview?'?preview=':'?public=').$pageId,$hero,['phone'=>$d['header_phone']??(($profiles[0]['public_phone']??'')?:($company['company_phone']??'')),'email'=>$d['header_email']??(($profiles[0]['public_email']??'')?:($company['company_email']??'')),'site'=>$d['header_site']??(($profiles[0]['public_website']??'')?:($company['company_website']??'')),'address'=>$d['footer_address']??$companyAddress,'logo_tint'=>$d['logo_tint']??'original','layout_keys'=>$layout['keys']],$designer||$inspection!=='');
     }
     public static function actionPage(string $action):string {
         return match($action){

@@ -155,6 +155,15 @@ try {
             echo PortalView::shell('Datenbankupdate R08.74',PortalView::panel('Update durchführen','<p>Ausstehende Migrationen: '.count($pendingMigrations).'. Bestehende Konten, Landingpages, Termine, Konfiguration und Historie werden übernommen. Führen Sie das Update ausschließlich nach geprüfter vollständiger Sicherung und ohne parallele Nutzung durch.</p>'.PortalView::form('update_database','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
         }
     }
+    if(!$post&&isset($_GET['preview_frame'])){
+        $controller->guard('landing');if(count($_GET)!==2)throw new PortalDenied('Ungültige Vorschau.');
+        $id=PortalStore::positive($input($_GET,'preview_frame'));$variant=$input($_GET,'variant');
+        if(!in_array($variant,['draft','live'],true))throw new PortalDenied('Ungültige Vorschau.');
+        $html=$controller->publicPage($id,true,'',false,$variant);
+        header('X-Frame-Options: SAMEORIGIN');
+        header("Content-Security-Policy: default-src 'self'; script-src 'none'; style-src 'self' 'nonce-$styleNonce'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'");
+        echo $html;exit;
+    }
     if(!$post&&isset($_GET['design_preview'])){
         $s->requireRole('administrator');if(count($_GET)!==1)throw new PortalDenied('Ungültige Vorschau.');
         $raw=$input($_GET,'design_preview');$type=$raw==='0'?0:PortalStore::positive($raw);
