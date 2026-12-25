@@ -171,6 +171,17 @@ function pixelDifference(reference,actual){
        const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'});
        const actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
        const pix=pixelDifference(refShot,actualShot);
+       // Also align the component's fractional screen origin to a whole
+       // CSS pixel. The original, unaligned images are retained. The isolated
+       // measurement identifies rasterization differences from page placement
+       // without changing dimensions, contents, styles or the release gate.
+       const normalizedCapture=async(locator,name)=>{
+         await locator.scrollIntoViewIfNeeded();
+         const previous=await locator.evaluate(e=>{const r=e.getBoundingClientRect(),old=e.style.translate;e.style.translate=(Math.round(r.x)-r.x)+'px '+(Math.round(r.y)-r.y)+'px';return old;});
+         try{return await locator.screenshot({path:out+'/'+title+'-integer-origin-'+name+'.png',animations:'disabled'});}
+         finally{await locator.evaluate((e,previous)=>{e.style.translate=previous;},previous);}
+       };
+       const normalizedPixels=pixelDifference(await normalizedCapture(original,'reference'),await normalizedCapture(production,'actual'));
        // Capture matched elements relative to the table component, not the
        // unrelated position of the surrounding page. Preserve pixel proof.
        const inspect=el=>{
@@ -179,13 +190,13 @@ function pixelDifference(reference,actual){
          for(const [key,selector] of Object.entries(selectors)){
            const node=key==='root'?el:el.querySelector(selector);if(!node)continue;
            const r=node.getBoundingClientRect(),css=getComputedStyle(node),style={x:Math.round((r.left-root.left)*100)/100,y:Math.round((r.top-root.top)*100)/100,w:Math.round(r.width*100)/100,h:Math.round(r.height*100)/100};
-           for(const prop of ['display','fontSize','fontWeight','fontFamily','lineHeight','padding','margin','border','borderRadius','gap','gridTemplateColumns','backgroundColor','color','boxSizing','alignItems','justifyContent','whiteSpace'])style[prop]=css[prop];
+           for(const prop of ['display','fontSize','fontWeight','fontFamily','lineHeight','padding','margin','border','borderRadius','gap','gridTemplateColumns','backgroundColor','color','boxSizing','alignItems','justifyContent','whiteSpace','textAlign','tableLayout','minWidth','maxWidth'])style[prop]=css[prop];
            out[key]=style;
          }return out;
        };
        const sourceStyles=await original.evaluate(inspect),targetStyles=await production.evaluate(inspect),differences=[];
        for(const [component,style] of Object.entries(sourceStyles))for(const [attribute,value] of Object.entries(style)){const other=targetStyles[component]?.[attribute];if(typeof value==='number'?typeof other!=='number'||Math.abs(value-other)>.5:value!==other)differences.push({component,attribute,reference:value,actual:other??null});}
-       componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,data:fixture.data,differences,sourceStyles,targetStyles});
+       componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,normalizedPixels,data:fixture.data,differences,sourceStyles,targetStyles});
      }catch(e){componentResults.push({route:'same-data-table-'+w+'-'+key,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
