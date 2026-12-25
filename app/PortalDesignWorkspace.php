@@ -8,7 +8,7 @@ final class PortalDesignWorkspace {
     const INITIALIZED='portal_named_profiles_initialized';
     const SETTINGS=['portal_font_family','portal_font_size','portal_heading_size','theme','density'];
     public function __construct(private PortalStore $s){}
-    private function values():array{return array_intersect_key(ThemeDesigner::global($this->s),array_flip(self::SETTINGS)+PortalPalette::DEFAULT);}
+    private function values():array{return array_intersect_key(PortalPalette::effective(ThemeDesigner::global($this->s)),array_flip(self::SETTINGS)+PortalPalette::DEFAULT);}
     private function profiles():array{
         $r=$this->s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->s->org,self::KEY]);
         $profiles=$r?json_decode($r['setting_value'],true,16,JSON_THROW_ON_ERROR):[];

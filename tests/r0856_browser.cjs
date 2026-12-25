@@ -31,6 +31,12 @@ await page.locator('input[name=email]').fill('webadmin@example.invalid');
 await page.locator('input[name=password]').fill('CI-web-only-password-123!');
 await page.locator('form:has(input[name=action][value=login]) button.save').click();
 await page.locator('.app-shell').waitFor();
+await page.emulateMedia({colorScheme:'light'});
+assert.equal(await page.locator('html').getAttribute('data-portal-palette'),'custom');
+assert.equal(await page.locator('.sidebar').evaluate(e=>getComputedStyle(e).color),'rgb(215, 229, 245)','reference default sidebar ink');
+assert.equal(await page.locator('.workspace .page-heading h1').evaluate(e=>getComputedStyle(e).color),'rgb(16, 24, 40)','reference default heading ink');
+assert.equal(await page.locator('.topbar').evaluate(e=>getComputedStyle(e).color),'rgb(23, 32, 51)','reference default text ink');
+
 assert.equal(await page.locator('.dn-tree-toggle').getAttribute('aria-expanded'),'false');
 assert.equal(await page.locator('#dn-org-nav').isVisible(),false);
 await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#dn-org-nav').isVisible(),true);

@@ -106,7 +106,7 @@ final class PortalView {
         $name=$settings['brand_name']??($s?->organization()['name']??'SprechstundenManager');
         $d=ThemeDesign::fromSettings($settings);
         // Keep authentication on the portal palette, not the public landingpage palette.
-        if($d['portal_palette']!=='custom')$d=array_replace($d,PortalPalette::PROFILES['netstyle']['values']);
+        $d=PortalPalette::effective($d);
         $logo=$s&&PortalImages::exists($s,'organization_logo',$s->org)?'<img class="auth-logo" alt="'.self::e($name).'" src="?image=organization_logo&amp;owner='.$s->org.'">':'<strong class="auth-wordmark">'.self::e($name).'</strong>';
         $nonce=self::$styleNonce!==''?' nonce="'.self::e(self::$styleNonce).'"':'';
         return '<!doctype html><html lang="de" data-theme="'.self::e($d['theme']).'" data-portal-palette="custom" data-personal-colors="organization"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.self::e($title.' – '.$name).'</title><link rel="stylesheet" href="assets/portal.css?v=0874"><link rel="stylesheet" href="assets/portal-r0858.css?v=0874"><style'.$nonce.'>'.ThemeDesign::css($d).PortalPalette::css($d).ThemeFonts::css($s).'</style><script defer src="assets/portal.js?v=0874"></script></head><body class="auth-page"><div class="auth-top"><button type="button" class="auth-theme-toggle" aria-label="Helle oder dunkle Darstellung wechseln" title="Darstellung wechseln">◐</button></div><div class="auth-layout"><aside class="auth-brand" aria-label="'.self::e($name).'">'.$logo.'<div class="auth-brand-copy"><p class="auth-product">SprechstundenManager</p><p class="auth-headline">Sprechstunden planen.<br>Beratung organisieren.<br>Wissen vermitteln.</p><p class="auth-description">Sprechstunden, Beratungstermine und Beraterprofile zentral verwalten.</p></div></aside><main class="auth-main"><section class="auth-card" aria-labelledby="auth-title"><h1 id="auth-title">'.self::e($title).'</h1>'.($intro!==''?'<p class="auth-intro">'.self::e($intro).'</p>':'').($message!==''?'<p class="notice error" role="alert">'.self::e($message).'</p>':'').$content.'</section></main></div></body></html>';
@@ -120,7 +120,7 @@ final class PortalView {
         $logo=$s&&PortalImages::exists($s,'organization_logo',$s->org)?'<img class="brand-logo" alt="'.self::e($name).'" src="?image=organization_logo&amp;owner='.$s->org.'">':'';
         $d=$design===null?ThemeDesign::fromSettings($settings):ThemeDesign::validated($design);
         $personal=$nav&&$s&&$s->actor()&&empty($s->user['mfa_setup_required'])?PersonalPortal::get($s):PersonalPortal::DEFAULT;
-        if($nav)$d=PersonalPortal::apply($d,$personal);
+        if($nav)$d=PortalPalette::effective(PersonalPortal::apply($d,$personal));
         $nonce=self::$styleNonce!==''?' nonce="'.self::e(self::$styleNonce).'"':'';
         $mask=$hero!==''&&$logo!==''&&is_array($publicContact)&&($publicContact['logo_tint']??'')==='primary';
         if($mask)$logo='<span class="brand-logo brand-mask" role="img" aria-label="'.self::e($name).'"></span>';

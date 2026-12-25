@@ -35,7 +35,13 @@ foreach(['none','circles','lines','diagonal','triangles','grid','dots'] as $patt
     $variant=ThemeDesign::validated(array_replace(ThemeDesign::DEFAULT,['hero_pattern'=>$pattern,'portrait_pattern'=>$pattern,'hero_background'=>'gradient','portrait_background'=>'solid']));
     ck($variant['hero_pattern']===$pattern&&$variant['portrait_pattern']===$pattern,'independent allowed patterns '.$pattern);
 }
-$portalCSS=\SprechstundenManager\PortalPalette::css(ThemeDesign::DEFAULT);
+$effective=\SprechstundenManager\PortalPalette::effective(array_replace(ThemeDesign::DEFAULT,['primary_color'=>'#123456']));
+ck($effective['portal_palette']==='custom'&&$effective['portal_light_heading']==='#101828'&&$effective['portal_light_text']==='#172033'&&$effective['portal_light_nav_text']==='#d7e5f5','legacy portal uses reference palette without custom branding drift');
+ck($effective['primary_color']==='#123456','public branding left unchanged by portal fallback');
+$violet=array_replace($effective,\SprechstundenManager\PortalPalette::PROFILES['violett']['values']);
+ck(\SprechstundenManager\PortalPalette::effective($violet)===$violet,'saved custom portal palette preserved');
+$portalCSS=\SprechstundenManager\PortalPalette::css($effective);
+ck(str_contains($portalCSS,'--tp-heading:#101828')&&str_contains($portalCSS,'--tp-nav-text:#d7e5f5'),'reference foreground tokens actually emitted');
 ck(str_contains($portalCSS,'--tp-nav-active-bg:#ffd400')&&str_contains($portalCSS,'data-personal-colors="contrast"'),'original high contrast actual tokens');
 ck(str_contains($portalCSS,'data-personal-colors="monochrome"'),'personal monochrome separate from organization');
 ck(\SprechstundenManager\PortalImages::MAX_UPLOAD===10*1024*1024,'image input hard limit 10 MiB');
