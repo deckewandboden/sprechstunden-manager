@@ -48,6 +48,7 @@ function pixelDifference(reference,actual){
    for(const [r,a] of Object.entries(pairs)){
      const id=w+'-'+r.replaceAll('/','-');
      try{
+       await actual.setViewportSize({width:w,height:h});
        await ref.goto('file://'+file+'#'+r);await ref.evaluate(()=>{readRoute();render();document.querySelectorAll(".dn-demo").forEach(e=>e.style.display="none");});const standalone=r.endsWith('/original')||r.endsWith('/public');
        let refContent=ref,actualContent=actual;
        if(standalone){
@@ -55,6 +56,8 @@ function pixelDifference(reference,actual){
          refContent=await (await ref.locator('#approval-frame').elementHandle()).contentFrame();
          assert.ok(refContent,'reference public frame');
          await refContent.locator('#headline').waitFor({state:'visible',timeout:5000});
+         const [rw,rh]=await refContent.evaluate(()=>[innerWidth,innerHeight]);
+         await actual.setViewportSize({width:rw,height:rh});
        }else await ref.locator('.page-heading h1').first().waitFor({state:'visible',timeout:3000});
        const res=await actual.goto(base+(a.startsWith('?')?a:'?page='+a));assert.equal(res.status(),200);
        await actual.locator(standalone?'#headline':'.app-shell').waitFor({timeout:4000});
@@ -63,7 +66,12 @@ function pixelDifference(reference,actual){
        for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
        const titleSelector=standalone?'#headline':'.page-heading h1';
        const refTitle=await refContent.locator(titleSelector).first().innerText(),actualTitle=await actualContent.locator(titleSelector).first().innerText();
-       const refShot=await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});const actualShot=await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
+       let refShot;
+       if(standalone){
+         await ref.screenshot({path:out+'/'+id+'-reference-wrapper.png',animations:'disabled'});
+         refShot=await ref.locator('#approval-frame').screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
+       }else refShot=await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
+       const actualShot=await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
        results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,logicalViewports,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
      }catch(e){results.push({route:r,actual:a,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
