@@ -79,13 +79,18 @@ if(editor&&preview){
 }
 document.getElementById('nav-toggle')?.addEventListener('click',e=>{const open=document.getElementById('sidebar').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',String(open));});
 const confirmedForms=new WeakSet();
-function portalConfirm(message,actionLabel,onAccept,restoreFocus){
- const dialog=document.createElement('dialog');dialog.className='record-confirm-dialog';dialog.setAttribute('aria-labelledby','record-confirm-title');
- dialog.innerHTML='<header><h2 id="record-confirm-title">Sicherheitsabfrage</h2></header><p></p><footer><button type="button" class="cancel">Abbrechen</button><button type="button" class="danger"></button></footer>';
- dialog.querySelector('p').textContent=message;
+// One confirmation component for all record operations. Names and messages are plain text.
+const confirmationRecords={type_delete:['Sprechstundentyp löschen','Verknüpfte Landingpages und bestehende Vorgänge verhindern das Löschen.'],topic_delete:['Beratungsthema löschen','Verknüpfte Vorgänge können das Löschen verhindern.'],landing_delete:['Landingpage löschen','Die Landingpage darf nicht veröffentlicht oder mit Sprechstunden verknüpft sein.'],module_delete:['Modul löschen',''],user_delete:['Benutzer löschen','Verknüpfte Vorgänge und Administratorrechte werden berücksichtigt.'],advisor_delete:['Berater löschen','Verknüpfte Vorgänge und Administratorrechte werden berücksichtigt.'],session_delete:['Sprechstunde löschen','Bestehende Historie bleibt geschützt.'],session_occurrence_delete:['Einzeltermin löschen','Bestehende Historie bleibt geschützt.'],session_attendance_delete:['Anwesenheitsbericht löschen','Vorhandene Löschsperren werden berücksichtigt.'],profile_delete:['Profil löschen',''],contact_delete:['Kontakt löschen','Verknüpfte Vorgänge und Löschsperren werden berücksichtigt.'],question_delete:['Frage löschen','Bestehende Zustellungshistorie wird berücksichtigt.'],hours_remove:['Arbeitszeit löschen',''],block_remove:['Kalendereintrag löschen',''],portal_design_save_delete:['Farbprofil löschen','']};
+function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',action=''){
+ const dialog=document.createElement('dialog');dialog.className='record-confirm-dialog';dialog.setAttribute('aria-labelledby','record-confirm-title');dialog.setAttribute('aria-describedby','record-confirm-message');
+ const info=confirmationRecords[action];
+ dialog.innerHTML='<header><h2 id="record-confirm-title"></h2><button class="confirm-close" type="button" aria-label="Schließen">×</button></header><div class="record-confirm-body"><p class="record-confirm-name"></p><p id="record-confirm-message"></p><footer><button type="button" class="cancel">Abbrechen</button><button type="button" class="danger"></button></footer></div>';
+ dialog.querySelector('h2').textContent=info?.[0]||'Sicherheitsabfrage';
+ const name=dialog.querySelector('.record-confirm-name');name.textContent=record;name.hidden=!record;
+ dialog.querySelector('#record-confirm-message').textContent=info?.[1]&&message==='Wirklich löschen?'?info[1]:message;
  const cancel=dialog.querySelector('.cancel'),accept=dialog.querySelector('.danger');accept.textContent=actionLabel||'Bestätigen';
  const finish=()=>{dialog.close();dialog.remove();if(restoreFocus?.isConnected)restoreFocus.focus();};
- cancel.onclick=finish;dialog.oncancel=e=>{e.preventDefault();finish();};
+ cancel.onclick=finish;dialog.querySelector('.confirm-close').onclick=finish;dialog.oncancel=e=>{e.preventDefault();finish();};
  accept.onclick=()=>{finish();onAccept();};document.body.append(dialog);dialog.showModal();cancel.focus();
 }
 document.addEventListener('submit',e=>{
@@ -95,7 +100,7 @@ document.addEventListener('submit',e=>{
  if(!button?.dataset.confirm)return;
  e.preventDefault();
  const row=button.closest('tr'),record=row?.querySelector('td')?.innerText?.trim();
- portalConfirm((record?record+' – ':'')+button.dataset.confirm,button.textContent.trim(),()=>{confirmedForms.add(form);try{form.requestSubmit(button);}finally{confirmedForms.delete(form);}},button);
+ portalConfirm(button.dataset.confirm,button.textContent.trim(),()=>{confirmedForms.add(form);try{form.requestSubmit(button);}finally{confirmedForms.delete(form);}},button,record||'',(form.querySelector('input[name=action]')?.value||'')+(form.querySelector('input[name=operation]')?.value==='delete'?'_delete':''));
 });
 document.querySelectorAll('.table-tools').forEach(tools=>{
   const table=tools.nextElementSibling.querySelector('table'),search=tools.querySelector('.table-search'),col=tools.querySelector('.table-column'),value=tools.querySelector('.table-column-value'),counter=tools.querySelector('.table-counter');

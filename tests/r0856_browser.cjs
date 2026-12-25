@@ -387,6 +387,11 @@ await check('Every management entry is a table, dedicated editors and actual typ
   const changed=page.locator('tbody tr').filter({hasText:name+' geändert'});
   await changed.getByRole('button',{name:'Löschen',exact:true}).click();
   assert(await page.locator('.record-confirm-dialog').isVisible());
+  assert.equal(await page.locator('.record-confirm-dialog h2').innerText(),route==='types'?'Sprechstundentyp löschen':'Beratungsthema löschen');
+  assert.equal(await page.locator('.record-confirm-name').innerText(),name+' geändert');
+  await page.locator('.record-confirm-dialog .confirm-close').click();assert(await changed.isVisible());
+  assert(await changed.getByRole('button',{name:'Löschen',exact:true}).evaluate(e=>e===document.activeElement));
+  await changed.getByRole('button',{name:'Löschen',exact:true}).click();
   await page.locator('.record-confirm-dialog .cancel').click();
   assert(await changed.isVisible());
   await changed.getByRole('button',{name:'Löschen',exact:true}).click();
