@@ -1,0 +1,24 @@
+<?php
+declare(strict_types=1);
+// Only for the disposable integrated browser database; no external transport.
+require dirname(__DIR__).'/app/bootstrap.php';
+require dirname(__DIR__).'/app/PortalController.php';
+use SprechstundenManager\{Config,PortalStore,PortalAuth,PortalController,Users,ConsultationTypes,OpenSessionPlans,Contacts};
+if(getenv('CI')!=='true'||getenv('SM_TEST_ISOLATED')!=='1')throw new RuntimeException('CI only');
+$path=dirname(__DIR__).'/private/config.json';$cfg=Config::load($path);
+if(($cfg['mode']??'')!=='staging'||($cfg['smtp_delivery']['test_recipient']??'')!=='group-move-browser@example.invalid')throw new RuntimeException('Synthetic staging configuration required');
+$db=\SprechstundenManager\database($cfg['database']);
+if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_web_test')throw new RuntimeException('Isolated database required');
+$org=(int)$db->query('SELECT id FROM organizations')->fetchColumn();$f=json_decode(file_get_contents('/tmp/sm-r0856-fixture.json'),true,512,JSON_THROW_ON_ERROR);
+$admin=(int)$f['admin'];$s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'webadmin@example.invalid','roles'=>PortalAuth::roles($db,$admin)],null,$path);
+$advisor=Users::create($db,$org,'group-host-browser@example.invalid','CI-group-browser-123!','advisor');
+(new PortalController($s))->act('profile',['id'=>(string)$advisor,'name'=>'Gruppenberatung Test','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$type=ConsultationTypes::create($db,$org,'Gruppenumbuchung Browser',60);
+$landing=$s->saveLanding(0,['title'=>'Gruppenumbuchung Browser','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']],true,0);
+$start=(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->modify('+70 days');$next=$start->modify('+7 days');
+$plans=new OpenSessionPlans($s);$cfg=['host'=>(string)$advisor,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>'','capacity'=>'1'];
+$ids=[];
+foreach([$start,$next] as $day){$d=$day->format('Y-m-d');$plan=$plans->save(0,$type,$landing,$cfg+['first'=>$d,'last'=>$d],'planned');$ids[]=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];}
+$email='group-move-browser@example.invalid';$contact=Contacts::createOrFind($db,$org,$email,'Gruppenteilnehmer Browser');
+$token=bin2hex(random_bytes(32));$s->run("INSERT INTO group_registrations(occurrence_id,contact_id,email,display_name,status,hold_seat,manage_hash,verified_at,privacy_url) VALUES(?,?,?,?,'confirmed',0,?,UTC_TIMESTAMP(),?)",[$ids[0],$contact,$email,'Gruppenteilnehmer Browser',hash('sha256',$token),'https://example.invalid/privacy']);
+echo json_encode(['token'=>$token,'from'=>$ids[0],'to'=>$ids[1],'date'=>$next->format('d.m.Y')],JSON_THROW_ON_ERROR);

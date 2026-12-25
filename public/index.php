@@ -190,7 +190,7 @@ try {
         else echo $manager->screen('manage',$token);
         exit;
     }
-    if((!$post&&isset($_GET['group']))||($post&&in_array($action,['group_request','group_confirm','group_manage','group_cancel'],true))){
+    if((!$post&&isset($_GET['group']))||($post&&in_array($action,['group_request','group_confirm','group_manage','group_cancel','group_move'],true))){
         $public=new PortalStore($db,$org,null,$graph,$configPath);$groups=new GroupRegistration($public);
         if(!$post){echo $groups->screen($input($_GET,'group'));exit;}
         if(!PortalAuth::rate($db,'group:'.($_SERVER['REMOTE_ADDR']??''),30,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
@@ -202,6 +202,7 @@ try {
         $token=$input($_POST,'token');
         if($action==='group_confirm'){$manage=$groups->confirm($token);echo $groups->screen('manage',$manage,'E-Mail-Adresse bestätigt.');}
         elseif($action==='group_cancel'){$groups->cancel($token);echo $groups->screen('manage',$token,'Anmeldung abgesagt.');}
+        elseif($action==='group_move'){try{$manage=$groups->move($token,PortalStore::positive($input($_POST,'occurrence')));echo $groups->screen('manage',$manage,'Umbuchung bestätigt.');}catch(PortalDenied|\InvalidArgumentException $e){http_response_code(422);echo $groups->screen('manage',$token,$e->getMessage(),true);}}
         else echo $groups->screen('manage',$token);
         exit;
     }

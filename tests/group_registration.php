@@ -76,4 +76,26 @@ try {
  $mr=$groups->confirm($channels[$i]->token('confirm'));
  ck(!$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$contact])&&(int)$groups->manage($mr)['contact_id']===$contact,'verified returning participant reactivates immutable contact identity');
  ck($groups->manage($ma)['status']==='cancelled','previous cancellation retained for new occurrence');
+ // Reschedule only to a compatible published occurrence, preserve old history, promote fairly.
+ $nextDate=(new DateTimeImmutable($date))->modify('+7 days')->format('Y-m-d');
+ $plan4=$plans->save(0,$type,$page,array_replace($fields,['first'=>$nextDate,'last'=>$nextDate]),'planned');
+ $oid4=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan4])['id'];
+ $groups->request($page,$oid3,'waiting-move@example.invalid','Waiting guest');
+ $i=count($channels);$out->dispatch($cfg,$connector);
+ $tokens=[];foreach(array_slice($channels,$i) as $ch){try{$tokens[]=$ch->token('confirm');}catch(RuntimeException){}}
+ ck(count($tokens)===1,'one new verification token for waiting guest');$mw=$groups->confirm($tokens[0]);
+ ck($groups->manage($mw)['status']==='waiting','source waiting list before move');
+ ck(str_contains($groups->screen('manage',$mr),'group_move'),'participant can choose a compatible free occurrence');
+ deny(fn()=>$groups->move($mr,$oid2),'cancelled target rejected without releasing source');
+ deny(fn()=>$groups->move($mr,$oid3),'same target rejected');
+ ck($groups->manage($mr)['status']==='confirmed','source still confirmed after invalid move');
+ $new=$groups->move($mr,$oid4);
+ ck($new!==$mr&&$groups->manage($new)['status']==='confirmed'&&(int)$groups->manage($new)['occurrence_id']===$oid4,'new distinct verified confirmed registration');
+ ck($groups->manage($mr)['status']==='cancelled'&&$groups->manage($mw)['status']==='confirmed','old row retained, waiting guest promoted');
+ ck((int)$groups->manage($new)['contact_id']===$contact,'same contact identity across rescheduling');
+ deny(fn()=>$groups->move($mr,$oid4),'old cancellation token cannot move again');
+ deny(fn()=>$groups->move($mw,$oid4),'full destination cannot release another participant');
+ ck($groups->manage($mw)['status']==='confirmed'&&$groups->occupied($oid3)===1&&$groups->occupied($oid4)===1,'capacity preserved after failed rescheduling');
+ ck(count($s->rows("SELECT id FROM group_registrations WHERE contact_id=? AND occurrence_id IN (?,?)",[$contact,$oid3,$oid4]))===2,'source and destination both retained in participant history');
+
 } finally {@unlink($dir.'/mfa.key');@unlink($path);@rmdir($dir);}

@@ -39,7 +39,7 @@ await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#
 const routes=new Set(await page.locator('.app-shell nav a[href*="?page="]').evaluateAll(as=>as.map(a=>a.getAttribute('href'))));
 for (const r of ['?page=sessions&edit=new','?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=users&edit='+f.admin,'?page=account','?page=portal_design&edit=profile&profile=netstyle%20Blau','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new','?page=mail&edit=confirmation','?page=contacts&contact='+f.contact])routes.add(r);
 routes.add('?page=landing_preview&id='+f.published+'&variant=draft');routes.add('?page=landing_preview&id='+f.published+'&variant=live');
-routes.add('?booking=confirm');routes.add('?booking=manage');
+routes.add('?booking=confirm');routes.add('?booking=manage');routes.add('?group=confirm');routes.add('?group=manage');routes.add('?page=my_hours');routes.add('?page=my_absences');
 for(const scheme of ['light','dark']){
  await page.emulateMedia({colorScheme:scheme});
  for(const [w,h] of sizes){
@@ -48,7 +48,7 @@ for(const scheme of ['light','dark']){
    const url=new URL(path,base),label=scheme+' '+w+'px '+url.search;
    try{
     const response=await page.goto(url.href);assert.equal(response.status(),200);
-    await page.locator(url.searchParams.has('booking')?'main':'.app-shell').waitFor({timeout:5000});
+    await page.locator((url.searchParams.has('booking')||url.searchParams.has('group'))?'main':'.app-shell').waitFor({timeout:5000});
     if(url.searchParams.get('page')==='sessions'&&url.searchParams.get('edit')) await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
     const issues=await page.evaluate(()=>{
      const out=[],t=3,r=e=>e.getBoundingClientRect(),visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
@@ -751,6 +751,31 @@ await check('Graph navigation: empty state, new, cancel, existing connection, in
    assert.equal(await panel.getByText('Test-Mandant B',{exact:true}).count(),1);
    await page.screenshot({path:'/tmp/sm-r0856-browser/graph-connections.png',fullPage:true});
  }finally{await fs.writeFile(configPath,original)}
+});
+await check('Verified group reschedule through actual public form, confirmation and persisted history',async()=>{
+ const configPath='private/config.json',original=await fs.readFile(configPath,'utf8');
+ const cfg=JSON.parse(original);cfg.mode='staging';cfg.public_base_url='https://example.invalid/sm/';
+ cfg.smtp_delivery={enabled:true,live_approved:true,host:'smtp.example.invalid',port:587,username:'fixture',password:'fixture-only',sender:'sender@example.invalid',test_recipient:'group-move-browser@example.invalid'};
+ const guest=await browser.newPage({viewport:{width:390,height:844}});
+ try{
+  await fs.writeFile(configPath,JSON.stringify(cfg,null,2));
+  const g=JSON.parse(require('node:child_process').execFileSync('php',['tests/group_move_http_fixture.php'],{encoding:'utf8'}));
+  await guest.goto(base+'?group=manage');await guest.locator('input[name=token]').fill(g.token);
+  await guest.getByRole('button',{name:'Anmeldung öffnen',exact:true}).click();
+  const move=guest.locator('form:has(input[name=action][value=group_move])');
+  await move.locator('select[name=occurrence]').selectOption(String(g.to));
+  await move.getByRole('button',{name:'Umbuchung bestätigen'}).click();
+  const confirmation=guest.locator('.record-confirm-dialog');await confirmation.waitFor();
+  assert(await confirmation.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1}));
+  await confirmation.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  assert(await move.isVisible());
+  await move.getByRole('button',{name:'Umbuchung bestätigen'}).click();await confirmation.locator('button.danger').click();
+  await guest.getByText('Umbuchung bestätigt.',{exact:true}).waitFor();assert((await guest.locator('main').innerText()).includes(g.date));
+  const newToken=await guest.locator('form:has(input[name=action][value=group_cancel]) input[name=token]').inputValue();assert.notEqual(newToken,g.token);
+  await guest.screenshot({path:'/tmp/sm-r0856-browser/group-reschedule.png',fullPage:true});
+  await guest.goto(base+'?group=manage');await guest.locator('input[name=token]').fill(g.token);await guest.getByRole('button',{name:'Anmeldung öffnen',exact:true}).click();
+  assert((await guest.locator('main').innerText()).includes('Status: Abgesagt'));assert.equal(await guest.locator('form:has(input[name=action][value=group_move])').count(),0);
+ }finally{await guest.close();await fs.writeFile(configPath,original)}
 });
 await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results},null,2));
 console.log(JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors},null,2));

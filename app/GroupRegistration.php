@@ -77,6 +77,42 @@ final class GroupRegistration {
     public function cancel(string $token):void {
         $s=$this->s;$s->transaction(function()use($s,$token){$r=$this->token($token,'manage_hash');$e=$this->event((int)$r['occurrence_id']);if($r['status']==='cancelled')return;if(!in_array($r['status'],['confirmed','waiting'],true)||$e['starts_at']<=gmdate('Y-m-d H:i:s'))throw new PortalDenied('Absage nicht mehr möglich.');$s->run("UPDATE group_registrations SET status='cancelled',updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);$this->enqueue($r,$e,'group_cancelled','Anmeldung abgesagt',$this->date($e)."\nIhre Anmeldung wurde abgesagt.",$r['manage_hash']);$this->promote($e);$s->audit('group.cancelled','group_registration',(int)$r['id']);});
     }
+    /** Only independent future occurrences of the same published offering are eligible.
+     * Moving a registration never releases its old seat until the new seat is secured.
+     * The old record remains as cancelled history and the new record receives a new token. */
+    private function moveOptions(array $r,array $e):array {
+        $s=$this->s;if(!in_array($r['status'],['confirmed','waiting'],true)||!$this->available($e)||!$this->base()||!$r['contact_id']||!$r['verified_at'])return [];
+        $out=[];
+        foreach($s->rows("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.type_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at>UTC_TIMESTAMP() AND NOT EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id AND g.email=?) ORDER BY o.starts_at,o.id LIMIT 100",[$s->org,$e['type_id'],$e['page_id'],$e['occurrence_id'],$r['email']]) as $candidate){
+            $target=$this->event((int)$candidate['id']);
+            if(!$this->available($target)||$this->occupied((int)$target['occurrence_id'])>=self::capacity(OpenSessionPlans::config($target)))continue;
+            if(PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy'])!==$r['privacy_url'])continue;
+            // Do not display a seat that belongs to a verified wait-list guest.
+            if($s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND status='waiting' LIMIT 1",[$target['occurrence_id']]))continue;
+            $out[(int)$target['occurrence_id']]=$this->date($target);
+        }
+        return $out;
+    }
+    public function move(string $token,int $targetId):string {
+        $s=$this->s;return $s->transaction(function()use($s,$token,$targetId){
+            $r=$this->token($token,'manage_hash');$old=$this->event((int)$r['occurrence_id']);$target=$this->event($targetId);$base=$this->base();
+            if(!$base||!$this->available($old)||!$this->available($target)||!in_array($r['status'],['confirmed','waiting'],true)||$targetId===(int)$old['occurrence_id']||(int)$old['type_id']!==(int)$target['type_id']||(int)$old['page_id']!==(int)$target['page_id']||!$r['contact_id']||!$r['verified_at'])throw new PortalDenied('Umbuchung nicht verfügbar.');
+            $smtp=SmtpProbe::deliverySettings($s->privateConfig());if($smtp['staging']&&strcasecmp($smtp['test_recipient'],$r['email'])!==0)throw new PortalDenied('In dieser Testinstallation sind nur freigegebene Testadressen möglich.');
+            if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND email=?',[$targetId,$r['email']]))throw new \InvalidArgumentException('Zu diesem Termin besteht bereits ein Anmeldungsvorgang. Bitte wählen Sie einen anderen Termin.');
+            $this->promote($target);
+            if($this->occupied($targetId)>=self::capacity(OpenSessionPlans::config($target)))throw new \InvalidArgumentException('Der gewählte Termin ist inzwischen belegt. Ihre bisherige Anmeldung bleibt unverändert.');
+            $privacy=PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']);
+            // The terms must be the same as those the verified participant accepted.
+            if($privacy!==$r['privacy_url'])throw new \InvalidArgumentException('Die Datenschutzhinweise wurden geändert. Bitte melden Sie sich für den gewünschten Termin neu an.');
+            $manage=bin2hex(random_bytes(32));$hash=hash('sha256',$manage);
+            $s->run("INSERT INTO group_registrations(occurrence_id,contact_id,email,display_name,status,hold_seat,manage_hash,verified_at,privacy_url) VALUES(?,?,?,?,'confirmed',0,?,UTC_TIMESTAMP(),?)",[$targetId,$r['contact_id'],$r['email'],$r['display_name'],$hash,$privacy]);$newId=$s->id();
+            $s->run("UPDATE group_registrations SET status='cancelled',hold_seat=0,updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);
+            $this->enqueue($r,$old,'group_cancelled','Bisherigen Termin freigegeben',$this->date($old)."\nIhre Anmeldung wurde auf einen anderen Termin umgebucht.",$r['manage_hash']);
+            $this->enqueue(['id'=>$newId,'email'=>$r['email']],$target,'group_ack','Umbuchung bestätigt',$this->date($target)."\nIhr Platz ist bestätigt. Ihr neuer persönlicher Verwaltungslink:\n".$base.'?group=manage#'.$manage,$hash);
+            $this->promote($old);$s->audit('group.moved_from','group_registration',(int)$r['id']);$s->audit('group.moved_to','group_registration',$newId);
+            return $manage;
+        });
+    }
     /** Called under the planning transaction. Retain all participants and send only to verified identities. */
     public function cancelEvent(int $oid):void {
         $s=$this->s;$e=$this->event($oid);
@@ -104,11 +140,15 @@ final class GroupRegistration {
         if(!$this->available($e)||!$this->base())return V::panel('Anmeldung zur Sprechstunde','<p>Die Anmeldung ist derzeit geschlossen.</p>');
         return V::panel('Anmeldung zur Sprechstunde',$h.V::form('group_request',V::field('name','Name').V::field('email','E-Mail','','email').'<label class="check"><input type="checkbox" name="privacy" value="1" required> Datenschutzhinweise zur Kenntnis genommen.</label>','Anmeldung anfragen',['type'=>$page,'occurrence'=>$oid]));
     }
-    public function screen(string $purpose,string $token='',string $message=''):string {
+    public function screen(string $purpose,string $token='',string $message='',bool $error=false):string {
         $title=match($purpose){'confirm'=>'Anmeldung bestätigen','manage'=>'Meine Anmeldung',default=>throw new PortalDenied('Link ungültig.')};
-        $h=$message?'<p class="notice">'.V::e($message).'</p>':'';
+        $h=$message?'<p class="notice'.($error?' error':'').'">'.V::e($message).'</p>':'';
         if($token===''||$purpose==='confirm')$h.=V::form('group_'.$purpose,V::field('token','Persönlicher Code',$token,'password'),$purpose==='confirm'?'Anmeldung bestätigen':'Anmeldung öffnen');
-        else{$r=$this->manage($token);$e=$r['event'];$h.='<p>'.V::e($this->date($e)).'</p><p>Status: '.V::e(self::label($r['status'])).'</p>';if($r['join'])$h.='<p><a class="button primary-action" href="'.V::e(OpenConsultation::url($r['join'])).'" target="_blank" rel="noopener noreferrer">Teilnehmen</a></p>';if(in_array($r['status'],['confirmed','waiting'],true)&&$e['starts_at']>gmdate('Y-m-d H:i:s'))$h.=V::form('group_cancel','','Anmeldung absagen',['token'=>$token],true,'Möchten Sie Ihren Platz verbindlich freigeben?');}
+        else{$r=$this->manage($token);$e=$r['event'];$h.='<p>'.V::e($this->date($e)).'</p><p>Status: '.V::e(self::label($r['status'])).'</p>';if($r['join'])$h.='<p><a class="button primary-action" href="'.V::e(OpenConsultation::url($r['join'])).'" target="_blank" rel="noopener noreferrer">Teilnehmen</a></p>';if(in_array($r['status'],['confirmed','waiting'],true)&&$e['starts_at']>gmdate('Y-m-d H:i:s')){
+            $options=$this->moveOptions($r,$e);
+            if($options)$h.=V::panel('Anmeldung umbuchen','<p>Ihr bisheriger Platz bleibt erhalten, bis der neue Termin verbindlich gesichert ist.</p>'.V::form('group_move',V::select('occurrence','Neuer Termin',[0=>'Bitte wählen']+$options),'Umbuchung bestätigen',['token'=>$token],true,'Bisherigen Termin freigeben und den ausgewählten neuen Termin verbindlich buchen?'));
+            $h.=V::form('group_cancel','','Anmeldung absagen',['token'=>$token],true,'Möchten Sie Ihren Platz verbindlich freigeben?');
+        }}
         return V::shell($title,V::panel($title,$h),$this->s);
     }
     public function adminTable(int $oid):string {
