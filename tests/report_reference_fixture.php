@@ -20,6 +20,14 @@ if(($argv[1]??'')==='cleanup'){
             $db->prepare('DELETE FROM open_session_plans WHERE id=? AND organization_id=? AND legacy_kind IS NULL')->execute([$pid,$x['org']]);
         }
         foreach($x['fixture_periods']??[] as $pid)$db->prepare('DELETE FROM calendar_periods WHERE id=? AND organization_id=?')->execute([$pid,$x['org']]);
+        if(isset($x['booking'])) {
+            $b=$x['booking'];
+            $db->prepare('DELETE FROM booking_details WHERE booking_id=?')->execute([$b['bookingId']]);
+            $db->prepare('DELETE FROM bookings WHERE id=? AND slot_id=?')->execute([$b['bookingId'],$b['bookingSlot']]);
+            $db->prepare('DELETE FROM consultation_slots WHERE id=? AND organization_id=?')->execute([$b['bookingSlot'],$x['org']]);
+            $db->prepare('DELETE FROM contacts WHERE id=? AND organization_id=? AND email=?')->execute([$b['bookingContact'],$x['org'],'thomas@example.invalid']);
+            $db->prepare('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?')->execute([$b['absenceBlock'],$x['org']]);
+        }
         foreach($x['fixture_topics'] as $tid)$db->prepare('DELETE FROM consultation_topics WHERE id=? AND organization_id=?')->execute([$tid,$x['org']]);
         $db->prepare('DELETE FROM questions WHERE id=? AND subject=?')->execute([$x['question'],'CI design reference question']);
         $db->commit();unlink($state);
@@ -90,6 +98,18 @@ try{
     $expected=['past'=>7,'reports'=>6,'missing'=>1,'participations'=>17,'identified'=>5,'unknown'=>1,'topics'=>4,'repeat'=>5];
     foreach($expected as $key=>$value)if($report['total'][$key]!==$value)throw new RuntimeException('Reference aggregate mismatch: '.$key);
     $question=Questions::create($db,$org,(int)$f['contact'],(int)$f['type'],'CI design reference question','Wie lassen sich KI-Werkzeuge sinnvoll einsetzen?');
+    // Dedicated same-data booking/absence fixtures for real record dialogs.
+    // No dispatch jobs or external requests are created.
+    $store->run('INSERT INTO contacts(organization_id,email,display_name) VALUES(?,?,?)',[$org,'thomas@example.invalid','Thomas Beispiel']);
+    $bookingContact=$store->id();
+    $store->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$f['type'],$advisors[0],PortalStore::utc($store->local('2027-01-13T16:00')),PortalStore::utc($store->local('2027-01-13T16:30'))]);
+    $bookingSlot=$store->id();
+    $store->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$bookingSlot,$bookingContact]);
+    $bookingId=$store->id();
+    $store->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,?,1)',[$bookingId,$topicIds[0],$topics[0],30]);
+    $store->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,'absence',?)",[$org,$advisors[0],PortalStore::utc($store->local('2027-01-25T00:00')),PortalStore::utc($store->local('2027-01-30T00:00')),'Urlaub']);
+    $absenceBlock=$store->id();
+    $booking=compact('bookingContact','bookingSlot','bookingId','absenceBlock');
     $db->commit();
     $fixturePeriods=[];foreach([
         ['school','Beispiel-Schulferien','2027-01-01','2027-01-07',0],
@@ -98,5 +118,5 @@ try{
         $store->run('INSERT INTO calendar_periods (organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?,?,?,?,?,?,?)',[$org,PortalStore::utc($store->local($from.'T00:00')),PortalStore::utc($store->local($until.'T00:00')),$kind,$label,'Nordrhein-Westfalen',$closed]);
         $fixturePeriods[]=$store->id();
     }
-    file_put_contents($state,json_encode(['org'=>$org,'fixture_plans'=>$fixturePlans,'fixture_topics'=>$fixtureTopics,'fixture_periods'=>$fixturePeriods,'occurrence'=>$firstId,'person'=>hash('sha256',hash('sha256',$emails[0])),'question'=>$question],JSON_THROW_ON_ERROR));
+    file_put_contents($state,json_encode(['org'=>$org,'fixture_plans'=>$fixturePlans,'fixture_topics'=>$fixtureTopics,'fixture_periods'=>$fixturePeriods,'occurrence'=>$firstId,'person'=>hash('sha256',hash('sha256',$emails[0])),'question'=>$question,'booking'=>$booking],JSON_THROW_ON_ERROR));
 }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
