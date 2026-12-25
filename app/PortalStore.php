@@ -341,9 +341,9 @@ final class PortalStore {
             $this->run('DELETE FROM calendar_blocks WHERE id=?',[$id]);$this->audit('block.removed','calendar_block',$id);
         });
     }
-    private function insertSlot(int $type,int $advisor,\DateTimeImmutable $a):int {
+    private function insertSlot(int $type,int $advisor,\DateTimeImmutable $a,?int $duration=null):int {
         $t=$this->type($type,true);$this->advisorScope($advisor);
-        $b=$a->add(new \DateInterval('PT'.$t['duration_minutes'].'M'));
+        $b=$a->add(new \DateInterval('PT'.CalendarRules::duration($duration??(int)$t['duration_minutes']).'M'));
         $policy=new BookingPolicy($this);$buffer=$policy->get($type)['buffer_minutes'];
         if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400||!$policy->available($advisor,$a,$b,$buffer))throw new \InvalidArgumentException('Zeit inklusive Terminpuffer nicht verfügbar.');
         $this->run('INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at) VALUES(?,?,?,?,?)',[$this->org,$type,$advisor,self::utc($a),self::utc($b)]);
@@ -376,9 +376,9 @@ final class PortalStore {
                 if($old&&PrivacyRetention::placeholder($this,(int)$old['id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             }
             if($reminder!==null&&($reminder<0||$reminder>10080))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
-            $topicName=null;
-            if($topic!==null)$topicName=($this->one('SELECT name FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.'))['name'];
-            $slot=$this->insertSlot($type,$advisor,$this->local($start));
+            $topicName=null;$duration=null;
+            if($topic!==null){$topicRow=$this->one('SELECT name,duration_minutes FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');$topicName=$topicRow['name'];$duration=$topicRow['duration_minutes']===null?null:(int)$topicRow['duration_minutes'];}
+            $slot=$this->insertSlot($type,$advisor,$this->local($start),$duration);
             return $this->bookLocked($type,$slot,$email,$name,false,0,['topic_id'=>$topic,'topic_name'=>$topicName,'reminder_minutes'=>$reminder]);
         });
     }

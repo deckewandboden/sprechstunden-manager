@@ -89,10 +89,13 @@ $job=$s->one("SELECT due_at,state FROM delivery_jobs WHERE booking_id=? AND kind
 ck($job['state']==='pending'&&$job['due_at']===gmdate('Y-m-d H:i:s',strtotime($row['starts_at'].' UTC')-6*3600),'reschedule applies latest reminder rule');
 ck(str_contains($c->page('bookings'),'15 Min. Puffer'),'booking list displays snapshot');
 ck(str_contains((new PortalController($guest))->publicPage($type),'48 Stunden Vorlauf'),'public booking rule visible');
-$s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,'Direct booking topic']);$topic=$s->id();
+$c->act('topic_create',['name'=>'Direct booking topic','duration'=>'45']);$topic=(int)$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND name=?',[$org,'Direct booking topic'])['id'];
+ck((int)$s->one('SELECT duration_minutes FROM consultation_topics WHERE id=?',[$topic])['duration_minutes']===45,'topic default duration saved');
+denied(fn()=>$c->act('topic_update',['id'=>(string)$topic,'name'=>'Direct booking topic','duration'=>'0']),'invalid topic duration rejected');
 $plan=$s->planBooking($plain,$advisor,$date.'T15:00',0,'direct-policy@example.invalid','Direct booking',$topic,30);
-$booked=$s->one('SELECT b.contact_id,sl.status,sl.advisor_id,sl.starts_at FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.id=?',[$plan]);
+$booked=$s->one('SELECT b.contact_id,sl.status,sl.advisor_id,sl.starts_at,sl.ends_at FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.id=?',[$plan]);
 ck($booked['status']==='booked'&&(int)$booked['advisor_id']===$advisor,'direct booking creates reserved slot');
+ck(strtotime($booked['ends_at'].' UTC')-strtotime($booked['starts_at'].' UTC')===2700,'topic-specific duration overrides type duration');
 ck($s->one('SELECT uid FROM booking_calendar_identity WHERE booking_id=?',[$plan])!==null,'direct booking calendar identity');
 ck(count($s->rows('SELECT id FROM delivery_jobs WHERE booking_id=?',[$plan]))===3,'direct booking queues confirmation and two separate reminders');
 $detail=$s->one('SELECT * FROM booking_details WHERE booking_id=?',[$plan]);ck((int)$detail['topic_id']===$topic&&$detail['topic_name']==='Direct booking topic'&&(int)$detail['reminder_minutes']===30,'topic snapshot and explicit reminder preserved');
@@ -120,7 +123,9 @@ ck(count($s->rows('SELECT b.id FROM bookings b JOIN consultation_slots sl ON sl.
 $html=$c->page('bookings','',false,['edit'=>'plan']);
 ck(str_contains($html,'id="booking-plan-dialog"')&&str_contains($html,'value="booking_plan"'),'direct booking modal is served');
 $newslot=(int)$s->one('SELECT slot_id FROM bookings WHERE id=?',[$plan])['slot_id'];
+$c->act('topic_update',['id'=>(string)$topic,'name'=>'Direct booking topic','duration'=>'60']);
 $s->reschedule($newslot,$date.'T15:15');
+$moved=$s->one('SELECT starts_at,ends_at FROM consultation_slots WHERE id=?',[$newslot]);ck(strtotime($moved['ends_at'].' UTC')-strtotime($moved['starts_at'].' UTC')===2700,'existing booking duration stable after topic edit and reschedule');
 $newstart=$s->one('SELECT starts_at FROM consultation_slots WHERE id=?',[$newslot])['starts_at'];
 $jobs=$s->rows("SELECT due_at FROM delivery_jobs WHERE booking_id=? AND kind IN ('reminder','advisor_reminder')",[$plan]);
 ck(count($jobs)===2&&$jobs[0]['due_at']===$jobs[1]['due_at']&&$jobs[0]['due_at']===gmdate('Y-m-d H:i:s',strtotime($newstart.' UTC')-1800),'reschedule retains explicit reminder for both');

@@ -13,7 +13,7 @@ if(!in_array($db->query('SELECT DATABASE()')->fetchColumn(),['sm_upgrade_test','
 function ck(bool $b,string $label):void{if(!$b)throw new RuntimeException('FAIL '.$label);echo "PASS $label\n";}
 function snapshots(PDO $db):array{
     $tables=['organizations','users','roles','user_roles','organization_settings','organization_modules','consultation_types','contacts','questions','consultation_slots','bookings','advisor_profiles','consultation_topics','type_topics','landing_page_versions','portal_image_files'];
-    $ret=[];foreach($tables as $t){$rows=[];foreach($db->query('SELECT '.($t==='advisor_profiles'?'user_id,public_name,public_email,public_phone,bio,published':'*').' FROM '.$t)->fetchAll() as $r)$rows[]=hash('sha256',serialize($r));sort($rows);$ret[$t]=$rows;}return $ret;
+    $ret=[];foreach($tables as $t){$rows=[];foreach($db->query('SELECT '.($t==='advisor_profiles'?'user_id,public_name,public_email,public_phone,bio,published':($t==='consultation_topics'?'id,organization_id,name,active':'*')).' FROM '.$t)->fetchAll() as $r)$rows[]=hash('sha256',serialize($r));sort($rows);$ret[$t]=$rows;}return $ret;
 }
 if($mode==='seed'){
     Installer::initialize($db,'CI existing organization','upgrade-admin@example.invalid','CI-upgrade-admin-password-123!');
@@ -55,14 +55,15 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
-    ck(count(Migrator::pending($db))===14,'migration gate detects all fourteen pending migrations');
+    ck(count(Migrator::pending($db))===15,'migration gate detects all fifteen pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db),'all 33 migrations valid and applied');
+ck(!Migrator::pending($db),'all 34 migrations valid and applied');
 ck((int)$db->query('SELECT COUNT(*) FROM booking_details')->fetchColumn()===0,'new booking metadata does not fabricate topic or reminder on existing records');
 ck(snapshots($db)===$e['snapshot'],'16 business tables retain exact original rows');
+ck((int)$db->query('SELECT COUNT(*) FROM consultation_topics WHERE duration_minutes IS NOT NULL')->fetchColumn()===0,'existing topics retain legacy type duration');
 $profile=$s->one('SELECT public_company,public_website,public_contact_visible FROM advisor_profiles WHERE user_id=?',[$e['advisor']]);ck($profile['public_company']===''&&$profile['public_website']===''&&(int)$profile['public_contact_visible']===1,'new profile metadata defaults preserve existing publication');
 ck(hash_file('sha256',$root.'/private/config.json')===$e['config'],'private DB/Graph configuration byte identical');
 ck(hash_file('sha256',$root.'/private/mfa.key')===$e['mfa'],'MFA key byte identical');

@@ -28,7 +28,7 @@ final class CalendarRules {
         return $a < $d && $b > $c;
     }
     public static function duration(int $minutes): int {
-        if ($minutes<5 || $minutes>480) throw new \InvalidArgumentException('Invalid duration');
+        if ($minutes<5 || $minutes>480) throw new \InvalidArgumentException('Die Dauer muss zwischen 5 und 480 Minuten liegen.');
         return $minutes;
     }
     public static function available(\DateTimeImmutable $start,\DateTimeImmutable $end,array $windows,array $blocked): bool {

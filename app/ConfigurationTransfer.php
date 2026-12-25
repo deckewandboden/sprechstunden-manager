@@ -7,7 +7,8 @@ require_once __DIR__.'/ThemeDesigner.php';
 use SprechstundenManager\PortalView as V;
 /** Portable configuration only. No raw database export, users, visitors, private credentials, images or jobs. */
 final class ConfigurationTransfer {
-    const FORMAT='sprechstunden-manager/configuration/v4';
+    const FORMAT='sprechstunden-manager/configuration/v5';
+    const V4='sprechstunden-manager/configuration/v4';
     const V3='sprechstunden-manager/configuration/v3';
     const V2='sprechstunden-manager/configuration/v2';
     const LEGACY='sprechstunden-manager/configuration/v1';
@@ -52,7 +53,7 @@ final class ConfigurationTransfer {
     }
     public static function validate(mixed $doc):array {
         $d=self::object($doc);$legacy=($d['format']??null)===self::LEGACY;
-        $v4=($d['format']??null)===self::FORMAT;$v3=$v4||($d['format']??null)===self::V3;
+        $v5=($d['format']??null)===self::FORMAT;$v4=$v5||($d['format']??null)===self::V4;$v3=$v4||($d['format']??null)===self::V3;
         if(!$legacy&&!$v3&&($d['format']??null)!==self::V2)throw new \InvalidArgumentException('Konfigurationsformat wird nicht unterstützt.');
         self::fields($d,['format','organization','branding','modules','topics','types',...($legacy?[]:['theme','templates']),...($v4?['unassigned_landings']:[])]);
         $branding=self::branding($d['branding']);
@@ -73,10 +74,10 @@ final class ConfigurationTransfer {
         $closure=[];foreach($modules as $m)$closure=array_merge($closure,Modules::activationPlan($m));$modules=array_values(array_unique($closure));
         $topics=[];$refs=[];$names=[];
         foreach(self::sequence($d['topics'],200) as $raw){
-            $t=self::object($raw);self::fields($t,['ref','name','active']);
+            $t=self::object($raw);self::fields($t,['ref','name','active',...(array_key_exists('duration',$t)?['duration']:[])]);$duration=$t['duration']??null;if($duration!==null&&!is_int($duration))throw new \InvalidArgumentException('Ungültige Themendauer.');if($duration!==null)$duration=CalendarRules::duration($duration);
             $ref=self::ref($t['ref']);$n=ContactInput::name(self::text($t['name']));$normalized=mb_strtolower($n,'UTF-8');
             if(isset($refs[$ref])||isset($names[$normalized]))throw new \InvalidArgumentException('Doppeltes Thema oder Referenz.');
-            $refs[$ref]=true;$names[$normalized]=true;$topics[]=['ref'=>$ref,'name'=>$n,'active'=>self::boolean($t['active'])];
+            $refs[$ref]=true;$names[$normalized]=true;$topics[]=['ref'=>$ref,'name'=>$n,'active'=>self::boolean($t['active']),'duration'=>$duration];
         }
         $types=[];
         foreach(self::sequence($d['types'],100) as $raw){
@@ -95,7 +96,7 @@ final class ConfigurationTransfer {
         try{
             $org=$s->organization();$b=array_intersect_key(Organization::settings($s->db,$s->org),array_flip(self::BRANDING))+['brand_name'=>$org['name'],'primary_color'=>'#1769d2','secondary_color'=>'#0b1f38','theme'=>'system','density'=>'comfortable'];
             $modules=[];foreach(PortalStore::MODULES as $m)if($m!=='integrations'&&$s->enabled($m))$modules[]=$m;
-            $topics=[];foreach($s->rows('SELECT id,name,active FROM consultation_topics WHERE organization_id=? ORDER BY id',[$s->org]) as $t)$topics[]=['ref'=>'topic-'.$t['id'],'name'=>$t['name'],'active'=>(bool)$t['active']];
+            $topics=[];foreach($s->rows('SELECT id,name,active,duration_minutes FROM consultation_topics WHERE organization_id=? ORDER BY id',[$s->org]) as $t)$topics[]=['ref'=>'topic-'.$t['id'],'name'=>$t['name'],'active'=>(bool)$t['active'],'duration'=>$t['duration_minutes']===null?null:(int)$t['duration_minutes']];
             $types=[];foreach(ConsultationTypes::list($s->db,$s->org) as $t){
                 $id=(int)$t['id'];$links=array_map(fn($r)=>'topic-'.$r['topic_id'],$s->rows('SELECT x.topic_id FROM type_topics x JOIN consultation_topics c ON c.id=x.topic_id WHERE x.type_id=? AND c.organization_id=? ORDER BY x.topic_id',[$id,$s->org]));
                 $landings=[];foreach($s->rows('SELECT draft_json FROM landing_page_records WHERE type_id=? ORDER BY id',[$id]) as $r){$landing=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$landing['sections']=LandingSections::get($landing);unset($landing['open']);$landings[]=$landing;}
@@ -127,7 +128,7 @@ final class ConfigurationTransfer {
             ThemeDesigner::persistGlobal($s,$d['theme']);
             foreach($d['templates'] as $template)ThemeDesigner::insertLocked($s,$template);
             foreach(PortalStore::MODULES as $m)$s->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled)',[$s->org,$m,(int)in_array($m,$d['modules'],true)]);
-            $refs=[];foreach($d['topics'] as $t){$s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,?)',[$s->org,$t['name'],(int)$t['active']]);$refs[$t['ref']]=$s->id();}
+            $refs=[];foreach($d['topics'] as $t){$s->run('INSERT INTO consultation_topics(organization_id,name,active,duration_minutes) VALUES(?,?,?,?)',[$s->org,$t['name'],(int)$t['active'],$t['duration']]);$refs[$t['ref']]=$s->id();}
             $count=0;foreach($d['types'] as $t){
                 $id=ConsultationTypes::create($s->db,$s->org,$t['name'],$t['duration']);ConsultationTypes::setActive($s->db,$s->org,$id,$t['active']);
                 $p=$t['policy'];$s->run('INSERT INTO type_booking_policies(type_id,lead_hours,horizon_days,buffer_minutes,reminder_hours) VALUES(?,?,?,?,?)',[$id,$p['lead_hours'],$p['horizon_days'],$p['buffer_minutes'],$p['reminder_hours']]);

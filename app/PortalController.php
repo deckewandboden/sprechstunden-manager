@@ -283,11 +283,11 @@ final class PortalController {
     }
     private function topicsPage(array $filters=[]):string {
         $s=$this->s;$edit=$filters['edit']??'';
-        $topics=$s->rows('SELECT id,name,active FROM consultation_topics WHERE organization_id=? ORDER BY name',[$s->org]);
-        if($edit==='new')return V::panel('Beratungsthema anlegen',V::editorForm('topics','topic_create',V::field('name','Thema')));
+        $topics=$s->rows('SELECT id,name,active,duration_minutes FROM consultation_topics WHERE organization_id=? ORDER BY name',[$s->org]);
+        if($edit==='new')return V::panel('Beratungsthema anlegen',V::editorForm('topics','topic_create',V::field('name','Thema').V::field('duration','Dauer (Min.)','30','number',false)));
         if($edit==='assign')return V::panel('Thema zuordnen',V::editorForm('topics','topic_link',V::select('type','Sprechstundentyp',$this->types()).V::select('topic','Thema',V::options(array_filter($topics,fn($r)=>$r['active']))),'Zuordnen'));
-        if($edit!==''){$id=PortalStore::positive($edit);$r=array_column($topics,null,'id')[$id]??throw new \InvalidArgumentException('Beratungsthema nicht gefunden.');return V::panel('Beratungsthema bearbeiten',V::editorForm('topics','topic_update',V::field('name','Thema',$r['name']),'Speichern',['id'=>$id]));}
-        $h=$this->list('Beratungsthemen',['Thema','Status','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::badge($r['active']?'Aktiv':'Archiviert'),'<a class="button" href="?page=topics&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('topic_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$r['id'],'active'=>$r['active']?0:1],(bool)$r['active']).V::form('topic_delete','','Löschen',['id'=>$r['id']],true)],$topics));
+        if($edit!==''){$id=PortalStore::positive($edit);$r=array_column($topics,null,'id')[$id]??throw new \InvalidArgumentException('Beratungsthema nicht gefunden.');return V::panel('Beratungsthema bearbeiten',V::editorForm('topics','topic_update',V::field('name','Thema',$r['name']).V::field('duration','Dauer (Min.)',(string)($r['duration_minutes']??''),'number',false).'<p class="record-context">Ohne eigene Dauer gilt die Vorgabe des Sprechstundentyps.</p>','Speichern',['id'=>$id]));}
+        $h=$this->list('Beratungsthemen',['Thema','Dauer (Min.)','Status','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['duration_minutes']??'Typvorgabe'),V::badge($r['active']?'Aktiv':'Archiviert'),'<a class="button" href="?page=topics&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('topic_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$r['id'],'active'=>$r['active']?0:1],(bool)$r['active']).V::form('topic_delete','','Löschen',['id'=>$r['id']],true)],$topics));
         $links=$s->rows('SELECT t.name type_name,c.name topic_name,t.id type_id,c.id topic_id FROM type_topics x JOIN consultation_types t ON t.id=x.type_id JOIN consultation_topics c ON c.id=x.topic_id WHERE t.organization_id=? AND c.organization_id=? ORDER BY t.name,c.name',[$s->org,$s->org]);
         return $h.V::panel('Zuordnungen',V::table(['Typ','Thema','Aktionen'],array_map(fn($r)=>[V::e($r['type_name']),V::e($r['topic_name']),V::form('topic_unlink','','Entfernen',['type'=>$r['type_id'],'topic'=>$r['topic_id']],true)],$links)),'<a class="button" href="?page=topics&amp;edit=assign">+ Zuordnung anlegen</a>');
     }
@@ -461,13 +461,13 @@ final class PortalController {
             $val=static fn(string $key):string=>is_string($draft[$key]??null)?$draft[$key]:'';
             $contacts=[0=>'Neuen Kontakt eingeben'];foreach($s->bookingContacts() as $c)$contacts[$c['id']]=$c['display_name'].' · '.$c['email'];
             $selected=$val('contact');if(!array_key_exists($selected,$contacts))$selected='0';
-            $topics=[0=>'Kein Beratungsthema']+V::options($s->rows('SELECT id,name FROM consultation_topics WHERE organization_id=? AND active=1 ORDER BY name',[$s->org]));
+            $topics=[0=>'Kein Beratungsthema'];foreach($s->rows('SELECT id,name,duration_minutes FROM consultation_topics WHERE organization_id=? AND active=1 ORDER BY name',[$s->org]) as $topic)$topics[$topic['id']]=$topic['name'].($topic['duration_minutes']!==null?' ('.$topic['duration_minutes'].' Min.)':'');
             $reminders=['default'=>'Vorgabe des Sprechstundentyps',0=>'Keine Erinnerung',15=>'15 Minuten vorher',30=>'30 Minuten vorher',60=>'1 Stunde vorher',120=>'2 Stunden vorher',1440=>'1 Tag vorher',2880=>'2 Tage vorher',10080=>'7 Tage vorher'];
             $fields=V::select('advisor','Berater',$this->advisors(),$val('advisor')).V::select('contact','Kontakt',$contacts,$selected)
                 .'<div class="booking-new-contact">'.V::field('name','Name des Kontakts',$val('name')).V::field('email','E-Mail des Kontakts',$val('email'),'email').'</div>'
                 .V::select('type','Sprechstundentyp',$this->types(),$val('type')).V::select('topic','Beratungsthema',$topics,$val('topic')).V::field('date','Datum',$val('date'),'date').V::field('time','Uhrzeit',$val('time'),'time')
                 .V::select('reminder','E-Mail-Erinnerung an beide Teilnehmer',$reminders,$val('reminder'))
-                .'<p class="booking-policy-note">Dauer und Terminpuffer gemäß Sprechstundentyp. '.($s->enabled('reminders')?'Erinnerungen werden als zwei getrennte Versandaufträge angelegt.':'Das Erinnerungsmodul ist derzeit deaktiviert; es werden keine Versandaufträge angelegt.').'</p>';
+                .'<p class="booking-policy-note">Dauer gemäß Beratungsthema, sonst gemäß Sprechstundentyp. Terminpuffer gemäß Typ. '.($s->enabled('reminders')?'Erinnerungen werden als zwei getrennte Versandaufträge angelegt.':'Das Erinnerungsmodul ist derzeit deaktiviert; es werden keine Versandaufträge angelegt.').'</p>';
             return $this->bookings().'<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" id="booking-plan-dialog" aria-labelledby="booking-plan-title"><header><h2 id="booking-plan-title">Persönlichen Beratungstermin buchen</h2><a class="button cancel" href="?page=bookings" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.V::editorForm('bookings','booking_plan',$fields).'</div></dialog>';
         }
         if($edit!==''&&!in_array($edit,['new','series','grid'],true))return $this->bookings().$this->bookingDialog(PortalStore::positive($edit));
@@ -728,11 +728,11 @@ final class PortalController {
                 $s->run('DELETE FROM consultation_types WHERE id=? AND organization_id=?',[$id,$org]);$s->audit('type.deleted','type',$id);
             });break;
             case 'type_policy':$p=[];foreach(array_keys(BookingPolicy::DEFAULT) as $k)$p[$k]=$str($k);(new BookingPolicy($s))->save($i('id'),$p);break;
-            case 'topic_create':$s->transaction(function()use($s,$org,$str){$s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,ContactInput::name($str('name'))]);$s->audit('topic.created','topic',$s->id());});break;
-            case 'topic_update':case 'topic_delete':$s->transaction(function()use($s,$org,$str,$i,$action){
+            case 'topic_create':$s->transaction(function()use($s,$org,$str,$f){$duration=array_key_exists('duration',$f)&&$str('duration')!==''?CalendarRules::duration(PortalStore::positive($str('duration'))):null;$s->run('INSERT INTO consultation_topics(organization_id,name,duration_minutes) VALUES(?,?,?)',[$org,ContactInput::name($str('name')),$duration]);$s->audit('topic.created','topic',$s->id());});break;
+            case 'topic_update':case 'topic_delete':$s->transaction(function()use($s,$org,$str,$i,$action,$f){
                 $id=$i('id');
-                if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=?',[$org,$id]))throw new \InvalidArgumentException('Thema fehlt.');
-                if($action==='topic_update')$s->run('UPDATE consultation_topics SET name=? WHERE organization_id=? AND id=?',[ContactInput::name($str('name')),$org,$id]);
+                $old=$s->one('SELECT id,duration_minutes FROM consultation_topics WHERE organization_id=? AND id=?',[$org,$id])??throw new \InvalidArgumentException('Thema fehlt.');
+                if($action==='topic_update'){$duration=array_key_exists('duration',$f)?($str('duration')===''?null:CalendarRules::duration(PortalStore::positive($str('duration')))):$old['duration_minutes'];$s->run('UPDATE consultation_topics SET name=?,duration_minutes=? WHERE organization_id=? AND id=?',[ContactInput::name($str('name')),$duration,$org,$id]);}
                 else{
                     if($s->one('SELECT topic_id FROM type_topics WHERE topic_id=? LIMIT 1',[$id])||$s->one('SELECT topic_id FROM question_topics WHERE topic_id=? LIMIT 1',[$id])||$s->one('SELECT topic_id FROM open_session_topics WHERE topic_id=? LIMIT 1',[$id])||$s->one('SELECT topic_id FROM booking_details WHERE topic_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Verknüpftes Thema archivieren oder Zuordnung entfernen.');
                     $s->run('DELETE FROM consultation_topics WHERE organization_id=? AND id=?',[$org,$id]);

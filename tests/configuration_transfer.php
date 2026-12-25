@@ -22,7 +22,7 @@ $v=new PortalStore($db,$s->org,['id'=>$viewer,'organization_id'=>$s->org,'email'
 $guest=new PortalStore($db,$s->org);
 $s->setModules(PortalStore::MODULES);
 Organization::saveBranding($db,$s->org,['brand_name'=>'CI Source Brand','primary_color'=>'#123456','secondary_color'=>'#234567','theme'=>'dark','density'=>'compact']);
-$topic1=$s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,1)',[$s->org,'CI transfer topic'])?$s->id():0;
+$topic1=$s->run('INSERT INTO consultation_topics(organization_id,name,active,duration_minutes) VALUES(?,?,1,45)',[$s->org,'CI transfer topic'])?$s->id():0;
 $topic2=$s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,0)',[$s->org,'CI archived topic'])?$s->id():0;
 $type=ConsultationTypes::create($db,$s->org,'CI active type',30);
 $archived=ConsultationTypes::create($db,$s->org,'CI archived type',45);
@@ -103,6 +103,8 @@ ck(json_decode($targetLanding['draft_json'],true)['title']==='Latest editable dr
 ck(count($t->rows('SELECT x.topic_id FROM type_topics x JOIN consultation_topics c ON c.id=x.topic_id WHERE x.type_id=? AND c.organization_id=?',[$targetType,$t->org]))===2,'topic association remapped');
 ck(!(bool)$t->one('SELECT active FROM consultation_types WHERE organization_id=? AND name=?',[$t->org,'CI archived type'])['active'],'inactive type preserved');
 ck(!(bool)$t->one('SELECT active FROM consultation_topics WHERE organization_id=? AND name=?',[$t->org,'CI archived topic'])['active'],'inactive topic preserved');
+ck((int)$t->one('SELECT duration_minutes FROM consultation_topics WHERE organization_id=? AND name=?',[$t->org,'CI transfer topic'])['duration_minutes']===45,'topic duration transferred');
+$old=$doc;$old['format']=ConfigurationTransfer::V4;foreach($old['topics'] as &$topic)unset($topic['duration']);unset($topic);ck(ConfigurationTransfer::validate($old)['topics'][0]['duration']===null,'v4 topic without duration remains compatible');
 ck(count($t->rows('SELECT id FROM users WHERE organization_id=?',[$t->org]))===1&&$t->actor()===$targetAdmin,'target administrator retained');
 ck(!$t->one('SELECT id FROM contacts WHERE organization_id=?',[$t->org])&&!$t->one('SELECT id FROM consultation_slots WHERE organization_id=?',[$t->org])&&!$t->one('SELECT id FROM delivery_jobs WHERE organization_id=?',[$t->org]),'no imported operational data');
 ck($target->preview()===null,'preview single use after commit');

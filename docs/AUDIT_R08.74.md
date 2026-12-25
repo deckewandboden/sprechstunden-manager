@@ -51,3 +51,9 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - R08.74t: CI 51844303355, sieben technische Jobs bestanden, exakte Freigabe nicht bestanden. R08.74u: CI 51844788889, sechs technische Jobs bestanden; Upgrade-HTTP-Test erwartete fälschlich 13 statt 14 Migrationen nach Einführung von 033. Prüferwartung korrigiert, erneuter Upgrade-Test erforderlich.
 - Klick auf Termin öffnet modale Detailbearbeitung im aktuellen Arbeitsbereich; gezielter Datensatzabruf mit Mandanten- und Beraterscope statt Durchsuchen der ersten 500 Termine. Rückkehr zum Kalender mit ursprünglicher Woche und Beraterfilter nach Änderung/Absage. Teams-Link nur bei tatsächlich gespeicherter Freigabe, Status und Versandaufträge aus der Datenbank.
 - Ergänzte Funktionstests: direkter Buchungsdialog, Doppelbuchung und Rückabwicklung, Themen-/Erinnerungswahl, Kalenderdialog, Absage und fremder Beraterzugriff. Erneute CI-/Designfreigabe erforderlich.
+
+### R08.74w – Beratungsthemen mit eigener Dauer
+- CI 51845511703 (v): PHP, Upgrade-Erhaltung, Apache, SMTP und Graph erfolgreich; Browserfreigabe noch ausstehend.
+- Original R08.61 definiert je Beratungsthema die eigene Termindauer. Additive Migration 034 und Bearbeitungsfelder stellen dieses Verhalten wieder her. Bestandsdatensätze ohne eigene Dauer verwenden weiterhin die unveränderte Typvorgabe. Direkte Buchung übernimmt die Themendauer transaktional, eine spätere Änderung des Themas ändert keine bestehenden Termine. Kollisionen, Terminpuffer und Verschieben verwenden die tatsächlich gebuchte Dauer.
+- Konfigurationstransfer v5 enthält die Themendauer; v1–v4 bleiben lesbar. Regressionsprüfungen für Eingabewerte, Dauer-Snapshot, Verschiebung, Typvorgaben im Altbestand und Export/Import erweitert.
+- PHP-/Browser-/Upgrade-Abnahme dieser Änderung noch ausstehend.
