@@ -264,7 +264,12 @@ final class PortalController {
         $rows=[];foreach($people as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($s->db,$id,false);
             $actions='<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
             if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true).V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']) .($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'').$actions;
-            $rows[]=[V::e(PersonalPortal::displayName($s,$id)?:'–'),V::e($r['email']),V::e(implode(', ',array_intersect_key($roles,array_flip($rs)))),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
+            $name=PersonalPortal::displayName($s,$id)?:'–';
+            $words=preg_split('/\s+/u',trim($name),-1,PREG_SPLIT_NO_EMPTY)?:[];
+            $initials=mb_strtoupper(mb_substr($words[0]??'–',0,1,'UTF-8').(count($words)>1?mb_substr($words[count($words)-1],0,1,'UTF-8'):''),'UTF-8');
+            $avatar=PortalImages::exists($s,'internal_avatar',$id)?'<img alt="" loading="lazy" src="?image=internal_avatar&amp;owner='.$id.'">':'';
+            $person='<div class="dn-usercell"><span class="dn-mini-avatar" aria-hidden="true" data-initials="'.V::e($initials).'">'.$avatar.'</span><strong>'.V::e($name).'</strong></div>';
+            $rows[]=[$person,V::e($r['email']),V::e(implode(', ',array_intersect_key($roles,array_flip($rs)))),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
         return $this->list('Benutzer',['Name','E-Mail','Rollen','Status','Mehrfaktor','Aktionen'],$rows);
     }
     private function typePage(array $filters=[]):string {

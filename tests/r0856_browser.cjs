@@ -501,7 +501,8 @@ await check('User management: own and other accounts, identity, roles, images, p
  await pic.locator('input[type=file]').setInputFiles({name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
  assert.equal(await pic.locator('input[type=file]').evaluate(e=>e.validity.valid),false);
  assert.match(await pic.locator('.image-upload-status').innerText(),/PNG, JPEG oder WebP/);
- await pic.locator('input[type=file]').setInputFiles({name:'portrait.webp',mimeType:'image/webp',buffer:bytes});
+ const [chooser]=await Promise.all([page.waitForEvent('filechooser'),pic.getByRole('button',{name:'Datei auswählen',exact:true}).click()]);
+ await chooser.setFiles({name:'portrait.webp',mimeType:'image/webp',buffer:bytes});
  await imageCard.locator('canvas.local-image-preview').waitFor({state:'visible'});
  assert.match(await pic.locator('.image-upload-status').innerText(),/portrait.webp/);
  await pic.getByRole('button',{name:'Abbrechen',exact:true}).click();
@@ -514,6 +515,15 @@ await check('User management: own and other accounts, identity, roles, images, p
  await pic.getByRole('button',{name:'Bild speichern'}).click();
  await pic.getByRole('button',{name:'Bild entfernen'}).waitFor();
  assert(await page.locator('.image-control:has(form input[name=kind][value=internal_avatar]) img.preview-image').evaluate(e=>e.complete&&e.naturalWidth>0));
+ await page.goto(base+'?page=users');
+ const avatarRow=page.locator('tbody tr').filter({hasText:'browser-crud@example.invalid'});
+ const avatar=avatarRow.locator('.dn-usercell .dn-mini-avatar img');
+ await avatar.waitFor({state:'visible'});
+ assert.match(await avatar.getAttribute('src'),/image=internal_avatar/);
+ await avatar.evaluate(img=>img.decode());
+ assert(await avatar.evaluate(img=>img.naturalWidth>0));
+ assert.equal(await avatarRow.locator('.dn-usercell').innerText(),'CI Benutzer geändert');
+ await avatarRow.getByRole('link',{name:'Bearbeiten'}).click();
  await pic.getByRole('button',{name:'Bild entfernen'}).click();
  await page.locator('.record-confirm-dialog .danger').click();
  await pic.getByRole('button',{name:'Bild entfernen'}).waitFor({state:'detached'});
@@ -521,6 +531,9 @@ await check('User management: own and other accounts, identity, roles, images, p
  const row=page.locator('tbody tr').filter({hasText:'browser-crud@example.invalid'});
  assert.match(await row.innerText(),/CI Benutzer geändert/);
  assert.match(await row.innerText(),/Berater/);
+ assert.equal(await row.locator('.dn-mini-avatar').getAttribute('data-initials'),'CG');
+ assert.equal(await row.locator('.dn-mini-avatar img').count(),0);
+ assert.equal(await row.locator('.dn-usercell').innerText(),'CI Benutzer geändert');
  const other=await browser.newPage();
  await other.goto(base);await other.locator('input[name=email]').fill('browser-crud@example.invalid');await other.locator('input[name=password]').fill('CI-browser-password-123!');await other.locator('form:has(input[name=action][value=login]) button.save').click();
  await other.locator('.app-shell').waitFor();

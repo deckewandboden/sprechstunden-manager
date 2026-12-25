@@ -617,9 +617,20 @@ document.querySelectorAll('.plan-topic-picker').forEach(picker=>{
 document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach(card=>{
  const form=card.querySelector('.image-upload-form'),input=form?.querySelector('input[type=file]'),stage=card.querySelector('.dn-editor-image'),canvas=stage?.querySelector('canvas'),status=form?.querySelector('.image-upload-status');
  if(!form||!input||!stage||!canvas||!status)return;
+ const browse=form.querySelector('.dn-image-browse');
+ if(browse){
+  browse.hidden=false;input.tabIndex=-1;
+  form.classList.add('dn-enhanced-upload');
+  browse.addEventListener('click',()=>input.click());
+  input.addEventListener('invalid',event=>{
+   event.preventDefault();
+   status.hidden=false;status.textContent=input.validationMessage||'Bitte eine Bilddatei auswählen.';
+   browse.focus();
+  });
+ }
  const existing=[...stage.children].filter(e=>e!==canvas);
  let generation=0;
- const clear=()=>{generation++;canvas.hidden=true;existing.forEach(e=>e.hidden=false);input.setCustomValidity('');status.hidden=true;status.textContent='';};
+ const clear=()=>{generation++;canvas.hidden=true;existing.forEach(e=>e.hidden=false);input.setCustomValidity('');status.hidden=false;status.textContent='Keine neue Datei ausgewählt';};
  const show=message=>{status.hidden=false;status.textContent=message;};
  const select=async()=>{
   clear();const file=input.files?.[0];if(!file)return;
