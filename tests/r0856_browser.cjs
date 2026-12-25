@@ -474,6 +474,12 @@ await check('Monthly calendar event opens editor',async()=>{
 });
 await check('Reports are reachable and tabs and year filter work',async()=>{
  await page.goto(base+'?page=reports');
+ const overview=page.locator('.report-kpis>.r60-kpi');
+ assert.equal(await overview.count(),6);
+ assert.deepEqual(await overview.locator('span').allTextContents(),['Abgelaufene Sprechstunden','Beratungsthemen','Teilnahmen','Identifizierte Teilnehmer','Wiederkehrende Teilnehmer','Fehlende Berichte']);
+ assert.equal(await page.locator('.page-heading-actions a[href*="export=report_sessions"]').count(),1);
+ assert(await page.locator('.report-data-basis').evaluate(e=>e.closest('.panel').nextElementSibling.matches('.report-kpis')));
+ assert(await page.locator('.report-kpis').evaluate(e=>[...e.parentElement.children].findIndex(x=>x.innerText.includes('Automatische Teams-Archivierung'))>[...e.parentElement.children].indexOf(e)));
  await page.locator('.report-tabs').getByRole('link',{name:'Sprechstunden',exact:true}).click();
  assert.equal(await page.locator('.report-tabs [aria-current=page]').innerText(),'Sprechstunden');
  await page.locator('.report-tabs').getByRole('link',{name:'Teilnehmer',exact:true}).click();

@@ -100,7 +100,7 @@ function pixelDifference(reference,actual){
    {id:'delete-landingpage',reference:'landingpages',trigger:'[data-action="r59-delete-page"]',actual:'landing',actualTrigger:'form:has(input[name=action][value=landing_delete]) button[data-confirm]'},
    {id:'delete-module',reference:'modules',trigger:'[data-action="r59-remove-module"]',actual:'modules',actualTrigger:'form:has(input[name=action][value=module_delete]) button[data-confirm]'},
    {id:'delete-advisor',reference:'profiles',trigger:'[data-action="delete-user"]',actual:'profiles',actualTrigger:'form:has(input[name=action][value=advisor_delete]) button[data-confirm]'},
-   {id:'plan-existing',reference:'sessions',trigger:'[data-action="session"][data-id]:not([data-id=""])',actual:'sessions',actualTrigger:'a[href*="page=sessions&edit="][href*="occurrence="]'}
+   {id:'plan-existing',reference:'sessions',trigger:'[data-action="r59-plan"][data-id]:not([data-id=""])',actual:'sessions',actualTrigger:'a[href*="page=sessions&edit="][href*="occurrence="]'}
  ];
  const dialogs=[];
  for(const [w,h] of [[1920,1080],[390,844]]){

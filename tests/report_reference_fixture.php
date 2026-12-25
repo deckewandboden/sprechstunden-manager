@@ -13,7 +13,12 @@ if(($argv[1]??'')==='cleanup'){
     $x=json_decode(file_get_contents($state),true,512,JSON_THROW_ON_ERROR);
     $db->beginTransaction();
     try{
-        foreach($x['fixture_plans'] as $pid)$db->prepare('DELETE FROM open_session_plans WHERE id=? AND organization_id=? AND legacy_kind IS NULL')->execute([$pid,$x['org']]);
+        foreach($x['fixture_plans'] as $pid){
+            // Real schema intentionally protects historical reports from accidental
+            // parent deletion. Remove only this isolated fixture's child reports first.
+            $db->prepare('DELETE r FROM open_session_reports r JOIN open_session_occurrences o ON o.id=r.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.id=? AND p.organization_id=? AND p.legacy_kind IS NULL')->execute([$pid,$x['org']]);
+            $db->prepare('DELETE FROM open_session_plans WHERE id=? AND organization_id=? AND legacy_kind IS NULL')->execute([$pid,$x['org']]);
+        }
         foreach($x['fixture_topics'] as $tid)$db->prepare('DELETE FROM consultation_topics WHERE id=? AND organization_id=?')->execute([$tid,$x['org']]);
         $db->prepare('DELETE FROM questions WHERE id=? AND subject=?')->execute([$x['question'],'CI design reference question']);
         $db->commit();unlink($state);
