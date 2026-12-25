@@ -458,7 +458,20 @@ await check('User management: own and other accounts, identity, roles, images, p
 
  const pic=page.locator('form.image-upload-form:has(input[name=kind][value=internal_avatar])');
  const bytes=Buffer.from((await fs.readFile('tests/reference_logo.webp.b64','utf8')).trim(),'base64');
+ const imageCard=page.locator('.dn-upload-card:has(form input[name=kind][value=internal_avatar])');
+ await pic.locator('input[type=file]').setInputFiles({name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
+ assert.equal(await pic.locator('input[type=file]').evaluate(e=>e.validity.valid),false);
+ assert.match(await pic.locator('.image-upload-status').innerText(),/PNG, JPEG oder WebP/);
  await pic.locator('input[type=file]').setInputFiles({name:'portrait.webp',mimeType:'image/webp',buffer:bytes});
+ await imageCard.locator('canvas.local-image-preview').waitFor({state:'visible'});
+ assert.match(await pic.locator('.image-upload-status').innerText(),/portrait.webp/);
+ await pic.getByRole('button',{name:'Abbrechen',exact:true}).click();
+ assert.equal(await pic.locator('input[type=file]').evaluate(e=>e.files.length),0);
+ assert.equal(await imageCard.locator('canvas.local-image-preview').isVisible(),false);
+ // Drop a real file into the same native upload control. No server save until submit.
+ await imageCard.evaluate((card,data)=>{const transfer=new DataTransfer();transfer.items.add(new File([Uint8Array.from(data)],'portrait.webp',{type:'image/webp'}));card.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));},Array.from(bytes));
+ await imageCard.locator('canvas.local-image-preview').waitFor({state:'visible'});
+ assert.equal(await pic.locator('input[type=file]').evaluate(e=>e.files.length),1);
  await pic.getByRole('button',{name:'Bild speichern'}).click();
  await pic.getByRole('button',{name:'Bild entfernen'}).waitFor();
  assert(await page.locator('.image-control:has(form input[name=kind][value=internal_avatar]) img.preview-image').evaluate(e=>e.complete&&e.naturalWidth>0));

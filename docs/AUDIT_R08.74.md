@@ -183,3 +183,8 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - CI 51856493630, R08.74as: Graph-Proxy, SMTP, Apache, Upgrade/Bestandserhalt erfolgreich; PHP-Test acceptance_seed meldete die alte Erwartung einer allgemeinen data-cell-Klasse für Aktion. Der Originalmaster verwendet ausdrücklich dn-status-col für diese Datenspalte.
 - Semantik nicht mehr dynamisch aus vorhandenen HTML-Zeilen ableiten: Singular „Aktion“ ist ein sortier- und filterbarer Datenwert; Plural „Aktionen“ ist ausschließlich die Schaltflächenspalte. Alle produktiven Aktionsüberschriften vereinheitlicht. Leere Listen und fehlende Rechte ändern ihre Spaltensemantik nicht.
 - Regression prüft beide Fälle explizit mit/ohne Datensätze, Filter und Sortierung; keine bloße Entfernung der vorherigen Prüfung.
+
+### R08.74av – Bildkarten und Upload-Bedienung
+- Profilbild, öffentlicher Avatar und Logo verwenden die Originalklasse dn-upload-card und die feste Bildvorschau; das Bild wird vor dem Speichern lokal auf Canvas dargestellt, ohne Lockerung der Content-Security-Policy. Dateiauswahl und Drag-and-Drop verwenden denselben nativen Multipart-Upload.
+- Tatsächliche Serverlimits statt der Demo-Größenangabe; Dateityp/Abmessungen lokal geprüft, serverseitige MIME-/GD-/Rechte-/CSRF-Prüfungen unverändert. Abbrechen stellt den gespeicherten Zustand wieder her, Löschen bleibt bestätigt. Lokale Auswahl ändert keine gespeicherten Dateien.
+- Browserprüfungen für ungültige Datei, lokale Vorschau, Abbrechen, Drag-and-Drop, echten Upload, Persistenz und Löschen ergänzt. Node-Syntax und bestehende 31 Logikprüfungen erfolgreich; realer Bildtest in nächster CI erforderlich.
