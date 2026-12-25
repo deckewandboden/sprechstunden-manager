@@ -181,7 +181,7 @@ ck($doc['format']===ConfigurationTransfer::FORMAT&&$doc['theme']===$changed,'con
 ck(count($doc['templates'])===1&&$doc['templates'][0]['design']===$individual,'configuration v2 includes template');
 $active=array_values(array_filter($doc['types'],fn($t)=>$t['name']==='Theme one'))[0];ck($active['landings'][0]['design']===$individual,'configuration v2 includes landing draft design');
 ck(!str_contains($portable,'theme-source@example.invalid'),'configuration does not export user credentials');
-$legacy=$doc;$legacy['format']=ConfigurationTransfer::LEGACY;unset($legacy['organization']['calendar_policy'],$legacy['organization']['calendar_default_hours']);unset($legacy['theme'],$legacy['templates'],$legacy['unassigned_landings']);foreach($legacy['types'] as &$t){$t['landing']=$t['landings'][0]??null;unset($t['landings']);if($t['landing'])unset($t['landing']['design']);}unset($t);
+$legacy=$doc;$legacy['format']=ConfigurationTransfer::LEGACY;foreach($legacy['topics'] as &$topic)unset($topic['reminder']);unset($topic);unset($legacy['organization']['calendar_policy'],$legacy['organization']['calendar_default_hours']);unset($legacy['theme'],$legacy['templates'],$legacy['unassigned_landings']);foreach($legacy['types'] as &$t){$t['landing']=$t['landings'][0]??null;unset($t['landings']);if($t['landing'])unset($t['landing']['design']);}unset($t);
 $upgraded=ConfigurationTransfer::validate($legacy);ck($upgraded['format']===ConfigurationTransfer::FORMAT&&$upgraded['templates']===[],'legacy configuration upgrades');
 ck($upgraded['theme']['primary_color']===$doc['branding']['primary_color'],'legacy branding preserved');
 $bad=$doc;$bad['theme']['theme']='dark';denied(fn()=>ConfigurationTransfer::validate($bad),'inconsistent base theme rejected');

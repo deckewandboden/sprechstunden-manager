@@ -764,3 +764,7 @@ html[data-portal-palette] .workspace .hours-profile-dialog{width:min(840px,calc(
 html[data-portal-palette] .workspace .hours-profile-dialog .hours-profile-form{margin:0;padding:0}
 html[data-portal-palette] .workspace .hours-profile-dialog .hours-profile-form>.organization-hours-grid{background:transparent;padding:0;border:0;margin:0}
 html[data-portal-palette] .workspace .hours-profile-dialog .hours-profile-form>.actions{border-top:1px solid var(--ref-line);padding-top:16px;margin:0;justify-content:flex-end}
+html[data-portal-palette] .workspace .topic-editor-dialog{width:min(840px,calc(100vw - 24px))}
+html[data-portal-palette] .workspace .topic-editor-dialog .session-plan-body>.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0;padding:0}
+html[data-portal-palette] .workspace .topic-editor-dialog .form>.actions{border-top:1px solid var(--ref-line);padding-top:16px;margin:0;justify-content:flex-end}
+@media(max-width:650px){html[data-portal-palette] .workspace .topic-editor-dialog .session-plan-body>.form{grid-template-columns:1fr}}

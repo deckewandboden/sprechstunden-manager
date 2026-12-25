@@ -526,14 +526,26 @@ await check('Every management entry is a table, dedicated editors and actual typ
   await page.goto(base+'?page='+route);
   await page.getByRole('link',{name:label,exact:true}).click();
   const form=page.locator('form:has(input[name=action][value='+action+'_create])');
-  assert.equal(await page.locator('main .table-scroll').count(),0);
+  if(route==='topics')await page.locator('#topic-editor-dialog[open]').waitFor();else assert.equal(await page.locator('main .table-scroll').count(),0);
   await form.locator('[name=name]').fill(name);
   if(route==='types')await form.locator('[name=duration]').fill('45');
+  else {await form.locator('[name=default_advisor]').selectOption(String(f.admin));await form.locator('[name=reminder]').selectOption('30');}
   await form.getByRole('button',{name:'Speichern',exact:true}).click();
   const row=page.locator('tbody tr').filter({hasText:name});await row.waitFor();
+  if(route==='topics'){
+   assert.match(await row.innerText(),/Markus Wacker/);assert.match(await row.innerText(),/30 Minuten vorher/);
+   await page.goto(base+'?page=bookings&edit=plan');const plan=page.locator('#booking-plan-dialog[open]');await plan.waitFor();
+   const topic=plan.locator('[name=topic]');const value=await topic.locator('option').filter({hasText:name}).getAttribute('value');
+   const other=await plan.locator('[name=advisor] option').evaluateAll((xs,admin)=>xs.find(x=>x.value!==admin)?.value,String(f.admin));
+   assert(other);await plan.locator('[name=advisor]').selectOption(other);await topic.selectOption(value);
+   assert.equal(await plan.locator('[name=advisor]').inputValue(),String(f.admin));assert.match(await plan.locator('[name=reminder] option[value=default]').innerText(),/30 Min/);
+   await plan.locator('[name=advisor]').selectOption(other);assert.equal(await plan.locator('[name=advisor]').inputValue(),other);
+   await page.goto(base+'?page=topics');await row.waitFor();
+  }
   await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
   const edit=page.locator('form:has(input[name=action][value='+action+'_update])');
   await edit.locator('[name=name]').fill(name+' geändert');
+  if(route==='topics'){assert.equal(await edit.locator('[name=default_advisor]').inputValue(),String(f.admin));assert.equal(await edit.locator('[name=reminder]').inputValue(),'30');await edit.locator('[name=reminder]').selectOption('0');}
   await edit.getByRole('button',{name:'Speichern',exact:true}).click();
   const changed=page.locator('tbody tr').filter({hasText:name+' geändert'});
   await changed.getByRole('button',{name:'Löschen',exact:true}).click();

@@ -459,6 +459,18 @@ document.addEventListener('DOMContentLoaded',()=>{
   }catch(e){if(version===revision&&e.name!=='AbortError')feedback.textContent=e.message||'Verfügbarkeit konnte nicht geprüft werden.';}
  };
  const schedule=()=>{clearTimeout(timer);request?.abort();revision++;checked=false;grid.replaceChildren();detail.textContent='';feedback.textContent='Verfügbarkeit wird geprüft …';timer=setTimeout(refresh,250);};
+ const topicDefaults=JSON.parse(form.elements.topic.dataset.topicDefaults||'{}');
+ const updateTopicDefault=()=>{
+  const setting=topicDefaults[form.elements.topic.value]||{};
+  if(setting.advisor&&Array.from(form.elements.advisor.options).some(o=>o.value===String(setting.advisor)))form.elements.advisor.value=String(setting.advisor);
+  const option=form.elements.reminder.querySelector('option[value="default"]');
+  if(option)option.textContent=setting.reminder==null?'Vorgabe des Sprechstundentyps':(setting.reminder===0?'Themenvorgabe: keine Erinnerung':'Themenvorgabe: '+setting.reminder+' Min. vorher');
+ };
+ form.elements.topic.addEventListener('change',updateTopicDefault);
+ // Redisplay an invalid submission without overwriting the advisor selected by the user.
+ const initial=topicDefaults[form.elements.topic.value]||{};
+ const defaultOption=form.elements.reminder.querySelector('option[value="default"]');
+ if(defaultOption&&initial.reminder!=null)defaultOption.textContent=initial.reminder===0?'Themenvorgabe: keine Erinnerung':'Themenvorgabe: '+initial.reminder+' Min. vorher';
  for(const name of ['advisor','contact','type','topic','date']){form.elements[name].addEventListener('change',schedule);form.elements[name].addEventListener('input',schedule);}
  form.elements.time.addEventListener('input',showSelection);refreshButton.addEventListener('click',()=>{clearTimeout(timer);refresh();});schedule();
  dialog.addEventListener('cancel',e=>{e.preventDefault();location.href='?page=bookings';});
@@ -557,7 +569,7 @@ document.querySelectorAll('.plan-topic-picker').forEach(picker=>{
 
 /* Weekly work-profile modal: same navigation and focus semantics as booking dialogs. */
 (()=>{
- const dialog=document.querySelector('#hours-profile-dialog');if(!dialog)return;
+ const dialog=document.querySelector('#hours-profile-dialog,#topic-editor-dialog');if(!dialog)return;
  const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);
  dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href=dialog.dataset.return;});
 })();

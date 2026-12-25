@@ -55,12 +55,13 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
-    ck(count(Migrator::pending($db))===16,'migration gate detects all sixteen pending migrations');
+    ck(count(Migrator::pending($db))===17,'migration gate detects all seventeen pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db),'all 35 migrations valid and applied');
+ck(!Migrator::pending($db),'all 36 migrations valid and applied');
+ck((int)$db->query('SELECT COUNT(*) FROM topic_defaults')->fetchColumn()===0,'new topic defaults do not assign existing advisors or reminders');
 ck((int)$db->query('SELECT COUNT(*) FROM calendar_periods')->fetchColumn()===0,'new calendar period table does not fabricate records');
 ck($s->calendarPolicy()===['holiday'=>true,'school'=>true],'legacy holiday semantics retained');
 ck((int)$db->query('SELECT COUNT(*) FROM booking_details')->fetchColumn()===0,'new booking metadata does not fabricate topic or reminder on existing records');

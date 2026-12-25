@@ -523,11 +523,35 @@ final class PortalStore {
         if($id!==null){$sql.=' AND c.id=?';$args[]=$id;}
         return $this->rows($sql.' ORDER BY c.display_name,c.id',$args);
     }
+    /** Defaults are suggestions, not restrictions on the actual assigned advisor. */
+    public const TOPIC_REMINDERS=['default'=>'Vorgabe des Sprechstundentyps',0=>'Keine Erinnerung',15=>'15 Minuten vorher',30=>'30 Minuten vorher',60=>'1 Stunde vorher',120=>'2 Stunden vorher',1440=>'1 Tag vorher',2880=>'2 Tage vorher',10080=>'7 Tage vorher'];
+    public function topicDefaults(int $topic):array {
+        return $this->one('SELECT d.advisor_id,d.reminder_minutes FROM consultation_topics t LEFT JOIN topic_defaults d ON d.topic_id=t.id WHERE t.organization_id=? AND t.id=?',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema fehlt.');
+    }
+    /** Called under the same organization transaction as topic creation/editing. */
+    public function saveTopicDefaultsLocked(int $topic,?string $advisorValue,?string $reminderValue):void {
+        $this->requireRole('administrator','editor');
+        $old=$this->topicDefaults($topic);$advisor=$old['advisor_id']===null?null:(int)$old['advisor_id'];$reminder=$old['reminder_minutes']===null?null:(int)$old['reminder_minutes'];
+        if($advisorValue!==null){
+            $chosen=in_array($advisorValue,['','0'],true)?null:self::positive($advisorValue);
+            if($chosen!==null&&$chosen!==$advisor)$this->advisor($chosen);
+            $advisor=$chosen;
+        }
+        if($reminderValue!==null){
+            if($reminderValue===''||$reminderValue==='default')$reminder=null;
+            else{
+                if(!in_array($reminderValue,array_map('strval',array_filter(array_keys(self::TOPIC_REMINDERS),'is_int')),true))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
+                $reminder=(int)$reminderValue;
+            }
+        }
+        if($advisor===null&&$reminder===null)$this->run('DELETE FROM topic_defaults WHERE topic_id=?',[$topic]);
+        else $this->run('INSERT INTO topic_defaults(topic_id,advisor_id,reminder_minutes) VALUES(?,?,?) ON DUPLICATE KEY UPDATE advisor_id=VALUES(advisor_id),reminder_minutes=VALUES(reminder_minutes)',[$topic,$advisor,$reminder]);
+    }
     /** Exact same type/topic duration rules for preview and atomic booking. */
     private function bookingTopic(int $type,?int $topic):array {
         $t=$this->type($type,true);
-        $r=$topic===null?null:($this->one('SELECT name,duration_minutes FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.'));
-        return ['name'=>$r['name']??null,'duration'=>CalendarRules::duration((int)($r['duration_minutes']??$t['duration_minutes']))];
+        $r=$topic===null?null:($this->one('SELECT t.name,t.duration_minutes,d.reminder_minutes FROM consultation_topics t LEFT JOIN topic_defaults d ON d.topic_id=t.id WHERE t.organization_id=? AND t.id=? AND t.active=1',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.'));
+        return ['name'=>$r['name']??null,'duration'=>CalendarRules::duration((int)($r['duration_minutes']??$t['duration_minutes'])),'reminder'=>isset($r['reminder_minutes'])?(int)$r['reminder_minutes']:null];
     }
     /** Read-only selectable 15-minute starts. Saving always checks again under the organization lock. */
     public function bookingAvailability(int $type,int $advisor,string $date,?int $topic=null,int $contact=0):array {
@@ -572,7 +596,7 @@ final class PortalStore {
             if($reminder!==null&&($reminder<0||$reminder>10080))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
             $detail=$this->bookingTopic($type,$topic);
             $slot=$this->insertSlot($type,$advisor,$this->local($start),$detail['duration']);
-            return $this->bookLocked($type,$slot,$email,$name,false,0,['topic_id'=>$topic,'topic_name'=>$detail['name'],'reminder_minutes'=>$reminder]);
+            return $this->bookLocked($type,$slot,$email,$name,false,0,['topic_id'=>$topic,'topic_name'=>$detail['name'],'reminder_minutes'=>$reminder??$detail['reminder']]);
         });
     }
     public function createSlot(int $type,int $advisor,string $start):int {
