@@ -432,6 +432,35 @@ document.addEventListener('DOMContentLoaded',()=>{
   const manual=form.elements.contact.value==='0';fields.hidden=!manual;fields.querySelectorAll('input').forEach(e=>{e.disabled=!manual;e.required=manual;});
  };
  form.elements.contact.addEventListener('change',sync);sync();dialog.showModal();
+ const grid=form.querySelector('.booking-time-grid'),feedback=form.querySelector('.booking-time-feedback'),detail=form.querySelector('.booking-availability-detail');
+ const refreshButton=form.querySelector('[data-refresh-availability]');
+ let timer,request,revision=0,times=[],checked=false;
+ const showSelection=()=>{
+  grid.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===form.elements.time.value)));
+  if(!checked)return;
+  const value=form.elements.time.value;
+  feedback.textContent=!value?(times.length?'Bitte ein verfügbares Zeitfenster auswählen.':'Keine verfügbaren Zeitfenster für diese Auswahl.'):times.includes(value)?'Gewähltes Zeitfenster verfügbar.':(value.slice(-2)%15===0?'Gewähltes Zeitfenster nicht verfügbar.':'Uhrzeit außerhalb des Rasters – wird beim Speichern geprüft.');
+ };
+ const refresh=async()=>{
+  const version=++revision;request?.abort();request=new AbortController();checked=false;grid.replaceChildren();detail.textContent='';
+  const data=new URLSearchParams({booking_availability:'1',advisor:form.elements.advisor.value,contact:form.elements.contact.value,type:form.elements.type.value,topic:form.elements.topic.value,date:form.elements.date.value});
+  if(!data.get('advisor')||!data.get('type')||!data.get('date')){feedback.textContent='Berater, Sprechstundentyp und Datum auswählen.';return;}
+  feedback.textContent='Verfügbarkeit wird geprüft …';
+  try{
+   const response=await fetch('?'+data,{signal:request.signal,credentials:'same-origin',cache:'no-store'});
+   const result=await response.json();if(version!==revision)return;
+   if(!response.ok)throw Error(result.error||'Verfügbarkeit konnte nicht geprüft werden.');
+   if(!Array.isArray(result.times)||!result.times.every(t=>typeof t==='string'&&/^\d{2}:\d{2}$/.test(t)))throw Error('Ungültige Verfügbarkeitsantwort.');
+   detail.textContent='Dauer: '+result.duration+' Min. · Terminpuffer: '+result.buffer+' Min. · '+result.graph;
+   if(!result.available){feedback.textContent='Verfügbarkeit konnte nicht sicher geprüft werden.';return;}
+   times=result.times;checked=true;
+   for(const time of times){const b=document.createElement('button');b.type='button';b.className='button';b.value=time;b.textContent=time;b.addEventListener('click',()=>{form.elements.time.value=time;showSelection();});grid.append(b);}
+   showSelection();
+  }catch(e){if(version===revision&&e.name!=='AbortError')feedback.textContent=e.message||'Verfügbarkeit konnte nicht geprüft werden.';}
+ };
+ const schedule=()=>{clearTimeout(timer);request?.abort();revision++;checked=false;grid.replaceChildren();detail.textContent='';feedback.textContent='Verfügbarkeit wird geprüft …';timer=setTimeout(refresh,250);};
+ for(const name of ['advisor','contact','type','topic','date']){form.elements[name].addEventListener('change',schedule);form.elements[name].addEventListener('input',schedule);}
+ form.elements.time.addEventListener('input',showSelection);refreshButton.addEventListener('click',()=>{clearTimeout(timer);refresh();});schedule();
  dialog.addEventListener('cancel',e=>{e.preventDefault();location.href='?page=bookings';});
 });
 

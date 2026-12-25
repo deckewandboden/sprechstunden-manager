@@ -70,3 +70,9 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - Gemeinsamer Monatskalender als Standard statt der abweichenden Wochenansicht. Ein Datensatzbestand, 42 Kalendertage, Sprechstunden, individuelle Beratungen, Puffer und Sperren, Beraterfilter, Monatsnavigation, alte Wochenlinks bleiben gültig. Terminbearbeitung bleibt im Kalenderdialog mit Rückkehr zum ausgewählten Monat.
 - Expliziter Outlook-Belegungsabruf für einen zugeordneten Berater: zwei begrenzte Graph-Leseanfragen, private Betreff-/Ortsdaten werden verworfen, keine Speicherung und keine externe Schreiboperation. Nicht konfigurierte oder fehlgeschlagene Verbindung wird nicht als freie Verfügbarkeit angezeigt.
 - Neue Funktions- und Browserregressionen prüfen die Monatsansicht, Filterausrichtung, Terminklick und Absage, Beratertrennung, Puffer und datensparsamen Graph-Abruf. Visueller Vergleich navigiert beide Ansichten zum selben Referenzmonat. Reale Graph-Anbindung und exakte visuelle Freigabe bleiben bis zum nachgewiesenen Bestehen offen.
+
+### R08.74z – Verfügbare Zeitfenster im Beratungsdialog
+- Fehlender Bestandteil der Originalvorlage gefunden: auswählbare Zeitfenster für persönliche Beratungen.
+- Live-Vorschau ohne Anlage eines Termins, mit Berater-/Mandantenschutz, 15-Minuten-Raster, Themendauer, Typ-Puffer, Arbeitszeiten, bestehenden Einzel- und offenen Sprechstunden, Sperren, Kontaktkollisionen und einmaligem Outlook-Verfügbarkeitsabruf pro Abfrage. Bei Graph-Fehler keine angeblich freien Zeiten. Finale Speicherung prüft alle Regeln nochmals unter Transaktionssperre.
+- Dialogbreite, Eingabefelder, Outlook-Infokarte, Zeitfenster-Schaltflächen und Rückmeldung nach Originalvorlage. Sprechstundentyp bleibt sichtbar, weil er die bestehende Buchungsregel definiert; bestätigter Neuterminstatus ist schreibgeschützt. Keine simulierten Versandstatus.
+- PHP- und Browserregressionen erweitert; erneute technische und visuelle Freigabe offen.

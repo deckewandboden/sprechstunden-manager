@@ -697,3 +697,20 @@ html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-ev
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event .badge{align-self:flex-start;max-width:100%;white-space:normal}
 @media(max-width:850px){html[data-portal-palette] .app-shell .workspace .unified-month-filter{width:100%;grid-template-columns:1fr 1fr auto}html[data-portal-palette] .app-shell .workspace .unified-month-controls .inline-actions{flex-wrap:wrap}}
 @media(max-width:520px){html[data-portal-palette] .app-shell .workspace .unified-month-filter{grid-template-columns:1fr}html[data-portal-palette] .app-shell .workspace .unified-month-filter>button{width:100%}}
+
+/* Original personal-booking dialog: selection grid, Outlook card and live time buttons. */
+html[data-portal-palette] .workspace .booking-plan-dialog{width:min(880px,calc(100% - 32px))}
+html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{gap:26px 16px}
+html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form>label{margin:0;align-self:start}
+html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form :is(select,input:not([type=hidden])){min-height:40px;height:40px;font-weight:400}
+html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form input[readonly]{background:color-mix(in srgb,var(--background) 48%,var(--ref-surface))}
+html[data-portal-palette] .workspace .booking-plan-dialog .booking-outlook-info{grid-column:1/-1;padding:13px 14px;border:1px solid var(--ref-line);border-radius:8px;background:color-mix(in srgb,var(--background) 48%,var(--ref-surface));font-size:13px}
+html[data-portal-palette] .workspace .booking-plan-dialog .booking-outlook-info p{margin:5px 0 0}
+html[data-portal-palette] .workspace .booking-plan-dialog .booking-availability{grid-column:1/-1;min-width:0;font-size:13px;display:grid;gap:8px}
+html[data-portal-palette] .workspace .booking-plan-dialog .booking-availability p{margin:0}
+.booking-availability-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.booking-time-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(65px,1fr));gap:8px}
+html[data-portal-palette] .workspace .booking-plan-dialog .booking-time-grid>button{min-height:36px;width:100%;padding:5px 6px;justify-content:center;line-height:1.2}
+html[data-portal-palette] .workspace .booking-plan-dialog .booking-time-grid>button[aria-pressed=true]{background:var(--ref-primary);color:var(--ref-primary-text,#fff);border-color:var(--ref-primary)}
+.booking-availability-detail{color:var(--ref-muted)}
+@media(max-width:600px){html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{gap:15px}}

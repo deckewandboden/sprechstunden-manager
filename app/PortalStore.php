@@ -361,6 +361,38 @@ final class PortalStore {
         if($id!==null){$sql.=' AND c.id=?';$args[]=$id;}
         return $this->rows($sql.' ORDER BY c.display_name,c.id',$args);
     }
+    /** Exact same type/topic duration rules for preview and atomic booking. */
+    private function bookingTopic(int $type,?int $topic):array {
+        $t=$this->type($type,true);
+        $r=$topic===null?null:($this->one('SELECT name,duration_minutes FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.'));
+        return ['name'=>$r['name']??null,'duration'=>CalendarRules::duration((int)($r['duration_minutes']??$t['duration_minutes']))];
+    }
+    /** Read-only selectable 15-minute starts. Saving always checks again under the organization lock. */
+    public function bookingAvailability(int $type,int $advisor,string $date,?int $topic=null,int $contact=0):array {
+        $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
+        $this->advisorScope($advisor);
+        if($contact<0||($contact&&!$this->bookingContacts($contact)))throw new \InvalidArgumentException('Aktiver Kontakt nicht verfügbar.');
+        $detail=$this->bookingTopic($type,$topic);$duration=$detail['duration'];
+        $day=$this->local($date.'T00:00');$next=$day->modify('+1 day');
+        if($next->getTimestamp()<=time()||$day->getTimestamp()>time()+366*86400)throw new \InvalidArgumentException('Datum liegt außerhalb des Planungszeitraums.');
+        $policy=new BookingPolicy($this);$buffer=$policy->get($type)['buffer_minutes'];
+        $graph='Nicht zugeordnet – lokale Verfügbarkeit';
+        if($this->enabled('integrations')&&$this->graph&&$this->graph->mapped($advisor)){
+            try{$this->graph->warm($advisor,$day,$next);$graph='Outlook-Belegung geprüft';}
+            catch(\Throwable){return ['times'=>[],'duration'=>$duration,'buffer'=>$buffer,'graph'=>'Outlook derzeit nicht prüfbar','available'=>false];}
+        }
+        $times=[];
+        for($minute=0;$minute<1440;$minute+=15){
+            $time=sprintf('%02d:%02d',intdiv($minute,60),$minute%60);
+            try{$a=$this->local($date.'T'.$time);}catch(\InvalidArgumentException){continue;}
+            if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400)continue;
+            $b=$a->add(new \DateInterval('PT'.$duration.'M'));
+            if(!$policy->available($advisor,$a,$b,$buffer))continue;
+            if($contact)try{$this->assertContactAvailable($contact,$a,$b);}catch(\InvalidArgumentException){continue;}
+            $times[]=$time;
+        }
+        return ['times'=>$times,'duration'=>$duration,'buffer'=>$buffer,'graph'=>$graph,'available'=>true];
+    }
     /** Create the slot, booking, calendar identity and delivery jobs as one atomic operation. */
     public function planBooking(int $type,int $advisor,string $start,int $contact,string $email,string $name,?int $topic=null,?int $reminder=null):int {
         return $this->transaction(function()use($type,$advisor,$start,$contact,$email,$name,$topic,$reminder){
@@ -376,10 +408,9 @@ final class PortalStore {
                 if($old&&PrivacyRetention::placeholder($this,(int)$old['id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             }
             if($reminder!==null&&($reminder<0||$reminder>10080))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
-            $topicName=null;$duration=null;
-            if($topic!==null){$topicRow=$this->one('SELECT name,duration_minutes FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');$topicName=$topicRow['name'];$duration=$topicRow['duration_minutes']===null?null:(int)$topicRow['duration_minutes'];}
-            $slot=$this->insertSlot($type,$advisor,$this->local($start),$duration);
-            return $this->bookLocked($type,$slot,$email,$name,false,0,['topic_id'=>$topic,'topic_name'=>$topicName,'reminder_minutes'=>$reminder]);
+            $detail=$this->bookingTopic($type,$topic);
+            $slot=$this->insertSlot($type,$advisor,$this->local($start),$detail['duration']);
+            return $this->bookLocked($type,$slot,$email,$name,false,0,['topic_id'=>$topic,'topic_name'=>$detail['name'],'reminder_minutes'=>$reminder]);
         });
     }
     public function createSlot(int $type,int $advisor,string $start):int {

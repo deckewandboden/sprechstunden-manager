@@ -344,6 +344,18 @@ try {
         $ics=(new CalendarWorkspace($s))->export(PortalStore::positive($input($_GET,'calendar_export')));
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="termin.ics"');echo $ics;exit;
     }
+    if(!$post&&isset($_GET['booking_availability'])){
+        $controller->guard('bookings');
+        $s->requireRole('administrator','advisor');
+        header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store');
+        if(!PortalAuth::rate($db,'booking-availability:'.$s->actor(),90,60)){http_response_code(429);echo json_encode(['error'=>'Bitte kurz warten und erneut prüfen.']);exit;}
+        try{
+            $topic=$input($_GET,'topic');$contact=$input($_GET,'contact');
+            $result=$s->bookingAvailability(PortalStore::positive($input($_GET,'type')),PortalStore::positive($input($_GET,'advisor')),$input($_GET,'date'),$topic==='0'||$topic===''?null:PortalStore::positive($topic),$contact==='0'||$contact===''?0:PortalStore::positive($contact));
+            echo json_encode($result,JSON_THROW_ON_ERROR);
+        }catch(\InvalidArgumentException $e){http_response_code(422);echo json_encode(['error'=>$e->getMessage()],JSON_THROW_ON_ERROR);}
+        exit;
+    }
     if(!$post&&isset($_GET['question_detail'])){echo $controller->questionDetail(PortalStore::positive($input($_GET,'question_detail')));exit;}
     if($post&&$action==='privacy_export_contact'){
         $controller->guard('privacy');

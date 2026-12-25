@@ -185,11 +185,15 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   await d.locator('.r52-date-control input[type=text]').fill(f.date.split('-').reverse().join('.'));
   await d.locator('[name=time]').fill('15:00');
  };
- await fill();await d.getByRole('button',{name:'Speichern',exact:true}).click();
+ await fill();await d.locator('.booking-time-grid button[value="15:00"]').waitFor();await d.locator('.booking-time-grid button[value="15:00"]').click();
+ assert.equal(await d.locator('[name=time]').inputValue(),'15:00');assert.equal(await d.locator('.booking-time-grid button[value="15:00"]').getAttribute('aria-pressed'),'true');
+ await d.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=bookings$/);
  const row=page.locator('main tbody tr').filter({hasText:'workflow-contact@example.invalid'});await row.waitFor();assert.equal(await row.count(),1);
  assert.match(await row.innerText(),/KI im Unternehmen/);
  await page.getByRole('link',{name:'+ Termin buchen',exact:true}).click();d=page.locator('#booking-plan-dialog[open]');await d.waitFor();await fill();
+ await d.getByText('Gewähltes Zeitfenster nicht verfügbar.',{exact:true}).waitFor();
+ assert.equal(await d.locator('.booking-time-grid button[value="15:00"]').count(),0);
  await d.getByRole('button',{name:'Speichern',exact:true}).click();
  await d.locator('.plan-errors .notice.error').waitFor();
  assert.equal(await d.locator('[name=reminder]').inputValue(),'30');

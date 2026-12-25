@@ -99,7 +99,14 @@ ck(str_contains((new PortalController($guest))->publicPage($type),'48 Stunden Vo
 $c->act('topic_create',['name'=>'Direct booking topic','duration'=>'45']);$topic=(int)$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND name=?',[$org,'Direct booking topic'])['id'];
 ck((int)$s->one('SELECT duration_minutes FROM consultation_topics WHERE id=?',[$topic])['duration_minutes']===45,'topic default duration saved');
 denied(fn()=>$c->act('topic_update',['id'=>(string)$topic,'name'=>'Direct booking topic','duration'=>'0']),'invalid topic duration rejected');
+$available=$s->bookingAvailability($plain,$advisor,$date,$topic);
+ck($available['available']&&in_array('15:00',$available['times'],true)&&$available['duration']===45,'selectable time preview uses topic duration');
+denied(fn()=>$a->bookingAvailability($plain,$other,$date,$topic),'preview other advisor denied');
+denied(fn()=>$s->bookingAvailability($plain,$advisor,'2027-02-31',$topic),'preview invalid date rejected');
 $plan=$s->planBooking($plain,$advisor,$date.'T15:00',0,'direct-policy@example.invalid','Direct booking',$topic,30);
+$after=$s->bookingAvailability($plain,$advisor,$date,$topic);
+ck(!in_array('15:00',$after['times'],true)&&!in_array('15:30',$after['times'],true),'preview excludes booked topic duration');
+
 $booked=$s->one('SELECT b.contact_id,sl.status,sl.advisor_id,sl.starts_at,sl.ends_at FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.id=?',[$plan]);
 ck($booked['status']==='booked'&&(int)$booked['advisor_id']===$advisor,'direct booking creates reserved slot');
 ck(strtotime($booked['ends_at'].' UTC')-strtotime($booked['starts_at'].' UTC')===2700,'topic-specific duration overrides type duration');
@@ -118,6 +125,7 @@ $contact=(int)$booked['contact_id'];
 ck(count($a->bookingContacts($contact))===1&&count($make($other)->bookingContacts($contact))===0,'contact choices scoped to advisor');
 $counts=fn()=>array_map(fn($t)=>(int)$s->one('SELECT COUNT(*) n FROM '.$t)['n'],['consultation_slots','bookings','delivery_jobs','audit_events','contacts']);
 $before=$counts();
+ck(!in_array('15:00',$s->bookingAvailability($plain,$other,$date,null,$contact)['times'],true),'preview excludes contact overlap across advisors');
 denied(fn()=>$s->planBooking($plain,$other,$date.'T15:00',$contact,'',''),'direct plan prevents overlapping contact across advisors');
 ck($counts()===$before,'failed direct plan rolls back slot, jobs, audit and contact');
 denied(fn()=>$s->planBooking($plain,$other,$date.'T15:00',0,'invalid','CI'),'invalid e-mail rejected');
