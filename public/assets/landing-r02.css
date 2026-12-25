@@ -680,3 +680,13 @@ html[data-r02-palette=original][data-theme=light]:not([data-question-section-sty
    changed. The frame is also protected by form-action/script-src CSP. */
 html:root:root:root:root body.landing-page :is(.hero .btn,.ask .form-submit).preview-appearance:disabled{opacity:1!important;cursor:not-allowed!important}
 html:root:not([data-calendar-style=custom]) body.landing-page .hero .btn-secondary.preview-appearance:disabled{color:white;background:transparent;border-color:#ffffff60}
+
+/* R08.61 source: the flow container owns the vertical inset, not the copy.
+   Explicit per-page positioning and padding remain authoritative. */
+.landing-page .footer-inner{color:var(--footer-note-ink,var(--footer-ink))}
+.landing-page .footer-inner nav a{color:var(--footer-link-ink,var(--footer-ink))}
+@media(max-width:760px){
+ html[data-avatar-position=original][data-avatar-mobile=original][data-avatar-vertical=original]:not([data-adjust~="hero_padding"]) .landing-page .has-portrait .hero-inner{padding-block:24px 17px}
+ html[data-avatar-position=original][data-avatar-mobile=original][data-avatar-vertical=original]:not([data-adjust~="hero_padding"]) .landing-page .has-portrait .hero-content{padding-block:0}
+ html[data-footer-layout=split][data-footer-text-align=original][data-footer-links-align=original]:not([data-adjust~="footer_height"]) .landing-page .footer-inner{padding-block:21px}
+}

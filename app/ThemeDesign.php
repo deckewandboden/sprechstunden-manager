@@ -105,6 +105,8 @@ final class ThemeDesign {
         $bg=$d[$mode.'_background'];$panel=$d[$mode.'_panel'];$text=$d[$mode.'_text'];
         $header=match($d['header_surface']){'custom'=>$d['header_color'],'panel'=>$panel,default=>$d['secondary_color']};
         $footer=match($d['footer_surface']){'sidebar'=>$d['secondary_color'],'custom'=>$d['footer_color'],default=>$panel};
+        // Use the original R02 footer typography only for its unchanged light palette.
+        $originalFooter=$mode==='light'&&$d['primary_color']==='#014ba4'&&$d['secondary_color']==='#041b4a'&&$d['footer_surface']==='panel'&&$panel==='#ffffff'&&$text==='#081b35';
         $sideInk=self::ink($d['secondary_color'],'#ffffff');
         return [
             '--hero-end'=>self::heroColor($d['primary_color']),
@@ -121,6 +123,7 @@ final class ThemeDesign {
             '--button-color'=>$d['button_color'],'--button-ink'=>self::ink($d['button_color'],'#ffffff'),
             '--header-bg'=>$header,'--header-ink'=>self::ink($header,$text),
             '--footer-bg'=>$footer,'--footer-ink'=>self::ink($footer,$text),
+            '--footer-note-ink'=>self::ink($footer,$originalFooter?'#607186':$text),'--footer-link-ink'=>self::ink($footer,$originalFooter?'#355575':$text),
             '--portal-font'=>self::FONTS[$d['portal_font_family']],'--portal-base-size'=>$d['portal_font_size'].'px','--portal-heading-size'=>$d['portal_heading_size'].'px',
             '--theme-font'=>self::FONTS[$d['font_family']],'--base-size'=>$d['font_size'].'px','--heading-size'=>$d['heading_size'].'px',
             '--corner-radius'=>$d['corner_radius'].'px','--button-radius'=>$d['button_radius'].'px','--public-width'=>$d['public_width'].'px'

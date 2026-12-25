@@ -66,11 +66,15 @@ $design=ThemeDesign::validated($design);
 $originalPalette=ThemeDesign::palette(array_replace(ThemeDesign::DEFAULT,['font_family'=>'humanist','light_panel'=>'#ffffff','light_text'=>'#081b35','header_surface'=>'panel']),'light');
 ck($originalPalette['--header-ink']==='#081b35'&&$originalPalette['--footer-ink']==='#081b35','original header and footer use corporate text ink against white');
 ck($originalPalette['--theme-font']==='"Segoe UI", Aptos, Arial, sans-serif','original humanist font stack');
+$originalFooter=ThemeDesign::palette(array_replace(ThemeDesign::DEFAULT,['primary_color'=>'#014ba4','secondary_color'=>'#041b4a','light_panel'=>'#ffffff','light_text'=>'#081b35']),'light');
+ck($originalFooter['--footer-note-ink']==='#607186'&&$originalFooter['--footer-link-ink']==='#355575','original R02 footer text and links');
+$customFooter=ThemeDesign::palette(array_replace(ThemeDesign::DEFAULT,['primary_color'=>'#014ba4','secondary_color'=>'#041b4a','footer_surface'=>'custom','footer_color'=>'#050505']),'light');
+ck($customFooter['--footer-note-ink']===$customFooter['--footer-ink']&&$customFooter['--footer-link-ink']===$customFooter['--footer-ink'],'custom footer uses contrast-safe configured text');
 
 ck($design['primary_color']==='#f0e000','hex normalization');
 foreach(['light','dark'] as $mode){
     $p=ThemeDesign::palette($design,$mode);
-    foreach([['--text','--panel'],['--body-ink','--background'],['--muted','--panel'],['--link','--panel'],['--body-link','--background'],['--primary-ink','--primary'],['--sidebar-ink','--sidebar'],['--button-ink','--button-color'],['--header-ink','--header-bg'],['--footer-ink','--footer-bg']] as [$ink,$bg])
+    foreach([['--text','--panel'],['--body-ink','--background'],['--muted','--panel'],['--link','--panel'],['--body-link','--background'],['--primary-ink','--primary'],['--sidebar-ink','--sidebar'],['--button-ink','--button-color'],['--header-ink','--header-bg'],['--footer-ink','--footer-bg'],['--footer-note-ink','--footer-bg'],['--footer-link-ink','--footer-bg']] as [$ink,$bg])
         ck(ThemeDesign::contrast($p[$ink],$p[$bg])>=4.5,$mode.' readable '.$ink);
     ck(ThemeDesign::contrast($p['--hero-end'],'#ffffff')>=4.5,$mode.' readable hero');
     ck($p['--base-size']==='17px'&&$p['--heading-size']==='34px'&&$p['--public-width']==='1024px','layout values in '.$mode);
