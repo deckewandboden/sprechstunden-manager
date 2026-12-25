@@ -172,3 +172,9 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 
 ### R08.74as – Landingpage-Designer und Original-Komponenten
 - Aktiver Menüpunkt bleibt Landingpages auch beim Designeditor. Organisationsdesign übernehmen ist wie im Original eine neutrale Aktion, weiterhin mit eigener Sicherheitsabfrage; Löschaktionen bleiben rot. Originale Accordion-/Layout-Klassen eingebaut, Abstände und Überschriftfarben an Master übernommen.
+
+### R08.74at – Systemweiter Checkbox-Fix und Profilstatus
+- Visuell nachgewiesener Fehler im früheren Profilbildvergleich: ein verschachteltes Checkbox-Feld wurde auf 100 % Spaltenbreite gestreckt. Ausschluss von Checkboxen und Radios aus den generischen Textfeldregeln; normale Checkboxzeilen horizontal mit fester, quadratischer Kontrollgröße.
+- Profilstatus ist wieder das originalgetreue Auswahlfeld Entwurf/Veröffentlicht mit unveränderten Serverwerten 0/1; schreibgeschützte Kontodaten verwenden normale Schriftstärke. Browserprüfung des Statuswechsels und systemweite Geometrieprüfung sichtbarer Checkboxzeilen ergänzt.
+- Suchsymbolprüfung an die originale, sichtbare Symbolstruktur statt an die entfernte doppelte Pseudografik angepasst.
+- CI 51856493630 für Vorgänger R08.74as tatsächlich in Ausführung; die hier dokumentierten Änderungen sind noch nicht in diesem Lauf enthalten.

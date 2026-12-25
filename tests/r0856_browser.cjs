@@ -87,6 +87,12 @@ for(const scheme of ['light','dark']){
        if(innerWidth>=1366&&buttons.length>1&&Math.max(...buttons.map(b=>r(b).height))-Math.min(...buttons.map(b=>r(b).height))>t)out.push('desktop action heights inconsistent');
        if(innerWidth>=1366&&buttons.length&&Math.abs(Math.max(...buttons.map(b=>r(b).right))-(c.right-parseFloat(getComputedStyle(cell).paddingRight)))>t)out.push('desktop action group not right aligned');
      }
+     for(const checkbox of document.querySelectorAll('.workspace :is(.theme-field-grid,.form)>label.check>input[type=checkbox]')){
+       if(!visible(checkbox))continue;
+       const q=r(checkbox),label=checkbox.parentElement,l=r(label);
+       if(q.width>22||q.height>22||q.width<12||q.height<12||Math.abs(q.width-q.height)>t)out.push('checkbox geometry invalid: '+label.textContent.trim());
+       if(getComputedStyle(label).flexDirection!=='row'||q.left<l.left-t||q.bottom>l.bottom+t)out.push('checkbox row invalid: '+label.textContent.trim());
+     }
      for(const p of document.querySelectorAll('.table-filter-fields,.table-tools')){
       const q=r(p);
       for(const field of p.querySelectorAll('input:not([type=hidden]),select'))if(visible(field)){const f=r(field);if(f.left<q.left-t||f.right>q.right+t)out.push('filter outside grid');}
@@ -125,7 +131,8 @@ await check('Reference controls and mobile table actions remain visible and keyb
  const header=scroll.locator('thead th').first();
  const box=await header.boundingBox(); assert(box.height>=38&&box.height<=49,'reference table header: '+box.height);
  const search=page.locator('.table-search-field').first();
- assert(await search.evaluate(e=>parseFloat(getComputedStyle(e,'::before').borderTopWidth)>0));
+ assert(await search.locator('span[aria-hidden=true]').isVisible(),'reference search icon is visible');
+ assert.equal(await search.evaluate(e=>getComputedStyle(e,'::before').content),'none','no duplicate search glyph');
  const select=page.locator('.table-tools select').first();
  assert.notEqual(await select.evaluate(e=>getComputedStyle(e).backgroundImage),'none');
  await page.setViewportSize({width:390,height:844});
@@ -534,7 +541,8 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  const edit=page.locator('form:has(input[name=action][value=profile])');
  await edit.locator('[name=function]').fill('Coach');
- await edit.locator('[name=published]').check();
+ assert.equal(await edit.locator('select[name=published]').inputValue(),'0');
+ await edit.locator('select[name=published]').selectOption('1');
  await edit.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.goto(base+'?page=profiles');
  assert(await row.getByText('Coach',{exact:true}).isVisible());

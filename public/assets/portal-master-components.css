@@ -45,3 +45,13 @@ html[data-portal-palette] .app-shell .workspace .dn-element-section{display:grid
 html[data-portal-palette] .app-shell .workspace .dn-element-section h3{margin:0 0 3px!important;font-size:12px!important;font-weight:650;color:var(--ref-muted)}
 html[data-portal-palette] .app-shell .workspace .dn-element-accordion summary{min-height:39px!important;padding:10px 12px!important}
 html[data-portal-palette] .app-shell .workspace .dn-element-accordion{margin-bottom:7px!important}
+
+/* Checkbox rows must not inherit the fluid text field width or column layout.
+ * The old theme-field-grid selectors stretched checkbox controls to 100%. */
+html[data-portal-palette] .app-shell .workspace :is(.theme-field-grid,.form)>label.check{
+ display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;
+}
+html[data-portal-palette] .app-shell .workspace :is(.theme-field-grid,.form)>label.check>input[type=checkbox]{
+ width:18px;min-width:18px;max-width:18px;height:18px;min-height:18px;max-height:18px;flex:0 0 18px;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace .profile-section input[readonly]{font-weight:400}
