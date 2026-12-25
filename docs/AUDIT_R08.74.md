@@ -46,3 +46,8 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - Themenzuordnung in Terminliste, Kalender, ICS, Graph-Titel, Mail und Auswertung; verwendete Themen sind vor Löschung geschützt. CSV und Themenfilter berücksichtigen neue Beziehungen.
 - Zwei separat deduplizierte Erinnerungsaufträge (Berater/Teilnehmer) für direkt geplante Beratungen, bei Terminänderung neu berechnet, bei Absage aufgehoben. Kein Versand an echte Empfänger in CI. Historischer Beraterempfänger wird nicht aus der aktuellen Zuordnung als tatsächliches Versandziel abgeleitet.
 - CI-Abnahme noch offen; bestehende öffentliche Buchungen nutzen weiter ihre bisherige Erinnerungslogik, bis diese Erweiterung separat freigegeben ist. Graph-/SMTP-Livefreigabe bleibt offen.
+
+### R08.74v – Terminbearbeitung im Kalender und in der Liste
+- R08.74t: CI 51844303355, sieben technische Jobs bestanden, exakte Freigabe nicht bestanden. R08.74u: CI 51844788889, sechs technische Jobs bestanden; Upgrade-HTTP-Test erwartete fälschlich 13 statt 14 Migrationen nach Einführung von 033. Prüferwartung korrigiert, erneuter Upgrade-Test erforderlich.
+- Klick auf Termin öffnet modale Detailbearbeitung im aktuellen Arbeitsbereich; gezielter Datensatzabruf mit Mandanten- und Beraterscope statt Durchsuchen der ersten 500 Termine. Rückkehr zum Kalender mit ursprünglicher Woche und Beraterfilter nach Änderung/Absage. Teams-Link nur bei tatsächlich gespeicherter Freigabe, Status und Versandaufträge aus der Datenbank.
+- Ergänzte Funktionstests: direkter Buchungsdialog, Doppelbuchung und Rückabwicklung, Themen-/Erinnerungswahl, Kalenderdialog, Absage und fremder Beraterzugriff. Erneute CI-/Designfreigabe erforderlich.

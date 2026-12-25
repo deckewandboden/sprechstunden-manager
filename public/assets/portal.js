@@ -418,6 +418,12 @@ document.querySelector?.('.auth-theme-toggle')?.addEventListener('click',()=>{
  root.dataset.theme=dark?'light':'dark';
 });
 
+// Existing appointments open in the same modal shell, including from the calendar.
+document.addEventListener('DOMContentLoaded',()=>{
+ const dialog=document.querySelector('#booking-record-dialog');if(!dialog)return;
+ const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);
+ dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href=dialog.dataset.return;});
+});
 // Direct booking uses the reference modal; new-contact fields are only required for manual entry.
 document.addEventListener('DOMContentLoaded',()=>{
  const dialog=document.querySelector('#booking-plan-dialog');if(!dialog)return;

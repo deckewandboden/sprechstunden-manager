@@ -639,3 +639,12 @@ html[data-portal-palette] .workspace .booking-plan-dialog .booking-policy-note {
  html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form,
  html[data-portal-palette] .workspace .booking-plan-dialog .booking-new-contact {grid-template-columns:minmax(0,1fr)}
 }
+
+html[data-portal-palette] .workspace .booking-summary {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+html[data-portal-palette] .workspace .booking-summary>div {padding:10px 12px;border:1px solid var(--ref-line);border-radius:8px;min-width:0}
+html[data-portal-palette] .workspace .booking-summary dt {font-size:12px;color:var(--ref-muted);margin:0 0 6px}
+html[data-portal-palette] .workspace .booking-summary dd {margin:0;font-weight:600;overflow-wrap:anywhere}
+html[data-portal-palette] .workspace .booking-detail-section {padding:12px;border:1px solid var(--ref-line);border-radius:8px;margin:12px 0}
+html[data-portal-palette] .workspace .booking-detail-section h3 {margin:0 0 12px}
+html[data-portal-palette] .workspace .booking-record-dialog .session-plan-body>.actions {display:flex;justify-content:flex-end;margin:12px 0 0}
+@media(max-width:600px){html[data-portal-palette] .workspace .booking-summary{grid-template-columns:minmax(0,1fr)}}

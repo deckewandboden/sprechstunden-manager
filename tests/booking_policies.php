@@ -125,6 +125,11 @@ $newstart=$s->one('SELECT starts_at FROM consultation_slots WHERE id=?',[$newslo
 $jobs=$s->rows("SELECT due_at FROM delivery_jobs WHERE booking_id=? AND kind IN ('reminder','advisor_reminder')",[$plan]);
 ck(count($jobs)===2&&$jobs[0]['due_at']===$jobs[1]['due_at']&&$jobs[0]['due_at']===gmdate('Y-m-d H:i:s',strtotime($newstart.' UTC')-1800),'reschedule retains explicit reminder for both');
 ck(str_contains((new CalendarWorkspace($s))->export($newslot),'Direct booking topic'),'calendar export uses selected topic');
+$detailHtml=$c->page('bookings','',false,['edit'=>(string)$newslot]);ck(str_contains($detailHtml,'id="booking-record-dialog"')&&str_contains($detailHtml,'Terminerinnerung (Berater)'),'record detail dialog has real reminder jobs');
+$calendarHtml=$c->page('calendar','',false,['week'=>$date,'advisor_filter'=>(string)$advisor,'booking'=>(string)$newslot]);
+ck(str_contains($calendarHtml,'id="booking-record-dialog"')&&str_contains($calendarHtml,'return_booking_calendar'),'calendar opens scoped appointment dialog in same workspace');
+denied(fn()=>(new PortalController($make($other)))->page('bookings','',false,['edit'=>(string)$newslot]),'foreign booking detail denied');
+
 $f=['from'=>$date,'until'=>$date,'topic_filter'=>(string)$topic];
 $report=(new SprechstundenManager\Reporting($s))->data($f);
 ck($report['appointments']['total']['bookings']===1&&$report['appointments']['topics'][0]['name']==='Direct booking topic','appointment statistics filter by selected topic');
