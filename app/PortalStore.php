@@ -278,6 +278,9 @@ final class PortalStore {
         $own=$this->rows('SELECT weekday,start_time,end_time FROM working_hours WHERE organization_id=? AND advisor_id=? ORDER BY weekday,start_time',[$this->org,$advisor]);
         if($own)return $own;
         $standard=$this->organizationHours();if($standard===null)return [];
+        return self::windowsFromWeek($standard);
+    }
+    private static function windowsFromWeek(array $standard):array {
         $out=[];$minute=static fn($time)=>(int)substr($time,0,2)*60+(int)substr($time,3,2);
         $clock=static fn($m)=>sprintf('%02d:%02d',intdiv($m,60),$m%60);
         foreach(self::validatedOrganizationHours($standard) as $day=>$r){
@@ -288,6 +291,56 @@ final class PortalStore {
             if($pauseEnd<$b)$out[]=['weekday'=>$day,'start_time'=>$clock($pauseEnd),'end_time'=>$r['end']];
         }
         return $out;
+    }
+    public function hoursProfileScope(int $advisor):void {
+        $this->requireRole('administrator','advisor');$this->requireModule('calendar');
+        if(!$this->role('administrator')&&$advisor!==$this->actor())throw new PortalDenied('Nur eigene Vorgänge.');
+        if(!OpenConsultation::host($this,$advisor,false)&&!($this->role('administrator')&&$this->hasIndividualHours($advisor)))throw new \InvalidArgumentException('Berater nicht verfügbar.');
+    }
+    public function hoursProfile(int $advisor):array {
+        $this->hoursProfileScope($advisor);
+        return $this->rows('SELECT id,weekday,start_time,end_time FROM working_hours WHERE organization_id=? AND advisor_id=? ORDER BY weekday,start_time,id',[$this->org,$advisor]);
+    }
+    public static function hoursProfileDigest(array $rows):string {
+        return hash('sha256',json_encode($rows,JSON_THROW_ON_ERROR));
+    }
+    /** Replace a weekly profile atomically; retain unchanged window IDs. */
+    public function saveHoursProfile(int $advisor,string $mode,array $days,array $extras,string $expected):void {
+        $this->hoursProfileScope($advisor);
+        if(!in_array($mode,['standard','individual'],true))throw new \InvalidArgumentException('Ungültige Arbeitszeitregel.');
+        $windows=$mode==='individual'?self::windowsFromWeek($days):[];
+        if($mode==='individual'){
+            if(count($extras)>64)throw new \InvalidArgumentException('Zu viele zusätzliche Arbeitszeitfenster.');
+            foreach($extras as $r){
+                if(!is_array($r)||!isset($r['weekday'],$r['start_time'],$r['end_time'])||!in_array((string)$r['weekday'],array_map('strval',range(1,7)),true)||!is_string($r['start_time'])||!is_string($r['end_time'])||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$r['start_time'])||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$r['end_time'])||$r['start_time']>=$r['end_time'])throw new \InvalidArgumentException('Ungültiges zusätzliches Arbeitszeitfenster.');
+                $windows[]=$r;
+            }
+            if(!$windows)throw new \InvalidArgumentException('Mindestens ein Arbeitstag erforderlich.');
+        }
+        usort($windows,static fn($a,$b)=>[(int)$a['weekday'],$a['start_time']]<=>[(int)$b['weekday'],$b['start_time']]);
+        $previous=null;
+        foreach($windows as $r){
+            if($previous&&(int)$previous['weekday']===(int)$r['weekday']&&$previous['end_time']>$r['start_time'])throw new \InvalidArgumentException('Arbeitszeiten überlappen.');
+            $previous=$r;
+        }
+        $this->transaction(function()use($advisor,$windows,$expected){
+            $old=$this->hoursProfile($advisor);
+            if(!hash_equals(self::hoursProfileDigest($old),$expected))throw new \InvalidArgumentException('Das Arbeitszeitprofil wurde zwischenzeitlich geändert. Bitte neu laden.');
+            $key=static fn($r)=>(int)$r['weekday'].'/'.substr($r['start_time'],0,5).'/'.substr($r['end_time'],0,5);
+            $remaining=[];foreach($windows as $r)$remaining[$key($r)]=$r;
+            foreach($old as $r){
+                $k=$key($r);
+                if(isset($remaining[$k])){unset($remaining[$k]);continue;}
+                $this->run('DELETE FROM working_hours WHERE organization_id=? AND id=?',[$this->org,$r['id']]);
+                $this->audit('hours.removed','working_hours',(int)$r['id']);
+            }
+            foreach($remaining as $r){
+                $this->run('INSERT INTO working_hours(organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,?,?,?)',[$this->org,$advisor,$r['weekday'],$r['start_time'],$r['end_time']]);
+                $this->audit('hours.created','working_hours',$this->id());
+            }
+            $this->validateEffectiveHours($advisor);
+            $this->audit('hours.profile_updated','user',$advisor);
+        });
     }
     public function saveOrganizationHours(array $days):void {
         $this->requireRole('administrator');$this->requireModule('calendar');$days=self::validatedOrganizationHours($days);
@@ -302,6 +355,7 @@ final class PortalStore {
     private function validateEffectiveHours(int $advisor):void {
         foreach($this->rows("SELECT sl.starts_at,sl.ends_at,COALESCE(b.minutes,0) buffer FROM consultation_slots sl LEFT JOIN slot_buffers b ON b.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(b.minutes,0) MINUTE)>UTC_TIMESTAMP()",[$this->org,$advisor]) as $r)
             if(!$this->withinWorkingHours($advisor,self::fromUtc($r['starts_at']),BookingPolicy::bufferedEnd(self::fromUtc($r['ends_at']),(int)$r['buffer'])))throw new \InvalidArgumentException('Arbeitszeiten kollidieren mit bestehenden Beratungsterminen. Bitte zuerst die Termine bearbeiten.');
+        if(!$this->hasWorkingHours($advisor))return;
         foreach($this->rows("SELECT o.starts_at,o.ends_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP()",[$this->org,$advisor]) as $r)
             if(!$this->withinWorkingHours($advisor,self::fromUtc($r['starts_at']),self::fromUtc($r['ends_at'])))throw new \InvalidArgumentException('Arbeitszeiten kollidieren mit bestehenden Sprechstunden. Bitte zuerst die Termine bearbeiten.');
     }
@@ -386,10 +440,10 @@ final class PortalStore {
     }
     public function display(string $s):string {return self::fromUtc($s)->setTimezone(CalendarRules::timezone($this->organization()['timezone']))->format('d.m.Y H:i');}
     public function addHours(int $advisor,int $weekday,string $start,string $end,int $edit=0):int {
-        $this->requireModule('calendar');$this->advisorScope($advisor);
+        $this->requireModule('calendar');$this->hoursProfileScope($advisor);
         if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$start)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$end)||$start>=$end)throw new \InvalidArgumentException('Ungültiges Arbeitszeitfenster.');
         return $this->transaction(function()use($advisor,$weekday,$start,$end,$edit){
-            $this->requireModule('calendar');$this->advisorScope($advisor);
+            $this->requireModule('calendar');$this->hoursProfileScope($advisor);
             $old=$edit?($this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=? AND advisor_id=?',[$this->org,$edit,$advisor])??throw new \InvalidArgumentException('Arbeitszeit fehlt oder falscher Berater.')):null;
             if($this->one('SELECT id FROM working_hours WHERE advisor_id=? AND weekday=? AND start_time<? AND end_time>? AND id<>?',[$advisor,$weekday,$end,$start,$edit]))throw new \InvalidArgumentException('Arbeitszeiten überlappen.');
             if($old){
@@ -407,7 +461,7 @@ final class PortalStore {
         $this->transaction(function()use($id){
             $this->requireModule('calendar');
             $r=$this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Arbeitszeit fehlt.');
-            if(!$this->role('administrator'))$this->advisorScope((int)$r['advisor_id']);
+            $this->hoursProfileScope((int)$r['advisor_id']);
             $this->run('DELETE FROM working_hours WHERE id=?',[$id]);
             if($this->organizationHours()!==null)$this->validateEffectiveHours((int)$r['advisor_id']);else $this->validateHoursChange($r);
             $this->audit('hours.removed','working_hours',$id);

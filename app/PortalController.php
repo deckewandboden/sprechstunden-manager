@@ -128,6 +128,7 @@ final class PortalController {
         if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button secondary-button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action" href="?page=sessions&amp;edit=new">+ Sprechstunde planen</a>':'');
         if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){
             $headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit anlegen')).'</a>';
+            if(in_array($p,['hours','my_hours'],true))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=profile-new">+ Arbeitszeitprofil</a>';
             if($p==='organization_calendar')$headingActions='';
         }
         if(($p==='contacts'&&isset($filters['contact']))||(!empty($filters['edit'])&&!($p==='bookings'&&($filters['edit']==='plan'||ctype_digit((string)$filters['edit']))))||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button secondary-button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
@@ -409,33 +410,79 @@ final class PortalController {
         if($holidays&&isset($filters['year'])&&is_string($filters['year'])&&preg_match('/^\d{4}$/D',$filters['year']))$return['return_year']=$filters['year'];
         if($hours){
             $rows=$s->rows('SELECT h.*,COALESCE(p.public_name,u.email) name FROM working_hours h JOIN users u ON u.id=h.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE h.organization_id=?'.($personal?' AND h.advisor_id=?':'').' ORDER BY name,weekday,start_time',$personal?[$s->org,$s->actor()]:[$s->org]);
+            $hosts=OpenConsultation::hosts($s);
+            if($personal)$hosts=array_intersect_key($hosts,[$s->actor()=>true]);
+            $grouped=[];foreach($rows as $r){$id=(int)$r['advisor_id'];$hosts[$id]??=$r['name'];$grouped[$id][]=$r;}
+            if(str_starts_with($edit,'profile-')){
+                $new=$edit==='profile-new';$id=$new?0:PortalStore::positive(substr($edit,8));
+                if(!$new&&!isset($hosts[$id]))throw new \InvalidArgumentException('Arbeitszeitprofil fehlt.');
+                $choices=$new?array_diff_key($hosts,$grouped):[$id=>$hosts[$id]];
+                if(!$choices)return V::panel('Arbeitszeitprofil anlegen','<p>Alle Berater haben bereits ein individuelles Profil. Bestehende Profile können in der Übersicht bearbeitet werden.</p><a class="button" href="?page='.$page.'">Zurück zur Übersicht</a>');
+                $old=$new?[]:$s->hoursProfile($id);$standard=$s->organizationHours();$week=[];$extra=[];
+                foreach($days as $d=>$name)$week[$d]=$old?['active'=>false,'start'=>'09:00','end'=>'17:00','pause'=>0]:($standard[$d]??['active'=>$d<=5,'start'=>'09:00','end'=>'17:00','pause'=>0]);
+                foreach($old as $r){
+                    $d=(int)$r['weekday'];$a=substr($r['start_time'],0,5);$b=substr($r['end_time'],0,5);
+                    if(!$week[$d]['active'])$week[$d]=['active'=>true,'start'=>$a,'end'=>$b,'pause'=>0];
+                    else $extra[]=['weekday'=>$d,'start_time'=>$a,'end_time'=>$b];
+                }
+                $draft=$filters['profile_draft']??[];
+                if(is_array($draft)&&$draft&&isset($draft['mode'])){
+                    foreach($days as $d=>$name){
+                        $week[$d]['active']=($draft['work_active_'.$d]??'')==='1';
+                        foreach(['start','end','pause'] as $k)if(isset($draft['work_'.$k.'_'.$d])&&is_string($draft['work_'.$k.'_'.$d])&&strlen($draft['work_'.$k.'_'.$d])<20)$week[$d][$k]=$draft['work_'.$k.'_'.$d];
+                    }
+                }
+                $mode=$draft['mode']??($new||$old?'individual':'standard');
+                $fields=V::select('advisor','Berater',$choices,$draft['advisor']??$id).V::select('mode','Arbeitszeitregel',['standard'=>'Organisationsstandard verwenden','individual'=>'Individuelle Arbeitszeiten'],$mode);
+                $fields.=$this->weekFields($days,$week);
+                if($extra){
+                    $fields.='<fieldset><legend>Weitere Zeitfenster (bestehende individuelle Zeiten)</legend>';
+                    foreach($extra as $n=>$r){
+                        if(is_array($draft['extra']??null)&&isset($draft['extra'][$n])&&is_array($draft['extra'][$n]))$r=array_intersect_key($draft['extra'][$n],$r)+$r;
+                        $fields.='<div class="organization-hours-row">'.V::select('extra['.$n.'][weekday]','Wochentag',$days,(string)$r['weekday']).V::field('extra['.$n.'][start_time]','Beginn',(string)$r['start_time'],'time').V::field('extra['.$n.'][end_time]','Ende',(string)$r['end_time'],'time').'</div>';
+                    }
+                    $fields.='</fieldset>';
+                }
+                $fields.='<p class="muted">Individuelle Zeiten ersetzen die Organisationsvorgabe vollständig. Beim Wechsel zum Organisationsstandard werden individuelle Zeitfenster zurückgesetzt. Änderungen werden gegen bestehende Termine geprüft.</p>';
+                $form=V::editorForm($page,'hours_profile_save',$fields,'Speichern',$return+['profile_edit'=>$edit,'extra_count'=>count($extra),'expected'=>is_string($draft['expected']??null)?$draft['expected']:PortalStore::hoursProfileDigest($old)]);
+                return V::panel($new?'Arbeitszeitprofil anlegen':'Arbeitszeitprofil bearbeiten',str_replace('class="form"','class="form hours-profile-form"',$form));
+            }
+            if(str_starts_with($edit,'windows-')){
+                $id=PortalStore::positive(substr($edit,8));if(!isset($hosts[$id]))throw new \InvalidArgumentException('Arbeitszeitprofil fehlt.');
+                $s->hoursProfileScope($id);
+                return V::panel('Zeitfenster · '.$hosts[$id],V::table(['Tag','Beginn','Ende','Aktionen'],array_map(fn($r)=>[$days[$r['weekday']],V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5)),V::form('hours_remove','','Löschen',$return+['id'=>$r['id'],'return_hours_advisor'=>$id],true).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'&amp;hours_advisor='.$id.'">Bearbeiten</a>'],$grouped[$id]??[])),'<a class="button primary-action" href="?page='.$page.'&amp;edit=new&amp;hours_advisor='.$id.'">+ Zeitfenster</a>');
+            }
             if($edit!==''){
                 $r=$edit==='new'?null:($rows[array_search(PortalStore::positive($edit),array_map('intval',array_column($rows,'id')),true)]??null);
                 if($edit!=='new'&&(!$r||(int)$r['id']!==PortalStore::positive($edit)))throw new \InvalidArgumentException('Arbeitszeit fehlt.');
-                return V::panel($r?'Arbeitszeit bearbeiten':'Arbeitszeit anlegen',V::editorForm($page,'hours_add',V::select('advisor','Berater',$r?[(int)$r['advisor_id']=>$r['name']]:$adv,$r['advisor_id']??'').V::select('weekday','Wochentag',$days,$r['weekday']??1).V::field('start','Beginn',substr($r['start_time']??'09:00',0,5),'time').V::field('end','Ende',substr($r['end_time']??'17:00',0,5),'time'),'Speichern',$return+['id'=>$r['id']??0]));
+                $windowAdvisor=isset($filters['hours_advisor'])?PortalStore::positive($filters['hours_advisor']):0;
+                if($windowAdvisor){if(!isset($hosts[$windowAdvisor])||($r&&(int)$r['advisor_id']!==$windowAdvisor))throw new \InvalidArgumentException('Arbeitszeitprofil fehlt.');$return['return_hours_advisor']=$windowAdvisor;}
+                return V::panel($r?'Arbeitszeit bearbeiten':'Arbeitszeit anlegen',V::editorForm($page,'hours_add',V::select('advisor','Berater',$r?[(int)$r['advisor_id']=>$r['name']]:($windowAdvisor?[$windowAdvisor=>$hosts[$windowAdvisor]]:$hosts),$r['advisor_id']??$windowAdvisor).V::select('weekday','Wochentag',$days,$r['weekday']??1).V::field('start','Beginn',substr($r['start_time']??'09:00',0,5),'time').V::field('end','Ende',substr($r['end_time']??'17:00',0,5),'time'),'Speichern',$return+['id'=>$r['id']??0]));
             }
             $standard=$s->organizationHours();$standardPanel='';
             if(!$personal){
-                $fields='<fieldset class="organization-hours-grid"><legend>Arbeitstage und Zeiten</legend><div class="organization-hours-header" aria-hidden="true"><span>Wochentag</span><span>Beginn</span><span>Ende</span><span>Pause (Min.)</span></div>';
-                foreach($days as $day=>$name){
+                $week=[];foreach($days as $day=>$name){
                     $r=$standard[$day]??['active'=>$day<=5,'start'=>'09:00','end'=>'17:00','pause'=>0];
                     if(is_array($filters['hours_draft']??null)){$draft=$filters['hours_draft'];$r['active']=($draft['work_active_'.$day]??null)==='1';foreach(['start','end','pause'] as $key){$value=$draft['work_'.$key.'_'.$day]??null;if(is_string($value)&&strlen($value)<=20)$r[$key]=$value;}}
-                    $fields.='<div class="organization-hours-row"><label class="organization-hours-day"><input type="checkbox" name="work_active_'.$day.'" value="1"'.($r['active']?' checked':'').'> '.V::e($name).'</label>'
-                        .'<label><span class="sr-only">Beginn '.V::e($name).'</span><input type="time" name="work_start_'.$day.'" value="'.V::e($r['start']).'" required></label>'
-                        .'<label><span class="sr-only">Ende '.V::e($name).'</span><input type="time" name="work_end_'.$day.'" value="'.V::e($r['end']).'" required></label>'
-                        .'<label><span class="sr-only">Pause '.V::e($name).'</span><input type="number" min="0" max="480" name="work_pause_'.$day.'" value="'.(int)$r['pause'].'" required></label></div>';
+                    $week[$day]=$r;
                 }
-                $fields.='</fieldset><p class="muted">'.($standard===null?'Noch keine Organisationsvorgabe gespeichert. Die dargestellten Werte werden erst beim Speichern wirksam. ':'').'Die Pause liegt mittig im Arbeitszeitfenster. Individuelle Arbeitszeiten ersetzen die Organisationsvorgabe vollständig.</p>';
+                $fields=$this->weekFields($days,$week).'<p class="muted">'.($standard===null?'Noch keine Organisationsvorgabe gespeichert. Die dargestellten Werte werden erst beim Speichern wirksam. ':'').'Die Pause liegt mittig im Arbeitszeitfenster. Individuelle Arbeitszeiten ersetzen die Organisationsvorgabe vollständig.</p>';
                 $form=str_replace('<form method="post" class="form">','<form method="post" class="form organization-hours-form">',V::form('hours_org_save',$fields,'Arbeitszeiten speichern'));
                 $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
                 $standardPanel=V::panel('Wochenarbeitszeiten der Organisation',$form,'','Benutzer ohne individuelles Profil übernehmen diese Vorgabe.');
-            }elseif(!$rows){
-                if($standard!==null){
-                    $effective=$s->effectiveWorkingHours($s->actor());$values=array_map(fn($r)=>[V::e($days[$r['weekday']]),V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5))],$effective);
-                    $standardPanel=V::panel('Arbeitszeitregel: Organisationsvorgabe',V::table(['Wochentag','Beginn','Ende'],$values),'','Individuelle Arbeitszeitfenster können über die Schaltfläche angelegt werden.');
-                }else $standardPanel='<p class="notice">Keine persönlichen Arbeitszeiten und keine Organisationsvorgabe eingerichtet.</p>';
             }
-            return $standardPanel.$this->list('Arbeitszeitfenster',['Berater','Tag','Beginn','Ende','Aktionen'],array_map(fn($r)=>[V::e($r['name']),$days[$r['weekday']],V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5)),V::form('hours_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows));
+            $records=[];
+            foreach($hosts as $id=>$name){
+                $own=$grouped[$id]??[];$effective=$s->effectiveWorkingHours((int)$id);
+                $workdays=[];$times=[];
+                foreach($effective as $r){$day=(int)$r['weekday'];$workdays[$day]=mb_substr($days[$day],0,2);$times[$day][]=substr($r['start_time'],0,5).'–'.substr($r['end_time'],0,5);}
+                $display=[];foreach($times as $day=>$windows)$display[]=$workdays[$day].': '.implode(', ',$windows);
+                $actions=$own?V::form('hours_profile_delete','','Löschen',$return+['advisor'=>$id,'expected'=>PortalStore::hoursProfileDigest($s->hoursProfile((int)$id))],true,'Individuelles Arbeitszeitprofil löschen und Organisationsstandard übernehmen?'):'';
+                $actions.='<a class="button" href="?page='.$page.'&amp;edit=profile-'.$id.'">Bearbeiten</a>';
+                if($own)$actions.='<a class="button" href="?page='.$page.'&amp;edit=windows-'.$id.'">Zeitfenster</a>';
+                $records[]=[V::e($name),V::e($own?'Individuell':($standard!==null?'Organisationsstandard':'Nicht eingerichtet')),V::e(implode(', ',$workdays)?:'–'),V::e(implode(' · ',$display)?:'–'),$actions];
+            }
+            return $standardPanel.$this->list('Arbeitszeitprofile',['Berater','Arbeitszeitregel','Arbeitstage','Arbeitszeit','Aktionen'],$records);
         }
         if($holidays&&($edit===''||str_starts_with($edit,'period-')))return $this->organizationCalendar($filters,$edit);
         $scope=$holidays?" AND b.kind='holiday'":" AND b.kind<>'holiday'";
@@ -453,6 +500,17 @@ final class PortalController {
             return V::panel(($r?'Bearbeiten: ':'Anlegen: ').($holidays?'Feiertag':'Abwesenheit / Sperrzeit'),V::editorForm($page,'block_add',V::select('advisor','Geltungsbereich',$advisors,$r['advisor_id']??0).V::select('kind','Art',$choices,$r['kind']??($holidays?'holiday':'absence')).V::field('start','Beginn',$local($r['starts_at']??null),'datetime-local').V::field('end','Ende',$local($r['ends_at']??null),'datetime-local').V::field('label','Bezeichnung',$r['label']??''),'Speichern',$return+['id'=>$r['id']??0]));
         }
         return $this->list($holidays?'Feiertage':'Abwesenheiten und Sperrzeiten',['Geltung','Beginn','Ende','Art','Bezeichnung','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($kinds[$r['kind']]??$r['kind']),V::e($r['label']),V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows));
+    }
+    private function weekFields(array $days,array $week):string {
+        $fields='<fieldset class="organization-hours-grid"><legend>Arbeitstage und Zeiten</legend><div class="organization-hours-header" aria-hidden="true"><span>Wochentag</span><span>Beginn</span><span>Ende</span><span>Pause (Min.)</span></div>';
+        foreach($days as $day=>$name){
+            $r=$week[$day];
+            $fields.='<div class="organization-hours-row"><label class="organization-hours-day"><input type="checkbox" name="work_active_'.$day.'" value="1"'.($r['active']?' checked':'').'> '.V::e($name).'</label>'
+                .'<label><span class="sr-only">Beginn '.V::e($name).'</span><input type="time" name="work_start_'.$day.'" value="'.V::e($r['start']).'" required></label>'
+                .'<label><span class="sr-only">Ende '.V::e($name).'</span><input type="time" name="work_end_'.$day.'" value="'.V::e($r['end']).'" required></label>'
+                .'<label><span class="sr-only">Pause '.V::e($name).'</span><input type="number" min="0" max="480" name="work_pause_'.$day.'" value="'.(int)$r['pause'].'" required></label></div>';
+        }
+        return $fields.'</fieldset>';
     }
     private function organizationCalendar(array $filters,string $edit):string {
         $s=$this->s;$zone=CalendarRules::timezone($s->organization()['timezone']);
@@ -483,7 +541,7 @@ final class PortalController {
         $form=str_replace('<form method="post" class="form">','<form method="post" class="form calendar-policy-form">',V::form('calendar_policy_save',$cards,'Regeln speichern',$return));
         $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
         $h=V::panel('Kalenderregeln',$form);
-        $h.=V::panel('Kalenderjahr','<form method="get" class="form calendar-year-form"><input type="hidden" name="page" value="organization_calendar"><label>Jahr<input name="year" type="number" min="2000" max="2100" value="'.V::e($year).'" required></label><button>Jahr anzeigen</button></form><p class="muted">Region: '.V::e(Organization::settings($s->db,$s->org)['company_region']??'Nicht eingerichtet').'. Manuell gepflegte Daten. Keine amtliche automatische Synchronisation eingerichtet.</p>','<a class="button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=import">Feiertage importieren</a>');
+        $h.=V::panel('Kalenderjahr','<form method="get" class="calendar-year-form"><input type="hidden" name="page" value="organization_calendar"><label>Jahr<input name="year" type="number" min="2000" max="2100" value="'.V::e($year).'" required></label><button>Jahr anzeigen</button></form><p class="muted">Region: '.V::e(Organization::settings($s->db,$s->org)['company_region']??'Nicht eingerichtet').'. Manuell gepflegte Daten. Keine amtliche automatische Synchronisation eingerichtet.</p>','<a class="button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=import">Feiertage importieren</a>');
         $rows=$s->rows("SELECT * FROM calendar_blocks WHERE organization_id=? AND kind='holiday' AND starts_at<? AND ends_at>? ORDER BY starts_at,id",[$s->org,PortalStore::utc($until),PortalStore::utc($from)]);
         $days=[1=>'Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
         $h.=V::panel('Feiertage',V::table(['Datum','Wochentag','Bezeichnung','Herkunft','Aktionen'],array_map(fn($r)=>[V::e($local($r['starts_at'])->format('d.m.Y')),V::e($days[(int)$local($r['starts_at'])->format('N')]),V::e($r['label']),'Manuell',V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows)),'<a class="button primary-action" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=new">+ Feiertag</a>');
@@ -498,7 +556,7 @@ final class PortalController {
     }
     public function calendarReturnPage(string $action,array $fields):string {
         $p=$fields['return_calendar']??'';
-        $valid=match($action){'hours_add','hours_remove'=>['hours','my_hours'],'block_add','block_remove'=>['absences','my_absences','organization_calendar'],'holidays_import'=>['organization_calendar'],default=>[]};
+        $valid=match($action){'hours_add','hours_remove','hours_profile_save','hours_profile_delete'=>['hours','my_hours'],'block_add','block_remove'=>['absences','my_absences','organization_calendar'],'holidays_import'=>['organization_calendar'],default=>[]};
         return is_string($p)&&in_array($p,$valid,true)&&$this->allowed($p)?$p:self::actionPage($action);
     }
     private function bookingDialog(int $id,string $back='?page=bookings',array $return=[],string $mode='edit'):string{
@@ -766,7 +824,7 @@ final class PortalController {
             'attendance_archive_enable','attendance_archive_disable'=>'reports','modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_roles','user_identity','profile_user','user_advisor_grant','user_delete'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
             'group_attendance','session_save','session_move','session_edit_occurrence','session_attendance','session_attendance_delete','session_occurrence_delete','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
-            'calendar_policy_save','calendar_period_save','calendar_period_delete'=>'organization_calendar','hours_org_save'=>'hours','hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_delete','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal','booking_plan'=>'bookings',
+            'calendar_policy_save','calendar_period_save','calendar_period_delete'=>'organization_calendar','hours_org_save'=>'hours','hours_add','hours_remove','hours_profile_save','hours_profile_delete','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_delete','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal','booking_plan'=>'bookings',
             'privacy_save','privacy_apply','privacy_hold','privacy_correct'=>'privacy','graph_reconcile'=>'integrations','mail_template_save','mail_template_reset','mail_retry','mail_cancel'=>'mail','question','question_note','question_answer','question_send','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
     }
@@ -903,6 +961,11 @@ final class PortalController {
             case 'calendar_period_save':$s->saveCalendarPeriod($str('kind'),$str('label'),$str('start'),$str('end'),$str('region'),isset($f['closed'])?$bool('closed'):false,$str('id')==='0'?0:$i('id'));break;
             case 'calendar_period_delete':$s->deleteCalendarPeriod($i('id'));break;
             case 'hours_org_save':$days=[];foreach(range(1,7) as $day)$days[$day]=['active'=>array_key_exists('work_active_'.$day,$f)?$bool('work_active_'.$day):false,'start'=>$str('work_start_'.$day),'end'=>$str('work_end_'.$day),'pause'=>$str('work_pause_'.$day)];$s->saveOrganizationHours($days);break;
+            case 'hours_profile_save':
+                $days=[];foreach(range(1,7) as $day)$days[$day]=['active'=>array_key_exists('work_active_'.$day,$f)?$bool('work_active_'.$day):false,'start'=>$str('work_start_'.$day),'end'=>$str('work_end_'.$day),'pause'=>$str('work_pause_'.$day)];
+                $extras=$f['extra']??[];if(!is_array($extras)||($str('mode')==='individual'&&(!ctype_digit($str('extra_count'))||(int)$str('extra_count')!==count($extras))))throw new \InvalidArgumentException('Ungültige oder unvollständige Zeitfenster.');
+                $s->saveHoursProfile($i('advisor'),$str('mode'),$days,$extras,$str('expected'));break;
+            case 'hours_profile_delete':$s->saveHoursProfile($i('advisor'),'standard',[],[],$str('expected'));break;
             case 'hours_add':$s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
             case 'hours_remove':$s->removeHours($i('id'));break;
             case 'block_add':$s->addBlock($str('advisor')==='0'?null:$i('advisor'),$str('start'),$str('end'),$str('kind'),$str('label'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;

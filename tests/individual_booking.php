@@ -54,6 +54,28 @@ try {
  ck(count($s->effectiveWorkingHours($other))===1,'individual override replaces full standard');
  $s->removeHours($personal);
  ck(count($s->effectiveWorkingHours($other))===14,'removed override restores inheritance');
+ // Grouped profile editor: atomic updates, stable window identity and stale-write protection.
+ $empty=PortalStore::hoursProfileDigest($s->hoursProfile($other));
+ $week=$standard;foreach($week as &$day){$day['active']=false;$day['pause']=0;}unset($day);
+ $week[$workday]=['active'=>true,'start'=>'09:00','end'=>'12:00','pause'=>0];
+ $extras=[['weekday'=>$workday,'start_time'=>'14:00','end_time'=>'17:00']];
+ $s->saveHoursProfile($other,'individual',$week,$extras,$empty);
+ $rows=$s->hoursProfile($other);ck(count($rows)===2,'individual atomic profile includes additional time window');
+ $digest=PortalStore::hoursProfileDigest($rows);
+ $s->saveHoursProfile($other,'individual',$week,$extras,$digest);
+ ck($s->hoursProfile($other)===$rows,'unchanged time windows retain identity');
+ deny(fn()=>$s->saveHoursProfile($other,'individual',$week,$extras,$empty),'stale profile update rejected');
+ $overlap=[['weekday'=>$workday,'start_time'=>'11:00','end_time'=>'13:00']];
+ deny(fn()=>$s->saveHoursProfile($other,'individual',$week,$overlap,$digest),'profile overlap refused');
+ $reserved=$s->createSlot($type,$other,$date.'T10:00');
+ $short=$week;$short[$workday]['active']=false;
+ deny(fn()=>$s->saveHoursProfile($other,'individual',$short,$extras,$digest),'profile cannot invalidate existing reservation');
+ ck($s->hoursProfile($other)===$rows,'profile conflict rolls back all windows');
+ deny(fn()=>$owner->saveHoursProfile($other,'standard',[],[],$digest),'advisor cannot reset foreign profile');
+ $s->deleteSlot($reserved);
+ $s->saveHoursProfile($other,'standard',[],[],$digest);
+ ck(count($s->effectiveWorkingHours($other))===14,'profile reset restores organization standard');
+
  deny(fn()=>$foreign->deleteSlot($unused),'foreign slot deletion denied');
  ck($owner->slotDeletionReason($unused)===null,'unused future slot deletable');
  $owner->deleteSlot($unused);

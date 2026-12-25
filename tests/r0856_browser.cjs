@@ -138,32 +138,40 @@ await check('Reference controls and mobile table actions remain visible and keyb
  assert(result.scrollable&&result.focused&&result.reached&&!result.documentOverflow,JSON.stringify(result));
  await page.setViewportSize({width:1920,height:1080});
 });
-await check('Personal working hours CRUD returns to separate table and keeps calendar independent',async()=>{
+await check('Personal working hours profile CRUD, weekly editor, security confirmation and calendar separation',async()=>{
  await page.setViewportSize({width:1366,height:900});await page.goto(base+'?page=my_hours');
  const table=page.locator('main .table-scroll').first();await table.waitFor();
- const before=await table.locator('tbody tr').count();
- await page.getByRole('link',{name:'+ Arbeitszeit anlegen',exact:true}).click();
+ assert.equal(await table.locator('tbody tr').count(),1);
+ await page.getByRole('link',{name:'+ Arbeitszeitprofil',exact:true}).click();
  assert.equal(await page.locator('main .table-scroll').count(),0);
- await page.locator('[name=weekday]').selectOption('7');
- await page.locator('[name=start]').fill('06:10');await page.locator('[name=end]').fill('06:20');
- await page.locator('form:has(input[name=action][value=hours_add]) button.save').click();
- await page.waitForURL(/page=my_hours$/);
- const row=page.locator('main tbody tr').filter({hasText:'06:10'});
- await row.waitFor();assert.equal(await page.locator('main tbody tr').count(),before+1);
- await row.getByRole('link',{name:'Bearbeiten'}).click();
- assert.equal(await page.locator('[name=start]').inputValue(),'06:10');
- await page.locator('[name=end]').fill('06:30');
- await page.locator('form:has(input[name=action][value=hours_add]) button.save').click();
- await page.waitForURL(/page=my_hours$/);
+ const form=page.locator('form:has(input[name=action][value=hours_profile_save])');
+ for(let d=1;d<=7;d++)await form.locator('[name=work_active_'+d+']').check();
+ // All days must cover the existing scheduled open consultations.
+ await form.locator('[name=work_start_7]').fill('06:10');await form.locator('[name=work_end_7]').fill('06:20');
+ await form.locator('button.save').click();await page.waitForURL(/page=my_hours$/);
+ const row=page.locator('main tbody tr').filter({hasText:'06:10'});await row.waitFor();
+ await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ assert.equal(await form.locator('[name=work_start_7]').inputValue(),'06:10');
+ await form.locator('[name=work_end_7]').fill('06:30');
+ await form.locator('button.save').click();await page.waitForURL(/page=my_hours$/);
  assert.match(await row.innerText(),/06:30/);
+ await row.getByRole('link',{name:'Zeitfenster',exact:true}).click();
+ assert.equal(await page.locator('main tbody tr').count(),7);
+ await page.getByRole('link',{name:'+ Zeitfenster',exact:true}).click();
+ await page.locator('[name=weekday]').selectOption('7');
+ await page.locator('[name=start]').fill('07:10');await page.locator('[name=end]').fill('07:20');
+ await page.locator('form:has(input[name=action][value=hours_add]) button.save').click();
+ await page.waitForURL(new RegExp('page=my_hours&edit=windows-'+f.admin+'$'));
+ assert.equal(await page.locator('main tbody tr').count(),8);
+ await page.goto(base+'?page=my_hours');await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ assert.equal(await form.locator('[name="extra[0][start_time]"]').inputValue(),'07:10');
+ await form.locator('button.save').click();await page.waitForURL(/page=my_hours$/);assert.match(await row.innerText(),/07:10/);
  await row.getByRole('button',{name:'Löschen'}).click();
- await page.locator('.record-confirm-dialog').getByRole('button',{name:'Abbrechen'}).click();
- assert(await row.isVisible());
+ await page.locator('.record-confirm-dialog').getByRole('button',{name:'Abbrechen'}).click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen'}).click();
  await page.locator('.record-confirm-dialog').getByRole('button',{name:'Löschen',exact:true}).click();
- await page.waitForURL(/page=my_hours$/);
- assert.equal(await page.locator('main tbody tr').count(),before);
- await page.goto(base+'?page=calendar');assert.equal(await page.locator('main').getByText('Arbeitszeitfenster',{exact:true}).count(),0);
+ await page.waitForURL(/page=my_hours$/);assert.equal(await row.count(),0);assert.equal(await page.locator('main tbody tr').count(),1);
+ await page.goto(base+'?page=calendar');assert.equal(await page.locator('main').getByText('Arbeitszeitprofile',{exact:true}).count(),0);
 });
 await check('Unified reference save and cancel colors in record editors',async()=>{
  for(const route of ['types','topics','profiles','hours','organization_calendar','users']){
@@ -275,8 +283,8 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await freeRow.getByRole('link',{name:'Löschen',exact:true}).click();let freeDialog=page.locator('#booking-record-dialog[open]');await freeDialog.waitFor();
  await freeDialog.locator('form:has(input[name=action][value=slot_delete]) .danger').click();
  await page.locator('.record-confirm-dialog .danger').click();await page.waitForURL(/page=bookings$/);assert.equal(await freeRow.count(),0);
- await page.goto(base+'?page=my_hours');const hours=page.locator('main tbody tr').filter({hasText:'14:00'}).filter({hasText:'17:00'});await hours.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();
- await page.waitForURL(/page=my_hours$/);await page.setViewportSize({width:1920,height:1080});
+ await page.goto(base+'?page=my_hours&edit=windows-'+f.admin);const hours=page.locator('main tbody tr').filter({hasText:'14:00'}).filter({hasText:'17:00'});await hours.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();
+ await page.waitForURL(new RegExp('page=my_hours&edit=windows-'+f.admin+'$'));await page.setViewportSize({width:1920,height:1080});
 });
 await check('Landingpage content/design reference tabs and copy control; calendar filter alignment',async()=>{
  await page.goto(base+'?page=landing&edit='+f.published);
