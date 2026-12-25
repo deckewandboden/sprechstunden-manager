@@ -13,8 +13,8 @@ if(($argv[1]??'')==='cleanup'){
     $x=json_decode(file_get_contents($state),true,512,JSON_THROW_ON_ERROR);
     $db->beginTransaction();
     try{
-        $db->prepare('DELETE FROM open_session_reports WHERE occurrence_id=? AND report_key=?')->execute([$x['occurrence'],$x['report_key']]);
-        $db->prepare('DELETE FROM open_session_occurrences WHERE id=? AND plan_id=?')->execute([$x['occurrence'],$x['plan']]);
+        foreach($x['fixture_plans'] as $pid)$db->prepare('DELETE FROM open_session_plans WHERE id=? AND organization_id=? AND legacy_kind IS NULL')->execute([$pid,$x['org']]);
+        foreach($x['fixture_topics'] as $tid)$db->prepare('DELETE FROM consultation_topics WHERE id=? AND organization_id=?')->execute([$tid,$x['org']]);
         $db->prepare('DELETE FROM questions WHERE id=? AND subject=?')->execute([$x['question'],'CI design reference question']);
         $db->commit();unlink($state);
     }catch(Throwable $e){$db->rollBack();throw $e;}
@@ -23,17 +23,67 @@ if(($argv[1]??'')==='cleanup'){
 if(is_file($state))throw new RuntimeException('Reference fixture already exists');
 $f=json_decode(file_get_contents('/tmp/sm-r0856-fixture.json'),true,512,JSON_THROW_ON_ERROR);
 $org=(int)$db->query('SELECT id FROM organizations')->fetchColumn();
-$p=$db->prepare("SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? AND status='planned' ORDER BY id LIMIT 1");$p->execute([$org,$f['published']]);$plan=(int)$p->fetchColumn();
-if(!$plan)throw new RuntimeException('Reference plan missing');
-$y=(new DateTimeImmutable('yesterday',new DateTimeZone('Europe/Berlin')))->setTime(11,0);
-$a=PortalStore::utc($y);$b=PortalStore::utc($y->modify('+1 hour'));
-$rk=hash('sha256','ci-r0873-design-report');$pk=hash('sha256','julia@example.invalid');
+// The exact seven historical dates, identities, durations and missing/empty
+// reports in the approved R08.61 reference. No real tenant is involved.
+$reference=[
+    ['2026-09-07',0,0,0,[0,1,2]],
+    ['2026-10-12',0,1,0,[0,2,3,4]],
+    ['2026-11-09',0,2,0,[0,1,4]],
+    ['2026-11-18',1,3,1,[1,3]],
+    ['2026-12-07',0,0,0,[0,2,3,4,'anonymous']],
+    ['2026-12-14',0,1,0,[]],
+    ['2026-12-16',1,3,1,null],
+];
+$names=['Julia Muster','Nina Demo','Tobias Beispiel','Miriam Test','Daniel Muster'];
+$emails=['julia@example.invalid','nina@example.invalid','tobias@example.invalid','miriam@example.invalid','daniel@example.invalid'];
+$topics=['KI im Unternehmen','Automatisierung','KI-Grundlagen & Orientierung','Datenschutz und sicherer KI-Einsatz'];
+$fixturePlans=[];$fixtureTopics=[];
+$store=new PortalStore($db,$org);
+$base=$store->one("SELECT config_json FROM open_session_plans WHERE organization_id=? AND page_id=? AND status='planned' ORDER BY id LIMIT 1",[$org,$f['published']]);
+if(!$base)throw new RuntimeException('Reference plan missing');
+$cfg=json_decode($base['config_json'],true,16,JSON_THROW_ON_ERROR);
+// Explicit selection by name, not alphabetical coincidence.
+$types=[];
+foreach(['Offene KI-Sprechstunde','Offene Cybersicherheits-Sprechstunde'] as $name){
+    $types[]=$store->one('SELECT t.id,MIN(p.id) page FROM consultation_types t JOIN landing_page_records p ON p.type_id=t.id AND p.organization_id=t.organization_id WHERE t.organization_id=? AND t.name=? GROUP BY t.id',[$org,$name])??throw new RuntimeException('Reference type missing');
+}
+$advisors=[(int)$f['admin'],(int)($store->one("SELECT id FROM users WHERE organization_id=? AND email='advisor1@example.invalid'",[$org])['id']??0)];
+if(!$advisors[1])throw new RuntimeException('Reference advisor missing');
 $db->beginTransaction();
 try{
-    $db->prepare('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?)')->execute([$plan,$y->format('Y-m-d'),$a,$b]);$id=(int)$db->lastInsertId();
-    $db->prepare('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,UTC_TIMESTAMP(),?,?)')->execute([$id,$rk,$a,$b]);
-    $db->prepare('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)')->execute([$id,hash('sha256','ci-r0873-attendee'),$pk,'Julia Muster','julia@example.invalid',1800,$a,PortalStore::utc($y->modify('+30 minutes')),'[]']);
+    $topicIds=[];
+    foreach($topics as $name){
+        $r=$store->one('SELECT id FROM consultation_topics WHERE organization_id=? AND name=?',[$org,$name]);
+        if($r)$topicIds[]=(int)$r['id'];else{
+            $store->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,$name]);
+            $topicIds[]=$fixtureTopics[]=$store->id();
+        }
+    }
+    foreach($reference as $ix=>[$date,$type,$topic,$advisor,$participants]){
+        $y=new DateTimeImmutable($date.' 11:00:00',new DateTimeZone('Europe/Berlin'));
+        $a=PortalStore::utc($y);$b=PortalStore::utc($y->modify('+1 hour'));
+        // A scheduled Graph meeting with no external artifact is a missing report.
+        $data=array_replace($cfg,['first'=>$date,'last'=>$date,'repeat'=>'once','host'=>(string)$advisors[$advisor],'start'=>'11:00','end'=>'12:00','format'=>'online','place'=>'','meeting_mode'=>'graph','link'=>'','exceptions'=>[]]);
+        $store->run("INSERT INTO open_session_plans(organization_id,type_id,page_id,advisor_id,status,config_json) VALUES(?,?,?,?, 'planned',?)",[$org,$types[$type]['id'],$types[$type]['page'],$advisors[$advisor],json_encode($data,JSON_THROW_ON_ERROR)]);
+        $plan=$fixturePlans[]=$store->id();
+        $store->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$plan,$topicIds[$topic]]);
+        $store->run('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?)',[$plan,$date,$a,$b]);
+        $id=$store->id();if($ix===0)$firstId=$id;
+        if($participants===null)continue;
+        $rk=hash('sha256','ci-r0874-reference-'.$ix);
+        $store->run('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,UTC_TIMESTAMP(),?,?)',[$id,$rk,$a,$b]);
+        foreach($participants as $j=>$person){
+            $from=$j%3;$until=49+$j%4*3;
+            $name=$person==='anonymous'?'Anonymer Gast':$names[$person];$email=$person==='anonymous'?null:$emails[$person];
+            $join=PortalStore::utc($y->modify('+'.$from.' minutes'));$leave=PortalStore::utc($y->modify('+'.$until.' minutes'));$seconds=($until-$from)*60;
+            $store->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)',[$id,hash('sha256','ci-r0874-reference-'.$ix.'-'.$j),$email?hash('sha256',$email):null,$name,$email,$seconds,$join,$leave,json_encode([['join'=>$join,'leave'=>$leave,'seconds'=>$seconds]],JSON_THROW_ON_ERROR)]);
+        }
+    }
+    $adminStore=new PortalStore($db,$org,['id'=>(int)$f['admin'],'organization_id'=>$org,'email'=>'webadmin@example.invalid','roles'=>['administrator','advisor']]);
+    $report=(new \SprechstundenManager\Reporting($adminStore))->data(['year'=>'2026'])['sessions'];
+    $expected=['past'=>7,'reports'=>6,'missing'=>1,'participations'=>17,'identified'=>5,'unknown'=>1,'topics'=>4,'repeat'=>5];
+    foreach($expected as $key=>$value)if($report['total'][$key]!==$value)throw new RuntimeException('Reference aggregate mismatch: '.$key);
     $question=Questions::create($db,$org,(int)$f['contact'],(int)$f['type'],'CI design reference question','Wie lassen sich KI-Werkzeuge sinnvoll einsetzen?');
     $db->commit();
-    file_put_contents($state,json_encode(['plan'=>$plan,'occurrence'=>$id,'report_key'=>$rk,'person'=>hash('sha256',$pk),'question'=>$question],JSON_THROW_ON_ERROR));
+    file_put_contents($state,json_encode(['org'=>$org,'fixture_plans'=>$fixturePlans,'fixture_topics'=>$fixtureTopics,'occurrence'=>$firstId,'person'=>hash('sha256',hash('sha256',$emails[0])),'question'=>$question],JSON_THROW_ON_ERROR));
 }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
