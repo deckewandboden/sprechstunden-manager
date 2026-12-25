@@ -123,7 +123,7 @@ final class PortalView {
         if($nav)$d=PortalPalette::effective(PersonalPortal::apply($d,$personal));
         $nonce=self::$styleNonce!==''?' nonce="'.self::e(self::$styleNonce).'"':'';
         $mask=$hero!==''&&$logo!==''&&is_array($publicContact)&&($publicContact['logo_tint']??'')==='primary';
-        if($mask)$logo='<span class="brand-logo brand-mask" role="img" aria-label="'.self::e($name).'"></span>';
+        if($mask)$logo='<span class="brand-logo brand-mask" role="img" aria-label="'.self::e($name).'"><img class="brand-mask-size" alt="" aria-hidden="true" src="?image=organization_logo&amp;owner='.$s->org.'"></span>';
         $maskCss=$mask?'.brand-mask{mask:url("?image=organization_logo&owner='.$s->org.'") center/contain no-repeat;-webkit-mask:url("?image=organization_logo&owner='.$s->org.'") center/contain no-repeat;}':'';
 
         $backgroundAttrs='';foreach(['hero_background','hero_pattern','portrait_background','portrait_pattern','hero_gradient_direction','portrait_gradient_direction','hero_hotspot_palette','portrait_hotspot_palette',...array_keys(LandingLayout::DEFAULT),...LandingStyle::MODES,...array_keys(LandingStyle::CHOICES)] as $key)$backgroundAttrs.=' data-'.str_replace('_','-',$key).'="'.self::e($d[$key]).'"';

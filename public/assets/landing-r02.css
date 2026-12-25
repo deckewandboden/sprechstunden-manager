@@ -645,3 +645,17 @@ html:root:root:root:root body.landing-page :is(.hero .btn,.ask .form-submit):dis
  .landing-page .hero-content h1{font-size:29px}
  .landing-page .logo{width:132px}
 }
+
+/* Preserve intrinsic sizing for the real alpha-mask source, including script-free previews. */
+.landing-page .public-header .brand-logo.brand-mask{display:block;flex:none;width:195px;max-width:none;aspect-ratio:2048/371;height:auto;background-color:var(--primary)}
+.landing-page .brand-mask-size{display:block;width:100%;height:auto;opacity:0;pointer-events:none}
+.landing-page .hero .desc{font-size:var(--base-size)}
+html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]) .landing-page .ask h2{color:#0c3265}
+html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]) .landing-page .ask p{color:#506883}
+@media(min-width:761px){html[data-r02-palette=original] .landing-page .hero-claim{display:block}}
+@media(max-width:760px){
+ .landing-page .public-header .brand-logo.brand-mask{width:153px}
+ .landing-page .hero .desc{font-size:calc(var(--base-size)*.9375)}
+ html[data-avatar-position=original][data-avatar-mobile=original][data-avatar-vertical=original] .landing-page .portrait-panel{width:calc(100% - 32px);max-width:100%;height:clamp(280px,87.2vw,400px);margin:0 auto 24px}
+}
+@media(max-width:370px){.landing-page .public-header .brand-logo.brand-mask{width:132px}}
