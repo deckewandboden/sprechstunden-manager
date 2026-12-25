@@ -90,6 +90,8 @@ function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',actio
  const name=dialog.querySelector('.record-confirm-name');name.textContent=record;name.hidden=!record;
  dialog.querySelector('#record-confirm-message').textContent=info?.[1]&&message==='Wirklich löschen?'?info[1]:message;
  const cancel=dialog.querySelector('.cancel'),accept=dialog.querySelector('.danger');accept.textContent=actionLabel||'Bestätigen';
+ // Keep master destructive confirmation red; non-destructive confirmations remain primary.
+ dialog.classList.toggle('is-destructive',/^(Löschen|Absagen|Bild entfernen|Zuordnung entfernen)$/i.test(accept.textContent)||/_delete$/.test(action));
  const finish=()=>{dialog.close();dialog.remove();if(restoreFocus?.isConnected)restoreFocus.focus();};
  cancel.onclick=finish;dialog.querySelector('.confirm-close').onclick=finish;dialog.oncancel=e=>{e.preventDefault();finish();};
  accept.onclick=()=>{finish();onAccept();};document.body.append(dialog);dialog.showModal();cancel.focus();

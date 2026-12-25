@@ -639,6 +639,9 @@ await check('Every management entry is a table, dedicated editors and actual typ
   assert(await page.locator('.record-confirm-dialog').isVisible());
   assert.equal(await page.locator('.record-confirm-dialog h2').innerText(),route==='types'?'Sprechstundentyp löschen':'Beratungsthema löschen');
   assert.equal(await page.locator('.record-confirm-name').innerText(),name+' geändert');
+  assert(await page.locator('.record-confirm-dialog.is-destructive').isVisible());
+  assert.equal(await page.locator('.record-confirm-dialog .danger').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(180, 35, 24)','master destructive confirmation color');
+  assert.equal(await page.locator('.record-confirm-dialog .record-confirm-name').evaluate(e=>getComputedStyle(e).fontWeight),'700','record name visibly distinguished');
   await page.locator('.record-confirm-dialog .confirm-close').click();assert(await changed.isVisible());
   assert(await changed.getByRole('button',{name:'Löschen',exact:true}).evaluate(e=>e===document.activeElement));
   await changed.getByRole('button',{name:'Löschen',exact:true}).click();

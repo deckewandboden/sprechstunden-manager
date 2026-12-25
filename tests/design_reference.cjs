@@ -232,6 +232,46 @@ function pixelDifference(reference,actual){
      }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
+ // Same-data confirmation and palette: independently execute the exact
+ // master renderer on values read from the unmodified production component.
+ // Do not change source styles or suppress the source's remaining differences.
+ const compareComponent=async(title,w,original,production)=>{
+   const inspect=e=>{const root=e.getBoundingClientRect();return [...[e],...e.querySelectorAll('h2,p,button,strong,.dn-swatches,i,header,footer,.panel-header,.structured-form-grid,.record-confirm-body,.form-actions')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return{tag:n.tagName,text:n.textContent.replace(/\s+/g,' ').trim().slice(0,200),x:r.x-root.x,y:r.y-root.y,width:r.width,height:r.height,fontSize:s.fontSize,fontWeight:s.fontWeight,lineHeight:s.lineHeight,padding:s.padding,margin:s.margin,gap:s.gap,border:s.border,borderRadius:s.borderRadius,color:s.color,background:s.backgroundColor};});};
+   const source=await original.evaluate(inspect),target=await production.evaluate(inspect);
+   const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
+   const pixels=pixelDifference(refShot,actualShot);
+   componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
+ };
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+   const paletteTitle='same-data-palette-'+w;
+   try{
+     await actual.goto(base+'?page=portal_design&edit=active');
+     const production=actual.locator('.portal-profile-form .dn-palettes');await production.waitFor();
+     const data=await production.evaluate(e=>[...e.querySelectorAll('.dn-palette')].map((c,i)=>({key:i===0?'netstyle':'fixture_'+i,name:c.querySelector('strong').textContent.trim(),colors:[...c.querySelectorAll('i')].map(n=>getComputedStyle(n).backgroundColor),selected:c.getAttribute('aria-pressed')==='true'})));
+     assert.ok(data.length>=2,'actual preset plus individual profile');
+     await ref.goto('file://'+file+'#branding');await ref.reload();
+     await ref.evaluate(data=>{const template=structuredClone(PALETTES.netstyle);for(const k of Object.keys(PALETTES))delete PALETTES[k];for(const d of data){const p=structuredClone(template);p.name=d.name;for(const [i,k] of ['nav_bg','primary','accent','surface_page'].entries())p.palette.light[k]='#'+(d.colors[i].match(/\d+/g)||[]).slice(0,3).map(n=>Number(n).toString(16).padStart(2,'0')).join('');PALETTES[d.key]=p;} portalTokens=structuredClone(template.palette);readRoute();render();for(const d of data){const b=document.querySelector('[data-preset="'+d.key+'"]');b?.classList.toggle('is-active',d.selected);}},data);
+     const original=ref.locator('.dn-palettes').first();await original.waitFor();
+     assert.deepEqual(await original.evaluate(e=>[...e.querySelectorAll('.dn-palette')].map(c=>({name:c.querySelector('strong').textContent.trim(),colors:[...c.querySelectorAll('i')].map(n=>getComputedStyle(n).backgroundColor)}))),data.map(({name,colors})=>({name,colors})),'identical palette labels and swatches');
+     await compareComponent(paletteTitle,w,original,production);
+   }catch(e){componentResults.push({route:paletteTitle,width:w,status:'NOT_COMPARABLE',error:e.message});}
+   for(const c of dialogCases.filter(c=>c.id.startsWith('delete-'))){
+     const title='same-data-confirm-'+c.id+'-'+w;
+     try{
+       await actual.goto(base+'?page='+c.actual);await actual.locator(c.actualTrigger).first().click();
+       const production=actual.locator('.record-confirm-dialog');await production.waitFor();
+       const data=await production.evaluate(d=>({title:d.querySelector('h2').textContent,name:d.querySelector('.record-confirm-name').textContent,message:d.querySelector('#record-confirm-message').textContent,action:d.querySelector('.danger').textContent}));
+       assert.ok(data.name&&data.message&&data.action==='Löschen','actual deletion confirmation with record and message');
+       await ref.goto('file://'+file+'#'+c.reference);await ref.reload();
+       await ref.evaluate(data=>{dialog(data.title,'<p class="form-field-full"><strong>'+e(data.name)+'</strong></p><p class="form-field-full">'+e(data.message)+'</p>',()=>{},data.action);},data);
+       const original=ref.locator('dialog[open]').first();await original.waitFor();
+       await compareComponent(title,w,original,production);
+       await production.locator('.cancel').click();await original.locator('[data-action="close"]').last().click();
+       assert.equal(await production.count(),0,'no deletion performed');
+     }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
+   }
+ }
  // The new privacy screen and newer functionality do not have a historical counterpart.
  await actual.setViewportSize({width:1920,height:1080});await actual.goto(base+'?page=privacy');await actual.screenshot({path:out+'/privacy-new-no-reference.png'});
  const p=actual.locator('form:has(input[name=action][value=privacy_save])');
