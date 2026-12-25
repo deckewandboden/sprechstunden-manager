@@ -147,11 +147,17 @@ function pixelDifference(reference,actual){
        await actual.goto(base+'?page=topics');
        await actual.locator('.workspace .panel').first().evaluate((el,html)=>{el.outerHTML=html;},fixture.html);
        await ref.goto('file://'+file+'#topics');
+       // Hash navigation alone preserves the previously opened planning dialog.
+       // Reload the exact original HTML before each independent component fixture.
+       await ref.reload();
+       assert.equal(await ref.locator('dialog[open]').count(),0,'reference fixture must not be obscured by a prior dialog');
        await ref.evaluate(fixture=>{
          readRoute();pages.topics=()=>head('Beratungsthemen','Identischer Komponenten-Testdatensatz')+panel('Beratungsthemen',table(fixture.headers,fixture.data.map((r,i)=>[...r.map((v,j)=>fixture.headers[j]==='Status'?badge(v):e(v)),actions(...fixture.actions.map(label=>label==='Löschen'?danger(label,'delete-topic',i+1):label==='Deaktivieren'?button(label,'toggle-topic',i+1):button(label,'topic',i+1)))]),{id:'identical-table-component-fixture'}));render();
        },fixture);
        const original=ref.locator('.dn-data-table').first(),production=actual.locator('.dn-data-table').first();
        await Promise.all([original.waitFor(),production.waitFor()]);
+       assert.equal(await ref.locator('dialog[open]').count(),0,'reference screenshot must not contain a dialog overlay');
+       assert.equal(await actual.locator('dialog[open]').count(),0,'production screenshot must not contain a dialog overlay');
        const read=e=>[...e.querySelectorAll('tbody tr')].map(tr=>[...tr.cells].map(td=>td.textContent.replace(/\s+/g,' ').trim()));
        const sourceData=await original.evaluate(read),targetData=await production.evaluate(read);
        assert.deepEqual(sourceData,targetData,'identical visible component data (including empty-state/action text)');
@@ -189,6 +195,6 @@ function pixelDifference(reference,actual){
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
- console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
+ console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
 })().catch(err=>{console.error(err);process.exit(1)});

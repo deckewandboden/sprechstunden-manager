@@ -111,6 +111,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: r0874-visual-metrics-${{ matrix.browser }}
+          path: /tmp/sm-r0856-browser/design-reference/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: r0856-integrated-browser-${{ matrix.browser }}
           path: |
             /tmp/sm-r0856-browser

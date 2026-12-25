@@ -154,3 +154,7 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 ### R08.74an – Komponentenmessung und Typdetail
 - Tabellencontainer belegt nun als Ganzes den Referenzbereich statt optisch über seine eigenen Grenzen hinausreichende Unterelemente zu haben. Tabellen-only-Panels verwenden den ursprünglichen vollflächigen Aufbau; derselbe Komponentenvergleich umfasst neben dem Pixelbild auch relative Geometrie, Farben, Typografie, Boxmodell und Kontrollanordnung pro Element.
 - Verknüpfte Landingpages zeigen die tatsächlichen Gastgeber aus geplanten Sprechstunden (keine versteckte Gastgeberzuordnung bei der Landingpage). Der Typeditor verwendet die originalen Stammdaten-Feldgruppen. Zusätzliche Upgrade-Prüfung bestätigt, dass alte Sprechstunden keine erfundenen Standardwerte erhalten.
+
+### R08.74ao – isolierte visuelle Komponentenprüfung
+- R08.74am: Chromium-Funktionsprüfung und alle fünf Backend-Jobs erfolgreich. Gleiche Tabellendaten wurden korrekt gelesen; Bildprüfung zeigte jedoch ein noch geöffnetes Referenz-Dialogfenster. Solche Bilder sind kein gültiger visueller Gleichheitsnachweis.
+- Referenz vor jeder isolierten Tabellenprüfung neu laden, offene Dialoge auf beiden Seiten ausschließen; neue dimensionsbezogene Nachweise werden separat als kleine CI-Artefakte bereitgestellt. Kein Freigabe-Gate abgeschwächt.
