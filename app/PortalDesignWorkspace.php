@@ -18,21 +18,31 @@ final class PortalDesignWorkspace {
         }
         return $profiles;
     }
+    private static function swatchLabel(string $name,array $values):string {
+        $palette=PortalPalette::effective(array_replace(PortalPalette::DEFAULT,$values));
+        $h='<span class="profile-list-name"><span>'.V::e($name).'</span><span class="profile-list-swatches" aria-label="Farbvorschau">';
+        foreach(['nav_bg','primary','accent','surface_page'] as $key){
+            $hex=$palette['portal_light_'.$key];
+            $h.='<i data-swatch="'.V::e($hex).'" title="'.V::e(PortalPalette::LABELS[$key].' '.$hex).'"></i>';
+        }
+        return $h.'</span></span>';
+    }
     public function render(string $selected='',bool $edit=false,string $mode=''):string {
         $this->s->requireRole('administrator');$profiles=$this->profiles();if($selected!==''&&!isset($profiles[$selected]))throw new \InvalidArgumentException('Farbprofil nicht gefunden.');$d=$selected!==''?$profiles[$selected]:$this->values();
         if(!$edit&&$selected===''){
-            $rows=[['Unternehmensdesign',V::badge('Aktiv'),'<a class="button" href="?page=portal_design&amp;edit=active">Bearbeiten</a>']];
-            foreach($profiles as $name=>$values){$rows[]=[V::e($name),V::badge('Gespeichert'),V::form('portal_design_save','','Löschen',['operation'=>'delete','selected_profile'=>$name],true,'Farbprofil „'.$name.'“ löschen? Das bereits aktive Unternehmensdesign bleibt unverändert.').V::form('portal_design_save','','Übernehmen',['operation'=>'activate','selected_profile'=>$name]).'<a class="button" href="?page=portal_design&amp;edit=profile&amp;profile='.rawurlencode((string)$name).'">Bearbeiten</a>'];}
+            $rows=[[self::swatchLabel('Unternehmensdesign',$this->values()),V::badge('Aktiv'),'<a class="button" href="?page=portal_design&amp;edit=active">Bearbeiten</a>']];
+            foreach($profiles as $name=>$values){$rows[]=[self::swatchLabel((string)$name,$values),V::badge('Gespeichert'),V::form('portal_design_save','','Löschen',['operation'=>'delete','selected_profile'=>$name],true,'Farbprofil „'.$name.'“ löschen? Das bereits aktive Unternehmensdesign bleibt unverändert.').V::form('portal_design_save','','Übernehmen',['operation'=>'activate','selected_profile'=>$name]).'<a class="button" href="?page=portal_design&amp;edit=profile&amp;profile='.rawurlencode((string)$name).'">Bearbeiten</a>'];}
             return V::panel('Unternehmensdesign und Farbprofile','<p>Farbprofile sind gespeicherte Vorlagen. Übernehmen kopiert das gewählte Profil in das aktive Unternehmensdesign. Löschen entfernt ausschließlich die Vorlage.</p>'.V::table(['Farbprofil','Status','Aktionen'],$rows));
         }
         $h='';
-        $h.='<form method="post" class="portal-profile-form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="portal_design_save"><div class="theme-field-grid">';
-        $h.=V::select('portal_font_family','Schriftfamilie',ThemeDesign::OPTIONS['portal_font_family'],$d['portal_font_family']);
-        foreach(['portal_font_size'=>'Grundschrift (px)','portal_heading_size'=>'Seitenüberschrift (px)'] as $k=>$label){[$lo,$hi]=ThemeDesign::NUMBER_RANGES[$k];$h.='<label>'.V::e($label).'<input type="number" step="1" name="'.$k.'" min="'.$lo.'" max="'.$hi.'" required value="'.V::e($d[$k]).'"></label>';}
-        $h.=V::select('theme','Standardmodus',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$d['theme']).V::select('density','Dichte',['comfortable'=>'Standard','compact'=>'Kompakt'],$d['density']).'</div><input type="hidden" name="portal_palette" value="'.V::e($d['portal_palette']).'">';
+        $h.='<form method="post" class="portal-profile-form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="portal_design_save">';
+        $typography=V::select('portal_font_family','Schriftfamilie',ThemeDesign::OPTIONS['portal_font_family'],$d['portal_font_family']);
+        foreach(['portal_font_size'=>'Grundschrift (px)','portal_heading_size'=>'Seitenüberschrift (px)'] as $k=>$label){[$lo,$hi]=ThemeDesign::NUMBER_RANGES[$k];$typography.='<label>'.V::e($label).'<input type="number" step="1" name="'.$k.'" min="'.$lo.'" max="'.$hi.'" required value="'.V::e($d[$k]).'"></label>';}
+        $typography.=V::select('theme','Standardmodus',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$d['theme']).V::select('density','Dichte',['comfortable'=>'Standard','compact'=>'Kompakt'],$d['density']).'</div><input type="hidden" name="portal_palette" value="'.V::e($d['portal_palette']).'">';
         $h.='<section class="branding-editor-block"><h3>Farbprofil &amp; Designsystem</h3><div class="branding-preset-grid">';
-        foreach($profiles as $name=>$p)$h.='<button type="button" class="branding-preset-card" aria-pressed="false" data-profile-preset="'.V::e(json_encode(array_intersect_key($p,PortalPalette::DEFAULT),JSON_THROW_ON_ERROR)).'"><span class="branding-preset-swatches"><i></i><i></i><i></i></span><strong>'.V::e($name).'</strong></button>';
-        $h.='<button type="button" class="branding-preset-card" data-profile-custom aria-pressed="false"><span class="branding-preset-swatches"><i></i><i></i><i></i></span><strong>Individuell</strong></button></div>';
+        foreach($profiles as $name=>$p)$h.='<button type="button" class="branding-preset-card" aria-pressed="false" data-profile-preset="'.V::e(json_encode(array_intersect_key($p,PortalPalette::DEFAULT),JSON_THROW_ON_ERROR)).'"><span class="branding-preset-swatches"><i></i><i></i><i></i><i></i></span><strong>'.V::e($name).'</strong></button>';
+        $h.='<button type="button" class="branding-preset-card" data-profile-custom aria-pressed="false"><span class="branding-preset-swatches"><i></i><i></i><i></i><i></i></span><strong>Individuell</strong></button></div>';
+        $h.='<h3>Typografie und Darstellung</h3><div class="theme-field-grid">'.$typography;
         $h.='<div class="branding-mode-toolbar" aria-label="Palette bearbeiten"><button type="button" data-palette-mode="light" aria-pressed="true">Hell</button><button type="button" data-palette-mode="dark" aria-pressed="false">Dunkel</button><button type="button" data-palette-advanced aria-expanded="false">Erweiterte Farben</button><button type="button" data-palette-contrast>Optimale Schriftfarben</button></div>';
         $quick=['primary','accent','nav_bg','nav_text','button_primary_bg','button_primary_text','heading','text'];
         foreach(['light'=>'Helle Oberfläche','dark'=>'Dunkle Oberfläche'] as $mode=>$label){

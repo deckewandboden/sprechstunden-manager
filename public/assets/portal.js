@@ -323,6 +323,7 @@ new MutationObserver(()=>r52UpgradeDates()).observe(document.body,{subtree:true,
 document.addEventListener('change',()=>setTimeout(r52UpgradeDates,0));
 r52UpgradeDates();
 document.addEventListener('input',()=>setTimeout(r52UpgradeDates,0));
+document.querySelectorAll('.profile-list-swatches [data-swatch]').forEach(s=>{if(/^#[a-f0-9]{6}$/i.test(s.dataset.swatch))s.style.backgroundColor=s.dataset.swatch;});
 document.querySelectorAll('.portal-profile-form').forEach(form=>{
  let mode='light',previewMode='light',advanced=false,individual=false;
  const colors=[...form.querySelectorAll('input[type=color]')];
@@ -341,8 +342,8 @@ document.querySelectorAll('.portal-profile-form').forEach(form=>{
   form.querySelector('[data-palette-advanced]').setAttribute('aria-expanded',String(advanced));
   colors.forEach(i=>{i.closest('label').querySelector('output').textContent=i.value.toUpperCase();const trigger=i.nextElementSibling;if(trigger?.classList.contains('sm-color-trigger')){trigger.firstChild.style.background=i.value;trigger.lastChild.textContent=i.value.toUpperCase();}});
   let matched=false;
-  presets.forEach(b=>{const values=JSON.parse(b.dataset.profilePreset);swatches(b,['primary','accent','nav_bg'].map(k=>values['portal_light_'+k]));const yes=!individual&&Object.entries(values).every(([k,v])=>k==='portal_palette'||form.elements.namedItem(k)?.value.toLowerCase()===v.toLowerCase());b.setAttribute('aria-pressed',String(yes));matched||=yes;});
-  swatches(custom,['primary','accent','nav_bg'].map(k=>get(mode,k)));custom.setAttribute('aria-pressed',String(!matched));
+  presets.forEach(b=>{const values=JSON.parse(b.dataset.profilePreset);swatches(b,['nav_bg','primary','accent','surface_page'].map(k=>values['portal_light_'+k]));const yes=!individual&&Object.entries(values).every(([k,v])=>k==='portal_palette'||form.elements.namedItem(k)?.value.toLowerCase()===v.toLowerCase());b.setAttribute('aria-pressed',String(yes));matched||=yes;});
+  swatches(custom,['nav_bg','primary','accent','surface_page'].map(k=>get(mode,k)));custom.setAttribute('aria-pressed',String(!matched));
   for(const [to,from] of Object.entries({'page':'surface_page','card':'surface_card','raised':'surface_raised','border':'border','nav':'nav_bg','nav-text':'nav_text','nav-active':'nav_active_bg','nav-active-text':'nav_active_text','text':'text','heading':'heading','link':'link','primary':'button_primary_bg','primary-text':'button_primary_text','secondary':'button_secondary_bg','secondary-text':'button_secondary_text','secondary-border':'button_secondary_border'}))preview.style.setProperty('--pv-'+to,get(previewMode,from));
   const fonts={system:'Inter, Segoe UI, Arial, sans-serif',humanist:'"Segoe UI", Aptos, Arial, sans-serif',geometric:'Arial, Helvetica, sans-serif',serif:'Georgia, Times New Roman, serif',corporate:'SMCorporate, Inter, Segoe UI, Arial, sans-serif'};
   preview.style.setProperty('--pv-font',fonts[form.elements.portal_font_family.value]||fonts.system);

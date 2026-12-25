@@ -92,7 +92,12 @@ ck((new ThemeDesigner($other))->get()===ThemeDesign::DEFAULT,'other organization
 ck((bool)$s->one("SELECT id FROM audit_events WHERE actor_id=? AND event_code='theme.organization_saved'",[$s->actor()]),'global design audited');
 $globalPage=(new PortalController($s))->page('theme','',false,['theme_type'=>'0']);
 ck(str_contains($globalPage,'id="theme-editor"')&&str_contains($globalPage,'id="theme-preview"'),'designer with preview');
+$portalOverview=(new PortalController($s))->page('portal_design','',false,[]);
+ck(substr_count($portalOverview,'class="profile-list-swatches"')===7,'active and six reference profiles show palette strips');
+ck(str_contains($portalOverview,'data-swatch="#1769d2"'),'reference blue visible in profile list');
 $portalPage=(new PortalController($s))->page('portal_design','',false,['edit'=>'active']);
+ck(strpos($portalPage,'branding-preset-grid')<strpos($portalPage,'name="portal_font_family"'),'reference palette selection precedes typography');
+
 foreach(array_keys(ThemeDesign::DEFAULT) as $key)ck(str_contains($globalPage,'name="'.$key.'"')||str_contains($portalPage,'name="'.$key.'"'),'UI field '.$key);
 $one=ConsultationTypes::create($db,$org,'Theme one',30);$two=ConsultationTypes::create($db,$org,'Theme two',30);
 $landing=['title'=>'Theme landing','intro'=>'CI landing','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'];

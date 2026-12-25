@@ -314,6 +314,8 @@ await check('User management: own and other accounts, identity, roles, images, p
 await check('Color profiles: editable presets, new, change, activate and confirmed deletion',async()=>{
  await page.goto(base+'?page=portal_design');
  const preset=page.locator('tbody tr').filter({hasText:'netstyle Blau'});
+ assert.equal(await preset.locator('.profile-list-swatches i').count(),4);
+ assert.equal(await preset.locator('.profile-list-swatches i').nth(1).evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(23, 105, 210)');
  assert(await preset.getByRole('link',{name:'Bearbeiten'}).isVisible());
  await page.getByRole('link',{name:'+ Farbprofil anlegen'}).click();
  const form=page.locator('.portal-profile-form');
@@ -454,6 +456,7 @@ await check('Landingpage designer sections and original reset safety dialog',asy
 await check('Profile color preset, mode, advanced, contrast and preview',async()=>{
  await page.goto(base+'?page=portal_design&edit=active');
  const cards=page.locator('[data-profile-preset]');
+ assert.equal(await cards.first().locator('.branding-preset-swatches i').count(),4);
  const bg=await cards.first().evaluate(e=>getComputedStyle(e).backgroundColor);
  const surface=await page.locator('.portal-profile-form').evaluate(e=>getComputedStyle(e).getPropertyValue('--portal-surface').trim());
  assert.equal(bg,await page.evaluate(v=>{const e=document.createElement('span');e.style.backgroundColor=v;document.body.append(e);const x=getComputedStyle(e).backgroundColor;e.remove();return x;},surface));
