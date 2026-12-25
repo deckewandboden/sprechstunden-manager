@@ -84,33 +84,6 @@ html[data-portal-palette] .workspace .configuration-file-row :is(input[type=file
 .portal-profile-form .branding-live-preview[data-preview-density=compact] :is(.branding-preview-content,.branding-preview-shell aside){padding:10px}
 html[data-portal-palette] .workspace .table-scroll th.status-cell{min-width:96px;white-space:nowrap}
 html[data-portal-palette] .workspace .table-scroll th .sort{word-break:normal;overflow-wrap:normal;white-space:nowrap}
-/* Mobile table cards: action cells must occupy the card's full width, including
-   nested legacy inline groups, rather than inheriting the desktop 1% width. */
-@media(max-width:850px){
- html[data-portal-palette] .workspace .table-scroll tbody td.action-cell,
- html[data-portal-palette] .workspace .table-scroll tbody td.status-cell{
-  width:100%;min-width:0;max-width:100%;white-space:normal;text-align:left;
- }
- html[data-portal-palette] .workspace .table-scroll tbody td.action-cell .r52-inline-actions,
- html[data-portal-palette] .workspace .table-scroll tbody td.action-cell .r52-inline-actions .inline-actions{
-  width:100%;min-width:0;max-width:100%;flex-wrap:wrap;justify-content:flex-start;white-space:normal;
- }
-}
-
-@media(max-width:850px){
- /* Legacy desktop rule uses :has(.inline-actions), so explicitly override
-    the intrinsic width and ensure the mobile cell is a full-width block. */
- html[data-portal-palette] .workspace .table-scroll tr:has(.inline-actions) td.action-cell,
- html[data-portal-palette] .workspace .table-scroll td.action-cell{
-  display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;
- }
- html[data-portal-palette] .workspace .table-scroll td.action-cell>.cell-content{
-  width:100%;min-width:0;max-width:100%;box-sizing:border-box;
- }
- html[data-portal-palette] .workspace .table-scroll td.action-cell :is(.r52-inline-actions,.inline-actions){
-  display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;flex-wrap:wrap!important;justify-content:flex-start!important;
- }
-}
 /* Portal master uses neutral preset cards and neutral color-field triggers.
    The generic portal primary-button rules must not recolor these controls. */
 html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-card{
@@ -301,7 +274,7 @@ html[data-portal-palette] .app-shell .workspace .table-scroll .sort:hover{
 html[data-portal-palette] .app-shell .workspace .table-scroll .sort:focus-visible{
  outline:2px solid var(--tp-focus,var(--primary));outline-offset:3px;
 }
-html[data-portal-palette] .app-shell .workspace .panel>.table-scroll th{padding-inline:16px}
+
 html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-fields :is(input:not([type=hidden]),select){
  padding:8px 11px;border-radius:8px;line-height:normal;
 }
@@ -327,8 +300,8 @@ html[data-portal-palette] .app-shell .global-search-icon::after{
 html[data-portal-palette] .app-shell .workspace .table-search-field::after{
  left:22px;top:calc(50% + 2px);z-index:1;
 }
-html[data-portal-palette] .app-shell .workspace .table-search-field input.table-search{
- padding-inline-start:36px;padding-inline-end:11px;border-radius:8px;
+html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-fields .table-search-field input.table-search{
+ padding-inline-start:37px;padding-inline-end:11px;border-radius:8px;
 }
 html[data-portal-palette] .app-shell .global-search-icon{
  position:relative;flex:0 0 11px;margin:0 8px 0 4px;
@@ -383,7 +356,7 @@ html[data-portal-palette] .app-shell .workspace .form>fieldset>legend{
  }
  html[data-portal-palette] .app-shell .workspace .table-scroll :is(th,td){
   display:table-cell!important;width:auto!important;min-width:0!important;max-width:24rem!important;
-  padding:12px 16px!important;margin:0!important;vertical-align:middle;
+  padding:12px 17px!important;margin:0!important;vertical-align:middle;
   border-bottom:1px solid var(--ref-line)!important;overflow-wrap:anywhere;
  }
  html[data-portal-palette] .app-shell .workspace .table-scroll th{

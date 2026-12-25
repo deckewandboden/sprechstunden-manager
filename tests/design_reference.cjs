@@ -8,11 +8,11 @@ const out='/tmp/sm-r0856-browser/design-reference';
 const f=require('/tmp/sm-r0856-fixture.json');
 const pairs={
  dashboard:'dashboard',sessions:'sessions',bookings:'bookings',calendar:'calendar',questions:'questions',contacts:'contacts',reminders:'reminders',users:'users',organization:'organization',
- 'session-types':'types',topics:'topics',landingpages:'landing',activities:'audit',mail:'mail',integrations:'integrations',branding:'portal_design',profiles:'profiles','theme-designer':'theme&theme_type='+f.published,modules:'modules',configuration:'configuration',reports:'reports',
- 'my-sessions':'my_sessions','reports/sessions':'reports&report_tab=sessions','reports/participants':'reports&report_tab=participants',
+ 'session-types':'types',topics:'topics',landingpages:'landing',activities:'audit',mail:'mail',integrations:'integrations',branding:'portal_design',profiles:'profiles','theme-designer':'theme',modules:'modules',configuration:'configuration',reports:'reports',
+ 'my-sessions':'my_sessions',hours:'hours',absences:'absences','organization-calendar':'organization_calendar','my-hours':'my_hours','my-absences':'my_absences',settings:'account','reports/sessions':'reports&report_tab=sessions','reports/participants':'reports&report_tab=participants',
  'session-types/new':'types&edit=new','session-types/1':'types&edit='+f.type,'landingpages/new':'landing&edit=new','landingpages/1':'landing&edit='+f.published,'theme-designer/offer/1':'theme&theme_type='+f.published,'profiles/new':'profiles&edit=new','profiles/1':'profiles&advisor='+f.admin,'modules/new':'modules&edit=new'
 };
-const selectors={sidebar:['.sidebar','.sidebar'],topbar:['.topbar','.topbar'],heading:['.page-heading h1','.page-heading h1'],panel:['.panel','.panel'],table:['table','table'],tableHeader:['thead th','thead th'],field:['main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select','main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select'],primary:['.page-heading button,.page-heading a.primary-button,.page-heading a.primary-action','.page-heading a.primary-action,.page-heading button']};
+const selectors={dialog:['dialog[open]','dialog[open]'],dialogHeading:['dialog[open] h2,dialog[open] h3,dialog[open] header strong','dialog[open] h2,dialog[open] h3,dialog[open] header strong'],sidebar:['.sidebar','.sidebar'],topbar:['.topbar','.topbar'],heading:['.page-heading h1','.page-heading h1'],panel:['.panel','.panel'],table:['table','table'],tableHeader:['thead th','thead th'],field:['main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select','main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select'],primary:['.page-heading button,.page-heading a.primary-button,.page-heading a.primary-action','.page-heading a.primary-action,.page-heading button']};
 const attrs=['fontFamily','fontSize','fontWeight','lineHeight','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRadius','color','backgroundColor'];
 const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{const out={};for(const [name,sel] of Object.entries(selectors)){const e=[...document.querySelectorAll(sel[which])].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');if(!e)continue;const s=getComputedStyle(e),r=e.getBoundingClientRect();out[name]={left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height)};for(const k of attrs)out[name][k]=s[k];}return out},{selectors,attrs,which});
 (async()=>{
@@ -39,6 +39,44 @@ const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{
      }catch(e){results.push({route:r,actual:a,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
+
+ // Approved dialog states: independently drive the source UI and the real application.
+ // Never confirm a destructive action. A missing or differently styled dialog is a release blocker.
+ const dialogCases=[
+   {id:'plan-new',reference:'sessions',trigger:'[data-action="r59-plan"][data-id=""]',actual:'sessions&edit=new'},
+   {id:'delete-type',reference:'session-types',trigger:'[data-action="delete-session-type"]',actual:'types',actualTrigger:'form:has(input[name=action][value=type_delete]) button[data-confirm]'},
+   {id:'delete-landingpage',reference:'landingpages',trigger:'[data-action="r59-delete-page"]',actual:'landing',actualTrigger:'form:has(input[name=action][value=landing_delete]) button[data-confirm]'},
+   {id:'delete-module',reference:'modules',trigger:'[data-action="r59-remove-module"]',actual:'modules',actualTrigger:'form:has(input[name=action][value=module_delete]) button[data-confirm]'}
+ ];
+ const dialogs=[];
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+   for(const c of dialogCases){
+     try{
+       await ref.goto('file://'+file+'#'+c.reference);
+       await ref.evaluate(()=>{readRoute();render();document.querySelectorAll(".dn-demo").forEach(e=>e.style.display="none");});
+       // Some historical actions use a browser-native confirm. Dismiss, never accept.
+       const dismiss=d=>d.dismiss().catch(()=>{});
+       ref.on('dialog',dismiss);actual.on('dialog',dismiss);
+       try{
+         await ref.locator(c.trigger).first().click({timeout:4000});
+         if(c.actualTrigger){await actual.goto(base+'?page='+c.actual);await actual.locator(c.actualTrigger).first().click({timeout:4000});}
+         else await actual.goto(base+'?page='+c.actual);
+         await Promise.all([ref.locator('dialog[open]').first().waitFor({timeout:4000}),actual.locator('dialog[open]').first().waitFor({timeout:4000})]);
+         const m=await measurements(ref,0),n=await measurements(actual,1),diffs=[];
+         for(const name of ['dialog','dialogHeading']){
+           for(const [key,value] of Object.entries(m[name]||{})){
+             const other=n[name]?.[key];if(typeof value==='number'?typeof other!=='number'||Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:key,reference:value,actual:other??null});
+           }
+         }
+         const id=w+'-dialog-'+c.id;
+         await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
+         await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
+         dialogs.push({route:c.id,width:w,status:diffs.length?'DIFFERENT':'COMPONENT_MATCH',differences:diffs});
+       }finally{ref.off('dialog',dismiss);actual.off('dialog',dismiss);}
+     }catch(e){dialogs.push({route:c.id,width:w,status:'NOT_COMPARABLE',error:e.message});}
+   }
+ }
  // The new privacy screen and newer functionality do not have a historical counterpart.
  await actual.setViewportSize({width:1920,height:1080});await actual.goto(base+'?page=privacy');await actual.screenshot({path:out+'/privacy-new-no-reference.png'});
  const p=actual.locator('form:has(input[name=action][value=privacy_save])');
@@ -47,8 +85,8 @@ const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{
  assert.equal(await actual.locator('input[name=days_contacts]').inputValue(),'30');
  await actual.locator('input[name=days_contacts]').fill('0');await actual.locator('form:has(input[name=action][value=privacy_save]) button').first().click();
  const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; large portrait replaced for transfer; demo-only banner excluded from production comparison; seed data differs',exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['hours','absences','organization-calendar','system-views','my-hours','my-absences','reports/person/p1','reports/session/6','landing-preview/1/original','landing-preview/1/public','questions/1','settings'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],results};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; large portrait replaced for transfer; demo-only banner excluded from production comparison; seed data differs',exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views','reports/person/p1','reports/session/6','landing-preview/1/original','landing-preview/1/public','questions/1'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking create/edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','hours and absence editor','other confirmations'],dialogs,results};
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
- console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
+ console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
 })().catch(err=>{console.error(err);process.exit(1)});

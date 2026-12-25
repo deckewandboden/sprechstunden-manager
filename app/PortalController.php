@@ -36,6 +36,11 @@ final class PortalController {
         'topics'=>['Beratungsthemen','consultations',['administrator','editor']],
         'landing'=>['Landingpages','consultations',['administrator','editor']],
         'calendar'=>['Terminplanung & Kalender','consultations',['administrator','advisor']],
+        'hours'=>['Arbeitszeiten','calendar',['administrator']],
+        'absences'=>['Abwesenheiten','calendar',['administrator']],
+        'organization_calendar'=>['Feiertage','calendar',['administrator']],
+        'my_hours'=>['Meine Arbeitszeiten','calendar',['administrator','advisor']],
+        'my_absences'=>['Meine Abwesenheiten','calendar',['administrator','advisor']],
         'profiles'=>['Beraterprofile','consultations',['administrator','advisor']],
         'organization'=>['Organisation & Branding','',['administrator']],
         'theme'=>['Landingpage-Designer','',['administrator']],
@@ -51,10 +56,10 @@ final class PortalController {
         'account'=>['Mein Konto','',['administrator','advisor','editor','viewer']]
     ];
     public function __construct(private PortalStore $s,private ?string $graphPath=null){}
-    public function allowed(string $page):bool {if(!empty($this->s->user['mfa_setup_required'])&&$page!=='account')return false;if(!isset(self::PAGES[$page]))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
+    public function allowed(string $page):bool {if(!empty($this->s->user['mfa_setup_required'])&&$page!=='account')return false;if(!isset(self::PAGES[$page]))return false;if(in_array($page,['my_hours','my_absences'],true)&&!$this->s->role('advisor'))return false;[,$module,$roles]=self::PAGES[$page];return $this->s->role(...$roles)&&($module===''||$this->s->enabled($module));}
     public function guard(string $page):void{if(!$this->allowed($page))throw new PortalDenied('Keine Berechtigung oder Modul deaktiviert.');}
     public function nav():array {
-        $groups=['Arbeitsbereich'=>['dashboard','sessions','bookings','calendar','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','topics','landing','profiles','organization','portal_design','configuration','users','modules','reminders','mail','integrations','audit','privacy'],'Konto'=>['account']];
+        $groups=['Arbeitsbereich'=>['dashboard','sessions','bookings','calendar','my_hours','my_absences','questions','contacts','reports'],'Organisation / Stammdaten'=>['types','topics','landing','profiles','hours','absences','organization_calendar','organization','portal_design','configuration','users','modules','reminders','mail','integrations','audit','privacy'],'Konto'=>['account']];
         $out=[];foreach($groups as $g=>$pages)foreach($pages as $p)if($this->allowed($p)||($p==='reports'&&$this->s->role('administrator')&&empty($this->s->user['mfa_setup_required'])))$out[$g][$p]=self::PAGES[$p][0];return $out;
     }
     private static function plain(array $r):array{return array_map([V::class,'e'],array_values($r));}
@@ -92,6 +97,7 @@ final class PortalController {
             'sessions','my_sessions'=>(new SessionWorkspace($s))->page($p==='my_sessions',$filters),
             'profiles'=>$this->profiles($filters),
             'calendar'=>$this->calendar($filters),
+            'hours','absences','organization_calendar','my_hours','my_absences'=>$this->calendarRecords($p,$filters),
             'bookings'=>$this->bookings($filters),
             'questions'=>$this->questions($filters),
             'contacts'=>$this->contacts($filters),
@@ -112,7 +118,11 @@ final class PortalController {
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.$newLabels[$p].'</a>';
         if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions.='<a class="button" href="?export=contacts">CSV exportieren</a>';
         if($p==='bookings'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=bookings&amp;edit=new">+ Termin anlegen</a>';
-        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=calendar&amp;edit=hours">+ Arbeitszeit anlegen</a><a class="button" href="?page=calendar&amp;edit=block">+ Sperrzeit anlegen</a>';
+        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
+        if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){
+            $headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit anlegen')).'</a>';
+            if($p==='organization_calendar')$headingActions.='<a class="button" href="?page='.$p.'&amp;edit=import">Feiertage importieren</a>';
+        }
         if(($p==='contacts'&&isset($filters['contact']))||!empty($filters['edit'])||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button" href="?page=dashboard">‹ Zurück</a>';
@@ -340,20 +350,53 @@ final class PortalController {
     private function calendar(array $filters=[]):string{
         $s=$this->s;
         if(!$s->enabled('calendar'))return (new SessionWorkspace($s))->render(false,is_string($filters['month']??null)?$filters['month']:'','calendar').($s->role('administrator')?V::panel('Arbeitszeiten und Beratungstermine','<a class="button" href="?page=modules">Kalendermodul konfigurieren</a>'):'');
-        $adv=$this->advisors();$days=[1=>'Montag',2=>'Dienstag',3=>'Mittwoch',4=>'Donnerstag',5=>'Freitag',6=>'Samstag',7=>'Sonntag'];
-        $date=$filters['week']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
-        $advisorFilter=$filter==='0'?0:PortalStore::positive($filter);
+        // Old deep links remain functional; the normal calendar is a calendar only.
         $edit=$filters['edit']??'';
-        if($edit==='hours')return V::panel('Arbeitszeit anlegen',V::editorForm('calendar','hours_add',V::select('advisor','Berater',$adv).V::select('weekday','Wochentag',$days).V::field('start','Beginn','09:00','time').V::field('end','Ende','17:00','time')));
-        $cal=(new CalendarWorkspace($s))->render($date,$advisorFilter);$h='';
-        [$scope,$args]=$s->scope('h.advisor_id');
-        $rows=$s->rows('SELECT h.*,COALESCE(p.public_name,u.email) name FROM working_hours h JOIN users u ON u.id=h.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE h.organization_id=?'.$scope.' ORDER BY name,weekday,start_time',[$s->org,...$args]);
-        $h.=$this->list('Arbeitszeitfenster',['Berater','Tag','Beginn','Ende','Aktion'],array_map(fn($r)=>[V::e($r['name']),$days[$r['weekday']],V::e($r['start_time']),V::e($r['end_time']),V::form('hours_remove','','Löschen',['id'=>$r['id']],true)],$rows));
-        if($edit==='block')return V::panel('Ausnahme oder Sperrzeit anlegen',V::editorForm('calendar','block_add',V::select('advisor','Geltungsbereich',($s->role('administrator')?[0=>'Ganze Organisation']:[])+$adv).V::select('kind','Art',['absence'=>'Abwesenheit','holiday'=>'Feiertag','break'=>'Pause','external'=>'Manuelle externe Belegung']).V::field('start','Beginn','','datetime-local').V::field('end','Ende','','datetime-local').V::field('label','Bezeichnung')));
-        if($s->role('administrator')&&$edit==='holidays')return V::panel('Feiertage importieren','<p>Eine Zeile pro Datum: JJJJ-MM-TT;Bezeichnung. Ganze lokale Kalendertage, maximal 100. Bei Terminkollision wird der gesamte Import zurückgesetzt.</p>'.V::form('holidays_import',V::area('holidays','Feiertagsliste')));
-        [$scope,$args]=$s->role('administrator')?['',[]]:[' AND (b.advisor_id=? OR b.advisor_id IS NULL)',[$s->actor()]];
-        $blocks=$s->rows('SELECT b.*,COALESCE(p.public_name,u.email,\'Alle\') name FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=?'.$scope.' ORDER BY starts_at DESC LIMIT 300',[$s->org,...$args]);
-        return $cal.$h.$this->list('Sperrzeiten',['Geltung','Beginn','Ende','Art','Bezeichnung','Aktion'],array_map(fn($r)=>[V::e($r['name']),V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['kind']),V::e($r['label']),($s->role('administrator')||$r['advisor_id']!==null)?V::form('block_remove','','Löschen',['id'=>$r['id']],true):'–'],$blocks)).($s->role('administrator')?'<div class="panel-actions"><a class="button" href="?page=calendar&amp;edit=holidays">Feiertage importieren</a></div>':'');
+        if($edit==='hours')return $this->calendarRecords($s->role('administrator')?'hours':'my_hours',['edit'=>'new']);
+        if($edit==='block')return $this->calendarRecords($s->role('administrator')?'absences':'my_absences',['edit'=>'new']);
+        if($edit==='holidays'){$this->guard('organization_calendar');return $this->calendarRecords('organization_calendar',['edit'=>'import']);}
+        $date=$filters['week']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
+        return (new CalendarWorkspace($s))->render($date,$filter==='0'?0:PortalStore::positive($filter));
+    }
+    private function calendarRecords(string $page,array $filters):string {
+        $this->guard($page);$s=$this->s;
+        $personal=in_array($page,['my_hours','my_absences'],true);
+        $hours=in_array($page,['hours','my_hours'],true);
+        $holidays=$page==='organization_calendar';
+        $adv=$this->advisors();
+        if($personal)$adv=array_intersect_key($adv,[$s->actor()=>true]);
+        $days=[1=>'Montag',2=>'Dienstag',3=>'Mittwoch',4=>'Donnerstag',5=>'Freitag',6=>'Samstag',7=>'Sonntag'];
+        $edit=$filters['edit']??'';if(!is_string($edit))throw new \InvalidArgumentException('Ungültige Auswahl.');
+        $return=['return_calendar'=>$page];
+        if($hours){
+            $rows=$s->rows('SELECT h.*,COALESCE(p.public_name,u.email) name FROM working_hours h JOIN users u ON u.id=h.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE h.organization_id=?'.($personal?' AND h.advisor_id=?':'').' ORDER BY name,weekday,start_time',$personal?[$s->org,$s->actor()]:[$s->org]);
+            if($edit!==''){
+                $r=$edit==='new'?null:($rows[array_search(PortalStore::positive($edit),array_map('intval',array_column($rows,'id')),true)]??null);
+                if($edit!=='new'&&(!$r||(int)$r['id']!==PortalStore::positive($edit)))throw new \InvalidArgumentException('Arbeitszeit fehlt.');
+                return V::panel($r?'Arbeitszeit bearbeiten':'Arbeitszeit anlegen',V::editorForm($page,'hours_add',V::select('advisor','Berater',$r?[(int)$r['advisor_id']=>$r['name']]:$adv,$r['advisor_id']??'').V::select('weekday','Wochentag',$days,$r['weekday']??1).V::field('start','Beginn',substr($r['start_time']??'09:00',0,5),'time').V::field('end','Ende',substr($r['end_time']??'17:00',0,5),'time'),'Speichern',$return+['id'=>$r['id']??0]));
+            }
+            return $this->list('Arbeitszeitfenster',['Berater','Tag','Beginn','Ende','Aktionen'],array_map(fn($r)=>[V::e($r['name']),$days[$r['weekday']],V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5)),V::form('hours_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows));
+        }
+        $scope=$holidays?" AND b.kind='holiday'":" AND b.kind<>'holiday'";
+        if($personal)$scope.=' AND b.advisor_id=?';
+        $rows=$s->rows("SELECT b.*,COALESCE(p.public_name,u.email,'Alle') name FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=?".$scope.' ORDER BY starts_at DESC',$personal?[$s->org,$s->actor()]:[$s->org]);
+        if($edit==='import'&&$holidays)return V::panel('Feiertage importieren','<p>Eine Zeile pro Datum: JJJJ-MM-TT;Bezeichnung. Ganze lokale Kalendertage, maximal 100. Bei Terminkollision wird der gesamte Import zurückgesetzt.</p>'.V::editorForm($page,'holidays_import',V::area('holidays','Feiertagsliste'),'Importieren',$return));
+        $kinds=['absence'=>'Abwesenheit','holiday'=>'Feiertag','break'=>'Pause','external'=>'Manuelle externe Belegung'];
+        if($edit!==''){
+            $r=$edit==='new'?null:($rows[array_search(PortalStore::positive($edit),array_map('intval',array_column($rows,'id')),true)]??null);
+            if($edit!=='new'&&(!$r||(int)$r['id']!==PortalStore::positive($edit)))throw new \InvalidArgumentException('Sperrzeit fehlt.');
+            $local=fn($value)=>$value?PortalStore::fromUtc($value)->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('Y-m-d\TH:i'):'';
+            $choices=$holidays?['holiday'=>'Feiertag']:array_diff_key($kinds,['holiday'=>true]);
+            $advisors=$personal?$adv:[0=>'Ganze Organisation']+$adv;
+            if($r&&!isset($advisors[$r['advisor_id']??0]))$advisors[($r['advisor_id']??0)]=$r['name'];
+            return V::panel(($r?'Bearbeiten: ':'Anlegen: ').($holidays?'Feiertag':'Abwesenheit / Sperrzeit'),V::editorForm($page,'block_add',V::select('advisor','Geltungsbereich',$advisors,$r['advisor_id']??0).V::select('kind','Art',$choices,$r['kind']??($holidays?'holiday':'absence')).V::field('start','Beginn',$local($r['starts_at']??null),'datetime-local').V::field('end','Ende',$local($r['ends_at']??null),'datetime-local').V::field('label','Bezeichnung',$r['label']??''),'Speichern',$return+['id'=>$r['id']??0]));
+        }
+        return $this->list($holidays?'Feiertage':'Abwesenheiten und Sperrzeiten',['Geltung','Beginn','Ende','Art','Bezeichnung','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($kinds[$r['kind']]??$r['kind']),V::e($r['label']),V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows));
+    }
+    public function calendarReturnPage(string $action,array $fields):string {
+        $p=$fields['return_calendar']??'';
+        $valid=match($action){'hours_add','hours_remove'=>['hours','my_hours'],'block_add','block_remove'=>['absences','my_absences','organization_calendar'],'holidays_import'=>['organization_calendar'],default=>[]};
+        return is_string($p)&&in_array($p,$valid,true)&&$this->allowed($p)?$p:self::actionPage($action);
     }
     private function bookings(array $filters=[]):string{
         $s=$this->s;$h='';
@@ -670,9 +713,9 @@ final class PortalController {
             });break;
             case 'landing_publish':$s->transaction(function()use($s,$i){$id=$i('id');$r=$s->landingRecord($id);$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$s->saveLandingLocked((int)$r['type_id'],$draft,true,$id);});break;
             case 'profile':case 'profile_user':case 'profile_self':$s->transaction(function()use($s,$str,$i,$action,$f){$id=$i('id');if($action==='profile_self'&&$id!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');self::profilePermit($s,$id,$action==='profile_user');$email=$str('email')!==''?ContactInput::email($str('email')):'';$s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,public_phone,bio,published) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_name=VALUES(public_name),public_email=VALUES(public_email),public_phone=VALUES(public_phone),bio=VALUES(bio),published=VALUES(published)',[$id,ContactInput::name($str('name')),$email,PortalStore::text($str('phone'),80,false),PortalStore::text($str('bio'),5000,false),(int)($str('published')==='1')]);if($s->role('administrator')&&$str('login_email')!==''){$login=ContactInput::email($str('login_email'));if($s->one('SELECT id FROM users WHERE organization_id=? AND email=? AND id<>?',[$s->org,$login,$id]))throw new \InvalidArgumentException('Diese Login-E-Mail ist bereits vorhanden.');if($s->one('SELECT email FROM users WHERE organization_id=? AND id=?',[$s->org,$id])['email']!==$login){$s->run('UPDATE users SET email=? WHERE organization_id=? AND id=?',[$login,$s->org,$id]);$s->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($s->db,$id);}}if(array_key_exists('function',$f))$s->setting('advisor_function_'.$id,PortalStore::text($str('function'),190,false));$s->audit('profile.updated','user',$id);});break;
-            case 'hours_add':$s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'));break;
+            case 'hours_add':$s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
             case 'hours_remove':$s->removeHours($i('id'));break;
-            case 'block_add':$s->addBlock($str('advisor')==='0'?null:$i('advisor'),$str('start'),$str('end'),$str('kind'),$str('label'));break;
+            case 'block_add':$s->addBlock($str('advisor')==='0'?null:$i('advisor'),$str('start'),$str('end'),$str('kind'),$str('label'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
             case 'block_remove':$s->removeBlock($i('id'));break;
             case 'holidays_import':$s->importHolidays($str('holidays'));break;
             case 'slot_create':$s->createSlot($i('type'),$i('advisor'),$str('start'));break;
@@ -704,7 +747,7 @@ final class PortalController {
             case 'jobs_test':(new WorkerMonitor($s))->run('manual');break;
             case 'password':if($str('new')!==$str('confirm'))throw new \InvalidArgumentException('Passwörter stimmen nicht überein.');PortalAuth::password($s->db,$s->actor(),$str('old'),$str('new'),$str('second'),$s->user['session_version']??null);$s->audit('password.changed','user',$s->actor());break;
         }}finally{$s->mutationModule(null);}
-        return $page;
+        return $this->calendarReturnPage($action,$f);
     }
     public function questionDetail(int $id):string {
         $this->guard('questions');$w=new QuestionWorkflow($this->s);$q=$w->question($id);$draft=$w->draft($id);

@@ -1,4 +1,4 @@
-name: R08.72 regression quality gate
+name: R08.73 regression quality gate
 on:
   push:
     branches: ['qa/r0862-audit']
@@ -82,7 +82,7 @@ jobs:
           release_dir=$(mktemp -d)
           unzip -q dist/*.zip -d "$release_dir"
           cp -a tests "$release_dir/tests"
-          cp bin/verify_ui.php bin/verify_landing_records.php "$release_dir/bin/"
+          cp bin/verify_ui.php bin/verify_landing_records.php bin/release_gate.py "$release_dir/bin/"
           ln -s "$PWD/node_modules" "$release_dir/node_modules"
           cd "$release_dir"
           php tests/r0856_seed.php
@@ -97,6 +97,8 @@ jobs:
           php tests/r0856_workflows.php || rc=1
           node tests/design_reference.cjs || rc=1
           node tests/r0856_browser.cjs || rc=1
+          # Deliberately separate proof of exact visual acceptance from regression status.
+          python3 bin/release_gate.py /tmp/sm-r0856-browser/design-reference/comparison.json > /tmp/sm-r0856-browser/release-gate.txt 2>&1 || true
           # Ensure private/runtime paths are not reachable.
           for f in private/config.json private/mfa.key app/PortalStore.php database/migrations/019_independent_landingpages.sql; do
             test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8765/$f")" = 404 || rc=1
@@ -288,3 +290,19 @@ jobs:
       - name: Apache error log
         if: always()
         run: sudo tail -100 /var/log/apache2/error.log
+  release-readiness:
+    name: Exact design and complete functionality release gate
+    needs: [integrated-browser, php-regression]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: r0856-integrated-browser-*
+          path: /tmp/release-evidence
+      - name: Require visual and functional evidence before release
+        run: |
+          mapfile -t reports < <(find /tmp/release-evidence -path '*/design-reference/comparison.json' -type f | sort)
+          python3 bin/release_gate.py "${reports[@]}"

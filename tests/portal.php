@@ -49,10 +49,25 @@ rejects(fn()=>$a->addHours($other,$day,'09:00','17:00'),'advisor cannot edit oth
 $slot=$s->createSlot($type,$advisor,$start);
 check($slot>0,'slot created');
 rejects(fn()=>$s->createSlot($type,$advisor,$start),'slot collision rejected');
+check($c->allowed('hours')&&$c->allowed('absences')&&$c->allowed('organization_calendar'),'administrative calendar record lists');
+check($ac->allowed('my_hours')&&$ac->allowed('my_absences')&&!$ac->allowed('hours')&&!$ac->allowed('absences')&&!$ac->allowed('organization_calendar'),'advisor personal calendar scope');
+check(str_contains($ac->page('my_hours'),'name="return_calendar" value="my_hours"')&&str_contains($c->page('hours'),'Bearbeiten'),'working hours lists expose edit/delete');
+check(!str_contains($c->page('calendar'),'Arbeitszeitfenster'),'calendar is not a combined settings screen');
+check($s->addHours($advisor,$day,'08:00','17:00',$hours)===$hours,'working hours edit retains stable identity');
+rejects(fn()=>$s->addHours($advisor,$day,'11:00','17:00',$hours),'working hours edit cannot invalidate existing booking');
+check(substr($s->one('SELECT start_time FROM working_hours WHERE id=?',[$hours])['start_time'],0,5)==='08:00','failed edit is rolled back');
+rejects(fn()=>$a->addHours($other,$day,'08:00','17:00',$hours),'cannot reassign working hours to another advisor');
+check($c->calendarReturnPage('hours_add',['return_calendar'=>'hours'])==='hours'&&$ac->calendarReturnPage('hours_add',['return_calendar'=>'hours'])==='calendar','return target whitelisted and authorized');
+
 rejects(fn()=>$s->removeHours($hours),'working hour removal protects existing slots');
 rejects(fn()=>$s->addBlock($advisor,$start,$next->modify('+1 hour')->format('Y-m-d\TH:i'),'absence','Private'),'block cannot invalidate existing slots');
 $block=$s->addBlock($advisor,$next->modify('+2 hours')->format('Y-m-d\TH:i'),$next->modify('+3 hours')->format('Y-m-d\TH:i'),'external','Confidential subject');
 check($s->one('SELECT label FROM calendar_blocks WHERE id=?',[$block])['label']==='Belegt (manuell)','external details minimized');
+check($s->addBlock($advisor,$next->modify('+2 hours')->format('Y-m-d\TH:i'),$next->modify('+3 hours')->format('Y-m-d\TH:i'),'external','Another private subject',$block)===$block,'block update keeps ID');
+rejects(fn()=>$s->addBlock($advisor,$start,$next->modify('+1 hour')->format('Y-m-d\TH:i'),'absence','Conflict',$block),'block update cannot overwrite existing booking');
+rejects(fn()=>$make($other)->addBlock($other,$next->modify('+2 hours')->format('Y-m-d\TH:i'),$next->modify('+3 hours')->format('Y-m-d\TH:i'),'absence','Foreign',$block),'advisor cannot take over another block');
+check(str_contains($ac->page('my_absences'),'Belegt (manuell)')&&!str_contains((new PortalController($make($other)))->page('my_absences'),'Belegt (manuell)'),'personal absence list is scoped');
+
 rejects(fn()=>$s->createSlot($type,$advisor,$next->modify('+2 hours')->format('Y-m-d\TH:i')),'blocked slot rejected');
 $s->removeBlock($block);
 $second=$a->createSlot($type,$advisor,$next->modify('+2 hours')->format('Y-m-d\TH:i'));

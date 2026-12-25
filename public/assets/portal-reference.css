@@ -41,7 +41,7 @@ html[data-portal-palette] .app-shell .global-search button{min-height:32px;borde
 html[data-portal-palette] .app-shell #main{padding:28px;display:flex;flex-direction:column;gap:20px;min-width:0;max-width:none;min-height:calc(100vh - 68px);width:100%}
 html[data-portal-palette] .app-shell #main>.notice{margin:0}
 html[data-portal-palette] .app-shell .page-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 0 20px;min-width:0}
-html[data-portal-palette] .app-shell .page-heading h1{margin:0;font-size:var(--portal-heading-size,24px);line-height:1.2;color:var(--ref-heading);letter-spacing:-.5px}
+html[data-portal-palette] .app-shell .page-heading h1{margin:0;font-size:var(--portal-heading-size,24px);line-height:normal;color:var(--ref-heading);letter-spacing:-.5px}
 html[data-portal-palette] .app-shell .page-heading p{margin:5px 0 0;font-size:var(--portal-base-size,13px);line-height:1.45;color:var(--ref-muted)}
 html[data-portal-palette] .app-shell .panel{min-width:0;max-width:100%;margin:0;padding:0 21px 18px;border:1px solid var(--ref-line);border-radius:11px;background:var(--ref-surface);box-shadow:0 9px 24px #172c450b}
 html[data-portal-palette] .app-shell .panel-header{min-height:70px;display:flex;align-items:center;justify-content:space-between;padding:18px 21px;margin:0 -21px 12px;gap:14px;border-bottom:1px solid var(--ref-line)}
@@ -153,3 +153,16 @@ html[data-portal-palette] .app-shell .badge:is([data-status="open"],[data-status
 html[data-portal-palette] .app-shell .badge:is([data-status="aktiv"],[data-status="active"],[data-status="bestätigt"],[data-status="veröffentlicht"],[data-status="booked"]){background:#dff3e8;color:#126942}
 html[data-portal-palette] .app-shell .badge:is([data-status="cancelled"],[data-status="failed"],[data-status="gastgeber inaktiv"],[data-status="belegt"]){background:#fce5e7;color:#9e203c}
 html[data-personal-colors="monochrome"] .app-shell .workspace .badge{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+
+/* Table-only panels use the original edge-to-edge master structure. Mixed
+   content panels retain their interior padding for descriptive text and forms. */
+html[data-portal-palette] .app-shell .panel:has(>.panel-header + .table-tools):has(>.table-scroll:last-child){
+ padding:0;line-height:normal;
+}
+html[data-portal-palette] .app-shell .panel:has(>.panel-header + .table-tools):has(>.table-scroll:last-child)>.panel-header{
+ margin:0 0 12px;
+}
+html[data-portal-palette] .app-shell .panel:has(>.panel-header + .table-tools):has(>.table-scroll:last-child)>:is(.table-tools,.table-scroll){
+ margin-inline:0;width:100%;max-width:100%;
+}
+html[data-portal-palette] .app-shell :is(.sidebar,.topbar){line-height:normal}

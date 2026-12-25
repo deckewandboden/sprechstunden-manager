@@ -276,12 +276,18 @@ final class PortalStore {
         return CalendarRules::local(substr($s,0,10),substr($s,11),$this->organization()['timezone']);
     }
     public function display(string $s):string {return self::fromUtc($s)->setTimezone(CalendarRules::timezone($this->organization()['timezone']))->format('d.m.Y H:i');}
-    public function addHours(int $advisor,int $weekday,string $start,string $end):int {
+    public function addHours(int $advisor,int $weekday,string $start,string $end,int $edit=0):int {
         $this->requireModule('calendar');$this->advisorScope($advisor);
         if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$start)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$end)||$start>=$end)throw new \InvalidArgumentException('Ungültiges Arbeitszeitfenster.');
-        return $this->transaction(function()use($advisor,$weekday,$start,$end){
+        return $this->transaction(function()use($advisor,$weekday,$start,$end,$edit){
             $this->requireModule('calendar');$this->advisorScope($advisor);
-            if($this->one('SELECT id FROM working_hours WHERE advisor_id=? AND weekday=? AND start_time<? AND end_time>?',[$advisor,$weekday,$end,$start]))throw new \InvalidArgumentException('Arbeitszeiten überlappen.');
+            $old=$edit?($this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=? AND advisor_id=?',[$this->org,$edit,$advisor])??throw new \InvalidArgumentException('Arbeitszeit fehlt oder falscher Berater.')):null;
+            if($this->one('SELECT id FROM working_hours WHERE advisor_id=? AND weekday=? AND start_time<? AND end_time>? AND id<>?',[$advisor,$weekday,$end,$start,$edit]))throw new \InvalidArgumentException('Arbeitszeiten überlappen.');
+            if($old){
+                $this->run('UPDATE working_hours SET weekday=?,start_time=?,end_time=? WHERE organization_id=? AND id=?',[$weekday,$start,$end,$this->org,$edit]);
+                $this->validateHoursChange($old);
+                $this->audit('hours.updated','working_hours',$edit);return $edit;
+            }
             $this->run('INSERT INTO working_hours(organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,?,?,?)',[$this->org,$advisor,$weekday,$start,$end]);
             $id=$this->id();$this->audit('hours.created','working_hours',$id);return $id;
         });
@@ -293,25 +299,36 @@ final class PortalStore {
             $r=$this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Arbeitszeit fehlt.');
             if(!$this->role('administrator'))$this->advisorScope((int)$r['advisor_id']);
             $this->run('DELETE FROM working_hours WHERE id=?',[$id]);
+            $this->validateHoursChange($r);
+            $this->audit('hours.removed','working_hours',$id);
+        });
+    }
+    private function validateHoursChange(array $r):void {
             foreach($this->rows("SELECT sl.starts_at,sl.ends_at,COALESCE(b.minutes,0) buffer FROM consultation_slots sl LEFT JOIN slot_buffers b ON b.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(b.minutes,0) MINUTE)>UTC_TIMESTAMP()",[$this->org,$r['advisor_id']]) as $s)
                 if(!$this->withinWorkingHours((int)$r['advisor_id'],self::fromUtc($s['starts_at']),BookingPolicy::bufferedEnd(self::fromUtc($s['ends_at']),(int)$s['buffer'])))throw new \InvalidArgumentException('Bestehende Termine zuerst bearbeiten.');
             foreach($this->rows("SELECT o.starts_at,o.ends_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP()",[$this->org,$r['advisor_id']]) as $o){
                 $zone=new \DateTimeZone($this->organization()['timezone']);$a=self::fromUtc($o['starts_at'])->setTimezone($zone);$b=self::fromUtc($o['ends_at'])->setTimezone($zone);
                 if((int)$a->format('N')===(int)$r['weekday']&&$a->format('H:i')>=substr($r['start_time'],0,5)&&$b->format('H:i')<=substr($r['end_time'],0,5)&&!$this->withinWorkingHours((int)$r['advisor_id'],$a,$b))throw new \InvalidArgumentException('Bestehende Sprechstunden zuerst verschieben oder absagen.');
             }
-            $this->audit('hours.removed','working_hours',$id);
-        });
     }
-    public function addBlock(?int $advisor,string $start,string $end,string $kind,string $label):int {
+    public function addBlock(?int $advisor,string $start,string $end,string $kind,string $label,int $edit=0):int {
         $this->requireModule('calendar');if($advisor===null)$this->requireRole('administrator');else $this->advisorScope($advisor);
         if(!in_array($kind,['absence','holiday','break','external'],true))throw new \InvalidArgumentException('Ungültige Sperre.');
         $label=self::text($label,190);if($kind==='external')$label='Belegt (manuell)';
-        return $this->transaction(function()use($advisor,$start,$end,$kind,$label){
+        return $this->transaction(function()use($advisor,$start,$end,$kind,$label,$edit){
             $this->requireModule('calendar');if($advisor!==null)$this->advisorScope($advisor);
+            if($edit){
+                $old=$this->one('SELECT advisor_id FROM calendar_blocks WHERE organization_id=? AND id=?',[$this->org,$edit])??throw new \InvalidArgumentException('Sperre fehlt.');
+                if($old['advisor_id']===null)$this->requireRole('administrator');else $this->advisorScope((int)$old['advisor_id']);
+            }
             $a=$this->local($start);$b=$this->local($end);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Intervall.');
             $args=[$this->org,self::utc($b),self::utc($a)];$scope='';if($advisor!==null){$scope=' AND sl.advisor_id=?';$args[]=$advisor;}
             if($this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>?".$scope.' LIMIT 1',$args))throw new \InvalidArgumentException('Bestehende Termine zuerst stornieren.');
             if(OpenConsultation::reserved($this,$advisor,$a,$b))throw new \InvalidArgumentException('Bestehende Sprechstunden zuerst verschieben oder absagen.');
+            if($edit){
+                $this->run('UPDATE calendar_blocks SET advisor_id=?,starts_at=?,ends_at=?,kind=?,label=? WHERE organization_id=? AND id=?',[$advisor,self::utc($a),self::utc($b),$kind,$label,$this->org,$edit]);
+                $this->audit('block.updated','calendar_block',$edit);return $edit;
+            }
             $this->run('INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,?,?)',[$this->org,$advisor,self::utc($a),self::utc($b),$kind,$label]);
             $id=$this->id();$this->audit('block.created','calendar_block',$id);return $id;
         });
