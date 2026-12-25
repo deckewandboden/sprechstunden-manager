@@ -241,7 +241,7 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table :is(.o
  display:grid!important;grid-template-columns:minmax(125px,1.3fr) repeat(3,minmax(95px,1fr))!important;gap:10px;align-items:center;
 }
 html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row{
- min-height:74px;box-sizing:border-box;
+ min-height:73px;box-sizing:border-box;
 }
 html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day{grid-column:auto}
 html[data-portal-palette] .app-shell .workspace .organization-hours-table .sr-only{
@@ -267,4 +267,17 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap form:has(input[name=action][value$="_toggle"])>button{min-width:112px!important}
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-status-col{width:auto!important}
+}
+
+/* Contain the master weekday strip inside the fieldset. The implicit grid
+ * track otherwise inherits the 510px intrinsic size, extending the whole
+ * document at 320/390px even though the scroller is independently usable. */
+html[data-portal-palette] .app-shell .workspace fieldset.organization-hours-grid{
+ grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-scroll{
+ display:block;position:relative;contain:inline-size;box-sizing:border-box;overflow-y:hidden;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row{
+ position:relative;
 }

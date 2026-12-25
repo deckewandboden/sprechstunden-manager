@@ -251,6 +251,7 @@ await check('Organization work hours reference grid and responsive alignment',as
  await page.setViewportSize({width:390,height:844});assert.equal(await grid.locator('input[type=time]').count(),14);assert((await grid.boundingBox()).width<=390);
  const scrolling=await grid.locator('.organization-hours-scroll').evaluate(e=>({width:e.clientWidth,scrollWidth:e.scrollWidth,tabIndex:e.tabIndex,overflow:getComputedStyle(e).overflowX,rows:[...e.querySelectorAll('.organization-hours-row')].map(r=>r.getBoundingClientRect().height)}));
  assert(scrolling.scrollWidth>=510&&scrolling.scrollWidth>scrolling.width&&scrolling.tabIndex===0&&scrolling.overflow==='auto','original worktime grid scrolls locally by keyboard');
+ assert(await grid.locator('.organization-hours-scroll').evaluate(e=>{e.scrollLeft=e.scrollWidth;const r=e.getBoundingClientRect();const ok=e.scrollLeft>0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;e.scrollLeft=0;return ok;}),'weekday table must scroll locally without expanding the document');
  assert(scrolling.rows.every(h=>Math.abs(h-74)<=1),'original row height');
  await page.setViewportSize({width:1920,height:1080});
 });
