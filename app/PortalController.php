@@ -132,6 +132,7 @@ final class PortalController {
             if($p==='organization_calendar')$headingActions='';
         }
         if(($p==='contacts'&&isset($filters['contact']))||(!empty($filters['edit'])&&!($p==='bookings'&&($filters['edit']==='plan'||ctype_digit((string)$filters['edit']))))||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button secondary-button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
+        if(in_array($p,['absences','my_absences'],true))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ Abwesenheit anlegen</a>';
         if(in_array($p,['hours','my_hours'],true)&&is_string($filters['edit']??null)&&str_starts_with($filters['edit'],'profile-'))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=profile-new">+ Arbeitszeitprofil</a>';
         if($p==='topics'&&!empty($filters['edit'])&&$filters['edit']!=='assign')$headingActions='<a class="button primary-action" href="?page=topics&amp;edit=new">+ Thema anlegen</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
@@ -144,6 +145,7 @@ final class PortalController {
         $description=$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null;
         if($p==='hours')$description='Organisationsstandard und persönliche Arbeitszeitprofile.';
         if($p==='my_hours')$description='Meine Arbeitszeit und verfügbare Zeitfenster.';
+        if(in_array($p,['absences','my_absences'],true)){$title=$p==='absences'?'Abwesenheiten & Vertretungen':'Meine Abwesenheiten & Vertretung';$description='Urlaub, Krankheit und sonstige Abwesenheit mit Vertretung.';}
         if($p==='profiles'&&$title==='Beraterprofil bearbeiten'){
             $id=$s->role('administrator')?PortalStore::positive($filters['advisor']):$s->actor();
             $description=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'';
@@ -196,10 +198,10 @@ final class PortalController {
         $absence='<div class="dn-pad">';
         if($s->enabled('calendar')&&$this->allowed('calendar')){
             [$scope,$args]=$admin?['',[]]:[' AND (b.advisor_id=? OR b.advisor_id IS NULL)',[$s->actor()]];
-            $blocks=$s->rows("SELECT b.starts_at,b.ends_at,b.label,COALESCE(p.public_name,u.email,'Alle') name FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=? AND b.kind='absence' AND b.ends_at>UTC_TIMESTAMP()".$scope.' ORDER BY b.starts_at LIMIT 3',[$s->org,...$args]);
+            $blocks=$s->rows("SELECT b.starts_at,b.ends_at,b.label,COALESCE(p.public_name,u.email,'Alle') name,COALESCE(rp.public_name,ru.email) replacement_name,(ru.active=1 AND EXISTS(SELECT 1 FROM user_roles rr JOIN roles ro ON ro.id=rr.role_id WHERE rr.user_id=ru.id AND ro.code='advisor')) replacement_active FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN absence_details ad ON ad.block_id=b.id LEFT JOIN users ru ON ru.id=ad.replacement_id AND ru.organization_id=b.organization_id LEFT JOIN advisor_profiles rp ON rp.user_id=ru.id WHERE b.organization_id=? AND b.kind='absence' AND b.ends_at>UTC_TIMESTAMP()".$scope.' ORDER BY b.starts_at LIMIT 3',[$s->org,...$args]);
             if(!$blocks)$absence.='<p class="dn-muted">Keine bevorstehenden Abwesenheiten.</p>';
-            foreach($blocks as $block)$absence.='<p><strong>'.V::e($block['name']).'</strong><br>'.V::e($s->display($block['starts_at']).' – '.$s->display($block['ends_at'])).'<br>'.V::e($block['label']).'</p>';
-            $absence.=$link('calendar','Abwesenheiten anzeigen');
+            foreach($blocks as $block)$absence.='<p><strong>'.V::e($block['name']).'</strong><br>'.V::e($s->display($block['starts_at']).' – '.$s->display($block['ends_at'])).'<br>'.V::e($block['label']).($block['replacement_name']?'<br>Vertretung: '.V::e($block['replacement_name'].($block['replacement_active']?'':' (inaktiv)')):'').'</p>';
+            $absence.=$link($admin?'absences':'my_absences','Abwesenheiten anzeigen');
         }else $absence.='<p class="dn-muted">Kalendermodul nicht verfügbar.</p>'.($admin?$link('modules','Module verwalten'):'');
         $side.=V::panel('Kalender & Vertretung',$absence.'</div>');
         if($admin){
@@ -499,7 +501,7 @@ final class PortalController {
         if($holidays&&($edit===''||str_starts_with($edit,'period-')))return $this->organizationCalendar($filters,$edit);
         $scope=$holidays?" AND b.kind='holiday'":" AND b.kind<>'holiday'";
         if($personal)$scope.=' AND b.advisor_id=?';
-        $rows=$s->rows("SELECT b.*,COALESCE(p.public_name,u.email,'Alle') name FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=?".$scope.' ORDER BY starts_at DESC',$personal?[$s->org,$s->actor()]:[$s->org]);
+        $rows=$s->rows("SELECT b.*,COALESCE(p.public_name,u.email,'Alle') name,d.reason,d.replacement_id,COALESCE(rp.public_name,ru.email) replacement_name,(ru.active=1 AND EXISTS(SELECT 1 FROM user_roles rr JOIN roles ro ON ro.id=rr.role_id WHERE rr.user_id=ru.id AND ro.code='advisor')) replacement_active FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN absence_details d ON d.block_id=b.id LEFT JOIN users ru ON ru.id=d.replacement_id AND ru.organization_id=b.organization_id LEFT JOIN advisor_profiles rp ON rp.user_id=ru.id WHERE b.organization_id=?".$scope.' ORDER BY starts_at DESC',$personal?[$s->org,$s->actor()]:[$s->org]);
         if($edit==='import'&&$holidays)return V::panel('Feiertage importieren','<p>Eine Zeile pro Datum: JJJJ-MM-TT;Bezeichnung. Ganze lokale Kalendertage, maximal 100. Bei Terminkollision wird der gesamte Import zurückgesetzt.</p>'.V::editorForm($page,'holidays_import',V::area('holidays','Feiertagsliste'),'Importieren',$return));
         $kinds=['absence'=>'Abwesenheit','holiday'=>'Feiertag','break'=>'Pause','external'=>'Manuelle externe Belegung'];
         if($edit!==''){
@@ -509,9 +511,31 @@ final class PortalController {
             $choices=$holidays?['holiday'=>'Feiertag']:array_diff_key($kinds,['holiday'=>true]);
             $advisors=$personal?$adv:[0=>'Ganze Organisation']+$adv;
             if($r&&!isset($advisors[$r['advisor_id']??0]))$advisors[($r['advisor_id']??0)]=$r['name'];
-            return V::panel(($r?'Bearbeiten: ':'Anlegen: ').($holidays?'Feiertag':'Abwesenheit / Sperrzeit'),V::editorForm($page,'block_add',V::select('advisor','Geltungsbereich',$advisors,$r['advisor_id']??0).V::select('kind','Art',$choices,$r['kind']??($holidays?'holiday':'absence')).V::field('start','Beginn',$local($r['starts_at']??null),'datetime-local').V::field('end','Ende',$local($r['ends_at']??null),'datetime-local').V::field('label','Bezeichnung',$r['label']??''),'Speichern',$return+['id'=>$r['id']??0]));
+            if($holidays)return V::panel(($r?'Bearbeiten: ':'Anlegen: ').'Feiertag',V::editorForm($page,'block_add',V::select('advisor','Geltungsbereich',$advisors,$r['advisor_id']??0).V::select('kind','Art',$choices,$r['kind']??'holiday').V::field('start','Beginn',$local($r['starts_at']??null),'datetime-local').V::field('end','Ende',$local($r['ends_at']??null),'datetime-local').V::field('label','Bezeichnung',$r['label']??''),'Speichern',$return+['id'=>$r['id']??0]));
+            $zone=CalendarRules::timezone($s->organization()['timezone']);
+            $start=$r?PortalStore::fromUtc($r['starts_at'])->setTimezone($zone):new \DateTimeImmutable('today',$zone);
+            $end=$r?PortalStore::fromUtc($r['ends_at'])->setTimezone($zone):$start->modify('+1 day');
+            $daysOnly=$start->format('H:i:s')==='00:00:00'&&$end->format('H:i:s')==='00:00:00';
+            $values=['advisor'=>$r['advisor_id']??(isset($advisors[$s->actor()])?$s->actor():array_key_first($adv)??0),'kind'=>$r?($r['reason']??$r['kind']):'vacation','absence_mode'=>$daysOnly?'days':'time','start_day'=>$start->format('Y-m-d'),'end_day'=>($daysOnly?$end->modify('-1 day'):$end)->format('Y-m-d'),'start_time'=>$daysOnly?'09:00':$start->format('H:i'),'end_time'=>$daysOnly?'17:00':$end->format('H:i'),'replacement'=>$r['replacement_id']??0,'label'=>$r['label']??''];
+            if($r&&$r['advisor_id']===null)$values['advisor']=0;
+            $draft=$filters['absence_draft']??[];
+            if(is_array($draft))foreach($values as $key=>$value)if(isset($draft[$key])&&is_string($draft[$key]))$values[$key]=$draft[$key];
+            $substitutes=[0=>'Keine']+V::options($s->advisors());
+            if($r&&$r['replacement_id']&&!isset($substitutes[$r['replacement_id']]))$substitutes[$r['replacement_id']]=($r['replacement_name']??'Ehemaliger Berater').' (nicht verfügbar)';
+            $fields=V::select('advisor','Berater',$advisors,$values['advisor']).V::select('kind','Art',PortalStore::ABSENCE_REASONS+$choices,$values['kind']).V::field('start_day','Von',$values['start_day'],'date').V::field('end_day','Bis',$values['end_day'],'date').V::select('replacement','Vertretung',$substitutes,$values['replacement']).V::select('absence_mode','Zeitraum',['days'=>'Ganze Tage','time'=>'Mit Uhrzeiten'],$values['absence_mode'])
+                .'<div class="absence-time-fields">'.V::field('start_time','Beginn',$values['start_time'],'time').V::field('end_time','Ende',$values['end_time'],'time').'</div>'.V::field('label','Bezeichnung (optional)',$values['label'],'text',false).'<p class="record-context">Die Abwesenheit sperrt den gewählten Zeitraum. Eine Vertretung ist eine Zuordnung; bestehende Termine müssen gezielt übertragen oder verschoben werden.</p>';
+            $form=V::dialogForm($page,'block_add',$fields,'Speichern',$return+['id'=>$r['id']??0]);
+            return $this->calendarRecords($page,[]).'<dialog class="r52-row-dialog session-plan-dialog absence-editor-dialog" id="absence-editor-dialog" aria-labelledby="absence-editor-title" data-return="?page='.V::e($page).'"><header><h2 id="absence-editor-title">'.($r?'Abwesenheit bearbeiten':'Abwesenheit anlegen').'</h2><a class="button cancel" href="?page='.V::e($page).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.'</div></dialog>';
         }
-        return $this->list($holidays?'Feiertage':'Abwesenheiten und Sperrzeiten',['Geltung','Beginn','Ende','Art','Bezeichnung','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($kinds[$r['kind']]??$r['kind']),V::e($r['label']),V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows));
+        $zone=CalendarRules::timezone($s->organization()['timezone']);
+        return $this->list('Abwesenheiten',['Berater','Von','Bis','Art','Vertretung','Aktionen'],array_map(function($r)use($s,$zone,$kinds,$return,$page){
+            $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
+            $whole=$a->format('H:i:s')==='00:00:00'&&$b->format('H:i:s')==='00:00:00';
+            $kind=PortalStore::ABSENCE_REASONS[$r['reason']??'']??($kinds[$r['kind']]??$r['kind']);
+            $note=$r['label']!==$kind?'<small class="absence-note">'.V::e($r['label']).'</small>':'';
+            $replacement=$r['replacement_name']??'–';if($r['replacement_name']&&!$r['replacement_active'])$replacement.=' (inaktiv)';
+            return [V::e($r['name']),V::e($whole?$a->format('d.m.Y'):$s->display($r['starts_at'])),V::e($whole?$b->modify('-1 day')->format('d.m.Y'):$s->display($r['ends_at'])),V::e($kind).$note,V::e($replacement),V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true,$kind.' für '.$r['name'].' vom '.$s->display($r['starts_at']).' bis '.$s->display($r['ends_at']).' wirklich löschen?').'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'];
+        },$rows));
     }
     private function hoursProfileDialog(string $page,string $title,string $body):string {
         return $this->calendarRecords($page,[]).'<dialog class="r52-row-dialog session-plan-dialog hours-profile-dialog" id="hours-profile-dialog" aria-labelledby="hours-profile-title" data-return="?page='.V::e($page).'"><header><h2 id="hours-profile-title">'.V::e($title).'</h2><a class="button cancel" href="?page='.V::e($page).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$body.'</div></dialog>';
@@ -987,7 +1011,11 @@ final class PortalController {
             case 'hours_profile_delete':$s->saveHoursProfile($i('advisor'),'standard',[],[],$str('expected'));break;
             case 'hours_add':$s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
             case 'hours_remove':$s->removeHours($i('id'));break;
-            case 'block_add':$s->addBlock($str('advisor')==='0'?null:$i('advisor'),$str('start'),$str('end'),$str('kind'),$str('label'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
+            case 'block_add':
+                $advisor=$str('advisor')==='0'?null:$i('advisor');$id=$str('id')===''||$str('id')==='0'?0:$i('id');
+                if(array_key_exists('absence_mode',$f))$s->saveAbsence($advisor,$str('kind'),$str('absence_mode'),$str('start_day'),$str('end_day'),$str('start_time'),$str('end_time'),$str('label'),$id,in_array($str('replacement'),['','0'],true)?null:$i('replacement'));
+                else $s->addBlock($advisor,$str('start'),$str('end'),$str('kind'),$str('label'),$id);
+                break;
             case 'block_remove':$s->removeBlock($i('id'));break;
             case 'holidays_import':$s->importHolidays($str('holidays'));break;
             case 'slot_create':$s->createSlot($i('type'),$i('advisor'),$str('start'));break;

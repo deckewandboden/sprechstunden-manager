@@ -70,6 +70,28 @@ check(str_contains($ac->page('my_absences'),'Belegt (manuell)')&&!str_contains((
 
 rejects(fn()=>$s->createSlot($type,$advisor,$next->modify('+2 hours')->format('Y-m-d\TH:i')),'blocked slot rejected');
 $s->removeBlock($block);
+$leave=$next->modify('+40 days')->format('Y-m-d');$last=$next->modify('+42 days')->format('Y-m-d');
+$leaveId=$a->saveAbsence($advisor,'vacation','days',$leave,$last,'','','CI vacation',0,$other);
+$details=$s->one('SELECT b.*,d.reason,d.replacement_id FROM calendar_blocks b JOIN absence_details d ON d.block_id=b.id WHERE b.id=?',[$leaveId]);
+$zone=CalendarRules::timezone($s->organization()['timezone']);
+check($details['reason']==='vacation'&&(int)$details['replacement_id']===$other,'personal absence with active replacement');
+check(PortalStore::fromUtc($details['starts_at'])->setTimezone($zone)->format('Y-m-d H:i')===$leave.' 00:00'&&PortalStore::fromUtc($details['ends_at'])->setTimezone($zone)->format('Y-m-d H:i')===(new DateTimeImmutable($last,$zone))->modify('+1 day')->format('Y-m-d').' 00:00','whole-day end is inclusive in local time');
+check($s->blockConflict($advisor,$s->local($leave.'T11:00'),$s->local($leave.'T12:00'))&&!$s->blockConflict($other,$s->local($leave.'T11:00'),$s->local($leave.'T12:00')),'only absent advisor is blocked; replacement not assumed booked');
+check(str_contains($ac->page('my_absences'),'CI vacation')&&str_contains($ac->page('my_absences'),'second-portal-advisor@example.invalid')&&!str_contains((new PortalController($make($other)))->page('my_absences'),'CI vacation'),'personal absence table with replacement and correct scope');
+check(str_contains($ac->page('my_absences','',false,['edit'=>(string)$leaveId]),'id="absence-editor-dialog"'),'absence editor is modal');
+rejects(fn()=>$a->saveAbsence($advisor,'vacation','days',$leave,$last,'','','CI duplicate',0,$other),'overlapping absence rejected');
+rejects(fn()=>$a->saveAbsence($advisor,'sickness','days',$leave,$last,'','','Self',$leaveId,$advisor),'self substitution rejected');
+rejects(fn()=>$a->saveAbsence($advisor,'sickness','days',$leave,$last,'','','Viewer',$leaveId,$viewer),'non-advisor substitution rejected');
+rejects(fn()=>$a->saveAbsence($other,'sickness','days',$leave,$last,'','','Other',$leaveId,$advisor),'cannot edit other advisor');
+rejects(fn()=>$s->saveAbsence(null,'vacation','days',$leave,$last,'','','Organization',0,$other),'organization cannot have a personal replacement');
+rejects(fn()=>$a->saveAbsence($advisor,'vacation','days','2099-02-31','2099-03-03','','','Bad date',$leaveId,null),'impossible calendar date rejected');
+check($s->one('SELECT reason,replacement_id FROM absence_details WHERE block_id=?',[$leaveId])['reason']==='vacation','invalid edits keep original absence');
+check($a->saveAbsence($advisor,'sickness','time',$leave,$last,'10:00','11:00','CI changed',$leaveId,$other)===$leaveId,'timed edit preserves identity');
+$details=$s->one('SELECT reason,replacement_id FROM absence_details WHERE block_id=?',[$leaveId]);
+check($details['reason']==='sickness'&&(int)$details['replacement_id']===$other,'edited subtype and replacement saved');
+$a->removeBlock($leaveId);
+check(!$s->one('SELECT block_id FROM absence_details WHERE block_id=?',[$leaveId]),'deleting absence cascades metadata');
+
 $second=$a->createSlot($type,$advisor,$next->modify('+2 hours')->format('Y-m-d\TH:i'));
 check($second>0,'advisor can create own slot');
 check(count($p->publicSlots($type))===2,'published availability contains valid slots');

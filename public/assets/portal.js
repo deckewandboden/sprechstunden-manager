@@ -569,7 +569,23 @@ document.querySelectorAll('.plan-topic-picker').forEach(picker=>{
 
 /* Weekly work-profile modal: same navigation and focus semantics as booking dialogs. */
 (()=>{
- const dialog=document.querySelector('#hours-profile-dialog,#topic-editor-dialog');if(!dialog)return;
+ const dialog=document.querySelector('#hours-profile-dialog,#topic-editor-dialog,#absence-editor-dialog');if(!dialog)return;
  const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);
  dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href=dialog.dataset.return;});
+})();
+
+// Preserve the date-only reference form while allowing previously saved hourly blocks.
+(()=>{
+ const form=document.querySelector('#absence-editor-dialog form');if(!form)return;
+ const time=form.querySelector('.absence-time-fields'),replacement=form.elements.replacement;
+ const update=()=>{
+  const timed=form.elements.absence_mode.value==='time';
+  time.hidden=!timed;for(const e of time.querySelectorAll('input'))e.disabled=!timed;
+  const personal=form.elements.advisor.value!=='0'&&['vacation','sickness','other','absence'].includes(form.elements.kind.value);
+  replacement.disabled=!personal;
+  for(const opt of replacement.options)opt.disabled=opt.value!=='0'&&opt.value===form.elements.advisor.value;
+  if(!personal||replacement.selectedOptions[0]?.disabled)replacement.value='0';
+ };
+ for(const name of ['absence_mode','kind','advisor'])form.elements[name].addEventListener('change',update);
+ update();
 })();

@@ -176,6 +176,34 @@ await check('Personal working hours profile CRUD, weekly editor, security confir
  await page.waitForURL(/page=my_hours$/);assert.equal(await row.count(),0);assert.equal(await page.locator('main tbody tr').count(),1);
  await page.goto(base+'?page=calendar');assert.equal(await page.locator('main').getByText('Arbeitszeitprofile',{exact:true}).count(),0);
 });
+await check('Absence modal: inclusive dates, substitute assignment, validation, timed edit, delete',async()=>{
+ await page.goto(base+'?page=my_absences');
+ await page.getByRole('link',{name:'+ Abwesenheit anlegen',exact:true}).click();
+ const dialog=page.locator('#absence-editor-dialog[open]');await dialog.waitFor();
+ assert.equal(await page.locator('main .table-scroll').count(),1);
+ const form=dialog.locator('form');
+ assert.equal(await form.locator('[name=absence_mode]').inputValue(),'days');
+ assert(await form.locator('[name=start_time]').isHidden());
+ const replacement=await form.locator('[name=replacement] option').evaluateAll(os=>os.filter(o=>!o.disabled&&o.value!=='0').map(o=>({id:o.value,name:o.textContent}))[0]);assert(replacement);
+ await form.locator('[name=start_day]').fill('2099-01-21');await form.locator('[name=end_day]').fill('2099-01-20');
+ await form.locator('[name=replacement]').selectOption(replacement.id);
+ await form.locator('[name=label]').fill('CI browser Urlaub');
+ await form.locator('button.save').click();
+ await dialog.waitFor();assert(await dialog.locator('.plan-errors .error').isVisible());
+ assert.equal(await form.locator('[name=label]').inputValue(),'CI browser Urlaub');
+ assert.equal(await form.locator('[name=replacement]').inputValue(),replacement.id);
+ await form.locator('[name=end_day]').fill('2099-01-23');
+ await form.locator('button.save').click();await page.waitForURL(/page=my_absences$/);
+ const row=page.locator('main tbody tr').filter({hasText:'CI browser Urlaub'});await row.waitFor();
+ assert.match(await row.innerText(),/21\.01\.2099/);assert.match(await row.innerText(),/23\.01\.2099/);assert((await row.innerText()).includes(replacement.name));
+ await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();await dialog.waitFor();
+ await form.locator('[name=absence_mode]').selectOption('time');
+ await form.locator('[name=start_time]').fill('09:00');await form.locator('[name=end_time]').fill('13:00');
+ await form.locator('button.save').click();await page.waitForURL(/page=my_absences$/);
+ assert.match(await row.innerText(),/09:00/);assert.match(await row.innerText(),/13:00/);
+ await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
+ await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
+});
 await check('Unified reference save and cancel colors in record editors',async()=>{
  for(const route of ['types','topics','profiles','hours','organization_calendar','users']){
   await page.goto(base+'?page='+route+'&edit=new');

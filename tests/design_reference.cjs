@@ -97,6 +97,7 @@ function pixelDifference(reference,actual){
  const dialogCases=[
    {id:'booking-new',reference:'bookings',trigger:'[data-action="booking"][data-id=""]',actual:'bookings&edit=plan'},
    {id:'plan-new',reference:'sessions',trigger:'[data-action="r59-plan"][data-id=""]',actual:'sessions&edit=new'},
+   {id:'absence-new',reference:'absences',trigger:'[data-action="absence"][data-id=""]',actual:'absences&edit=new'},
    {id:'topic-new',reference:'topics',trigger:'[data-action="topic"][data-id=""]',actual:'topics&edit=new'},
    {id:'hours-profile-new',reference:'hours',trigger:'[data-action="hours"][data-id=""]',actual:'hours&edit=profile-new'},
    {id:'delete-type',reference:'session-types',trigger:'[data-action="delete-session-type"]',actual:'types',actualTrigger:'form:has(input[name=action][value=type_delete]) button[data-confirm]'},

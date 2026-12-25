@@ -475,24 +475,55 @@ final class PortalStore {
                 if((int)$a->format('N')===(int)$r['weekday']&&$a->format('H:i')>=substr($r['start_time'],0,5)&&$b->format('H:i')<=substr($r['end_time'],0,5)&&!$this->withinWorkingHours((int)$r['advisor_id'],$a,$b))throw new \InvalidArgumentException('Bestehende Sprechstunden zuerst verschieben oder absagen.');
             }
     }
-    public function addBlock(?int $advisor,string $start,string $end,string $kind,string $label,int $edit=0):int {
+    public const ABSENCE_REASONS=['vacation'=>'Urlaub','sickness'=>'Krankheit','other'=>'Sonstige'];
+    /** Date-only absence ends at midnight after the inclusive last local date, including DST changes. */
+    public function saveAbsence(?int $advisor,string $kind,string $mode,string $from,string $until,string $fromTime,string $untilTime,string $label,int $edit,?int $replacement):int {
+        if(!in_array($mode,['days','time'],true))throw new \InvalidArgumentException('Ungültiger Zeitraumtyp.');
+        $reason=self::ABSENCE_REASONS[$kind]??null;
+        $realKind=$reason!==null?'absence':$kind;
+        if(!in_array($realKind,['absence','break','external'],true)||($replacement!==null&&($advisor===null||$realKind!=='absence')))throw new \InvalidArgumentException('Vertretung ist nur für eine persönliche Abwesenheit möglich.');
+        $a=$this->local($from.'T'.($mode==='days'?'00:00':$fromTime));
+        $last=$this->local($until.'T'.($mode==='days'?'00:00':$untilTime));
+        if($mode==='days'&&$last<$a)throw new \InvalidArgumentException('Ungültiger Zeitraum.');
+        $b=$mode==='days'?$last->modify('+1 day'):$last;
+        if($label==='')$label=$reason??match($realKind){'absence'=>'Abwesenheit','break'=>'Pause','external'=>'Belegt (manuell)'};
+        $meta=$realKind==='absence'?['reason'=>$reason!==null?$kind:'other','replacement'=>$replacement]:[];
+        return $this->addBlock($advisor,$a->format('Y-m-d\TH:i'),$b->format('Y-m-d\TH:i'),$realKind,$label,$edit,$meta);
+    }
+    public function addBlock(?int $advisor,string $start,string $end,string $kind,string $label,int $edit=0,?array $metadata=null):int {
         $this->requireModule('calendar');if($advisor===null)$this->requireRole('administrator');else $this->advisorScope($advisor);
         if(!in_array($kind,['absence','holiday','break','external'],true))throw new \InvalidArgumentException('Ungültige Sperre.');
         $label=self::text($label,190);if($kind==='external')$label='Belegt (manuell)';
-        return $this->transaction(function()use($advisor,$start,$end,$kind,$label,$edit){
+        return $this->transaction(function()use($advisor,$start,$end,$kind,$label,$edit,$metadata){
             $this->requireModule('calendar');if($advisor!==null)$this->advisorScope($advisor);
             if($edit){
                 $old=$this->one('SELECT advisor_id FROM calendar_blocks WHERE organization_id=? AND id=?',[$this->org,$edit])??throw new \InvalidArgumentException('Sperre fehlt.');
                 if($old['advisor_id']===null)$this->requireRole('administrator');else $this->advisorScope((int)$old['advisor_id']);
             }
             $a=$this->local($start);$b=$this->local($end);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Intervall.');
+            // Old timed blocks remain editable; duplicate overlapping absences are rejected.
+            if($kind==='absence'&&$this->one("SELECT id FROM calendar_blocks WHERE organization_id=? AND kind='absence' AND advisor_id <=> ? AND starts_at<? AND ends_at>? AND id<>? LIMIT 1",[$this->org,$advisor,self::utc($b),self::utc($a),$edit]))throw new \InvalidArgumentException('Für diesen Zeitraum besteht bereits eine überlappende Abwesenheit.');
+            $meta=$metadata;
+            if($meta===null&&$edit&&$kind==='absence'){
+                $existing=$this->one('SELECT reason,replacement_id FROM absence_details WHERE block_id=?',[$edit]);
+                if($existing)$meta=['reason'=>$existing['reason'],'replacement'=>$existing['replacement_id']===null?null:(int)$existing['replacement_id']];
+            }
+            if($meta&&$kind==='absence'){
+                $reason=$meta['reason']??null;$replacement=$meta['replacement']??null;
+                if(!is_string($reason)||!isset(self::ABSENCE_REASONS[$reason])||($replacement!==null&&(!is_int($replacement)||$advisor===null||$advisor===$replacement)))throw new \InvalidArgumentException('Ungültige Vertretung oder Abwesenheitsart.');
+                if($replacement!==null)$this->advisor($replacement);
+            }elseif($meta)throw new \InvalidArgumentException('Vertretung ist nur für Abwesenheiten möglich.');
             if($kind!=='holiday'||$this->calendarPolicy()['holiday'])$this->assertCalendarBlockFree($advisor,$a,$b);
             if($edit){
                 $this->run('UPDATE calendar_blocks SET advisor_id=?,starts_at=?,ends_at=?,kind=?,label=? WHERE organization_id=? AND id=?',[$advisor,self::utc($a),self::utc($b),$kind,$label,$this->org,$edit]);
-                $this->audit('block.updated','calendar_block',$edit);return $edit;
+                $id=$edit;$this->audit('block.updated','calendar_block',$id);
+            }else{
+                $this->run('INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,?,?)',[$this->org,$advisor,self::utc($a),self::utc($b),$kind,$label]);
+                $id=$this->id();$this->audit('block.created','calendar_block',$id);
             }
-            $this->run('INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,?,?)',[$this->org,$advisor,self::utc($a),self::utc($b),$kind,$label]);
-            $id=$this->id();$this->audit('block.created','calendar_block',$id);return $id;
+            if($meta&&$kind==='absence')$this->run('INSERT INTO absence_details(block_id,reason,replacement_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE reason=VALUES(reason),replacement_id=VALUES(replacement_id)',[$id,$reason,$replacement]);
+            elseif($kind!=='absence'||$meta!==null)$this->run('DELETE FROM absence_details WHERE block_id=?',[$id]);
+            return $id;
         });
     }
     public function removeBlock(int $id):void {
