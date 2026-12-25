@@ -150,9 +150,9 @@ try {
                 require_once dirname(__DIR__).'/app/Migrator.php';
                 \SprechstundenManager\Migrator::apply($db);
                 PortalImages::upgrade($db);
-                $_SESSION['notice']='Datenbankupdate R08.71 abgeschlossen.';$redirect('?page=dashboard');
+                $_SESSION['notice']='Datenbankupdate R08.72 abgeschlossen.';$redirect('?page=dashboard');
             }
-            echo PortalView::shell('Datenbankupdate R08.71',PortalView::panel('Update durchführen','<p>Ausstehende Migrationen: '.count($pendingMigrations).'. Bestehende Konten, Landingpages, Termine, Konfiguration und Historie werden übernommen. Führen Sie das Update ausschließlich nach geprüfter vollständiger Sicherung und ohne parallele Nutzung durch.</p>'.PortalView::form('update_database','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
+            echo PortalView::shell('Datenbankupdate R08.72',PortalView::panel('Update durchführen','<p>Ausstehende Migrationen: '.count($pendingMigrations).'. Bestehende Konten, Landingpages, Termine, Konfiguration und Historie werden übernommen. Führen Sie das Update ausschließlich nach geprüfter vollständiger Sicherung und ohne parallele Nutzung durch.</p>'.PortalView::form('update_database','<label class="check"><input type="checkbox" name="backup" value="1" required> Vollständige Datei- und Datenbanksicherung vorhanden; Testinstallation vorbereitet.</label>','Datenbank aktualisieren')),$s,[]);exit;
         }
     }
     if(!$post&&isset($_GET['design_preview'])){

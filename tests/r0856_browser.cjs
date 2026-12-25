@@ -57,6 +57,20 @@ for(const scheme of ['light','dark']){
       if(q.left<-t||q.right>innerWidth+t||q.top<-t||q.bottom>innerHeight+t)out.push('open dialog outside viewport');
       for(const b of dialog.querySelectorAll('button:not([hidden]),a.button'))if(visible(b)){const x=r(b);if(x.left<q.left-t||x.right>q.right+t)out.push('dialog button outside horizontal bounds: '+b.textContent.trim());if(b.scrollWidth>b.clientWidth+t)out.push('dialog button text clipped: '+b.textContent.trim());}
      }
+     for(const wrapper of document.querySelectorAll('.workspace .table-scroll')){
+       if(!visible(wrapper))continue;
+       const table=wrapper.querySelector(':scope > table');if(!table)continue;
+       if(wrapper.tabIndex<0)out.push('table not keyboard scrollable');
+       if(getComputedStyle(table).display!=='table')out.push('table presentation lost');
+       for(const [tag,display] of [['thead','table-header-group'],['tbody','table-row-group']]){
+         const section=table.querySelector(tag);if(section&&getComputedStyle(section).display!==display)out.push('table '+tag+' presentation lost');
+       }
+       if(innerWidth<=850){
+         const cell=table.querySelector('tbody td');
+         if(cell&&getComputedStyle(cell,'::before').content!=='none')out.push('duplicate mobile field label');
+         if(wrapper.scrollWidth>wrapper.clientWidth+t&&!['auto','scroll'].includes(getComputedStyle(wrapper).overflowX))out.push('table scroll not available');
+       }
+     }
      for(const cell of document.querySelectorAll('td.action-cell')){
        const buttons=[...cell.querySelectorAll('a.button,button')].filter(e=>visible(e)&&!e.closest('dialog'));
        const c=r(cell);
@@ -90,6 +104,25 @@ for(const scheme of ['light','dark']){
 await page.setViewportSize({width:1920,height:1080});
 await page.emulateMedia({colorScheme:'light'});
 async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){failures.push(name+' '+e.message)}}
+await check('Reference controls and mobile table actions remain visible and keyboard reachable',async()=>{
+ await page.goto(base+'?page=sessions');
+ const scroll=page.locator('.workspace .table-scroll').first();
+ const header=scroll.locator('thead th').first();
+ const box=await header.boundingBox(); assert(box.height>=38&&box.height<=49,'reference table header: '+box.height);
+ const search=page.locator('.table-search-field').first();
+ assert(await search.evaluate(e=>parseFloat(getComputedStyle(e,'::before').borderTopWidth)>0));
+ const select=page.locator('.table-tools select').first();
+ assert.notEqual(await select.evaluate(e=>getComputedStyle(e).backgroundImage),'none');
+ await page.setViewportSize({width:390,height:844});
+ const result=await scroll.evaluate(e=>{
+   const right=e.querySelector('tbody tr:first-child .action-cell .r52-inline-actions > :last-child');
+   e.focus();e.scrollLeft=e.scrollWidth;
+   const box=e.getBoundingClientRect(),end=right?.getBoundingClientRect();
+   return {scrollable:e.scrollWidth>e.clientWidth,focused:document.activeElement===e,reached:!!end&&end.right<=box.right+3,documentOverflow:document.documentElement.scrollWidth>innerWidth+3};
+ });
+ assert(result.scrollable&&result.focused&&result.reached&&!result.documentOverflow,JSON.stringify(result));
+ await page.setViewportSize({width:1920,height:1080});
+});
 await check('Personal settings reference layout and persisted choices, separate security profile',async()=>{
  await page.goto(base+'?page=account');
  assert.equal(await page.locator('h1').innerText(),'Meine Einstellungen');

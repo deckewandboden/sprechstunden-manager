@@ -1,4 +1,4 @@
-name: R08.71 regression quality gate
+name: R08.72 regression quality gate
 on:
   push:
     branches: ['qa/r0862-audit']
