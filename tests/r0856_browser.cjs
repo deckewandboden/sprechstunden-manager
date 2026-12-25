@@ -249,6 +249,9 @@ await check('Organization work hours reference grid and responsive alignment',as
   assert.equal(bounds.length,3);assert(Math.max(...bounds.map(r=>r.bottom))-Math.min(...bounds.map(r=>r.bottom))<=3,'weekly hours input baseline');
  }
  await page.setViewportSize({width:390,height:844});assert.equal(await grid.locator('input[type=time]').count(),14);assert((await grid.boundingBox()).width<=390);
+ const scrolling=await grid.locator('.organization-hours-scroll').evaluate(e=>({width:e.clientWidth,scrollWidth:e.scrollWidth,tabIndex:e.tabIndex,overflow:getComputedStyle(e).overflowX,rows:[...e.querySelectorAll('.organization-hours-row')].map(r=>r.getBoundingClientRect().height)}));
+ assert(scrolling.scrollWidth>=510&&scrolling.scrollWidth>scrolling.width&&scrolling.tabIndex===0&&scrolling.overflow==='auto','original worktime grid scrolls locally by keyboard');
+ assert(scrolling.rows.every(h=>Math.abs(h-74)<=1),'original row height');
  await page.setViewportSize({width:1920,height:1080});
 });
 await check('Organization calendar policy, annual filtering, school holiday CRUD and confirmation',async()=>{

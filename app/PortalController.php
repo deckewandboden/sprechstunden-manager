@@ -558,15 +558,15 @@ final class PortalController {
         return $this->calendarRecords($page,[]).'<dialog class="r52-row-dialog session-plan-dialog hours-profile-dialog" id="hours-profile-dialog" aria-labelledby="hours-profile-title" data-return="?page='.V::e($page).'"><header><h2 id="hours-profile-title">'.V::e($title).'</h2><a class="button cancel" href="?page='.V::e($page).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$body.'</div></dialog>';
     }
     private function weekFields(array $days,array $week):string {
-        $fields='<fieldset class="organization-hours-grid"><legend>Arbeitstage und Zeiten</legend><div class="organization-hours-header" aria-hidden="true"><span>Wochentag</span><span>Beginn</span><span>Ende</span><span>Pause (Min.)</span></div>';
+        $fields='<fieldset class="organization-hours-grid"><legend>Arbeitstage und Zeiten</legend><div class="organization-hours-scroll dn-worktime-wrap" role="region" aria-label="Arbeitszeiten – bei Bedarf horizontal scrollen" tabindex="0"><div class="organization-hours-table dn-worktime-table"><div class="organization-hours-header worktime-row worktime-row--head" aria-hidden="true"><span>Wochentag</span><span>Beginn</span><span>Ende</span><span>Pause (Min.)</span></div>';
         foreach($days as $day=>$name){
             $r=$week[$day];
-            $fields.='<div class="organization-hours-row"><label class="organization-hours-day"><input type="checkbox" name="work_active_'.$day.'" value="1"'.($r['active']?' checked':'').'> '.V::e($name).'</label>'
+            $fields.='<div class="organization-hours-row worktime-row"><label class="organization-hours-day dn-day-toggle"><input type="checkbox" name="work_active_'.$day.'" value="1"'.($r['active']?' checked':'').'> '.V::e($name).'</label>'
                 .'<label><span class="sr-only">Beginn '.V::e($name).'</span><input type="time" name="work_start_'.$day.'" value="'.V::e($r['start']).'" required></label>'
                 .'<label><span class="sr-only">Ende '.V::e($name).'</span><input type="time" name="work_end_'.$day.'" value="'.V::e($r['end']).'" required></label>'
                 .'<label><span class="sr-only">Pause '.V::e($name).'</span><input type="number" min="0" max="480" name="work_pause_'.$day.'" value="'.(int)$r['pause'].'" required></label></div>';
         }
-        return $fields.'</fieldset>';
+        return $fields.'</div></div></fieldset>';
     }
     private function organizationCalendar(array $filters,string $edit):string {
         $s=$this->s;$zone=CalendarRules::timezone($s->organization()['timezone']);

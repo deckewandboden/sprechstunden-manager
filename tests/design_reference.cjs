@@ -223,7 +223,7 @@ function pixelDifference(reference,actual){
        await actual.goto(base+'?page='+c.actual);
        const original=ref.locator(c.sourceSel).filter({hasText:c.label}).first(),production=actual.locator(c.targetSel).filter({hasText:c.label}).first();
        await Promise.all([original.waitFor({timeout:5000}),production.waitFor({timeout:5000})]);
-       const state=e=>({text:e.textContent.replace(/\s+/g,' ').trim(),fields:[...e.querySelectorAll('input,select')].map(i=>({type:i.type,value:i.value,checked:i.checked,disabled:i.disabled})),width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height});
+       const state=e=>{const style=n=>{const c=getComputedStyle(n),r=n.getBoundingClientRect();return {width:r.width,height:r.height,padding:c.padding,gap:c.gap,fontSize:c.fontSize,fontWeight:c.fontWeight,lineHeight:c.lineHeight,borderRadius:c.borderRadius,gridTemplateColumns:c.gridTemplateColumns,opacity:c.opacity,backgroundColor:c.backgroundColor,color:c.color};};return {text:e.textContent.replace(/\s+/g,' ').trim(),fields:[...e.querySelectorAll('input,select')].map(i=>({type:i.type,value:i.value,checked:i.checked,disabled:i.disabled})),width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height,style:style(e),controlGeometry:[...e.querySelectorAll('input,select,.dn-swatches,.branding-preset-swatches')].map(style)};};
        const source=await original.evaluate(state),target=await production.evaluate(state);
        const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
        const pix=pixelDifference(refShot,actualShot);
