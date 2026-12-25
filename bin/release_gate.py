@@ -8,7 +8,7 @@ def evaluate(reports,evidence=None):
     problems=[]
     for path in reports:
         data=json.loads(Path(path).read_text())
-        for key in ('results','dialogs'):
+        for key in ('results','dialogs','componentResults'):
             cases=data.get(key,[])
             if not cases: problems.append(f'{path}: {key} missing')
             unmatched=[case for case in cases if case.get('status')!='COMPONENT_MATCH']

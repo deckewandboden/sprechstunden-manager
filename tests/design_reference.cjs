@@ -136,6 +136,33 @@ function pixelDifference(reference,actual){
      }catch(e){dialogs.push({route:c.id,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
+ // Independent same-data component comparison. It is additional evidence,
+ // never a replacement for the real, unmodified full-page comparisons above.
+ const componentResults=[];
+ const fixtures=JSON.parse(await fs.readFile('/tmp/sm-r0874-table-components.json','utf8'));
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+   for(const [key,fixture] of Object.entries(fixtures)){
+     try{
+       await actual.goto(base+'?page=topics');
+       await actual.locator('.workspace .panel').first().evaluate((el,html)=>{el.outerHTML=html;},fixture.html);
+       await ref.goto('file://'+file+'#topics');
+       await ref.evaluate(fixture=>{
+         readRoute();pages.topics=()=>head('Beratungsthemen','Identischer Komponenten-Testdatensatz')+panel('Beratungsthemen',table(fixture.headers,fixture.data.map((r,i)=>[e(r[0]),e(r[1]),badge(r[2]),actions(button('Bearbeiten','topic',i+1),danger('Löschen','delete-topic',i+1))]),{id:'identical-table-component-fixture'}));render();
+       },fixture);
+       const original=ref.locator('.dn-data-table').first(),production=actual.locator('.dn-data-table').first();
+       await Promise.all([original.waitFor(),production.waitFor()]);
+       const read=e=>[...e.querySelectorAll('tbody tr')].map(tr=>[...tr.cells].map(td=>td.textContent.replace(/\s+/g,' ').trim()));
+       const sourceData=await original.evaluate(read),targetData=await production.evaluate(read);
+       assert.deepEqual(sourceData,targetData,'identical visible component data (including empty-state/action text)');
+       const title='same-data-table-'+w+'-'+key;
+       const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'});
+       const actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
+       const pix=pixelDifference(refShot,actualShot);
+       componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,data:fixture.data});
+     }catch(e){componentResults.push({route:'same-data-table-'+w+'-'+key,width:w,status:'NOT_COMPARABLE',error:e.message});}
+   }
+ }
  // The new privacy screen and newer functionality do not have a historical counterpart.
  await actual.setViewportSize({width:1920,height:1080});await actual.goto(base+'?page=privacy');await actual.screenshot({path:out+'/privacy-new-no-reference.png'});
  const p=actual.locator('form:has(input[name=action][value=privacy_save])');
@@ -144,8 +171,8 @@ function pixelDifference(reference,actual){
  assert.equal(await actual.locator('input[name=days_contacts]').inputValue(),'30');
  await actual.locator('input[name=days_contacts]').fill('0');await actual.locator('form:has(input[name=action][value=privacy_save]) button').first().click();
  const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','absence editor','other confirmations'],dialogs,results};
- const allVisualCases=[...results,...dialogs];
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','absence edit','other confirmations'],dialogs,results,componentResults};
+ const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();

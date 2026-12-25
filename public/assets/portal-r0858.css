@@ -555,7 +555,7 @@ html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview{
 }
 html[data-portal-palette] .app-shell .workspace .theme-studio+.designer-context{margin:0;padding:14px 21px 18px}
 html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-fields :is(input:not([type=hidden]),select){padding-block:8px!important}
-html[data-portal-palette] .app-shell .workspace .panel>.table-scroll :is(th,td){padding-right:17px}
+html[data-portal-palette] .app-shell .workspace .panel>.dn-data-table>.table-scroll :is(th,td){padding-right:17px}
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .page-heading{align-items:center;gap:12px}
  html[data-portal-palette] .app-shell .workspace .page-heading-actions .primary-action{border:0}
@@ -572,7 +572,7 @@ html[data-portal-palette] .app-shell .workspace .panel>.table-scroll :is(th,td){
  html[data-portal-palette] .app-shell .workspace .page-heading-actions .primary-action{
   font-size:16px;line-height:1.2;padding:9px 14px;border:0;border-radius:9px;white-space:normal;max-width:100%;
  }
- html[data-portal-palette] .app-shell .workspace .panel>.table-tools{padding-inline:16px}
+ html[data-portal-palette] .app-shell .workspace .panel>.dn-data-table>.table-tools{padding-inline:16px}
  html[data-portal-palette] .app-shell .workspace .table-scroll th{padding-left:16px!important;color:var(--text)}
 }
 
@@ -777,3 +777,9 @@ html[data-portal-palette] .workspace .absence-time-fields[hidden]{display:none!i
 html[data-portal-palette] .workspace .absence-note{display:block;color:var(--ref-muted);margin-top:4px}
 @media(max-width:650px){html[data-portal-palette] .workspace .absence-editor-dialog .session-plan-body>.form,html[data-portal-palette] .workspace .absence-time-fields{grid-template-columns:1fr}}
 html[data-portal-palette] .workspace .absence-editor-dialog .form>.record-context{grid-column:1/-1;margin:0;color:var(--ref-muted)}
+
+/* The original table must remain filterable at every viewport. The mobile table-row
+   reset must never override the hidden state set by the filter. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .table-scroll tr[hidden]{display:none!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .table-scroll tr[data-empty]>td{max-width:none!important;text-align:left;color:var(--ref-muted);padding:15px 16px}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .sort.is-active{color:var(--ref-primary)}

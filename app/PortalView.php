@@ -36,10 +36,10 @@ final class PortalView {
     public static function panel(string $title,string $body,string $actions='',string $description=''):string {
         // Use the reference header hierarchy; keep the body as direct children so forms and existing handlers remain intact.
         // Move only a leading, non-nested action bar, preserving every action verbatim.
-        if($actions===''&&preg_match('~^<div class="panel-actions">((?:(?!<div\b).)*?)</div>(?=<div class="table-tools(?: r55-table-tools)?">)~s',$body,$m)){
+        if($actions===''&&preg_match('~^<div class="panel-actions">((?:(?!<div\b).)*?)</div>(?=<div class="(?:table-tools(?: r55-table-tools)?|dn-data-table[^"]*)">)~s',$body,$m)){
             $actions=$m[1];$body=substr($body,strlen($m[0]));
         }
-        return '<section class="panel"><div class="panel-header"><div><h2>'.self::e($title).'</h2>'.($description!==''?'<p>'.self::e($description).'</p>':'').'</div>'.($actions!==''?'<div class="enterprise-list-heading-actions">'.$actions.'</div>':'').'</div>'.$body.'</section>';
+        return '<section class="panel"><div class="panel-header"><div><h2>'.self::e($title).'</h2>'.($description!==''?'<p>'.self::e($description).'</p>':'').'</div><div class="enterprise-list-heading-actions">'.$actions.'</div></div>'.$body.'</section>';
     }
     /** Shared reference tabs for one specific landingpage, with a real route per tab. */
     public static function landingTabs(int $id,string $active,bool $canDesign):string {
@@ -72,31 +72,36 @@ final class PortalView {
         return $h;
     }
     public static function table(array $headers,array $rows):string {
-        $opts='<option value="">Weitere Spaltenfilter</option>';foreach($headers as $index=>$label)if(!in_array($label,['Aktionen','Aktion'],true))$opts.='<option value="'.$index.'">'.self::e($label).'</option>';
+        $actionColumns=[];foreach($headers as $index=>$label)$actionColumns[$index]=$label==='Aktionen'||($label==='Aktion'&&(!$rows||array_filter($rows,fn($row)=>str_contains((string)($row[$index]??''),'<form')||str_contains((string)($row[$index]??''),'<a '))));
+        $opts='<option value="">Weitere Spaltenfilter</option>';foreach($headers as $index=>$label)if(!$actionColumns[$index])$opts.='<option value="'.$index.'">'.self::e($label).'</option>';
         $quickLabels=['Sprechstundentyp'=>'Alle Sprechstundentypen','Status'=>'Alle Status','Profilstatus'=>'Alle Profilstatus','Rolle'=>'Alle Rollen','Quelle'=>'Alle Quellen','Art'=>'Alle Arten','Zuständig'=>'Alle Zuständigen','Berater'=>'Alle Berater','Eingeplant'=>'Alle Eingeplanten','Gastgeber'=>'Alle Gastgeber','Durchführung'=>'Alle Durchführenden','Synchronisation'=>'Alle Synchronisationsstatus'];
         $quick='';$quickCount=0;
         foreach($quickLabels as $label=>$placeholder){
             $index=array_search($label,$headers,true);if($index===false||$quickCount>=3)continue;
             $values=[];foreach($rows as $row){$v=trim(html_entity_decode(strip_tags((string)($row[$index]??'')),ENT_QUOTES|ENT_HTML5,'UTF-8'));if($v!=='')$values[$v]=$v;}
-            natcasesort($values);$quick.='<label><span class="sr-only">'.self::e($label).'</span><select class="table-quick'.($label==='Status'?' table-status':'').'" data-column="'.$index.'" aria-label="'.self::e($label).'"><option value="">'.self::e($placeholder).'</option>';
+            natcasesort($values);$quick.='<select class="portal-input table-quick'.($label==='Status'?' table-status':'').'" data-column="'.$index.'" aria-label="'.self::e($label).'"><option value="">'.self::e($placeholder).'</option>';
             foreach($values as $v)$quick.='<option value="'.self::e($v).'">'.self::e($v).'</option>';
-            $quick.='</select></label>';$quickCount++;
+            $quick.='</select>';$quickCount++;
         }
         $dateIndex=false;foreach(['Datum','Beginn','Zeitpunkt','Zeit (UTC)','Konkreter Termin'] as $candidate){$dateIndex=array_search($candidate,$headers,true);if($dateIndex!==false)break;}
         $dates=$dateIndex!==false?'<label class="dn-date-filter"><span>Von</span><input type="date" class="table-date-from" aria-label="Von"></label><label class="dn-date-filter"><span>Bis</span><input type="date" class="table-date-to" aria-label="Bis"></label>':'';
-        $h='<div class="table-tools r55-table-tools"><div class="table-filter-row q'.$quickCount.'"><div class="table-filter-fields"><label class="table-search-field"><span class="sr-only">Suche</span><input type="search" class="table-search" aria-label="Tabelle durchsuchen" placeholder="Tabelle durchsuchen …"></label>'.$quick.'</div><button type="button" class="table-apply">Filtern</button><button type="button" class="table-reset">Zurücksetzen</button></div><div class="table-filter-row table-filter-advanced'.($dateIndex!==false?' table-filter-dates" data-date-column="'.$dateIndex:''). '"><div class="table-filter-fields"><label><span class="sr-only">Spalte</span><select class="table-column" aria-label="Weitere Spaltenfilter">'.$opts.'</select></label><label><span class="sr-only">Enthält</span><input class="table-column-value" aria-label="Enthält" placeholder="Enthält …"></label>'.$dates.'</div><button type="button" class="table-apply">Anwenden</button><span class="table-counter">'.count($rows).' von '.count($rows).' Einträgen</span></div></div><div class="table-scroll" tabindex="0" role="region" aria-label="Datentabelle – bei Bedarf horizontal scrollen"><table><thead><tr>';
+        // The R08.61 data-table template is the actual server-rendered component.
+        // Legacy class aliases are retained only for existing controllers and stylesheet selectors.
+        $h='<div class="dn-data-table r52-table r53-table q'.$quickCount.($dateIndex!==false?' has-date':'').'"><div class="enterprise-list-toolbar-panel dn-data-toolbar table-tools r55-table-tools"><div class="enterprise-list-toolbar enterprise-list-toolbar--wrap dn-aligned-toolbar table-filter-row q'.$quickCount.'"><div class="dn-toolbar-fields table-filter-fields"><div class="enterprise-list-search table-search-field"><span aria-hidden="true">⌕</span><input type="search" class="portal-input table-search" aria-label="Tabelle durchsuchen" placeholder="Tabelle durchsuchen …"></div>'.$quick.'</div><button type="button" class="primary-button enterprise-filter-button table-apply">Filtern</button><button type="button" class="secondary-button enterprise-reset-button table-reset">Zurücksetzen</button></div><div class="enterprise-list-toolbar dn-advanced-toolbar dn-aligned-toolbar table-filter-row table-filter-advanced'.($dateIndex!==false?' table-filter-dates" data-date-column="'.$dateIndex:''). '"><div class="dn-toolbar-fields table-filter-fields"><select class="portal-input table-column" aria-label="Weitere Spaltenfilter">'.$opts.'</select><input type="search" class="portal-input table-column-value" aria-label="Enthält" placeholder="Enthält …">'.$dates.'</div><button type="button" class="secondary-button table-apply">Anwenden</button><span class="dn-table-count table-counter" aria-live="polite">'.count($rows).' von '.count($rows).' Einträgen</span></div></div><div class="table-wrapper table-scroll" tabindex="0" role="region" aria-label="Datentabelle – bei Bedarf horizontal scrollen"><table class="workorder-table"><thead><tr>';
         $classes=[];
-        foreach($headers as $v){$index=count($classes);$action=in_array($v,['Aktionen','Aktion'],true)&&($v==='Aktionen'||!$rows||array_filter($rows,fn($row)=>str_contains((string)($row[$index]??''),'<form')||str_contains((string)($row[$index]??''),'<a ')));$status=$v==='Status'||$v==='Mehrfaktor';$class=$action?'action-cell':($status?'status-cell':'data-cell');$classes[]=$class;$h.='<th scope="col" class="'.$class.'">'.($action?self::e($v):'<button type="button" class="sort">'.self::e($v).' <span aria-hidden="true">↕</span></button>').'</th>';}
+        foreach($headers as $v){$index=count($classes);$action=$actionColumns[$index];$status=$v==='Status'||$v==='Mehrfaktor';$class=$action?'action-cell dn-action-col':($status?'status-cell dn-status-col':('data-cell'.(in_array($v,['Zuständig','Berater','Eingeplant','Durchführung','Kontakt'],true)?' dn-person-col':'')));$classes[]=$class;$h.='<th scope="col" class="'.$class.'"'.($action?'':' aria-sort="none"').'>'.($action?self::e($v):'<button type="button" class="table-sort sort">'.self::e($v).' <span aria-hidden="true">↕</span></button>').'</th>';}
         $h.='</tr></thead><tbody>';
         foreach($rows as $row){$h.='<tr>';foreach($row as $i=>$v){$class=$classes[$i]??'data-cell';$content=$v;
-            if($class==='action-cell')$content=self::rowActions($v);
-            $h.='<td class="'.$class.'" data-label="'.self::e($headers[$i]??'').'"><div class="cell-content">'.$content.'</div></td>';
+            $action=str_starts_with($class,'action-cell');
+            if($action)$content='<div class="dn-row-action-wrap cell-content">'.self::rowActions($v).'</div>';
+            $h.='<td class="'.$class.($action?' dn-last':'').'" data-label="'.self::e($headers[$i]??'').'">'.$content.'</td>';
         }$h.='</tr>';}
-        return $h.'</tbody></table>'.(!$rows?'<p class="empty table-empty">Keine Einträge vorhanden.</p>':'').'</div>';
+        if(!$rows)$h.='<tr data-empty><td colspan="'.count($headers).'" class="empty table-empty">Keine Einträge vorhanden.</td></tr>';
+        return $h.'</tbody></table></div></div>';
     }
     /** Direct action buttons; only field-bearing mutations open a compact modal. */
     private static function rowActions(string $html):string {
-        return '<div class="r52-inline-actions">'.preg_replace_callback('~<form\b[^>]*>.*?</form>~s',static function(array $m):string{
+        return '<div class="enterprise-row-actions dn-actions r52-inline-actions">'.preg_replace_callback('~<form\b[^>]*>.*?</form>~s',static function(array $m):string{
             $form=$m[0];
             if(!preg_match('~<(?:label|select|textarea|fieldset)\b|<input\b(?![^>]*type="hidden")~i',$form))return $form;
             if(!preg_match('~<button\b[^>]*>(.*?)</button>~s',$form,$b))return $form;

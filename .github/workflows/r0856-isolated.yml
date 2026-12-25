@@ -96,7 +96,7 @@ jobs:
           export CHROME_BIN=$(command -v google-chrome || command -v chromium)
           # Compare the clean reference state before workflows deliberately change
           # palettes, delete presets and duplicate entities.
-          php tests/report_reference_fixture.php && node tests/design_reference.cjs || rc=1
+          php tests/report_reference_fixture.php && php tests/render_table_reference_fixture.php && node tests/design_reference.cjs || rc=1
           php tests/report_reference_fixture.php cleanup || rc=1
           php tests/r0856_workflows.php || rc=1
           node tests/r0856_browser.cjs || rc=1

@@ -185,14 +185,14 @@ await check('Absence modal: inclusive dates, substitute assignment, validation, 
  assert.equal(await form.locator('[name=absence_mode]').inputValue(),'days');
  assert(await form.locator('[name=start_time]').isHidden());
  const replacement=await form.locator('[name=replacement] option').evaluateAll(os=>os.filter(o=>!o.disabled&&o.value!=='0').map(o=>({id:o.value,name:o.textContent}))[0]);assert(replacement);
- await form.locator('[name=start_day]').fill('2099-01-21');await form.locator('[name=end_day]').fill('2099-01-20');
+ await form.locator('label:has(input[name=start_day]) .r52-date-display').fill('21.01.2099');await form.locator('label:has(input[name=end_day]) .r52-date-display').fill('20.01.2099');
  await form.locator('[name=replacement]').selectOption(replacement.id);
  await form.locator('[name=label]').fill('CI browser Urlaub');
  await form.locator('button.save').click();
  await dialog.waitFor();assert(await dialog.locator('.plan-errors .error').isVisible());
  assert.equal(await form.locator('[name=label]').inputValue(),'CI browser Urlaub');
  assert.equal(await form.locator('[name=replacement]').inputValue(),replacement.id);
- await form.locator('[name=end_day]').fill('2099-01-23');
+ await form.locator('label:has(input[name=end_day]) .r52-date-display').fill('23.01.2099');
  await form.locator('button.save').click();await page.waitForURL(/page=my_absences$/);
  const row=page.locator('main tbody tr').filter({hasText:'CI browser Urlaub'});await row.waitFor();
  assert.match(await row.innerText(),/21\.01\.2099/);assert.match(await row.innerText(),/23\.01\.2099/);assert((await row.innerText()).includes(replacement.name));
@@ -780,11 +780,14 @@ await check('Landingpage preview navigation, saved snapshots, responsive viewpor
 await check('Table search, clear, date validation, calendar picker and sort',async()=>{
  await page.goto(base+'?page=dashboard');
  const tools=page.locator('.table-tools').first(),table=page.locator('.table-scroll table').first();
- const count=await table.locator('tbody tr').count();assert(count>0);
+ assert.equal(await tools.locator('xpath=..').evaluate(e=>e.matches('.dn-data-table.r52-table.r53-table')),true);
+ assert(await tools.locator('.dn-aligned-toolbar>.dn-toolbar-fields>.enterprise-list-search>.portal-input').isVisible());
+ assert(await table.evaluate(e=>e.matches('.table-wrapper>.workorder-table')));
+ const count=await table.locator('tbody tr:not([data-empty])').count();assert(count>0);
  await tools.locator('.table-search').fill('zz_no_such_entry_zz');
- assert.equal(await table.locator('tbody tr:not([hidden])').count(),0);
+ assert.equal(await table.locator('tbody tr:not([hidden]):not([data-empty])').count(),0);assert(await table.locator('tbody tr[data-empty]').isVisible());assert.match(await table.locator('tbody tr[data-empty]').innerText(),/Keine Einträge entsprechen/);
  await tools.locator('.table-reset').click();
- assert.equal(await table.locator('tbody tr:not([hidden])').count(),count);
+ assert.equal(await table.locator('tbody tr:not([hidden]):not([data-empty])').count(),count);assert.equal(await table.locator('tbody tr[data-empty]').count(),0);
  const from=tools.locator('.r52-date-display').first();
  await from.fill('31.02.2027');assert(!(await from.evaluate(e=>e.validity.valid)));
  await from.fill('01.01.2027');assert(await from.evaluate(e=>e.validity.valid));
@@ -796,6 +799,12 @@ await check('Table search, clear, date validation, calendar picker and sort',asy
  assert.equal(await from.inputValue(),'');
  await table.locator('th').nth(1).locator('button').click();
  assert.equal(await table.locator('th').nth(1).getAttribute('aria-sort'),'ascending');
+ await page.setViewportSize({width:390,height:844});await tools.locator('.table-search').fill('zz_no_mobile_match');
+ assert.equal(await table.locator('tbody tr[hidden]').count(),count);
+ assert.equal(await table.locator('tbody tr[hidden]').evaluateAll(rs=>rs.every(r=>getComputedStyle(r).display==='none')),true);
+ assert(await table.locator('tbody tr[data-empty]').isVisible());
+ await tools.locator('.table-reset').click();assert.equal(await table.locator('tbody tr:not([hidden]):not([data-empty])').count(),count);
+ await page.setViewportSize({width:1920,height:1080});
 });
 await check('Extended original R02 layout, patterns, gradients and components',async()=>{
  await page.goto(base+'?page=theme&theme_type='+f.published);
