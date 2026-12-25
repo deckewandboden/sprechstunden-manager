@@ -418,6 +418,17 @@ document.querySelector?.('.auth-theme-toggle')?.addEventListener('click',()=>{
  root.dataset.theme=dark?'light':'dark';
 });
 
+// Direct booking uses the reference modal; new-contact fields are only required for manual entry.
+document.addEventListener('DOMContentLoaded',()=>{
+ const dialog=document.querySelector('#booking-plan-dialog');if(!dialog)return;
+ const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);
+ const form=dialog.querySelector('form'),fields=dialog.querySelector('.booking-new-contact'),sync=()=>{
+  const manual=form.elements.contact.value==='0';fields.hidden=!manual;fields.querySelectorAll('input').forEach(e=>{e.disabled=!manual;e.required=manual;});
+ };
+ form.elements.contact.addEventListener('change',sync);sync();dialog.showModal();
+ dialog.addEventListener('cancel',e=>{e.preventDefault();location.href='?page=bookings';});
+});
+
 // Planning editor: one date for a single occurrence, explicit end date for a series.
 document.addEventListener('DOMContentLoaded',()=>{
  const dialog=document.querySelector('#session-plan-dialog');

@@ -349,6 +349,36 @@ final class PortalStore {
         $this->run('INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at) VALUES(?,?,?,?,?)',[$this->org,$type,$advisor,self::utc($a),self::utc($b)]);
         $id=$this->id();if($buffer)$this->run('INSERT INTO slot_buffers(slot_id,minutes) VALUES(?,?)',[$id,$buffer]);$this->audit('slot.created','slot',$id);return $id;
     }
+    /** Active contact choices scoped to this organization and, for advisors, their own assignments. */
+    public function bookingContacts(?int $id=null):array {
+        $this->requireRole('administrator','advisor');$this->requireModule('contacts');
+        $sql='SELECT c.id,c.email,c.display_name FROM contacts c WHERE c.organization_id=? AND NOT EXISTS(SELECT 1 FROM contact_archives ca WHERE ca.contact_id=c.id) AND NOT EXISTS(SELECT 1 FROM privacy_history_contacts ph WHERE ph.organization_id=c.organization_id AND ph.contact_id=c.id)';
+        $args=[$this->org];
+        if(!$this->role('administrator')){
+            $sql.=' AND (EXISTS(SELECT 1 FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id AND sl.advisor_id=?) OR EXISTS(SELECT 1 FROM questions q JOIN question_assignments qa ON qa.question_id=q.id WHERE q.organization_id=c.organization_id AND q.contact_id=c.id AND qa.advisor_id=?))';
+            $args[]=$this->actor();$args[]=$this->actor();
+        }
+        if($id!==null){$sql.=' AND c.id=?';$args[]=$id;}
+        return $this->rows($sql.' ORDER BY c.display_name,c.id',$args);
+    }
+    /** Create the slot, booking, calendar identity and delivery jobs as one atomic operation. */
+    public function planBooking(int $type,int $advisor,string $start,int $contact,string $email,string $name):int {
+        return $this->transaction(function()use($type,$advisor,$start,$contact,$email,$name){
+            $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
+            $this->advisorScope($advisor);
+            if($contact<0)throw new \InvalidArgumentException('Ungültiger Kontakt.');
+            if($contact){
+                $row=$this->bookingContacts($contact)[0]??throw new \InvalidArgumentException('Aktiver Kontakt nicht verfügbar.');
+                $email=$row['email'];$name=$row['display_name'];
+            }else{
+                $email=ContactInput::email($email);$name=ContactInput::name($name);
+                $old=$this->one('SELECT id FROM contacts WHERE organization_id=? AND email=?',[$this->org,$email]);
+                if($old&&PrivacyRetention::placeholder($this,(int)$old['id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
+            }
+            $slot=$this->insertSlot($type,$advisor,$this->local($start));
+            return $this->bookLocked($type,$slot,$email,$name,false);
+        });
+    }
     public function createSlot(int $type,int $advisor,string $start):int {
         $this->requireModule('appointments');$this->requireModule('calendar');return $this->transaction(function()use($type,$advisor,$start){$this->requireModule('appointments');$this->requireModule('calendar');return $this->insertSlot($type,$advisor,$this->local($start));});
     }

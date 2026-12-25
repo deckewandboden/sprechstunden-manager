@@ -95,6 +95,7 @@ function pixelDifference(reference,actual){
  // Approved dialog states: independently drive the source UI and the real application.
  // Never confirm a destructive action. A missing or differently styled dialog is a release blocker.
  const dialogCases=[
+   {id:'booking-new',reference:'bookings',trigger:'[data-action="booking"][data-id=""]',actual:'bookings&edit=plan'},
    {id:'plan-new',reference:'sessions',trigger:'[data-action="r59-plan"][data-id=""]',actual:'sessions&edit=new'},
    {id:'delete-type',reference:'session-types',trigger:'[data-action="delete-session-type"]',actual:'types',actualTrigger:'form:has(input[name=action][value=type_delete]) button[data-confirm]'},
    {id:'delete-landingpage',reference:'landingpages',trigger:'[data-action="r59-delete-page"]',actual:'landing',actualTrigger:'form:has(input[name=action][value=landing_delete]) button[data-confirm]'},
@@ -140,7 +141,7 @@ function pixelDifference(reference,actual){
  assert.equal(await actual.locator('input[name=days_contacts]').inputValue(),'30');
  await actual.locator('input[name=days_contacts]').fill('0');await actual.locator('form:has(input[name=action][value=privacy_save]) button').first().click();
  const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking create/edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','hours and absence editor','other confirmations'],dialogs,results};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','hours and absence editor','other confirmations'],dialogs,results};
  const allVisualCases=[...results,...dialogs];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);

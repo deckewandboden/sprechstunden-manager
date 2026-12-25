@@ -124,13 +124,13 @@ final class PortalController {
         $newLabels=['topics'=>'Thema anlegen','users'=>'Benutzer anlegen','contacts'=>'Kontakt anlegen','portal_design'=>'Farbprofil anlegen'];
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.$newLabels[$p].'</a>';
         if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions.='<a class="button" href="?export=contacts">CSV exportieren</a>';
-        if($p==='bookings'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=bookings&amp;edit=new">+ Termin anlegen</a>';
+        if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'))$headingActions=$s->enabled('contacts')?'<a class="button primary-action" href="?page=bookings&amp;edit=plan">+ Termin buchen</a>':'<a class="button primary-action" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a>';
         if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
         if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){
             $headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit anlegen')).'</a>';
             if($p==='organization_calendar')$headingActions.='<a class="button" href="?page='.$p.'&amp;edit=import">Feiertage importieren</a>';
         }
-        if(($p==='contacts'&&isset($filters['contact']))||!empty($filters['edit'])||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button secondary-button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
+        if(($p==='contacts'&&isset($filters['contact']))||(!empty($filters['edit'])&&!($p==='bookings'&&$filters['edit']==='plan'))||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button secondary-button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button" href="?page=dashboard">‹ Zurück</a>';
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
@@ -428,6 +428,18 @@ final class PortalController {
     private function bookings(array $filters=[]):string{
         $s=$this->s;$h='';
         $edit=$filters['edit']??'';
+        if($edit==='plan'){
+            $s->requireModule('calendar');$s->requireModule('contacts');$s->requireRole('administrator','advisor');
+            $draft=is_array($filters['booking_draft']??null)?$filters['booking_draft']:[];
+            $val=static fn(string $key):string=>is_string($draft[$key]??null)?$draft[$key]:'';
+            $contacts=[0=>'Neuen Kontakt eingeben'];foreach($s->bookingContacts() as $c)$contacts[$c['id']]=$c['display_name'].' · '.$c['email'];
+            $selected=$val('contact');if(!array_key_exists($selected,$contacts))$selected='0';
+            $fields=V::select('advisor','Berater',$this->advisors(),$val('advisor')).V::select('contact','Kontakt',$contacts,$selected)
+                .'<div class="booking-new-contact">'.V::field('name','Name des Kontakts',$val('name')).V::field('email','E-Mail des Kontakts',$val('email'),'email').'</div>'
+                .V::select('type','Sprechstundentyp',$this->types(),$val('type')).V::field('date','Datum',$val('date'),'date').V::field('time','Uhrzeit',$val('time'),'time')
+                .'<p class="booking-policy-note">Dauer, Terminpuffer und Erinnerungen gemäß Sprechstundentyp.</p>';
+            return $this->bookings().'<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" id="booking-plan-dialog" aria-labelledby="booking-plan-title"><header><h2 id="booking-plan-title">Persönlichen Beratungstermin buchen</h2><a class="button cancel" href="?page=bookings" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.V::editorForm('bookings','booking_plan',$fields).'</div></dialog>';
+        }
         if($s->enabled('calendar')){
             $f=V::select('type','Sprechstundentyp',$this->types()).V::select('advisor','Berater',$this->advisors()).V::field('start','Beginn','','datetime-local');
             if($edit==='new')return V::panel('Einzeltermin erstellen',V::editorForm('bookings','slot_create',$f));
@@ -454,7 +466,7 @@ final class PortalController {
             $data[]=['<span id="slot-'.(int)$r['id'].'">'.V::e($s->display($r['starts_at'])).'</span>',V::e($s->display($r['ends_at'])).((int)$r['buffer']?' <small>+ '.(int)$r['buffer'].' Min. Puffer</small>':''),V::e($r['type_name']),V::e($r['advisor']),V::badge($r['status']),$s->enabled('contacts')?V::e($r['display_name']??'').' '.V::e($r['email']??''):'–',$action];}
         if($edit!=='')throw new \InvalidArgumentException('Termin nicht gefunden.');
         $history=$s->rows('SELECT h.slot_id,h.change_kind,h.old_starts_at,h.new_starts_at,COALESCE(op.public_name,ou.email) old_advisor,COALESCE(np.public_name,nu.email) new_advisor,h.created_at FROM slot_revisions h JOIN consultation_slots s ON s.id=h.slot_id AND s.organization_id=h.organization_id JOIN users ou ON ou.id=h.old_advisor_id JOIN users nu ON nu.id=h.new_advisor_id LEFT JOIN advisor_profiles op ON op.user_id=ou.id LEFT JOIN advisor_profiles np ON np.user_id=nu.id WHERE h.organization_id=?'.$scope.' ORDER BY h.id DESC LIMIT 200',[$s->org,...$args]);
-        return V::panel('Termine und Buchungen',V::table(['Beginn','Ende','Typ','Berater','Status','Kontakt','Aktion'],$data),$s->enabled('calendar')?'<a class="button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':'').$h.$this->list('Terminänderungen',['Termin-ID','Änderung','Alter Beginn (UTC)','Neuer Beginn (UTC)','Bisheriger Berater','Neuer Berater','Geändert (UTC)'],array_map(fn($r)=>self::plain($s->role('administrator')?$r:array_replace($r,['old_advisor'=>str_contains($r['old_advisor'],'@')?'Beratungsteam':$r['old_advisor'],'new_advisor'=>str_contains($r['new_advisor'],'@')?'Beratungsteam':$r['new_advisor']])),$history));
+        return V::panel('Termine und Buchungen',V::table(['Beginn','Ende','Typ','Berater','Status','Kontakt','Aktion'],$data),$s->enabled('calendar')?'<a class="button" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a><a class="button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':'').$h.$this->list('Terminänderungen',['Termin-ID','Änderung','Alter Beginn (UTC)','Neuer Beginn (UTC)','Bisheriger Berater','Neuer Berater','Geändert (UTC)'],array_map(fn($r)=>self::plain($s->role('administrator')?$r:array_replace($r,['old_advisor'=>str_contains($r['old_advisor'],'@')?'Beratungsteam':$r['old_advisor'],'new_advisor'=>str_contains($r['new_advisor'],'@')?'Beratungsteam':$r['new_advisor']])),$history));
     }
     private function questions(array $filters=[]):string{
         $s=$this->s;[$scope,$args]=$s->scope('a.advisor_id');
@@ -633,7 +645,7 @@ final class PortalController {
             'attendance_archive_enable','attendance_archive_disable'=>'reports','modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_roles','user_identity','profile_user','user_advisor_grant','user_delete'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
             'group_attendance','session_save','session_move','session_edit_occurrence','session_attendance','session_attendance_delete','session_occurrence_delete','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
-            'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal'=>'bookings',
+            'hours_add','hours_remove','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal','booking_plan'=>'bookings',
             'privacy_save','privacy_apply','privacy_hold','privacy_correct'=>'privacy','graph_reconcile'=>'integrations','mail_template_save','mail_template_reset','mail_retry','mail_cancel'=>'mail','question','question_note','question_answer','question_send','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
     }
@@ -778,6 +790,7 @@ final class PortalController {
             case 'slot_reschedule':$s->reschedule($i('id'),$str('start'));break;
             case 'slot_transfer':$s->transfer($i('id'),$i('advisor'));break;
             case 'slot_cancel':$s->cancelSlot($i('id'),$str('reason'));break;
+            case 'booking_plan':$s->planBooking($i('type'),$i('advisor'),$str('date').'T'.$str('time'),$str('contact')==='0'?0:$i('contact'),$str('email'),$str('name'));break;
             case 'book_internal':$s->book($i('type'),$i('id'),$str('email'),$str('name'),false);break;
             case 'question_delete':(new QuestionWorkflow($s))->delete($i('id'));break;
             case 'question_note':(new QuestionWorkflow($s))->note($i('id'),$str('note'));break;
