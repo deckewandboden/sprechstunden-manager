@@ -486,7 +486,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  const dialog=document.querySelector('#session-plan-dialog');
  if(dialog){const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href='?page=sessions';});}
  const form=document.querySelector('form:has(input[name=action][value=session_save])');if(!form)return;
- const first=form.elements.open_first,last=form.elements.open_last,repeat=form.elements.open_repeat,format=form.elements.open_format,place=form.elements.open_place,link=form.elements.open_link,exceptions=form.elements.open_exceptions,preview=form.querySelector('.session-plan-preview');
+ const first=form.elements.open_first,last=form.elements.open_last,repeat=form.elements.open_repeat,format=form.elements.open_format,place=form.elements.open_place,link=form.elements.open_link,meetingMode=form.elements.open_meeting_mode,exceptions=form.elements.open_exceptions,preview=form.querySelector('.session-plan-preview');
  if(!first||!last||!repeat||!format||!place||!link)return;
  const excluded=new Set((exceptions?.value||'').split(/[\s,;]+/).filter(Boolean));
  const reservations=JSON.parse(preview?.dataset.reservations||'[]');
@@ -498,7 +498,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(last.r52Display){last.r52Display.required=!single;last.r52Display.disabled=single;}
   else last.required=!single;
   place.required=format.value!=='online';place.closest('label').hidden=format.value==='online';place.closest('label').style.display=format.value==='online'?'none':'';
-  link.closest('label').hidden=format.value==='onsite';link.closest('label').style.display=format.value==='onsite'?'none':'';
+  const hideLink=format.value==='onsite'||meetingMode?.value==='graph';
+  link.closest('label').hidden=hideLink;link.closest('label').style.display=hideLink?'none':'';link.disabled=hideLink;
   if(!preview)return;
   preview.hidden=single;preview.replaceChildren();
   if(single){exceptions.value='';return;}
@@ -531,7 +532,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    sync();
   });
  }
- last.addEventListener('change',sync);repeat.addEventListener('change',sync);format.addEventListener('change',sync);for(const n of ['open_host','landing_id','open_start','open_end'])form.elements[n]?.addEventListener('change',sync);sync();
+ last.addEventListener('change',sync);repeat.addEventListener('change',sync);format.addEventListener('change',sync);meetingMode?.addEventListener('change',sync);for(const n of ['open_host','landing_id','open_start','open_end'])form.elements[n]?.addEventListener('change',sync);sync();
 });
 document.addEventListener('DOMContentLoaded',()=>{
  const form=document.querySelector('.report-filter');if(!form)return;const year=form.elements.year,from=form.elements.from,until=form.elements.until;

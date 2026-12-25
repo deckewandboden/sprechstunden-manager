@@ -23,3 +23,8 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td).dn-action-col{width:1%!important;white-space:nowrap!important;text-align:right!important}
 html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-row-action-wrap{align-items:center!important;gap:6px!important}
 html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-row-action-wrap :is(button,a):not(dialog *){flex-shrink:0;white-space:nowrap;box-sizing:border-box;min-height:32px!important}
+
+/* Planning dialog: location occupies one column, meeting mode spans the row
+ * as in R08.61; extensions remain in the subsequent structured grid. */
+html[data-portal-palette] .app-shell #session-plan-dialog .plan-group .theme-field-grid>label:has(select[name=open_meeting_mode]),
+html[data-portal-palette] .app-shell #session-plan-dialog .plan-group .theme-field-grid>label:has(input[name=open_link]){grid-column:1/-1}

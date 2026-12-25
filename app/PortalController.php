@@ -113,9 +113,9 @@ final class PortalController {
             'account'=>$accountProfile?AccountSecurityView::account($s).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
         };
         $headingActions='';
-        if($p==='sessions'&&empty($filters['edit'])){
+        if(($p==='sessions'&&($s->role('administrator')||empty($filters['edit'])))||($p==='my_sessions'&&empty($filters['edit']))){
             $headingActions=$this->allowed('calendar')?'<a class="button secondary-button" href="?page=calendar">Kalender</a>':'';
-            if($s->role('administrator'))$headingActions.='<a class="button primary-action" href="?page=sessions&amp;edit=new">+ Sprechstunde planen</a>';
+            if($p==='sessions'&&$s->role('administrator'))$headingActions.='<a class="button primary-action" href="?page=sessions&amp;edit=new">+ Sprechstunde planen</a>';
         }
         if($p==='types'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=types&amp;edit=new">+ Sprechstundentyp anlegen</a>';
         if($p==='theme'&&!isset($filters['theme_type'])&&$s->enabled('consultations'))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new&amp;from=theme">+ Landingpage anlegen</a>';
@@ -131,7 +131,7 @@ final class PortalController {
             if(in_array($p,['hours','my_hours'],true))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=profile-new">+ Arbeitszeitprofil</a>';
             if($p==='organization_calendar')$headingActions='';
         }
-        if(($p==='contacts'&&isset($filters['contact']))||(!empty($filters['edit'])&&!($p==='bookings'&&($filters['edit']==='plan'||ctype_digit((string)$filters['edit']))))||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button secondary-button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
+        if(($p==='contacts'&&isset($filters['contact']))||(!empty($filters['edit'])&&!($p==='sessions'&&$s->role('administrator'))&&!($p==='bookings'&&($filters['edit']==='plan'||ctype_digit((string)$filters['edit']))))||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button secondary-button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
         if(in_array($p,['absences','my_absences'],true))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ Abwesenheit anlegen</a>';
         if(in_array($p,['hours','my_hours'],true)&&is_string($filters['edit']??null)&&str_starts_with($filters['edit'],'profile-'))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=profile-new">+ Arbeitszeitprofil</a>';
         if($p==='topics'&&!empty($filters['edit'])&&$filters['edit']!=='assign')$headingActions='<a class="button primary-action" href="?page=topics&amp;edit=new">+ Thema anlegen</a>';

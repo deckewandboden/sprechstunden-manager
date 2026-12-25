@@ -162,3 +162,7 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 ### R08.74ap – Designmaster statt erneuter Legacy-Anpassung
 - Originale Komponentenregeln für Tabellen-Toolbar, Abstände, Kontrollhöhen, Status-/Aktionsspalten, Suchsymbol und Aktionsgruppe in einer separat zuletzt geladenen Datei; alte konkurrierende Such-Pseudoelemente deaktiviert. Explizite netstyle-Vorgabe roter Löschaktionen bleibt erhalten.
 - Original-Filterpriorität ergänzt, reine Aktionsspalten bleiben nicht filterbar. Keine Änderung an gespeicherten Daten. CI-Vergleich weiterhin zwingend.
+
+### R08.74aq – Originaler Planungsdialog
+- Unveränderte Überschrift und Aktionen hinter dem Planungsdialog; Kalenderaktion nur im Seitenkopf. Originalbeschriftungen der drei Zuordnungs-Auswahlfelder, Originalanordnung der Veranstaltungsart und Teams-Verbindung. Nicht verwendetes manuelles Linkfeld wird bei automatischer Graph-Anlage ausgeblendet und nicht übermittelt; beim Wechsel zurück bleibt die Eingabe im Dialog erhalten.
+- Browserregression für Hintergrundaktionen, wechselnde Graph-/manuelle Eingabe und bestehenden Planungsworkflow.

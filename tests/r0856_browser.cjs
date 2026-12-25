@@ -696,6 +696,9 @@ await check('Independent session planning: conflict, input retention, single occ
  await page.getByRole('link',{name:'+ Sprechstunde planen'}).click();
  const form=page.locator('form:has(input[name=action][value=session_save])');
  await page.waitForURL(/page=sessions&edit=new/);
+ assert.equal(await page.locator('.page-heading-actions a[href="?page=calendar"]').count(),1,'one calendar action, unchanged behind planning dialog');
+ assert.equal(await page.locator('.page-heading-actions a[href="?page=sessions&edit=new"]').count(),1,'planning action remains on the underlying list');
+ {const mode=form.locator('select[name=open_meeting_mode]'),link=form.locator('input[name=open_link]');await mode.selectOption('graph');assert.equal(await link.isVisible(),false);assert.equal(await link.isDisabled(),true);await mode.selectOption('manual');assert.equal(await link.isVisible(),true);assert.equal(await link.isDisabled(),false);}
  await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
  assert(await page.locator('#session-plan-dialog').evaluate(x=>x.open));
  await form.locator('select[name=type]').selectOption(String(f.type));await form.locator('select[name=landing_id]').selectOption(String(f.published));
