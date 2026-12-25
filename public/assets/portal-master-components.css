@@ -128,3 +128,44 @@ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absenc
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{padding-inline:21px}
 }
+
+/* R08.61 record editor: the reference uses an unpadded panel and a padded
+ * body (.dn-pad), not a padded panel with a negatively offset heading.
+ * Retain direct form children for the PHP POST and existing event handlers. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:has(>fieldset.r52-section):last-child){
+ padding:0;line-height:normal;
+}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:has(>fieldset.r52-section):last-child)>.panel-header{
+ margin:0;
+}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){
+ box-sizing:border-box;grid-template-columns:minmax(0,1fr);gap:16px;margin:0;padding:18px 21px;
+}
+html[data-portal-palette] .app-shell .workspace .form:has(>fieldset.r52-section)>.actions{
+ border-top:1px solid var(--ref-line);padding-top:16px;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace :is(.r52-section,.profile-section) .theme-field-grid>label:not(.check){
+ font-weight:600;line-height:1.3;
+}
+/* Text values must not inherit the bold label font. The master has plain
+ * 400-weight values, 8px corner radii and 12px horizontal input padding.
+ * Exclude native checkbox/radio, file, color, range and date-picker widgets. */
+html[data-portal-palette] .app-shell .workspace :is(.form,.theme-field-grid,.structured-form-grid) label>:is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=submit],[type=button],.r52-date-display),select,textarea){
+ font-weight:400;line-height:normal;border-radius:8px;box-sizing:border-box;
+}
+html[data-portal-palette] .app-shell .workspace :is(.r52-section,.profile-section) .theme-field-grid>label>:is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=submit],[type=button],.r52-date-display),select){
+ height:40px;min-height:40px;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace :is(.form,.theme-field-grid,.structured-form-grid) label>input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=submit],[type=button],.r52-date-display){
+ padding-inline:12px;padding-block:0;
+}
+html[data-portal-palette] .app-shell .workspace :is(.form,.theme-field-grid,.structured-form-grid) label>select{
+ padding:9px 36px 9px 12px;
+}
+html[data-portal-palette] .app-shell .workspace .dn-element-fields :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range]),select){height:34px!important;min-height:34px!important}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){padding:12px}
+}
+@media(max-width:720px){
+ html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid{grid-template-columns:minmax(0,1fr)}
+}

@@ -93,6 +93,14 @@ for(const scheme of ['light','dark']){
        if(q.width>22||q.height>22||q.width<12||q.height<12||Math.abs(q.width-q.height)>t)out.push('checkbox geometry invalid: '+label.textContent.trim());
        if(getComputedStyle(label).flexDirection!=='row'||q.left<l.left-t||q.bottom>l.bottom+t)out.push('checkbox row invalid: '+label.textContent.trim());
      }
+     // The original record component distinguishes bold field labels from normal values.
+     for(const field of document.querySelectorAll('.workspace :is(.r52-section,.profile-section) .theme-field-grid>label>:is(input[type=text],input[type=email],input[type=number],input[type=password],select,textarea)')){
+       if(!visible(field))continue;
+       const style=getComputedStyle(field),q=r(field),label=r(field.parentElement);
+       if(style.fontWeight!=='400')out.push('master record field font weight: '+field.name+' '+style.fontWeight);
+       if(style.borderRadius!=='8px')out.push('master record field radius: '+field.name+' '+style.borderRadius);
+       if(q.left<label.left-t||q.right>label.right+t)out.push('master record field outside label: '+field.name);
+     }
      for(const p of document.querySelectorAll('.table-filter-fields,.table-tools')){
       const q=r(p);
       for(const field of p.querySelectorAll('input:not([type=hidden]),select'))if(visible(field)){const f=r(field);if(f.left<q.left-t||f.right>q.right+t)out.push('filter outside grid');}
