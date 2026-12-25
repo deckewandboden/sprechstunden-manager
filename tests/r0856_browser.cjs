@@ -133,6 +133,16 @@ for(const scheme of ['light','dark']){
 await page.setViewportSize({width:1920,height:1080});
 await page.emulateMedia({colorScheme:'light'});
 async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);failures.push(name+' '+e.stack+' URL: '+page.url());await page.screenshot({path:'/tmp/sm-r0856-browser/failure-'+slug+'.png',fullPage:true}).catch(()=>{});await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText().catch(()=>''));}}
+await check('Mobile identity columns remain readable and role filter available',async()=>{
+ await page.setViewportSize({width:390,height:844});await page.goto(base+'?page=users');
+ const table=page.locator('main .table-scroll').first();await table.waitFor();
+ const email=table.locator('tbody td[data-label="E-Mail"]').first();const name=table.locator('tbody td[data-label="Name"]').first();
+ assert.ok(await email.count(),'email field exists');assert.ok((await email.boundingBox()).width>=198,'mobile email column does not collapse');
+ if(await name.count())assert.ok((await name.boundingBox()).width>=130,'mobile name column remains legible');
+ assert.ok(await page.locator('select.table-quick option').filter({hasText:'Alle Rollen'}).count(),'role filter');
+ assert.ok(await table.evaluate(e=>e.scrollWidth>e.clientWidth&&document.documentElement.scrollWidth<=innerWidth+2),'scroll local, not document');
+ await page.setViewportSize({width:1920,height:1080});
+});
 await check('Reference controls and mobile table actions remain visible and keyboard reachable',async()=>{
  await page.goto(base+'?page=sessions');
  const scroll=page.locator('.workspace .table-scroll').first();
@@ -314,7 +324,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  const card=await details.locator('.booking-record-footer').boundingBox();
  for(const button of await details.locator('.booking-record-footer a').all()){const b=await button.boundingBox();assert.ok(b.x>=card.x-1&&b.x+b.width<=card.x+card.width+1,'footer action contained');}
  await details.getByRole('link',{name:'E-Mail-Vorschau · Teilnehmer',exact:true}).click();
- await page.locator('main').getByText('Nur Vorschau – nicht versendet',{exact:true}).waitFor();await page.goBack();details=page.locator('#booking-record-dialog[open]');await details.waitFor();
+ await page.locator('main').getByText('Nur Vorschau – nicht versendet',{exact:true}).waitFor();await page.getByRole('link',{name:'Zurück zum Termin',exact:true}).click();details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.equal(new URL(page.url()).searchParams.get('record'),'details');
  await details.getByRole('link',{name:'Schließen',exact:true}).last().click();
  await row.getByRole('link',{name:'Löschen',exact:true}).click();
  let protectedRecord=page.locator('#booking-record-dialog[open]');await protectedRecord.waitFor();

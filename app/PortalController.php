@@ -618,7 +618,7 @@ final class PortalController {
     private function bookingDialog(int $id,string $back='?page=bookings',array $return=[],string $mode='edit'):string{
         $s=$this->s;$this->guard('bookings');if(!in_array($mode,['edit','details','cancel','delete'],true))throw new \InvalidArgumentException('Unbekannte Terminaktion.');[$scope,$args]=$s->scope('s.advisor_id');
         $r=$s->one("SELECT s.*,COALESCE(bf.minutes,0) buffer,t.name type_name,bd.topic_name,bd.reminder_minutes,COALESCE(p.public_name,u.email) advisor,u.email advisor_email,c.display_name,c.email,bc.reason,b.id booking_id FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN consultation_types t ON t.id=s.type_id JOIN users u ON u.id=s.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN bookings b ON b.slot_id=s.id LEFT JOIN booking_details bd ON bd.booking_id=b.id LEFT JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id WHERE s.organization_id=? AND s.id=?".$scope,[$s->org,$id,...$args])??throw new \InvalidArgumentException('Termin nicht gefunden.');
-        $footer='';$bookedView=$r['booking_id']&&in_array($mode,['details','edit'],true);
+        $footer='';$previewContext=isset($return['return_booking_calendar'])?(!empty($return['return_week'])?'calendar-week':'calendar-month'):($mode==='details'?'details':'edit');$bookedView=$r['booking_id']&&in_array($mode,['details','edit'],true);
         if($bookedView){
             $minutes=intdiv(strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'),60);
             $h='<div class="dn-booking-detail"><div class="dn-question-summary">'.V::badge($r['status']).'<span><small>Termin</small><strong>'.V::e($s->display($r['starts_at'])).' Uhr · '.$minutes.' Min.</strong></span><span><small>Beratungsthema</small><strong>'.V::e($r['topic_name']??'–').'</strong></span></div><div class="dn-detail-grid"><div><small>Berater</small><strong>'.V::e($r['advisor']).'</strong><span>'.V::e($r['advisor_email']).'</span></div><div><small>Teilnehmer</small><strong>'.($s->enabled('contacts')?V::e($r['display_name']??'–'):'–').'</strong><span>'.($s->enabled('contacts')?V::e($r['email']??''):'').'</span></div></div><p class="booking-meta"><strong>Sprechstundentyp:</strong> '.V::e($r['type_name']).' · <strong>Ende:</strong> '.V::e($s->display($r['ends_at'])).' · <strong>Terminpuffer:</strong> '.(int)$r['buffer'].' Min.</p>';
@@ -652,11 +652,11 @@ final class PortalController {
             if(!$s->enabled('reminders'))$h.=V::badge('Deaktiviert');
             elseif(!$reminders)$h.=V::badge('Keine Aufträge');
             else foreach($reminders as $j)$h.='<span>'.V::e($j['kind']==='advisor_reminder'?'Berater: ':'Teilnehmer: ').V::badge($jobStatus($j)).'</span>';
-            $h.='</div></div><h3>Versand- und Synchronisationsaufträge</h3>'.V::table(['Auftrag','Empfänger','Zeitpunkt','Status','Aktionen'],array_map(fn($j)=>[V::e(MailTemplates::NAMES[$j['kind']]??$j['kind']),V::e($j['kind']==='advisor_reminder'?'Berater':'Teilnehmer'),V::e($s->display($j['due_at'])),V::badge($jobStatus($j)),$canPreview?'<a class="button" href="?mail_preview='.(int)$j['id'].'">E-Mail-Vorschau</a>':'–'],$jobs));
+            $h.='</div></div><h3>Versand- und Synchronisationsaufträge</h3>'.V::table(['Auftrag','Empfänger','Zeitpunkt','Status','Aktionen'],array_map(fn($j)=>[V::e(MailTemplates::NAMES[$j['kind']]??$j['kind']),V::e($j['kind']==='advisor_reminder'?'Berater':'Teilnehmer'),V::e($s->display($j['due_at'])),V::badge($jobStatus($j)),$canPreview?'<a class="button" href="?mail_preview='.(int)$j['id'].'&amp;return_booking='.$previewContext.'">E-Mail-Vorschau</a>':'–'],$jobs));
             // Real recipient-specific previews: never manufacture a message or claim a scheduled dispatch.
             if($canPreview)foreach(['reminder'=>'Teilnehmer','advisor_reminder'=>'Berater'] as $kind=>$label){
                 $matches=array_values(array_filter($reminders,fn($j)=>$j['kind']===$kind&&$j['state']!=='cancelled'));
-                if($matches){$j=end($matches);$footer.='<a class="button secondary-button" href="?mail_preview='.(int)$j['id'].'">E-Mail-Vorschau · '.$label.'</a>';}
+                if($matches){$j=end($matches);$footer.='<a class="button secondary-button" href="?mail_preview='.(int)$j['id'].'&amp;return_booking='.$previewContext.'">E-Mail-Vorschau · '.$label.'</a>';}
             }
             $h.='</div>';
         }
@@ -1117,9 +1117,21 @@ final class PortalController {
         $h.=V::panel('Antwortversand',((new MessageOutbox($this->s))->configured()?((($draft['state']??'')==='prepared')?V::form('question_send','','Antwort senden',['id'=>$id],true,'Die gespeicherte Antwort an den angegebenen Kontakt senden?'):'<p>Speichern Sie zuerst eine vorbereitete Antwort.</p>'):'<p>E-Mail-Versand noch nicht freigegeben.</p>').V::table(['Betreff','Status','Angelegt (UTC)','Fehlercode'],array_map(fn($r)=>[V::e($r['subject']),V::badge($r['state']),V::e($r['created_at']),V::e($r['error_code'])],$mailRows)));
         return V::shell('Frage bearbeiten',$h.'<p><a href="?page=questions">Zurück zu Fragen</a></p>',$this->s,$this->nav(),'questions');
     }
-    public function mailPreview(int $id):string {
+    public function mailPreview(int $id,string $context=''):string {
         $this->guard('reminders');$m=(new DeliveryQueue($this->s))->preview($id);
-        return V::shell('Nachrichtenentwurf',V::panel('Nur Vorschau – nicht versendet','<p><strong>Empfänger:</strong> '.V::e($m->to).'</p><p><strong>Betreff:</strong> '.V::e($m->subject).'</p><div class="prewrap">'.V::e($m->text).'</div>'.($m->calendar!==null?'<p><a href="?mail_ics='.$id.'">Kalenderanhang herunterladen</a></p>':'').'<p><a href="?page=reminders">Zurück zur Warteschlange</a></p>'),$this->s,$this->nav(),'reminders');
+        $back='?page=reminders';$backLabel='Zurück zur Warteschlange';
+        if(in_array($context,['details','edit','calendar-week','calendar-month'],true)&&$this->allowed('bookings')){
+            $s=$this->s;[$scope,$args]=$s->scope('sl.advisor_id');
+            $r=$s->one('SELECT sl.id,sl.starts_at FROM delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id AND sl.organization_id=j.organization_id WHERE j.organization_id=? AND j.id=?'.$scope,[$s->org,$id,...$args]);
+            if($r){
+                $slot=(int)$r['id'];$backLabel='Zurück zum Termin';
+                if(str_starts_with($context,'calendar-')&&$this->allowed('calendar')){
+                    $day=PortalStore::fromUtc($r['starts_at'])->setTimezone(CalendarRules::timezone($s->organization()['timezone']));
+                    $back='?page=calendar&'.($context==='calendar-week'?'week='.$day->format('Y-m-d'):'month='.$day->format('Y-m')).'&slot_edit='.$slot;
+                }else $back='?page=bookings&edit='.$slot.($context==='details'?'&record=details':'');
+            }
+        }
+        return V::shell('Nachrichtenentwurf',V::panel('Nur Vorschau – nicht versendet','<p><strong>Empfänger:</strong> '.V::e($m->to).'</p><p><strong>Betreff:</strong> '.V::e($m->subject).'</p><div class="prewrap">'.V::e($m->text).'</div>'.($m->calendar!==null?'<p><a href="?mail_ics='.$id.'">Kalenderanhang herunterladen</a></p>':'').'<div class="actions"><a class="button secondary-button" href="'.V::e($back).'">'.V::e($backLabel).'</a></div>'),$this->s,$this->nav(),'reminders');
     }
     public function export():void{
         $this->guard('contacts');$s=$this->s;
