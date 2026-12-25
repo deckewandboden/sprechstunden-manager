@@ -140,3 +140,9 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - R08.74ai: sieben technische CI-Jobs bestanden, visuelle Gesamtfreigabe negativ. R08.74aj: fünf Backendjobs erfolgreich, Browserprüfung noch nicht abgeschlossen. 
 
 - R08.74aj Firefox meldete einen Testfehler: der neue Abwesenheitstest adressierte das durch den freigegebenen Datumspicker verborgene native Eingabefeld. R08.74ak verwendet das tatsächlich sichtbare deutsche Datumsfeld; Wiederholung der vollständigen Regression erforderlich.
+
+### R08.74al – Standardwerte der Sprechstundentypen
+- R08.74ak: fünf Backendjobs erfolgreich (CI 51853941436). Beide Browserjobs waren bereits im vorgeschalteten JavaScript-DOM-Doppeltest abgebrochen, weil das alte Testdouble die neue Leerzustands-API nicht abbildete. Das Testdouble bildet nun echte Zeilen/Leerzustand/Entfernen nach; 31 Node-Prüfungen lokal erfolgreich. Echte Browserregression bleibt erforderlich.
+- Die R08.61-Typentabelle enthält Wochentag, Uhrzeit, Berater, Anzahl Termine und Landingpages. Der separate Stammdateneditor enthält Beschreibung, Status und optionalen Standardtermin. Die bereits implementierten Regeln und die individuelle Beratungsdauer bleiben verfügbar. Neue Vorgaben reservieren niemals selbstständig Termine; im Planungsdialog werden nur noch nicht manuell bearbeitete Felder vorgeschlagen.
+- Additive Migration 038 bewahrt Altvorgänge; bisherige Typen haben keine erfundene Standardzuordnung. Konfiguration v8 transferiert Beschreibung/Wochentag/Uhrzeit ohne Benutzerbezug, v1–v7 bleiben importierbar. Doppelte Angebote übernehmen die Stammdaten, keine Terminreservierung.
+- Serverseitige Prüfung von Statuswechseln, Zeiten und Beraterrolle, transaktionale Rückabwicklung und Eingabewerterhalt bei Fehlern; Typanlage/-änderung/-löschung sowie Vorschlag und manuelle Überschreibung im Browser ergänzt. Erneute CI ausstehend.

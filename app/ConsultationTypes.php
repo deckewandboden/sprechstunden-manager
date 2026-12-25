@@ -18,4 +18,30 @@ final class ConsultationTypes {
  public static function setActive(\PDO $db,int $org,int $id,bool $active): void {
   $q=$db->prepare('UPDATE consultation_types SET active=? WHERE organization_id=? AND id=?');$q->execute([(int)$active,$org,$id]);
  }
+ public const DAYS=[0=>'Sonntag',1=>'Montag',2=>'Dienstag',3=>'Mittwoch',4=>'Donnerstag',5=>'Freitag',6=>'Samstag'];
+ public const DEFAULTS=['description'=>'','weekday'=>null,'start_time'=>null,'end_time'=>null,'advisor_id'=>null];
+ /** Optional recommendations only; never reserve or move calendar events. */
+ public static function defaults(PortalStore $s,int $id):array {
+  $s->type($id);
+  $row=$s->one('SELECT description,weekday,start_time,end_time,advisor_id FROM consultation_type_defaults WHERE type_id=?',[$id]);
+  if(!$row)return self::DEFAULTS;
+  foreach(['weekday','advisor_id'] as $k)$row[$k]=$row[$k]===null?null:(int)$row[$k];
+  foreach(['start_time','end_time'] as $k)$row[$k]=$row[$k]===null?null:substr($row[$k],0,5);
+  return $row;
+ }
+ public static function validatedDefaults(string $description,?int $weekday,?string $start,?string $end,?int $advisor=null):array {
+  $description=PortalStore::text($description,5000,false);
+  if($weekday!==null&&!array_key_exists($weekday,self::DAYS))throw new \InvalidArgumentException('Ungültiger Standard-Wochentag.');
+  if(($start===null)!==($end===null)||($start!==null&&(!preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D',$start)||!preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D',$end)||$start>=$end)))throw new \InvalidArgumentException('Standardzeit: Beginn und Ende vollständig angeben; Ende muss nach Beginn liegen.');
+  return ['description'=>$description,'weekday'=>$weekday,'start_time'=>$start,'end_time'=>$end,'advisor_id'=>$advisor];
+ }
+ public static function saveDefaults(PortalStore $s,int $id,array $values):void {
+  $s->requireRole('administrator');$s->type($id);
+  $v=array_replace(self::DEFAULTS,$values);$d=self::validatedDefaults($v['description'],$v['weekday'],$v['start_time'],$v['end_time'],$v['advisor_id']);
+  if($d['advisor_id']!==null&&!OpenConsultation::host($s,$d['advisor_id'],false)){
+   // An unchanged assignment to a since-deactivated host can be retained; it is never preselected.
+   if(self::defaults($s,$id)['advisor_id']!==$d['advisor_id'])throw new \InvalidArgumentException('Standardberater nicht verfügbar.');
+  }
+  $s->run('INSERT INTO consultation_type_defaults(type_id,description,weekday,start_time,end_time,advisor_id) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE description=VALUES(description),weekday=VALUES(weekday),start_time=VALUES(start_time),end_time=VALUES(end_time),advisor_id=VALUES(advisor_id)',[$id,...array_values($d)]);
+ }
 }

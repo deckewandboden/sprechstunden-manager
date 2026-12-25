@@ -55,12 +55,12 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
-    ck(count(Migrator::pending($db))===18,'migration gate detects all eighteen pending migrations');
+    ck(count(Migrator::pending($db))===19,'migration gate detects all nineteen pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db),'all 37 migrations valid and applied');
+ck(!Migrator::pending($db),'all 38 migrations valid and applied');
 ck((int)$db->query('SELECT COUNT(*) FROM absence_details')->fetchColumn()===0,'new absence metadata does not modify existing calendar blocks');
 ck((int)$db->query('SELECT COUNT(*) FROM topic_defaults')->fetchColumn()===0,'new topic defaults do not assign existing advisors or reminders');
 ck((int)$db->query('SELECT COUNT(*) FROM calendar_periods')->fetchColumn()===0,'new calendar period table does not fabricate records');

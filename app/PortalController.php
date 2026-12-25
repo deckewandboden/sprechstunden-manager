@@ -143,6 +143,10 @@ final class PortalController {
         if($p==='profiles'&&(!empty($filters['advisor'])||!$s->role('administrator')))$title='Beraterprofil bearbeiten';
         elseif($p==='profiles'&&($filters['edit']??'')==='new')$title='Berater anlegen';
         $description=$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null;
+        if($p==='types'){
+            $description='Standardwerte für neue Sprechstundentermine.';
+            if(!empty($filters['edit'])){$new=$filters['edit']==='new';$title=$new?'Sprechstundentyp anlegen':'Sprechstundentyp bearbeiten';$description=$new?'':$s->type(PortalStore::positive($filters['edit']))['name'];$headingActions='<a class="button" href="?page=types">‹ Zurück zur Übersicht</a>';}
+        }
         if($p==='hours')$description='Organisationsstandard und persönliche Arbeitszeitprofile.';
         if($p==='my_hours')$description='Meine Arbeitszeit und verfügbare Zeitfenster.';
         if(in_array($p,['absences','my_absences'],true)){$title=$p==='absences'?'Abwesenheiten & Vertretungen':'Meine Abwesenheiten & Vertretung';$description='Urlaub, Krankheit und sonstige Abwesenheit mit Vertretung.';}
@@ -267,9 +271,15 @@ final class PortalController {
         $s=$this->s;$edit=$filters['edit']??'';
         if($edit!==''){
             $id=$edit==='new'?0:PortalStore::positive($edit);
-            $r=$id?$s->type($id):['name'=>'','duration_minutes'=>30];
-            $h='';
-            $h.=V::panel($id?'Sprechstundentyp bearbeiten':'Sprechstundentyp anlegen',V::editorForm('types',$id?'type_update':'type_create',V::field('name','Bezeichnung',$r['name']).V::field('duration','Dauer (Minuten)',(string)$r['duration_minutes'],'number'),'Speichern',$id?['id'=>$id]:[]));
+            $r=$id?$s->type($id):['name'=>'','duration_minutes'=>30,'active'=>1];
+            $d=$id?ConsultationTypes::defaults($s,$id):ConsultationTypes::DEFAULTS;
+            $values=['name'=>$r['name'],'duration'=>(string)$r['duration_minutes'],'active'=>(string)$r['active'],'description'=>$d['description'],'weekday'=>$d['weekday']===null?'none':(string)$d['weekday'],'default_advisor'=>(string)($d['advisor_id']??0),'default_start'=>$d['start_time']??'','default_end'=>$d['end_time']??''];
+            foreach($values as $key=>$v)if(is_string($filters['type_draft'][$key]??null))$values[$key]=$filters['type_draft'][$key];
+            $hosts=[0=>'Kein Standardberater']+OpenConsultation::hosts($s);
+            if($d['advisor_id']&&!isset($hosts[$d['advisor_id']]))$hosts[$d['advisor_id']]='Bisheriger Berater (nicht verfügbar)';
+            $fields='<fieldset class="r52-section form-field-full"><legend>Stammdaten</legend><div class="structured-form-grid theme-field-grid">'.V::field('name','Bezeichnung',$values['name']).V::select('active','Status',[1=>'Aktiv',0=>'Inaktiv'],$values['active']).V::area('description','Beschreibung',$values['description'],false).V::field('duration','Dauer für Beratungstermine (Minuten)',$values['duration'],'number').'</div></fieldset>';
+            $fields.='<fieldset class="r52-section form-field-full"><legend>Standardtermin</legend><div class="structured-form-grid theme-field-grid">'.V::select('weekday','Wochentag',['none'=>'Keine Vorgabe']+ConsultationTypes::DAYS,$values['weekday']).V::select('default_advisor','Berater',$hosts,$values['default_advisor']).V::field('default_start','Beginn',$values['default_start'],'time',false).V::field('default_end','Ende',$values['default_end'],'time',false).'</div></fieldset>';
+            $h=V::panel('Sprechstundentyp',V::editorForm('types',$id?'type_update':'type_create',$fields,'Speichern',$id?['id'=>$id]:[]));
             if($id){
                 $p=(new BookingPolicy($s))->get($id);
                 $h.=V::panel('Buchungsregeln',V::form('type_policy',
@@ -284,9 +294,12 @@ final class PortalController {
             return $h;
         }
         $rows=[];foreach(ConsultationTypes::list($s->db,$s->org) as $r){
-            $id=(int)$r['id'];$rows[]=[V::e($r['name']),V::e($r['duration_minutes']),V::badge($r['active']?'Aktiv':'Inaktiv'),'<a class="button" href="?page=types&amp;edit='.$id.'">Bearbeiten</a>'.($s->role('administrator')?V::form('offer_duplicate',V::field('name','Name der Kopie',$r['name'].' – Kopie'),'Duplizieren',['id'=>$id]):'').V::form('type_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']).V::form('type_delete','','Löschen',['id'=>$id],true)];
+            $id=(int)$r['id'];$d=ConsultationTypes::defaults($s,$id);$hosts=OpenConsultation::hosts($s);
+            $n=$s->one('SELECT COUNT(*) n FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.type_id=? AND p.organization_id=?',[$id,$s->org])['n'];
+            $l=$s->one('SELECT COUNT(*) n FROM landing_page_records WHERE type_id=? AND organization_id=?',[$id,$s->org])['n'];
+            $rows[]=[V::e($r['name']),V::e($d['weekday']===null?'–':ConsultationTypes::DAYS[$d['weekday']]),V::e($d['start_time']===null?'–':$d['start_time'].' – '.$d['end_time'].' Uhr'),V::e($hosts[$d['advisor_id']??0]??($d['advisor_id']?'Nicht verfügbar':'–')),V::e($n),V::e($l),V::badge($r['active']?'Aktiv':'Inaktiv'),'<a class="button" href="?page=types&amp;edit='.$id.'">Bearbeiten</a>'.($s->role('administrator')?V::form('offer_duplicate',V::field('name','Name der Kopie',$r['name'].' – Kopie'),'Duplizieren',['id'=>$id]):'').V::form('type_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']).V::form('type_delete','','Löschen',['id'=>$id],true)];
         }
-        return V::panel('Sprechstundentypen',V::table(['Name','Minuten','Status','Aktionen'],$rows));
+        return V::panel('Sprechstundentypen',V::table(['Sprechstundentyp','Wochentag','Uhrzeit','Berater','Termine','Landingpages','Status','Aktionen'],$rows));
     }
     private function topicsPage(array $filters=[]):string {
         $s=$this->s;$edit=$filters['edit']??'';
@@ -918,8 +931,23 @@ final class PortalController {
             case 'user_role':$s->changeRole($i('id'),$str('role'));break;
             case 'offer_duplicate':OfferDemo::duplicate($s,$i('id'),$str('name'));break;
             case 'offer_delete':OfferDemo::delete($s,$i('id'));break;
-            case 'type_create':$s->transaction(function()use($s,$org,$str,$i){$id=ConsultationTypes::create($s->db,$org,$str('name'),$i('duration'));$s->audit('type.created','type',$id);});break;
-            case 'type_update':case 'type_active':$s->transaction(function()use($s,$org,$str,$i,$action,$bool){$id=$i('id');$s->type($id);if($action==='type_update')ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));else {if(!$bool('active')&&$s->one("SELECT p.id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.type_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() LIMIT 1",[$id]))throw new \InvalidArgumentException('Bitte künftige Sprechstunden zuerst absagen.');if(!$bool('active')&&$s->one('SELECT id FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL LIMIT 1',[$id]))throw new \InvalidArgumentException('Bitte veröffentlichte Landingpages zuerst zurückziehen.');ConsultationTypes::setActive($s->db,$org,$id,$bool('active'));}$s->audit($action,'type',$id);});break;
+            case 'type_create':case 'type_update':case 'type_active':
+                $s->transaction(function()use($s,$org,$str,$i,$action,$bool,$f){
+                    if($action==='type_create')$id=ConsultationTypes::create($s->db,$org,$str('name'),$i('duration'));
+                    else {$id=$i('id');$s->type($id);if($action==='type_update')ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));}
+                    if($action!=='type_active'&&array_key_exists('weekday',$f)){
+                        $day=$str('weekday');if($day!=='none'&&!preg_match('/^[0-6]$/D',$day))throw new \InvalidArgumentException('Ungültiger Standard-Wochentag.');
+                        $advisor=$str('default_advisor');$d=ConsultationTypes::validatedDefaults($str('description'),$day==='none'?null:(int)$day,$str('default_start')?:null,$str('default_end')?:null,$advisor==='0'||$advisor===''?null:PortalStore::positive($advisor));
+                        ConsultationTypes::saveDefaults($s,$id,$d);
+                    }
+                    if($action==='type_active'||array_key_exists('active',$f)){
+                        $active=$bool('active');
+                        if(!$active&&$s->one("SELECT p.id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.type_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() LIMIT 1",[$id]))throw new \InvalidArgumentException('Bitte künftige Sprechstunden zuerst absagen.');
+                        if(!$active&&$s->one('SELECT id FROM landing_page_records WHERE published_type_id=? AND published_json IS NOT NULL LIMIT 1',[$id]))throw new \InvalidArgumentException('Bitte veröffentlichte Landingpages zuerst zurückziehen.');
+                        ConsultationTypes::setActive($s->db,$org,$id,$active);
+                    }
+                    $s->audit($action==='type_create'?'type.created':$action,'type',$id);
+                });break;
             case 'type_delete':$s->transaction(function()use($s,$org,$i){
                 $id=$i('id');$s->type($id);
                 if($s->one('SELECT id FROM landing_page_records WHERE type_id=? OR published_type_id=? LIMIT 1',[$id,$id])||$s->one('SELECT id FROM landing_page_versions WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Verknüpfte Landingpages zuerst entfernen; bei veröffentlichter Historie bitte deaktivieren.');

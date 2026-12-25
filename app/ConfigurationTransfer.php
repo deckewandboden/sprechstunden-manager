@@ -7,7 +7,8 @@ require_once __DIR__.'/ThemeDesigner.php';
 use SprechstundenManager\PortalView as V;
 /** Portable configuration only. No raw database export, users, visitors, private credentials, images or jobs. */
 final class ConfigurationTransfer {
-    const FORMAT='sprechstunden-manager/configuration/v7';
+    const FORMAT='sprechstunden-manager/configuration/v8';
+    const V7='sprechstunden-manager/configuration/v7';
     const V6='sprechstunden-manager/configuration/v6';
     const V5='sprechstunden-manager/configuration/v5';
     const V4='sprechstunden-manager/configuration/v4';
@@ -55,7 +56,7 @@ final class ConfigurationTransfer {
     }
     public static function validate(mixed $doc):array {
         $d=self::object($doc);$legacy=($d['format']??null)===self::LEGACY;
-        $v7=($d['format']??null)===self::FORMAT;$v6=$v7||($d['format']??null)===self::V6;$v5=$v6||($d['format']??null)===self::V5;$v4=$v5||($d['format']??null)===self::V4;$v3=$v4||($d['format']??null)===self::V3;
+        $v8=($d['format']??null)===self::FORMAT;$v7=$v8||($d['format']??null)===self::V7;$v6=$v7||($d['format']??null)===self::V6;$v5=$v6||($d['format']??null)===self::V5;$v4=$v5||($d['format']??null)===self::V4;$v3=$v4||($d['format']??null)===self::V3;
         if(!$legacy&&!$v3&&($d['format']??null)!==self::V2)throw new \InvalidArgumentException('Konfigurationsformat wird nicht unterstützt.');
         self::fields($d,['format','organization','branding','modules','topics','types',...($legacy?[]:['theme','templates']),...($v4?['unassigned_landings']:[])]);
         $branding=self::branding($d['branding']);
@@ -92,12 +93,19 @@ final class ConfigurationTransfer {
         }
         $types=[];
         foreach(self::sequence($d['types'],100) as $raw){
-            $t=self::object($raw);self::fields($t,['name','duration','active','policy','topic_refs',$v3?'landings':'landing']);
+            $t=self::object($raw);self::fields($t,['name','duration','active','policy','topic_refs',$v3?'landings':'landing',...($v8&&array_key_exists('defaults',$t)?['defaults']:[])]);
             if(!is_int($t['duration']))throw new \InvalidArgumentException('Ungültige Termindauer.');
             $policy=self::object($t['policy']);self::fields($policy,array_keys(BookingPolicy::DEFAULT));
             foreach($policy as $v)if(!is_int($v))throw new \InvalidArgumentException('Buchungsregeln müssen ganze Zahlen sein.');
             $links=[];foreach(self::sequence($t['topic_refs'],200) as $v){$ref=self::ref($v);if(!isset($refs[$ref])||in_array($ref,$links,true))throw new \InvalidArgumentException('Fehlende oder doppelte Themenzuordnung.');$links[]=$ref;}
-            $types[]=['name'=>ContactInput::name(self::text($t['name'])),'duration'=>CalendarRules::duration($t['duration']),'active'=>self::boolean($t['active']),'policy'=>BookingPolicy::validated($policy),'topic_refs'=>$links,'landings'=>$v3?array_map(fn($v)=>self::landing($v)??throw new \InvalidArgumentException('Leere Landingpage.'),self::sequence($t['landings'],100)):($t['landing']===null?[]:[self::landing($t['landing'],$legacy)])];
+            $defaults=ConsultationTypes::DEFAULTS;
+            if($v8&&array_key_exists('defaults',$t)){
+                $v=self::object($t['defaults']);self::fields($v,['description','weekday','start_time','end_time']);
+                if(($v['weekday']!==null&&!is_int($v['weekday']))||($v['start_time']!==null&&!is_string($v['start_time']))||($v['end_time']!==null&&!is_string($v['end_time'])))throw new \InvalidArgumentException('Ungültige Standardtermin-Konfiguration.');
+                $defaults=ConsultationTypes::validatedDefaults(self::text($v['description']),$v['weekday'],$v['start_time'],$v['end_time']);
+            }
+            unset($defaults['advisor_id']);
+            $types[]=['name'=>ContactInput::name(self::text($t['name'])),'duration'=>CalendarRules::duration($t['duration']),'defaults'=>$defaults,'active'=>self::boolean($t['active']),'policy'=>BookingPolicy::validated($policy),'topic_refs'=>$links,'landings'=>$v3?array_map(fn($v)=>self::landing($v)??throw new \InvalidArgumentException('Leere Landingpage.'),self::sequence($t['landings'],100)):($t['landing']===null?[]:[self::landing($t['landing'],$legacy)])];
         }
         return ['format'=>self::FORMAT,'organization'=>['name'=>$name,'timezone'=>$zone]+$company,'branding'=>$branding,'modules'=>$modules,'topics'=>$topics,'types'=>$types,'theme'=>$theme,'templates'=>$templates,'unassigned_landings'=>array_map(fn($v)=>self::landing($v)??throw new \InvalidArgumentException('Leere Landingpage.'),self::sequence($v4?$d['unassigned_landings']:[],1000))];
     }
@@ -111,7 +119,8 @@ final class ConfigurationTransfer {
             $types=[];foreach(ConsultationTypes::list($s->db,$s->org) as $t){
                 $id=(int)$t['id'];$links=array_map(fn($r)=>'topic-'.$r['topic_id'],$s->rows('SELECT x.topic_id FROM type_topics x JOIN consultation_topics c ON c.id=x.topic_id WHERE x.type_id=? AND c.organization_id=? ORDER BY x.topic_id',[$id,$s->org]));
                 $landings=[];foreach($s->rows('SELECT draft_json FROM landing_page_records WHERE type_id=? ORDER BY id',[$id]) as $r){$landing=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$landing['sections']=LandingSections::get($landing);unset($landing['open']);$landings[]=$landing;}
-                $types[]=['name'=>$t['name'],'duration'=>(int)$t['duration_minutes'],'active'=>(bool)$t['active'],'policy'=>(new BookingPolicy($s))->get($id),'topic_refs'=>$links,'landings'=>$landings];
+                $defaults=ConsultationTypes::defaults($s,$id);unset($defaults['advisor_id']);
+                $types[]=['name'=>$t['name'],'duration'=>(int)$t['duration_minutes'],'defaults'=>$defaults,'active'=>(bool)$t['active'],'policy'=>(new BookingPolicy($s))->get($id),'topic_refs'=>$links,'landings'=>$landings];
             }
             $templates=array_map(fn($r)=>['format'=>ThemeDesign::FORMAT,'name'=>$r['name'],'design'=>json_decode($r['design_json'],true,16,JSON_THROW_ON_ERROR)],(new ThemeDesigner($s))->templates());
             $unassigned=[];foreach($s->rows('SELECT draft_json FROM landing_page_records WHERE organization_id=? AND type_id IS NULL ORDER BY id',[$s->org]) as $r){$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$draft['sections']=LandingSections::get($draft);unset($draft['open']);$unassigned[]=$draft;}
@@ -143,7 +152,7 @@ final class ConfigurationTransfer {
             foreach(PortalStore::MODULES as $m)$s->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled)',[$s->org,$m,(int)in_array($m,$d['modules'],true)]);
             $refs=[];foreach($d['topics'] as $t){$s->run('INSERT INTO consultation_topics(organization_id,name,active,duration_minutes) VALUES(?,?,?,?)',[$s->org,$t['name'],(int)$t['active'],$t['duration']]);$id=$s->id();$refs[$t['ref']]=$id;if($t['reminder']!==null)$s->run('INSERT INTO topic_defaults(topic_id,reminder_minutes) VALUES(?,?)',[$id,$t['reminder']]);}
             $count=0;foreach($d['types'] as $t){
-                $id=ConsultationTypes::create($s->db,$s->org,$t['name'],$t['duration']);ConsultationTypes::setActive($s->db,$s->org,$id,$t['active']);
+                $id=ConsultationTypes::create($s->db,$s->org,$t['name'],$t['duration']);ConsultationTypes::setActive($s->db,$s->org,$id,$t['active']);ConsultationTypes::saveDefaults($s,$id,$t['defaults']);
                 $p=$t['policy'];$s->run('INSERT INTO type_booking_policies(type_id,lead_hours,horizon_days,buffer_minutes,reminder_hours) VALUES(?,?,?,?,?)',[$id,$p['lead_hours'],$p['horizon_days'],$p['buffer_minutes'],$p['reminder_hours']]);
                 foreach($t['topic_refs'] as $ref)$s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?)',[$id,$refs[$ref]]);
                 foreach($t['landings'] as $j=>$landing){$s->run('INSERT INTO landing_page_records(organization_id,type_id,draft_json) VALUES(?,?,?)',[$s->org,$id,json_encode($landing,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);$count++;}

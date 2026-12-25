@@ -556,10 +556,23 @@ await check('Every management entry is a table, dedicated editors and actual typ
   const form=page.locator('form:has(input[name=action][value='+action+'_create])');
   if(route==='topics')await page.locator('#topic-editor-dialog[open]').waitFor();else assert.equal(await page.locator('main .table-scroll').count(),0);
   await form.locator('[name=name]').fill(name);
-  if(route==='types')await form.locator('[name=duration]').fill('45');
+  if(route==='types'){
+   await form.locator('[name=duration]').fill('45');await form.locator('[name=description]').fill('CI Standardbeschreibung');await form.locator('[name=weekday]').selectOption('1');await form.locator('[name=default_advisor]').selectOption(String(f.admin));await form.locator('[name=default_start]').fill('11:30');await form.locator('[name=default_end]').fill('12:15');
+  }
   else {await form.locator('[name=default_advisor]').selectOption(String(f.admin));await form.locator('[name=reminder]').selectOption('30');}
   await form.getByRole('button',{name:'Speichern',exact:true}).click();
   const row=page.locator('tbody tr').filter({hasText:name});await row.waitFor();
+  if(route==='types'){
+   assert.match(await row.innerText(),/Montag/);assert.match(await row.innerText(),/11:30 – 12:15/);assert.match(await row.innerText(),/Markus Wacker/);
+   await page.goto(base+'?page=sessions&edit=new');const plan=page.locator('#session-plan-dialog[open]');await plan.waitFor();
+   const type=plan.locator('[name=type]'),value=await type.locator('option').filter({hasText:name}).getAttribute('value');
+   await type.selectOption(value);
+   assert.equal(await plan.locator('[name=open_host]').inputValue(),String(f.admin));
+   assert.equal(await plan.locator('[name=open_start]').inputValue(),'11:30');assert.equal(await plan.locator('[name=open_end]').inputValue(),'12:15');
+   const starting=await plan.locator('[name=open_first]').inputValue();assert.equal(new Date(starting+'T00:00:00Z').getUTCDay(),1);
+   await plan.locator('[name=open_start]').fill('11:45');await type.selectOption(String(f.type));await type.selectOption(value);assert.equal(await plan.locator('[name=open_start]').inputValue(),'11:45');
+   await page.goto(base+'?page=types');await row.waitFor();
+  }
   if(route==='topics'){
    assert.match(await row.innerText(),/Markus Wacker/);assert.match(await row.innerText(),/30 Minuten vorher/);
    await page.goto(base+'?page=bookings&edit=plan');const plan=page.locator('#booking-plan-dialog[open]');await plan.waitFor();
@@ -573,6 +586,7 @@ await check('Every management entry is a table, dedicated editors and actual typ
   await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
   const edit=page.locator('form:has(input[name=action][value='+action+'_update])');
   await edit.locator('[name=name]').fill(name+' geändert');
+  if(route==='types'){assert.equal(await edit.locator('[name=description]').inputValue(),'CI Standardbeschreibung');assert.equal(await edit.locator('[name=weekday]').inputValue(),'1');assert.equal(await edit.locator('[name=default_start]').inputValue(),'11:30');await edit.locator('[name=active]').selectOption('0');}
   if(route==='topics'){assert.equal(await edit.locator('[name=default_advisor]').inputValue(),String(f.admin));assert.equal(await edit.locator('[name=reminder]').inputValue(),'30');await edit.locator('[name=reminder]').selectOption('0');}
   await edit.getByRole('button',{name:'Speichern',exact:true}).click();
   const changed=page.locator('tbody tr').filter({hasText:name+' geändert'});

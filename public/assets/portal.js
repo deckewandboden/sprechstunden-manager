@@ -517,6 +517,20 @@ document.addEventListener('DOMContentLoaded',()=>{
   for(const d of dates){const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=!excluded.has(d);check.dataset.planDate=d;const txt=document.createElement('span');txt.textContent=new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'}).format(parse(d));label.append(check,txt);const host=Number(form.elements.open_host.value),page=Number(form.elements.landing_id.value),begin=d+' '+form.elements.open_start.value,end=d+' '+form.elements.open_end.value;const conflict=reservations.find(r=>(r.host===host||r.page===page)&&r.start<end&&r.end>begin);if(conflict){const status=document.createElement('span');status.className='plan-conflict';status.textContent=conflict.host===host?'Berater belegt':'Landingpage belegt';label.append(status);}list.append(label);check.addEventListener('change',()=>{check.checked?excluded.delete(d):excluded.add(d);sync();list.querySelector('[data-plan-date="'+d+'"]')?.focus();});}
  };
  first.addEventListener('change',()=>{if(repeat.value!=='once'&&last.value<first.value){last.value=first.value;last.r52Sync?.(true);}sync();});
+ // Type standards are suggestions for unmodified fields in a new plan only.
+ const standards=JSON.parse(preview?.dataset.typeDefaults||'{}');
+ if(Object.keys(standards).length){
+  const tracked=['open_host','open_first','open_start','open_end'],initial=Object.fromEntries(tracked.map(n=>[n,form.elements[n].value]));
+  const touched=new Set();
+  for(const n of tracked){const el=form.elements[n];el.addEventListener('input',()=>touched.add(n));el.addEventListener('change',()=>touched.add(n));}
+  form.elements.type.addEventListener('change',()=>{
+   const d=standards[form.elements.type.value]||{},values={open_host:d.host==null?initial.open_host:String(d.host),open_start:d.start??initial.open_start,open_end:d.end??initial.open_end,open_first:initial.open_first};
+   if(d.weekday!=null){const date=parse(preview.dataset.firstDate);date.setUTCDate(date.getUTCDate()+(Number(d.weekday)-date.getUTCDay()+7)%7);values.open_first=iso(date);}
+   for(const n of tracked){if(touched.has(n))continue;const el=form.elements[n];el.value=values[n];el.r52Sync?.(true);}
+   if(last.value<first.value){last.value=first.value;last.r52Sync?.(true);}
+   sync();
+  });
+ }
  last.addEventListener('change',sync);repeat.addEventListener('change',sync);format.addEventListener('change',sync);for(const n of ['open_host','landing_id','open_start','open_end'])form.elements[n]?.addEventListener('change',sync);sync();
 });
 document.addEventListener('DOMContentLoaded',()=>{

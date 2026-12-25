@@ -72,6 +72,7 @@ final class OfferDemo {
                 unset($d['open']); // A duplicate is content only, never another calendar reservation.
                 $s->run('INSERT INTO landing_page_records(organization_id,type_id,draft_json) VALUES(?,?,?)',[$s->org,$new,json_encode($d,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
             }
+            $s->run('INSERT INTO consultation_type_defaults(type_id,description,weekday,start_time,end_time,advisor_id) SELECT ?,description,weekday,start_time,end_time,advisor_id FROM consultation_type_defaults WHERE type_id=?',[$new,$id]);
             $s->run('INSERT INTO type_topics(type_id,topic_id) SELECT ?,topic_id FROM type_topics WHERE type_id=?',[$new,$id]);
             $s->run('INSERT INTO type_booking_policies(type_id,lead_hours,horizon_days,buffer_minutes,reminder_hours) SELECT ?,lead_hours,horizon_days,buffer_minutes,reminder_hours FROM type_booking_policies WHERE type_id=?',[$new,$id]);
             $s->audit('offer.duplicated','type',$new);return $new;
