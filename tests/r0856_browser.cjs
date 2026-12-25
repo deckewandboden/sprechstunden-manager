@@ -162,7 +162,10 @@ await check('Personal working hours profile CRUD, weekly editor, security confir
  assert.equal(await page.locator('main .table-scroll').count(),1);
  const form=page.locator('#hours-profile-dialog form:has(input[name=action][value=hours_profile_save])');
  assert.equal(await form.locator('[name=mode]').inputValue(),'standard');
+ assert.equal(await form.locator('[name=work_active_1]').isDisabled(),true,'inherited days cannot be edited');
+ assert.equal(await form.locator('[name=work_start_1]').isDisabled(),true,'inherited time cannot be edited');
  await form.locator('[name=mode]').selectOption('individual');
+ assert.equal(await form.locator('[name=work_active_1]').isEnabled(),true,'individual days can be enabled');
  for(let d=1;d<=7;d++)await form.locator('[name=work_active_'+d+']').check();
  // All days must cover the existing scheduled open consultations.
  await form.locator('[name=work_start_7]').fill('06:10');await form.locator('[name=work_end_7]').fill('06:20');
@@ -235,6 +238,12 @@ await check('Organization work hours reference grid and responsive alignment',as
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=hours');
  const grid=page.locator('.organization-hours-grid');assert.equal(await grid.locator('.organization-hours-row').count(),7);
  assert.equal(await grid.locator('input[type=checkbox]').count(),7);
+ const day=grid.locator('[name=work_active_6]'),time=grid.locator('[name=work_start_6]'),wasChecked=await day.isChecked();
+ const initial=await time.inputValue();await day.uncheck();
+ assert.equal(await time.isDisabled(),true,'inactive days are disabled');
+ assert.equal(await grid.evaluate(e=>new FormData(e.closest('form')).get('work_start_6')),initial,'disabled day retains persisted value');
+ await day.check();assert.equal(await time.isEnabled(),true,'reactivated day is editable');
+ if(!wasChecked)await day.uncheck();
  for(const row of await grid.locator('.organization-hours-row').all()){
   const bounds=await row.locator('input:not([type=checkbox])').evaluateAll(es=>es.map(e=>e.getBoundingClientRect()));
   assert.equal(bounds.length,3);assert(Math.max(...bounds.map(r=>r.bottom))-Math.min(...bounds.map(r=>r.bottom))<=3,'weekly hours input baseline');

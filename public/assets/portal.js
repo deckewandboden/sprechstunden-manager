@@ -656,3 +656,29 @@ document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach(ca
   try{input.files=event.dataTransfer.files;void select();}catch{show('Bitte die Datei über das Dateiauswahlfeld auswählen.');}
  });
 });
+
+// R08.61 weekly editor: disabled days are not editable. Restore their
+// initial values into native FormData so the server keeps its complete,
+// validated seven-day organization configuration without fake hidden fields.
+document.querySelectorAll('form:has(.organization-hours-grid)').forEach(form=>{
+ const mode=form.querySelector('select[name=mode]');
+ const rows=[...form.querySelectorAll('.organization-hours-grid .organization-hours-row')].map(row=>({
+  row,check:row.querySelector('input[type=checkbox]'),fields:[...row.querySelectorAll('input:not([type=checkbox])')]
+ })).filter(r=>r.check);
+ const extra=[...form.querySelectorAll('[name^="extra["]')];
+ const sync=()=>{
+  const standard=mode?.value==='standard';
+  for(const {row,check,fields} of rows){
+   check.disabled=standard;const inactive=standard||!check.checked;
+   row.classList.toggle('is-disabled',inactive);
+   for(const input of fields)input.disabled=inactive;
+  }
+  for(const input of extra)input.disabled=standard;
+ };
+ form.addEventListener('change',sync);
+ form.addEventListener('reset',()=>setTimeout(sync,0));
+ form.addEventListener('formdata',event=>{
+  for(const {fields} of rows)for(const input of fields)if(input.disabled)event.formData.set(input.name,input.defaultValue);
+ });
+ sync();
+});
