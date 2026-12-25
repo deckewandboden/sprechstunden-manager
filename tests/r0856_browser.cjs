@@ -165,6 +165,18 @@ await check('Personal working hours CRUD returns to separate table and keeps cal
  assert.equal(await page.locator('main tbody tr').count(),before);
  await page.goto(base+'?page=calendar');assert.equal(await page.locator('main').getByText('Arbeitszeitfenster',{exact:true}).count(),0);
 });
+await check('Unified reference save and cancel colors in record editors',async()=>{
+ for(const route of ['types','topics','profiles','hours','organization_calendar','users']){
+  await page.goto(base+'?page='+route+'&edit=new');
+  const buttons=page.locator('main .form > .actions:has(.save):has(.cancel)').first();await buttons.waitFor();
+  const colors=await buttons.evaluate(e=>{
+   const probe=document.createElement('span');e.append(probe);
+   const get=(variable)=>{probe.style.backgroundColor='var('+variable+')';return getComputedStyle(probe).backgroundColor};
+   const out={save:getComputedStyle(e.querySelector('.save')).backgroundColor,cancel:getComputedStyle(e.querySelector('.cancel')).backgroundColor,primary:get('--ref-primary'),secondary:get('--ref-secondary')};probe.remove();return out;
+  });
+  assert.equal(colors.save,colors.primary,route+' primary action');assert.equal(colors.cancel,colors.secondary,route+' non-destructive cancel');
+ }
+});
 await check('Organization work hours reference grid and responsive alignment',async()=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=hours');
  const grid=page.locator('.organization-hours-grid');assert.equal(await grid.locator('.organization-hours-row').count(),7);

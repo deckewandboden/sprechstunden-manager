@@ -395,15 +395,15 @@ html[data-portal-palette] .app-shell .workspace .form>fieldset>legend{
 }
 
 /* Same record-control treatment as the reference; preserve special-purpose
-   controls and personal settings' independently approved blue save action. */
+   controls and the reference primary/secondary action colors. */
 html[data-portal-palette] .app-shell .workspace .form:not(.personal-settings-form) :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=color],[type=file]),select,textarea){
  border-radius:8px;line-height:normal;
 }
 html[data-portal-palette] .app-shell .workspace .form:not(.personal-settings-form)>.actions :is(button.save,a.save):not(.danger){
- background:var(--success,#176c43);color:#fff;border-color:var(--success,#176c43);
+ background:var(--ref-primary);color:var(--ref-primary-text);border-color:var(--ref-primary);
 }
-html[data-portal-palette] .app-shell .workspace .form:not(.personal-settings-form)>.actions :is(button.cancel,a.cancel){
- background:#b42336;color:#fff;border-color:#b42336;
+html[data-portal-palette] .app-shell .workspace .form:not(.personal-settings-form)>.actions :is(button.cancel,a.cancel):not(.danger){
+ background:var(--ref-secondary);color:var(--ref-secondary-text);border-color:var(--ref-secondary-border);
 }
 html[data-portal-palette] .app-shell .workspace .form:not(.personal-settings-form)>.actions :is(.save,.cancel):hover{
  filter:brightness(.88);
