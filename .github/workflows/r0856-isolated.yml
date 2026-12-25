@@ -72,7 +72,7 @@ jobs:
           sudo mariadb -e "CREATE DATABASE sm_web_test CHARACTER SET utf8mb4; CREATE USER 'sm_web_test'@'127.0.0.1' IDENTIFIED BY 'ci-web-db-only'; GRANT ALL ON sm_web_test.* TO 'sm_web_test'@'127.0.0.1';"
           python3 bin/package.py
           unzip -t dist/*.zip
-          npm install --no-save playwright
+          npm install --no-save playwright pngjs
           if [ "$QA_BROWSER" = firefox ]; then npx playwright install --with-deps firefox; else command -v google-chrome || command -v chromium; fi
       - name: Actual release PHP application, seeded database and browser
         env:
@@ -95,7 +95,8 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           export CHROME_BIN=$(command -v google-chrome || command -v chromium)
           php tests/r0856_workflows.php || rc=1
-          node tests/design_reference.cjs || rc=1
+          php tests/report_reference_fixture.php && node tests/design_reference.cjs || rc=1
+          php tests/report_reference_fixture.php cleanup || rc=1
           node tests/r0856_browser.cjs || rc=1
           # Deliberately separate proof of exact visual acceptance from regression status.
           python3 bin/release_gate.py /tmp/sm-r0856-browser/design-reference/comparison.json > /tmp/sm-r0856-browser/release-gate.txt 2>&1 || true

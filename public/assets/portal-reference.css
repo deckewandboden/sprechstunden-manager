@@ -166,3 +166,8 @@ html[data-portal-palette] .app-shell .panel:has(>.panel-header + .table-tools):h
  margin-inline:0;width:100%;max-width:100%;
 }
 html[data-portal-palette] .app-shell :is(.sidebar,.topbar){line-height:normal}
+
+/* Report detail summary matches the approved R08.61 .r60-info grid. */
+html[data-portal-palette] .app-shell .report-detail-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px}
+html[data-portal-palette] .app-shell .report-detail-info>div{display:grid;gap:6px;align-content:start;min-width:0;overflow-wrap:anywhere}
+html[data-portal-palette] .app-shell .report-detail-info small{color:var(--ref-muted)}

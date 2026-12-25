@@ -13,6 +13,8 @@ def evaluate(reports,evidence=None):
             if not cases: problems.append(f'{path}: {key} missing')
             unmatched=[case for case in cases if case.get('status')!='COMPONENT_MATCH']
             if unmatched: problems.append(f'{path}: {len(unmatched)}/{len(cases)} {key} not matched')
+            pixel_unmatched=[case for case in cases if case.get('pixels',{}).get('status')!='IDENTICAL']
+            if pixel_unmatched: problems.append(f'{path}: {len(pixel_unmatched)}/{len(cases)} {key} pixel mismatches or missing pixel evidence')
         for key in ('unmappedReference','unmappedDialogs','newActual'):
             if data.get(key): problems.append(f'{path}: {key}: '+', '.join(data[key]))
         if data.get('exactPixelEquivalence')!='CERTIFIED':

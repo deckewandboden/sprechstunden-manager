@@ -120,5 +120,6 @@ ck($s->one('SELECT status FROM reminder_subscriptions WHERE id=?',[$sub])['statu
 $s->setModules(PortalStore::MODULES);
 ck(str_contains((new PortalController($s))->mailPreview($cancelJob),'Nur Vorschau'),'mail preview explicit');
 ck(str_contains((new PortalController($s))->page('bookings'),'Terminänderungen'),'history integrated in UI');
-ck(str_contains((new PortalController($s))->page('calendar'),'Feiertage importieren'),'holiday UI');
+ck(str_contains((new PortalController($s))->page('organization_calendar'),'Feiertage importieren'),'holiday UI separate from calendar');
+ck(str_contains((new PortalController($s))->page('calendar','',false,['edit'=>'holidays']),'Feiertagsliste'),'legacy holiday editor link remains functional');
 echo "Advanced workflows $n checks PASS\n";

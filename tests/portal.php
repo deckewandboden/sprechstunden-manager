@@ -113,7 +113,13 @@ rejects(fn()=>$p->book($type,$second,'portal-visitor@example.invalid','Visitor')
 check(str_contains($c->page('calendar'),'Monatskalender')&&!str_contains($c->page('calendar'),'value="hours_add"'),'consultation calendar remains visible, working hours disabled');
 rejects(fn()=>$c->act('hours_add',['advisor'=>(string)$advisor,'weekday'=>'1','start'=>'09:00','end'=>'10:00']),'disabled working hour mutation rejected');
 $s->setModules(PortalStore::MODULES);
-foreach(array_keys(PortalController::PAGES) as $page)check(str_contains($c->page($page),'<h1>'),'admin page renders '.$page);
+foreach(array_keys(PortalController::PAGES) as $page){
+    if(in_array($page,['my_hours','my_absences'],true)){
+        check(!$c->allowed($page)&&$ac->allowed($page)&&str_contains($ac->page($page),'<h1>'),'personal advisor page renders for advisor only: '.$page);
+        continue;
+    }
+    check(str_contains($c->page($page),'<h1>'),'admin page renders '.$page);
+}
 check(str_contains($ac->page('bookings'),'Termine'),'advisor page renders');
 check(str_contains($ec->page('landing'),'New draft'),'editor page renders');
 check(str_contains($vc->page('reports'),'Nach Sprechstundentyp'),'viewer page renders');

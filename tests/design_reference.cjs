@@ -2,19 +2,33 @@
    replaced with a transparent stand-in. All CSS, JS, markup and logo are from the source.
    This measures differences, not a fictional pixel-equivalence pass. */
 const {chromium,firefox}=require('playwright');
+const {PNG}=require('pngjs');
 const fs=require('node:fs/promises'),zlib=require('node:zlib'),path=require('node:path');
 const assert=require('node:assert/strict');
 const out='/tmp/sm-r0856-browser/design-reference';
 const f=require('/tmp/sm-r0856-fixture.json');
+const history=require('/tmp/sm-r0873-reference.json');
 const pairs={
  dashboard:'dashboard',sessions:'sessions',bookings:'bookings',calendar:'calendar',questions:'questions',contacts:'contacts',reminders:'reminders',users:'users',organization:'organization',
  'session-types':'types',topics:'topics',landingpages:'landing',activities:'audit',mail:'mail',integrations:'integrations',branding:'portal_design',profiles:'profiles','theme-designer':'theme',modules:'modules',configuration:'configuration',reports:'reports',
- 'my-sessions':'my_sessions',hours:'hours',absences:'absences','organization-calendar':'organization_calendar','my-hours':'my_hours','my-absences':'my_absences',settings:'account','reports/sessions':'reports&report_tab=sessions','reports/participants':'reports&report_tab=participants',
+ 'my-sessions':'my_sessions',hours:'hours',absences:'absences','organization-calendar':'organization_calendar','my-hours':'my_hours','my-absences':'my_absences',settings:'account','reports/sessions':'reports&report_tab=sessions','reports/participants':'reports&report_tab=participants','reports/person/p1':'reports&year=all&report_tab=participants&report_person='+history.person,'reports/session/6':'reports&year=all&report_tab=sessions&report_session='+history.occurrence,'questions/1':'?question_detail='+history.question,
  'session-types/new':'types&edit=new','session-types/1':'types&edit='+f.type,'landingpages/new':'landing&edit=new','landingpages/1':'landing&edit='+f.published,'theme-designer/offer/1':'theme&theme_type='+f.published,'profiles/new':'profiles&edit=new','profiles/1':'profiles&advisor='+f.admin,'modules/new':'modules&edit=new'
 };
 const selectors={dialog:['dialog[open]','dialog[open]'],dialogHeading:['dialog[open] h2,dialog[open] h3,dialog[open] header strong','dialog[open] h2,dialog[open] h3,dialog[open] header strong'],sidebar:['.sidebar','.sidebar'],topbar:['.topbar','.topbar'],heading:['.page-heading h1','.page-heading h1'],panel:['.panel','.panel'],table:['table','table'],tableHeader:['thead th','thead th'],field:['main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select','main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select'],primary:['.page-heading button,.page-heading a.primary-button,.page-heading a.primary-action','.page-heading a.primary-action,.page-heading button']};
 const attrs=['fontFamily','fontSize','fontWeight','lineHeight','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRadius','color','backgroundColor'];
 const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{const out={};for(const [name,sel] of Object.entries(selectors)){const e=[...document.querySelectorAll(sel[which])].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');if(!e)continue;const s=getComputedStyle(e),r=e.getBoundingClientRect();out[name]={left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height)};for(const k of attrs)out[name][k]=s[k];}return out},{selectors,attrs,which});
+// Compare actual rendered RGBA values, not screenshot file bytes. Data and portrait
+// fixture differences are intentionally NOT ignored or counted as a pass.
+function pixelDifference(reference,actual){
+ const a=PNG.sync.read(reference),b=PNG.sync.read(actual);
+ if(a.width!==b.width||a.height!==b.height)return {status:'DIFFERENT_SIZE',reference:[a.width,a.height],actual:[b.width,b.height]};
+ let changed=0,absolute=0;
+ for(let i=0;i<a.data.length;i+=4){
+   let different=false;for(let j=0;j<4;j++){const v=Math.abs(a.data[i+j]-b.data[i+j]);different||=v!==0;absolute+=v;}
+   if(different)changed++;
+ }
+ return {status:changed?'DIFFERENT':'IDENTICAL',pixels:a.width*a.height,changed,percent:Math.round(changed/(a.width*a.height)*10000)/100,meanAbsoluteChannelDifference:Math.round(absolute/a.data.length*1000)/1000};
+}
 (async()=>{
  await fs.mkdir(out,{recursive:true});
  const source=await fs.readFile(path.join(__dirname,'design_reference_r0861.html.gz.b64'),'utf8');
@@ -30,12 +44,12 @@ const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{
      const id=w+'-'+r.replaceAll('/','-');
      try{
        await ref.goto('file://'+file+'#'+r);await ref.evaluate(()=>{readRoute();render();document.querySelectorAll(".dn-demo").forEach(e=>e.style.display="none");});await ref.locator('.page-heading h1').first().waitFor({state:'visible',timeout:3000});
-       const res=await actual.goto(base+'?page='+a);assert.equal(res.status(),200);await actual.locator('.app-shell').waitFor({timeout:4000});
+       const res=await actual.goto(base+(a.startsWith('?')?a:'?page='+a));assert.equal(res.status(),200);await actual.locator('.app-shell').waitFor({timeout:4000});
        const m=await measurements(ref,0),n=await measurements(actual,1),diffs=[];
        for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
        const refTitle=await ref.locator('.page-heading h1').first().innerText(),actualTitle=await actual.locator('.page-heading h1').first().innerText();
-       await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
-       results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,differences:diffs,status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
+       const refShot=await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});const actualShot=await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
+       results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
      }catch(e){results.push({route:r,actual:a,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
@@ -70,9 +84,9 @@ const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{
            }
          }
          const id=w+'-dialog-'+c.id;
-         await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
-         await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
-         dialogs.push({route:c.id,width:w,status:diffs.length?'DIFFERENT':'COMPONENT_MATCH',differences:diffs});
+         const refShot=await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
+         const actualShot=await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
+         dialogs.push({route:c.id,width:w,status:diffs.length?'DIFFERENT':'COMPONENT_MATCH',differences:diffs,pixels:pixelDifference(refShot,actualShot)});
        }finally{ref.off('dialog',dismiss);actual.off('dialog',dismiss);}
      }catch(e){dialogs.push({route:c.id,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
@@ -85,7 +99,7 @@ const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{
  assert.equal(await actual.locator('input[name=days_contacts]').inputValue(),'30');
  await actual.locator('input[name=days_contacts]').fill('0');await actual.locator('form:has(input[name=action][value=privacy_save]) button').first().click();
  const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; large portrait replaced for transfer; demo-only banner excluded from production comparison; seed data differs',exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views','reports/person/p1','reports/session/6','landing-preview/1/original','landing-preview/1/public','questions/1'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking create/edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','hours and absence editor','other confirmations'],dialogs,results};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; large portrait replaced for transfer; demo-only banner excluded from production comparison; seed data differs',exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views','landing-preview/1/original','landing-preview/1/public'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking create/edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','hours and absence editor','other confirmations'],dialogs,results};
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');

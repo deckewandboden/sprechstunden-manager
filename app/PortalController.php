@@ -82,9 +82,10 @@ final class PortalController {
             return V::shell('Auswertungen',V::panel('Auswertungen aktivieren','<p>Das Modul ist derzeit nicht aktiv. Nach der Aktivierung stehen die gespeicherten Sprechstunden- und Anwesenheitsdaten wieder zur Verfügung. Benötigte Module werden mit aktiviert.</p>',$action),$s,$this->nav(),$p,$message,$error);
         }
         $this->guard($p);$org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
+        $reporter=$p==='reports'?new Reporting($s):null;
         $h=match($p){
             'dashboard'=>$this->dashboard($p),
-            'reports'=>(new Reporting($s))->render($filters),
+            'reports'=>$reporter->render($filters),
             'organization'=>$this->organization($filters),
             'theme'=>(new ThemeDesigner($s))->render($filters),
             'portal_design'=>(new PortalDesignWorkspace($s))->render(is_string($filters['profile']??'')?($filters['profile']??''):'',isset($filters['edit']),is_string($filters['edit']??null)?$filters['edit']:''),
@@ -129,7 +130,9 @@ final class PortalController {
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
         if($p==='landing'&&!empty($filters['edit']))$title=$filters['edit']==='new'?'Landingpage anlegen':'Landingpage bearbeiten';
         if($p==='theme'&&!empty($filters['theme_type']))$title='Landingpage bearbeiten';
-        return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null);
+        $description=$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null;
+        if($reporter&&$reporter->detailTitle!==null){$title=$reporter->detailTitle;$description=$reporter->detailDescription;$headingActions=$reporter->detailActions;}
+        return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$description);
     }
     private function dashboard(string $page):string {
         $s=$this->s;

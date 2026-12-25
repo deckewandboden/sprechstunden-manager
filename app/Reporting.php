@@ -8,6 +8,9 @@ use SprechstundenManager\PortalView as V;
 /** Attendee details and personal CSV require administrator; viewer exports are aggregate only. */
 final class Reporting {
     public function __construct(private PortalStore $s){}
+    public ?string $detailTitle=null;
+    public ?string $detailDescription=null;
+    public string $detailActions='';
     private function guard():void {$this->s->requireRole('administrator','viewer');$this->s->requireModule('reports');}
     private function date(string $value,\DateTimeZone $zone):\DateTimeImmutable {
         if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$value))throw new \InvalidArgumentException('Ungültiger Auswertungszeitraum.');
@@ -133,10 +136,47 @@ final class Reporting {
         return V::table(['Name','Termine gesamt','Gebucht','Nicht gebucht','Storniert','Buchungen gesamt','Abgesagte Buchungen','Buchungsquote'],array_map(fn($r)=>[V::e($r['name']),V::e($r['slots']),V::e($r['booked']),V::e($r['unbooked']),V::e($r['cancelled']),V::e($r['bookings']),V::e($r['cancelled_bookings']),self::occupancy($r['occupancy'])],$rows));
     }
     private static function query(array $f):string{return http_build_query(['from'=>$f['from'],'until'=>$f['until'],'type_filter'=>$f['type'],'advisor_filter'=>$f['advisor'],'topic_filter'=>$f['topic'],'year'=>$f['year']],'','&',PHP_QUERY_RFC3986);}
+    private function personDetail(array $data,string $person,string $tabs):string {
+        $this->s->requireRole('administrator');
+        $x=$data['sessions']??throw new PortalDenied('Bericht nicht verfügbar.');$f=$data['filters'];
+        $r=array_values(array_filter($x['participants'],fn($p)=>$p['id']===$person))[0]??throw new \InvalidArgumentException('Teilnehmer im gewählten Zeitraum nicht gefunden.');
+        $q=V::e(self::query($f));$back='<a class="button" href="?page=reports&amp;report_tab=participants&amp;'.$q.'">‹ Zur Übersicht</a>';
+        $csv='<a class="button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.$q.'">CSV exportieren</a>';
+        $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
+        $this->detailTitle=$r['name'];$this->detailDescription=$r['email']??'Nicht identifizierbar';$this->detailActions=$back.$csv;
+        $summary='<div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Anwesenheit (Min.)</small><strong>'.V::e(round($r['seconds']/60,1)).'</strong></div></div>';
+        return $tabs.V::panel('Teilnahmeverlauf: '.$r['name'],'<p>'.V::e($r['email']??'Nicht identifizierbar').'</p>'.$summary).V::panel('Teilnehmerhistorie',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[V::e((new \DateTimeImmutable($e['date']))->format('d.m.Y')),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(round($e['seconds']/60,1)),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
+    }
+    private function sessionDetail(array $data,int $id,string $tabs):string {
+        $this->s->requireRole('administrator');
+        $x=$data['sessions']??throw new PortalDenied('Bericht nicht verfügbar.');$f=$data['filters'];
+        $r=array_values(array_filter($x['meetings'],fn($m)=>$m['id']===$id))[0]??throw new PortalDenied('Sprechstunde im gewählten Zeitraum nicht verfügbar.');
+        $q=V::e(self::query($f));$back='<a class="button" href="?page=reports&amp;report_tab=sessions&amp;'.$q.'">‹ Zur Übersicht</a>';
+        $csv=$r['report']?'<a class="button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
+        $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
+        $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($p['name']),V::e($p['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(round($e['seconds']/60,1)),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
+        $this->detailTitle=$r['type'];$this->detailDescription=$r['date'];$this->detailActions=$back.$csv.'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'">Termin bearbeiten</a>';
+        $summary='<div class="report-detail-info">';
+        foreach(['Beratungsthemen'=>$r['topics']?:'–','Berater'=>$r['advisor'],'Status'=>$r['status'],'Teilnahmen'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
+        $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div>');
+        $h.=V::panel('Teilnehmer dieser Sprechstunde',($r['report']?'': '<p>Kein Microsoft-Anwesenheitsbericht vorhanden. Die Teilnehmerzahl ist unbekannt.</p>').V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],$rows));
+        $groups=array_values(array_filter($x['registration_people'],fn($g)=>$g['id']===$id));
+        if($groups)$h.=V::panel('Gruppenanmeldungen (getrennt vom Teams-Bericht)',V::table(['Name','E-Mail','Anmeldestatus','Anwesenheit'],array_map(fn($g)=>[V::e($g['name']),V::e($g['email']),V::e($g['status']),V::e(match($g['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'})],$groups)));
+        return $h;
+    }
     public function render(array $input=[]):string {
         $d=$this->data($input);$s=$this->s;$f=$d['filters'];
         $tab=$input['report_tab']??'overview';$tabs=['overview'=>'Übersicht','sessions'=>'Sprechstunden','participants'=>'Teilnehmer'];if(!$s->role('administrator'))unset($tabs['participants']);if(!is_string($tab)||!isset($tabs[$tab]))throw new \InvalidArgumentException('Auswertung nicht verfügbar.');
         $h='<nav class="report-tabs" aria-label="Auswertungen">';foreach($tabs as $k=>$label)$h.='<a href="?page=reports&amp;report_tab='.$k.'&amp;'.V::e(self::query($f)).'"'.($tab===$k?' aria-current="page"':'').'>'.V::e($label).'</a>';$h.='</nav>';
+        if(isset($input['report_person'],$input['report_session']))throw new \InvalidArgumentException('Nur eine Detailansicht auswählen.');
+        if(isset($input['report_person'])){
+            if(!is_string($input['report_person'])||$tab!=='participants')throw new \InvalidArgumentException('Ungültiger Teilnehmer.');
+            return $this->personDetail($d,$input['report_person'],$h);
+        }
+        if(isset($input['report_session'])){
+            if(!is_string($input['report_session'])||$tab!=='sessions')throw new \InvalidArgumentException('Ungültiger Termin.');
+            return $this->sessionDetail($d,PortalStore::positive($input['report_session']),$h);
+        }
         $years=['all'=>'Alle Jahre'];for($y=2100;$y>=2000;$y--)$years[$y]=(string)$y;
         $topics=V::options($s->rows('SELECT id,name FROM consultation_topics WHERE organization_id=? ORDER BY name',[$s->org]));
         $h.=V::panel('Auswertungszeitraum','<form method="get" class="form report-filter"><input type="hidden" name="page" value="reports"><input type="hidden" name="report_tab" value="'.V::e($tab).'">'.V::select('year','Jahr',$years,$f['year']).V::select('type_filter','Sprechstundentyp',[0=>'Alle Typen']+V::options(ConsultationTypes::list($s->db,$s->org)),$f['type']).V::select('topic_filter','Beratungsthema',[0=>'Alle Themen']+$topics,$f['topic']).V::select('advisor_filter','Berater',[0=>'Alle Berater']+V::options($this->advisors()),$f['advisor']).V::field('from','Von',$f['year']==='all'&&$f['from']==='2000-01-01'?'':$f['from'],'date',false).V::field('until','Bis einschließlich',$f['year']==='all'&&$f['until']==='2100-12-31'?'':$f['until'],'date',false).'<div class="report-filter-actions"><button>Filtern</button><a class="button cancel" href="?page=reports&amp;report_tab='.$tab.'">Zurücksetzen</a></div></form><p class="muted">Lokale Zeitzone: '.V::e($f['zone']).'. Termine nach Terminbeginn, Fragen nach Eingang; Status und Zuordnung entsprechen dem aktuellen Stand.</p>');
@@ -156,7 +196,7 @@ final class Reporting {
             $h.=V::panel('Teilnahmen nach Monat',$bars!==''?'<div class="report-bars">'.$bars.'</div>':'<p>Keine abgelaufenen Sprechstunden im gewählten Zeitraum.</p>');
             foreach(['type'=>'Sprechstunden nach Typ','topic'=>'Sprechstunden nach Beratungsthema','advisor'=>'Sprechstunden nach Berater'] as $group=>$label)$h.=V::panel($label,($group==='topic'?'<p class="muted">Bei mehreren Themen je Termin kann die Summe höher ausfallen.</p>':'').V::table(['Name','Abgelaufen','Mit Bericht','Bericht fehlt','Teilnahmen','Identifizierte Teilnehmer'],array_map(fn($r)=>array_map([V::class,'e'],array_values($r)),array_values($x['groups'][$group]))));
             }
-            if($tab!=='participants')$h.=V::panel('Sprechstunden', '<p class="muted">Abgelaufen bedeutet nicht automatisch durchgeführt. Teilnehmerzahlen nur aus importierten Microsoft-Anwesenheitsberichten, ohne Organisator. Identifizierbare Personen werden anhand der gemeldeten E-Mail-Adresse über Termine hinweg gezählt. Nicht identifizierbare Gäste werden nicht terminübergreifend zusammengeführt.</p>'.V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Status','Teilnahmen','Aktionen'],array_map(fn($r)=>[V::e((new \DateTimeImmutable($r['date']))->format('d.m.Y')),V::e($r['type']),V::e($r['advisor']),V::e($r['topics']?:'–'),V::badge($r['status']),V::e($r['count']??'–'),$s->role('administrator')?'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$r['id'].'">Öffnen</a>':'–'],$x['meetings'])), '<a class="button" href="?export=report_sessions&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
+            if($tab!=='participants')$h.=V::panel('Sprechstunden', '<p class="muted">Abgelaufen bedeutet nicht automatisch durchgeführt. Teilnehmerzahlen nur aus importierten Microsoft-Anwesenheitsberichten, ohne Organisator. Identifizierbare Personen werden anhand der gemeldeten E-Mail-Adresse über Termine hinweg gezählt. Nicht identifizierbare Gäste werden nicht terminübergreifend zusammengeführt.</p>'.V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Status','Teilnahmen','Aktionen'],array_map(fn($r)=>[V::e((new \DateTimeImmutable($r['date']))->format('d.m.Y')),V::e($r['type']),V::e($r['advisor']),V::e($r['topics']?:'–'),V::badge($r['status']),V::e($r['count']??'–'),$s->role('administrator')?'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$r['id'].'&amp;'.V::e(self::query($f)).'">Öffnen</a>':'–'],$x['meetings'])), '<a class="button" href="?export=report_sessions&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
             if($x['registration_meetings']&&$tab!=='participants'){
                 $h.=V::panel('Gruppenanmeldungen und manuelle Anwesenheit','<p class="muted">Anmeldungen und manuell erfasste Anwesenheiten sind von Microsoft-Berichten getrennt. Es erfolgt keine Doppelzählung.</p>'.V::table(['Datum','Sprechstundentyp','Plätze','Bestätigt','Warteliste','Ausstehend','Abgesagt','Teilgenommen','Nicht erschienen','Nicht erfasst','Aktion'],array_map(fn($r)=>[V::e($r['date']),V::e($r['type']),V::e($r['capacity']),V::e($r['confirmed']),V::e($r['waiting']),V::e($r['pending']),V::e($r['cancelled']+$r['event_cancelled']),V::e($r['present']),V::e($r['absent']),V::e($r['unknown']),$s->role('administrator')?'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$r['id'].'">Öffnen</a>':'–'],$x['registration_meetings'])));
             }
@@ -164,13 +204,8 @@ final class Reporting {
                 $h.=V::panel('Gruppenteilnehmer',V::table(['Datum','Sprechstundentyp','Name','E-Mail','Anmeldestatus','Anwesenheit','Aktionen'],array_map(fn($r)=>[V::e($r['date']),V::e($r['type']),V::e($r['name']),V::e($r['email']),V::e($r['status']),V::e(match($r['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'}),'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$r['id'].'">Termin öffnen</a>'.($r['contact']&&$s->enabled('contacts')?'<a class="button" href="?page=contacts&amp;contact='.$r['contact'].'">Kontaktakte</a>':'')],$x['registration_people'])),'<a class="button" href="?export=report_groups&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
             }
             if($s->role('administrator')&&$tab!=='sessions'){
-                $person=$input['report_person']??'';if(!is_string($person))throw new \InvalidArgumentException('Ungültiger Teilnehmer.');
                 $h.=V::panel('Teilnehmer',V::table(['Name','E-Mail','Teilnahmen','Gesamtdauer (Min.)','Zuordnung','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['email']??'Nicht identifizierbar'),V::e($r['visits']),V::e(round($r['seconds']/60,1)),V::badge($r['email']?'Identifiziert':'Nicht zuordenbar'),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.$r['id'].'&amp;'.V::e(self::query($f)).'">Verlauf öffnen</a>'],$x['participants'])),'<a class="button" href="?export=report_participants&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
-                if($person!==''){
-                    $match=array_values(array_filter($x['participants'],fn($r)=>$r['id']===$person));
-                    if(!$match)throw new \InvalidArgumentException('Teilnehmer im gewählten Zeitraum nicht gefunden.');
-                    $r=$match[0];$h.=V::panel('Teilnahmeverlauf: '.$r['name'],V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[V::e((new \DateTimeImmutable($e['date']))->format('d.m.Y')),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($e['first']?PortalStore::fromUtc($e['first'])->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–'),V::e($e['last']?PortalStore::fromUtc($e['last'])->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–'),V::e(round($e['seconds']/60,1)),'<a class="button" href="?page=sessions&amp;edit='.$e['plan'].'&amp;occurrence='.$e['id'].'">Termin öffnen</a>'],$r['history'])),'<a class="button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.V::e(self::query($f)).'">CSV exportieren</a>');
-                }
+
             }
         }
         if($tab!=='overview')return $h;

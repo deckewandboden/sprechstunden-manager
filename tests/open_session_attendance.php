@@ -62,6 +62,12 @@ ck(array_sum(array_column($d['groups']['month'],'sessions'))===2,'monthly sessio
 $person=array_values(array_filter($d['participants'],fn($p)=>$p['email']==='person@example.invalid'))[0];
 ck(count($person['history'])===2,'individual participant history');
 ck(str_contains($r->render($f+['report_tab'=>'participants','report_person'=>$person['id']]),'Teilnahmeverlauf: CI Participant'),'participant detail accessible');
+$meetingDetail=$r->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]);
+ck(str_contains($meetingDetail,'Termin &amp; Anwesenheitsbericht')&&str_contains($meetingDetail,'person@example.invalid')&&str_contains($meetingDetail,'report_person='),'meeting report detail links to participant journey');
+ck(str_contains($r->render($f+['report_tab'=>'participants','report_person'=>$person['id']]),'report_session='),'participant journey links back to corresponding meeting report');
+deny(fn()=>(new Reporting($make($v)))->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]),'viewer cannot access individual attendance report');
+deny(fn()=>$r->render($f+['report_tab'=>'sessions','report_session'=>'9999999']),'unknown or foreign meeting denied');
+
 $topic=$s->db->prepare('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,1)');$topic->execute([$org,'Attendance subject']);$tid=(int)$s->db->lastInsertId();
 $pid=$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$ids[0]['id']])['plan_id'];$s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$pid,$tid]);
 ck($r->data($f+['topic_filter'=>(string)$tid])['sessions']['total']['past']===1,'session subject filter');
