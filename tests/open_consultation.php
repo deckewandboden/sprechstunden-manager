@@ -50,6 +50,24 @@ ck(str_contains($preview,'Nächste Sprechstunde')&&str_contains($preview,'landin
 ck(!str_contains($preview,$cfg['link']),'preview never emits meeting link');
 $s->saveLanding($type,$base+['open_settings'=>$fields],true);
 ck(str_contains($pc->publicPage($type),'Nächste Sprechstunde')&&!str_contains($pc->publicPage($type),'test@example.invalid'),'public page uses explicit profile, not login');
+$meta=['id'=>(string)$a,'name'=>'Open CI host','email'=>'advisor-contact@example.invalid','phone'=>'+49 1234 98765','bio'=>'Public bio','published'=>'1','company'=>'CI Partner','website'=>'https://advisor.example.invalid/','show_contact'=>'1'];
+$c->act('profile_self',$meta);
+$row=$s->one('SELECT public_company,public_website,public_contact_visible FROM advisor_profiles WHERE user_id=?',[$a]);
+ck($row['public_company']==='CI Partner'&&$row['public_website']===$meta['website']&&(int)$row['public_contact_visible']===1,'public advisor profile metadata saved');
+$page=$pc->publicPage($type);
+ck(str_contains($page,$meta['email'])&&str_contains($page,'advisor.example.invalid'),'published personal contact and website');
+$c->act('profile_self',array_replace($meta,['show_contact'=>'0']));
+$page=$pc->publicPage($type);
+ck(!str_contains($page,$meta['email'])&&!str_contains($page,'advisor.example.invalid')&&!str_contains($page,'123498765'),'hidden profile contacts not emitted publicly');
+// Keep the entire transaction intact when URL validation fails.
+deny(fn()=>$c->act('profile_self',array_replace($meta,['name'=>'Should not persist','website'=>'javascript:alert(1)'])),'unsafe profile website rejected');
+$row=$s->one('SELECT public_name,public_contact_visible,public_website FROM advisor_profiles WHERE user_id=?',[$a]);
+ck($row['public_name']==='Open CI host'&&(int)$row['public_contact_visible']===0&&$row['public_website']===$meta['website'],'invalid website rolls back profile update');
+deny(fn()=>(new PortalController($viewer))->act('profile_self',array_replace($meta,['id'=>(string)$a])),'viewer cannot change another profile');
+ck(!str_contains((new ConfigurationTransfer($s))->export(),$meta['website']),'profile website excluded from configuration transfer');
+$c->act('profile_self',['id'=>(string)$a,'name'=>'Open CI host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+ck($s->one('SELECT public_company FROM advisor_profiles WHERE user_id=?',[$a])['public_company']==='CI Partner','legacy form preserves new metadata');
+
 ck(!str_contains((new ConfigurationTransfer($s))->export(),$cfg['link']),'transfer excludes meeting URL');
 $s->saveLanding($type,$base+['open_settings'=>['enabled'=>'0']],false);
 ck(isset($guest->publicLanding($type)['open']),'unpublished disable does not alter live schedule');

@@ -5,7 +5,7 @@ namespace SprechstundenManager;
  * Stored independently of landingpages; the Teams URL is emitted only in the participation window. */
 final class OpenConsultation {
     public static function host(PortalStore $s,int $id,bool $published=true):?array {
-        return $s->one("SELECT u.id, p.public_name,p.public_email,p.public_phone,p.bio,p.published FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.id=? AND u.active=1 AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code IN ('administrator','advisor'))".($published?' AND p.published=1':''),[$s->org,$id]);
+        return $s->one("SELECT u.id, p.public_name,p.public_email,p.public_phone,p.bio,p.published,p.public_company,p.public_website,p.public_contact_visible FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.id=? AND u.active=1 AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code IN ('administrator','advisor'))".($published?' AND p.published=1':''),[$s->org,$id]);
     }
     public static function hosts(PortalStore $s):array {
         $rows=$s->rows("SELECT u.id, COALESCE(p.public_name,u.email) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.active=1 AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code IN ('administrator','advisor')) ORDER BY name",[$s->org]);

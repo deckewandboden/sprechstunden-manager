@@ -248,8 +248,14 @@ await check('User management: own and other accounts, identity, roles, images, p
  const profile=page.locator('form:has(input[name=action][value=profile_user])');
  await profile.locator('input[name=name]').fill('CI Öffentlich');
  await profile.locator('input[name=function]').fill('Trainer');
+ await profile.locator('input[name=company]').fill('CI Partnerunternehmen');
+ await profile.locator('input[name=website]').fill('https://ci-advisor.example.invalid/');
+ await profile.locator('select[name=show_contact]').selectOption('0');
  await profile.getByRole('button',{name:'Speichern',exact:true}).click();
  assert.equal(await profile.locator('input[name=name]').inputValue(),'CI Öffentlich');
+ assert.equal(await profile.locator('input[name=company]').inputValue(),'CI Partnerunternehmen');
+ assert.equal(await profile.locator('input[name=website]').inputValue(),'https://ci-advisor.example.invalid/');
+ assert.equal(await profile.locator('select[name=show_contact]').inputValue(),'0');
  await page.locator('#graph-assignment').getByRole('link',{name:'+ Verbindung anlegen'}).click();
  const graph=page.locator('form:has(input[name=action][value=graph_save])');
  assert.equal(await graph.locator('input[name=return_advisor]').inputValue(),id);
@@ -423,6 +429,20 @@ await check('Independent landing creation in designer',async()=>{
  await form.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=theme&theme_type=\d+/);
  await page.goto(base+'?page=theme');assert(await page.getByText('Browser eigenständige Landingpage',{exact:true}).count());
+});
+await check('Landingpage designer sections and original reset safety dialog',async()=>{
+ await page.goto(base+'?page=theme&theme_type='+f.published);
+ const form=page.locator('#theme-editor');
+ assert.deepEqual(await form.locator('.theme-element-section>h3').allTextContents(),['Seite','Header','Hauptbereich','Fragen & Nachrichten','Footer']);
+ await form.locator('.theme-element-section').first().locator('summary').first().click();
+ await form.locator('input[name=primary_color]').evaluate(e=>{e.value='#abcdef';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ const original=page.locator('[data-r02-design]');
+ await original.click();
+ await page.locator('.record-confirm-dialog').getByRole('button',{name:'Abbrechen'}).click();
+ assert.equal(await form.locator('input[name=primary_color]').inputValue(),'#abcdef');
+ await original.click();
+ await page.locator('.record-confirm-dialog').getByRole('button',{name:'Original laden'}).click();
+ assert.equal(await form.locator('input[name=primary_color]').inputValue(),'#014ba4');
 });
 await check('Profile color preset, mode, advanced, contrast and preview',async()=>{
  await page.goto(base+'?page=portal_design&edit=active');

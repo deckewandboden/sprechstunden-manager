@@ -190,7 +190,7 @@ for(const timer of document.querySelectorAll('.count[data-start][data-end]')){
   };tick();setInterval(tick,1000);
 }
 document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addEventListener('click',()=>{
-  if(!confirm('Originaltexte und Modul-Auswahl R02 in diesen Entwurf übernehmen? Bestehende Eingaben in diesen Feldern werden ersetzt.'))return;
+  portalConfirm('Originaltexte und Modul-Auswahl R02 in diesen Entwurf übernehmen? Bestehende Eingaben in diesen Feldern werden ersetzt.','Original laden',()=>{
   const form=button.closest('form'),values={
     title:'Offene KI-Sprechstunde',lead:'Sie haben Fragen zu KI? Wir nehmen uns Zeit für Sie.',
     intro:'Stellen Sie Ihre Fragen rund um künstliche Intelligenz – von den ersten Schritten über den Einsatz im Unternehmen bis hin zur Automatisierung von Prozessen. Auch Unsicherheiten und Bedenken haben hier ihren Platz.',
@@ -201,11 +201,11 @@ document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addE
     section_0:'appointment',section_1:'advisors',section_2:'questions',section_3:'none',section_4:'none',section_5:'none'
   };for(const [k,v] of Object.entries(values)){const input=form.elements.namedItem(k);if(input)input.value=v;}
   const publish=form.elements.namedItem('publish');if(publish)publish.checked=false;
+  },button);
 }));
 
-document.querySelector('[data-r02-design]')?.addEventListener('click',()=>{
-  if(!confirm('Originaldesign R02 laden? Die Änderungen werden erst beim Speichern übernommen.'))return;
-  resetElement(editor);
+document.querySelector('[data-r02-design]')?.addEventListener('click',event=>{
+  portalConfirm('Originaldesign R02 laden? Die Änderungen werden erst beim Speichern übernommen.','Original laden',()=>resetElement(editor),event.currentTarget);
 });
 function resetElement(section){
   const values={...JSON.parse(editor.dataset.initial),...{hero_background:'original',hero_pattern:'none',hero_gradient_direction:'original',hero_pattern_scale:'100',hero_hotspot_palette:'original',portrait_background:'original',portrait_pattern:'none',portrait_gradient_direction:'original',portrait_pattern_scale:'100',portrait_hotspot_palette:'original',primary_color:'#014ba4',secondary_color:'#041b4a',button_color:'#014ba4',light_background:'#f5f7fa',light_panel:'#ffffff',light_text:'#081b35',theme:'light',font_family:'humanist',font_size:'16',heading_size:'27',corner_radius:'8',button_radius:'8',public_width:'850',header_layout:'split',header_surface:'panel',logo_mode:'logo',footer_layout:'split',footer_surface:'panel'}};

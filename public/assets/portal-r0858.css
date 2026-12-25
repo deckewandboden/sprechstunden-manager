@@ -482,3 +482,45 @@ html[data-portal-palette] .workspace .session-plan-body>.form>.actions>.cancel{
  html[data-portal-palette] .workspace .session-plan-body{padding:12px}
  html[data-portal-palette] .workspace .session-plan-dialog>header{min-height:56px;padding:10px 12px}
 }
+
+
+/* R08.61 designer master: named element sections, single-line toolbar and
+   no redundant bordered preview card. Existing form IDs and functions remain. */
+html[data-portal-palette] .app-shell .workspace .theme-designer-bar{
+ display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:0 0 16px;
+}
+html[data-portal-palette] .app-shell .workspace .theme-designer-bar :is(.form,.actions){display:inline-flex!important;width:auto!important;margin:0;padding:0;gap:0}
+html[data-portal-palette] .app-shell .workspace .theme-designer-bar :is(button,a.button){min-height:36px;margin:0}
+html[data-portal-palette] .app-shell .workspace .theme-element-section{display:grid;gap:6px;min-width:0}
+html[data-portal-palette] .app-shell .workspace .theme-element-section h3{margin:0 0 3px;font-size:12px;font-weight:650;color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .workspace .theme-element-section .theme-fields.element-settings{
+ border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);margin:0 0 7px;padding:0
+}
+html[data-portal-palette] .app-shell .workspace .theme-element-section .element-settings>summary{
+ list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:10px 12px;min-height:39px;font-size:13px;font-weight:650;line-height:1.35;
+}
+html[data-portal-palette] .app-shell .workspace .theme-element-section .element-settings>summary::-webkit-details-marker{display:none}
+html[data-portal-palette] .app-shell .workspace .theme-element-section .element-settings[open]>summary{border-bottom:1px solid var(--ref-line);background:var(--background)}
+html[data-portal-palette] .app-shell .workspace .theme-chevron{flex:0 0 14px;text-align:center}
+html[data-portal-palette] .app-shell .workspace .element-settings[open] .theme-chevron{transform:rotate(180deg)}
+html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-panel{padding:0;border:0;border-radius:0}
+html[data-portal-palette] .app-shell .workspace .theme-preview-switch{
+ display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap;margin:0 0 12px;
+}
+html[data-portal-palette] .app-shell .workspace .theme-preview-switch>label{flex:0 1 auto;min-width:0;margin:0;gap:5px;font-weight:400;font-size:12px}
+html[data-portal-palette] .app-shell .workspace .theme-preview-switch>:is(button,label select){min-height:36px;height:36px;min-width:0;margin:0;max-width:100%;font-size:12px}
+html[data-portal-palette] .app-shell .workspace .theme-preview-switch>button{flex:0 0 auto;white-space:nowrap}
+html[data-portal-palette] .app-shell .workspace .theme-studio+.designer-context{margin:18px 0 0;padding:14px 0 0;border-top:1px solid var(--ref-line);border-bottom:0}
+html[data-portal-palette] .app-shell .workspace .profile-section{
+ width:100%;max-width:none;min-width:0;box-sizing:border-box;padding:16px;margin:0;border:1px solid var(--ref-line);border-radius:8px;
+}
+html[data-portal-palette] .app-shell .workspace .profile-section legend{font-weight:700;color:var(--ref-heading);padding:0 7px}
+html[data-portal-palette] .app-shell .workspace .profile-section .theme-field-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
+html[data-portal-palette] .app-shell .workspace .profile-section .theme-field-grid>label{min-width:0;margin:0;gap:5px;}
+html[data-portal-palette] .app-shell .workspace .profile-section .profile-full{grid-column:1/-1}
+html[data-portal-palette] .app-shell .workspace .profile-section-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:12px}
+html[data-portal-palette] .app-shell .workspace .profile-section .image-grid{margin:0;min-width:0}
+@media(max-width:720px){
+ html[data-portal-palette] .app-shell .workspace .profile-section .theme-field-grid{grid-template-columns:minmax(0,1fr)}
+ html[data-portal-palette] .app-shell .workspace .theme-preview-switch>label{flex:1 1 125px}
+}

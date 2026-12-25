@@ -130,7 +130,17 @@ final class PortalController {
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
         if($p==='landing'&&!empty($filters['edit']))$title=$filters['edit']==='new'?'Landingpage anlegen':'Landingpage bearbeiten';
         if($p==='theme'&&!empty($filters['theme_type']))$title='Landingpage bearbeiten';
+        if($p==='profiles'&&(!empty($filters['advisor'])||!$s->role('administrator')))$title='Beraterprofil bearbeiten';
+        elseif($p==='profiles'&&($filters['edit']??'')==='new')$title='Berater anlegen';
         $description=$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null;
+        if($p==='profiles'&&$title==='Beraterprofil bearbeiten'){
+            $id=$s->role('administrator')?PortalStore::positive($filters['advisor']):$s->actor();
+            $description=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'';
+        }
+        if($p==='theme'&&!empty($filters['theme_type'])){
+            $doc=json_decode($s->landingRecord(PortalStore::positive($filters['theme_type']))['draft_json'],true,16,JSON_THROW_ON_ERROR);
+            $description=$doc['title']??'';
+        }
         if($reporter&&$reporter->detailTitle!==null){$title=$reporter->detailTitle;$description=$reporter->detailDescription;$headingActions=$reporter->detailActions;}
         return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$description);
     }
@@ -159,7 +169,7 @@ final class PortalController {
         $disabled=static fn(string $title)=>V::panel($title,'<div class="dn-pad dn-muted">Für dieses Konto ist der Bereich nicht verfügbar.'.($admin?' <a href="?page=modules">Module verwalten</a>':'').'</div>');
         $link=static fn(string $route,string $caption)=>'<a class="button secondary-button" href="?page='.$route.'">'.V::e($caption).'</a>';
         $main='';
-        if($canSessions)$main.=V::panel('Nächste Sprechstunden',SessionWorkspace::table(array_slice($future,0,20),$s),$link('sessions','Alle Sprechstunden'));
+        if($canSessions)$main.=V::panel('Nächste Sprechstunden',SessionWorkspace::table(array_slice($future,0,5),$s),$link('sessions','Alle Sprechstunden'));
         else $main.=$disabled('Nächste Sprechstunden');
         if($canQuestions){
             [$scope,$args]=$s->scope('a.advisor_id');
@@ -326,7 +336,15 @@ final class PortalController {
     public static function profileFields(PortalStore $s,int $id,string $return='profiles'):string {
         self::profilePermit($s,$id,$return==='users');
         $p=$s->one('SELECT * FROM advisor_profiles WHERE user_id=?',[$id])??[];
-        return V::form($return==='account'?'profile_self':($return==='users'?'profile_user':'profile'),V::field('name','Öffentlicher Name',$p['public_name']??'').($s->role('administrator')&&$return!=='users'?V::field('login_email','Login-E-Mail',$s->one('SELECT email FROM users WHERE organization_id=? AND id=?',[$s->org,$id])['email']??'','email'):'').V::field('function','Funktion / Berufsbezeichnung',$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??'','text',false).V::field('email','Öffentliche Kontakt-E-Mail',$p['public_email']??'','email',false).V::field('phone','Öffentliches Telefon',$p['public_phone']??'','tel',false).'<label>Kurzprofil<textarea name="bio" rows="4">'.V::e($p['bio']??'').'</textarea></label><label class="check"><input type="checkbox" name="published" value="1"'.(!empty($p['published'])?' checked':'').'> Profil veröffentlichen</label>','Speichern',['id'=>$id]) .($return==='users'?($s->enabled('consultations')&&$s->one('SELECT active FROM users WHERE id=?',[$id])['active']?'<p><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Persönliche Landingpage-Gestaltung bearbeiten</a></p>':''):'<div id="profile-design">'.LandingLayout::forms($s,$id,$return).'</div>');
+        $identity=$s->one('SELECT email,active FROM users WHERE organization_id=? AND id=?',[$s->org,$id]);
+        $roles=PortalAuth::roles($s->db,$id);
+        $roleLabels=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Leser'];
+        $account='';
+        if($return==='profiles'){
+            $account='<fieldset class="profile-section"><legend>Benutzerkonto</legend><div class="theme-field-grid">'.V::field('name','Name',$p['public_name']??'').($s->role('administrator')?V::field('login_email','Login-E-Mail',$identity['email'],'email'):'<label>Login-E-Mail<input type="email" readonly value="'.V::e($identity['email']).'"></label>').'<label>Berechtigungsrolle<input readonly value="'.V::e(implode(' / ',array_map(fn($r)=>$roleLabels[$r]??$r,$roles))).'"></label><label>Kontostatus<input readonly value="'.($identity['active']?'Aktiv':'Inaktiv').'"></label></div>'.($s->role('administrator')?'<div class="profile-section-actions"><a class="button secondary-button" href="?page=users&amp;edit='.$id.'">Rollen und Kontostatus bearbeiten</a></div>':'').'</fieldset>';
+        }
+        $fields=$account.'<fieldset class="profile-section"><legend>Öffentliches Beraterprofil</legend><div class="theme-field-grid">'.($return!=='profiles'?V::field('name','Öffentlicher Name',$p['public_name']??''):'').($s->role('administrator')&&$return==='account'?V::field('login_email','Login-E-Mail',$identity['email'],'email'):'').V::field('company','Unternehmen / Partner',$p['public_company']??'','text',false).V::field('function','Funktion / Titel',$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??'','text',false).V::field('phone','Telefon',$p['public_phone']??'','tel',false).V::field('email','Öffentliche E-Mail',$p['public_email']??'','email',false).V::field('website','Website',$p['public_website']??'','url',false).V::select('show_contact','Kontaktdaten anzeigen',[1=>'Ja',0=>'Nein'],(int)($p['public_contact_visible']??1)).'<label class="profile-full">Kurzprofil<textarea name="bio" rows="4">'.V::e($p['bio']??'').'</textarea></label><label class="check profile-full"><input type="checkbox" name="published" value="1"'.(!empty($p['published'])?' checked':'').'> Profil veröffentlichen</label></div></fieldset>';
+        return V::form($return==='account'?'profile_self':($return==='users'?'profile_user':'profile'),$fields,'Speichern',['id'=>$id]) .($return==='users'?($s->enabled('consultations')&&$identity['active']?'<p><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Persönliche Landingpage-Gestaltung bearbeiten</a></p>':''):($return==='profiles'?'':'<div id="profile-design">'.LandingLayout::forms($s,$id,$return).'</div>'));
     }
     private function profiles(array $filters=[]):string{
         $s=$this->s;$admin=$s->role('administrator');$selected=isset($filters['advisor'])?PortalStore::positive($filters['advisor']):0;$h='';
@@ -348,7 +366,7 @@ final class PortalController {
         if(!$selected)return $h;
         self::profilePermit($s,$selected);
         $name=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$selected])['public_name']??'Profil';
-        return $h.'<div id="profile-edit">'.V::panel($name,self::profileFields($s,$selected).'<div class="image-grid">'.PortalImages::form($s,'internal_avatar',$selected,'Profilbild','profiles').PortalImages::form($s,'public_avatar',$selected,'Landingpage-Avatar','profiles').'</div>').'</div>'.($admin&&$this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$selected,true):'');
+        return $h.'<div id="profile-edit">'.V::panel('Beraterprofil',self::profileFields($s,$selected).'<fieldset class="profile-section"><legend>Profilbild &amp; Landingpage-Avatar</legend><div class="image-grid">'.PortalImages::form($s,'internal_avatar',$selected,'Profilbild','profiles').PortalImages::form($s,'public_avatar',$selected,'Landingpage-Avatar','profiles').'</div></fieldset><div id="profile-design">'.LandingLayout::forms($s,$selected,'profiles').'</div>').'</div>'.($admin&&$this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$selected,true):'');
     }
     private function calendar(array $filters=[]):string{
         $s=$this->s;
@@ -505,7 +523,7 @@ final class PortalController {
         // Verified R02 landing design, 16 December 2026: asymmetric blue hero, portrait and question-first form.
         $profiles=[];
         if(in_array('advisors',LandingSections::get($d),true)){
-            $profiles=$s->rows("SELECT DISTINCT p.user_id,p.public_name,p.public_email,p.public_phone,p.bio FROM advisor_profiles p JOIN users u ON u.id=p.user_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' JOIN consultation_slots sl ON sl.advisor_id=u.id AND sl.organization_id=u.organization_id WHERE u.organization_id=? AND p.published=1 AND sl.type_id=? AND sl.status<>'cancelled' AND sl.ends_at>UTC_TIMESTAMP() ORDER BY p.public_name",[$s->org,$type]);
+            $profiles=$s->rows("SELECT DISTINCT p.user_id,p.public_name,p.public_email,p.public_phone,p.bio,p.public_company,p.public_website,p.public_contact_visible FROM advisor_profiles p JOIN users u ON u.id=p.user_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' JOIN consultation_slots sl ON sl.advisor_id=u.id AND sl.organization_id=u.organization_id WHERE u.organization_id=? AND p.published=1 AND sl.type_id=? AND sl.status<>'cancelled' AND sl.ends_at>UTC_TIMESTAMP() ORDER BY p.public_name",[$s->org,$type]);
         }
         if(in_array('advisors',LandingSections::get($d),true)){
             $host=$d['open']['host']??($designer&&!$type?$s->actor():0);
@@ -514,6 +532,12 @@ final class PortalController {
                 elseif($designer&&PortalImages::exists($s,'public_avatar',(int)$host))array_unshift($profiles,['user_id'=>$host,'public_name'=>'Gastgeber','bio'=>'','public_phone'=>'','public_email'=>'']);
             }
         }
+        foreach($profiles as &$publicProfile){
+            if(isset($publicProfile['public_contact_visible'])&&!(int)$publicProfile['public_contact_visible']){
+                foreach(['public_email','public_phone','public_website'] as $key)$publicProfile[$key]='';
+            }
+        }
+        unset($publicProfile);
         $portrait='';$heroCaption='';$portraitOwner=0;$portraitProfile=null;
         $design=ThemeDesigner::effective($d,ThemeDesigner::global($s));
         // Assigned open-session host always wins. Otherwise retain the original first-avatar preference.
@@ -551,7 +575,7 @@ final class PortalController {
                 if($topics)$h.=V::panel('Beratungsthemen','<ul>'.implode('',array_map(fn($r)=>'<li>'.V::e($r['name']).'</li>',$topics)).'</ul>');
                 elseif($preview)$h.=V::panel('Beratungsthemen','<p>Keine zugeordneten Themen.</p>');
             }elseif($section==='advisors'){
-                foreach($profiles as $p)if((int)$p['user_id']!==$portraitOwner)$h.=V::panel($p['public_name'],(PortalImages::exists($s,'public_avatar',(int)$p['user_id'])?'<img class="preview-image" alt="Öffentlicher Avatar" src="?image=public_avatar&amp;owner='.(int)$p['user_id'].'">':'').'<div class="prewrap">'.V::e($p['bio']).'</div><p>'.V::e($p['public_email']).' '.V::e($p['public_phone']).'</p>');
+                foreach($profiles as $p)if((int)$p['user_id']!==$portraitOwner)$h.=V::panel($p['public_name'],(PortalImages::exists($s,'public_avatar',(int)$p['user_id'])?'<img class="preview-image" alt="Öffentlicher Avatar" src="?image=public_avatar&amp;owner='.(int)$p['user_id'].'">':'').'<div class="prewrap">'.V::e($p['bio']).'</div>'.(!empty($p['public_company'])?'<p>'.V::e($p['public_company']).'</p>':'').'<p>'.V::e($p['public_email']).' '.V::e($p['public_phone']).(!empty($p['public_website'])?' <a href="'.V::e($p['public_website']).'">Website ↗</a>':'').'</p>');
                 if($preview&&!$profiles)$h.=V::panel('Ihr Ansprechpartner','<p>Den gewünschten Gastgeber und öffentlichen Avatar im Profil hinterlegen.</p>');
             }elseif($section==='bookings'&&($preview||$type)&&($designer||($s->enabled('appointments')&&$s->enabled('calendar')&&$s->enabled('contacts')))){
                 if($preview){$h.=V::panel('Persönlichen Beratungstermin vereinbaren','<fieldset disabled class="landing-preview-fields">'.V::select('slot','Verfügbare Termine',[0=>'Termin auswählen']).$contact.'<button class="landing-cta">Bestätigungslink anfordern</button></fieldset>');continue;}
@@ -576,7 +600,7 @@ final class PortalController {
         }
         $company=Organization::settings($s->db,$s->org);
         $companyAddress=implode(' · ',array_filter([$s->organization()['name'],trim(($company['company_street']??'').' '.($company['company_house_number']??'')),trim(($company['company_postal_code']??'').' '.($company['company_city']??''))]));
-        return V::shell($d['title'],$h,$s,[],'',$message,false,$design,['privacy'=>$d['privacy'],'imprint'=>$d['imprint']],($preview?'?preview=':'?public=').$pageId,$hero,['phone'=>$d['header_phone']??(($profiles[0]['public_phone']??'')?:($company['company_phone']??'')),'email'=>$d['header_email']??(($profiles[0]['public_email']??'')?:($company['company_email']??'')),'site'=>$d['header_site']??($company['company_website']??''),'address'=>$d['footer_address']??$companyAddress,'logo_tint'=>$d['logo_tint']??'original','layout_keys'=>$layout['keys']],$designer);
+        return V::shell($d['title'],$h,$s,[],'',$message,false,$design,['privacy'=>$d['privacy'],'imprint'=>$d['imprint']],($preview?'?preview=':'?public=').$pageId,$hero,['phone'=>$d['header_phone']??(($profiles[0]['public_phone']??'')?:($company['company_phone']??'')),'email'=>$d['header_email']??(($profiles[0]['public_email']??'')?:($company['company_email']??'')),'site'=>$d['header_site']??(($profiles[0]['public_website']??'')?:($company['company_website']??'')),'address'=>$d['footer_address']??$companyAddress,'logo_tint'=>$d['logo_tint']??'original','layout_keys'=>$layout['keys']],$designer);
     }
     public static function actionPage(string $action):string {
         return match($action){
@@ -715,7 +739,7 @@ final class PortalController {
                 $s->run('UPDATE advisor_profiles SET published=? WHERE user_id=?',[(int)$bool('published'),$id]);$s->audit('profile.publication','user',$id);
             });break;
             case 'landing_publish':$s->transaction(function()use($s,$i){$id=$i('id');$r=$s->landingRecord($id);$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$s->saveLandingLocked((int)$r['type_id'],$draft,true,$id);});break;
-            case 'profile':case 'profile_user':case 'profile_self':$s->transaction(function()use($s,$str,$i,$action,$f){$id=$i('id');if($action==='profile_self'&&$id!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');self::profilePermit($s,$id,$action==='profile_user');$email=$str('email')!==''?ContactInput::email($str('email')):'';$s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,public_phone,bio,published) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_name=VALUES(public_name),public_email=VALUES(public_email),public_phone=VALUES(public_phone),bio=VALUES(bio),published=VALUES(published)',[$id,ContactInput::name($str('name')),$email,PortalStore::text($str('phone'),80,false),PortalStore::text($str('bio'),5000,false),(int)($str('published')==='1')]);if($s->role('administrator')&&$str('login_email')!==''){$login=ContactInput::email($str('login_email'));if($s->one('SELECT id FROM users WHERE organization_id=? AND email=? AND id<>?',[$s->org,$login,$id]))throw new \InvalidArgumentException('Diese Login-E-Mail ist bereits vorhanden.');if($s->one('SELECT email FROM users WHERE organization_id=? AND id=?',[$s->org,$id])['email']!==$login){$s->run('UPDATE users SET email=? WHERE organization_id=? AND id=?',[$login,$s->org,$id]);$s->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($s->db,$id);}}if(array_key_exists('function',$f))$s->setting('advisor_function_'.$id,PortalStore::text($str('function'),190,false));$s->audit('profile.updated','user',$id);});break;
+            case 'profile':case 'profile_user':case 'profile_self':$s->transaction(function()use($s,$str,$i,$action,$f){$id=$i('id');if($action==='profile_self'&&$id!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');self::profilePermit($s,$id,$action==='profile_user');$email=$str('email')!==''?ContactInput::email($str('email')):'';$s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,public_phone,bio,published) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_name=VALUES(public_name),public_email=VALUES(public_email),public_phone=VALUES(public_phone),bio=VALUES(bio),published=VALUES(published)',[$id,ContactInput::name($str('name')),$email,PortalStore::text($str('phone'),80,false),PortalStore::text($str('bio'),5000,false),(int)($str('published')==='1')]);if($s->role('administrator')&&$str('login_email')!==''){$login=ContactInput::email($str('login_email'));if($s->one('SELECT id FROM users WHERE organization_id=? AND email=? AND id<>?',[$s->org,$login,$id]))throw new \InvalidArgumentException('Diese Login-E-Mail ist bereits vorhanden.');if($s->one('SELECT email FROM users WHERE organization_id=? AND id=?',[$s->org,$id])['email']!==$login){$s->run('UPDATE users SET email=? WHERE organization_id=? AND id=?',[$login,$s->org,$id]);$s->run('DELETE FROM password_reset_tokens WHERE user_id=?',[$id]);PortalAuth::invalidate($s->db,$id);}}if(array_key_exists('function',$f))$s->setting('advisor_function_'.$id,PortalStore::text($str('function'),190,false));if(array_key_exists('company',$f))$s->run('UPDATE advisor_profiles SET public_company=? WHERE user_id=?',[PortalStore::text($str('company'),190,false),$id]);if(array_key_exists('website',$f)){$site=trim($str('website'));if($site!=='')$site=PortalStore::legalUrl($site);$s->run('UPDATE advisor_profiles SET public_website=? WHERE user_id=?',[$site,$id]);}if(array_key_exists('show_contact',$f)){if(!in_array($str('show_contact'),['0','1'],true))throw new \InvalidArgumentException('Ungültige Sichtbarkeit der Kontaktdaten.');$s->run('UPDATE advisor_profiles SET public_contact_visible=? WHERE user_id=?',[(int)$str('show_contact'),$id]);}$s->audit('profile.updated','user',$id);});break;
             case 'hours_add':$s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
             case 'hours_remove':$s->removeHours($i('id'));break;
             case 'block_add':$s->addBlock($str('advisor')==='0'?null:$i('advisor'),$str('start'),$str('end'),$str('kind'),$str('label'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
