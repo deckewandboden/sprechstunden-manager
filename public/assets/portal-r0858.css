@@ -648,3 +648,19 @@ html[data-portal-palette] .workspace .booking-detail-section {padding:12px;borde
 html[data-portal-palette] .workspace .booking-detail-section h3 {margin:0 0 12px}
 html[data-portal-palette] .workspace .booking-record-dialog .session-plan-body>.actions {display:flex;justify-content:flex-end;margin:12px 0 0}
 @media(max-width:600px){html[data-portal-palette] .workspace .booking-summary{grid-template-columns:minmax(0,1fr)}}
+
+/* R08.61 dialog master: compact topic field and original actions override legacy form colors. */
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .form:not(.personal-settings-form)>.actions :is(button.save,a.save):not(.danger){background:var(--ref-primary);color:var(--ref-primary-text);border-color:var(--ref-primary)}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .form:not(.personal-settings-form)>.actions :is(button.cancel,a.cancel){background:var(--ref-surface);color:var(--ref-primary);border-color:var(--ref-line)}
+html[data-portal-palette] .workspace .session-plan-dialog .plan-group .theme-field-grid{column-gap:16px;row-gap:12px;align-items:start}
+html[data-portal-palette] .workspace .session-plan-dialog .plan-group .theme-field-grid>label :is(select,input:not([type=hidden],[type=checkbox],[type=radio])){height:40px;font-weight:400}
+html[data-portal-palette] .workspace .plan-topics-control{min-width:0;display:grid;gap:6px;align-content:start}
+html[data-portal-palette] .workspace .plan-topics-label{font-weight:700}
+html[data-portal-palette] .workspace .plan-topic-picker{min-width:0;padding:0;border:0;margin:0}
+html[data-portal-palette] .workspace .plan-topic-picker>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:0 12px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);color:var(--ref-heading);font-weight:400;cursor:pointer;list-style:none}
+html[data-portal-palette] .workspace .plan-topic-picker>summary::after{content:"";border:4px solid transparent;border-top-color:currentColor;transform:translateY(2px);flex:none}
+html[data-portal-palette] .workspace .plan-topic-picker[open]>summary::after{transform:rotate(180deg) translateY(2px)}
+html[data-portal-palette] .workspace .plan-topic-picker>summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-portal-palette] .workspace .plan-topic-picker .plan-topic-list{display:grid;gap:4px;margin:6px 0 0;max-height:160px;overflow:auto;align-items:stretch}
+html[data-portal-palette] .workspace .plan-topic-picker .plan-topic-list label.check{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-height:32px;padding:6px 8px;font-weight:400;text-align:start}
+html[data-portal-palette] .workspace .plan-topic-picker .plan-topic-list input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none}

@@ -36,7 +36,7 @@ foreach(['Offene Cybersicherheits-Sprechstunde','Offene ERP-Sprechstunde'] as $n
 }
 $ind=$s->saveLanding(0,['title'=>'Eigenständige Landingpage ohne Zuordnung'],false,0);
 $s->saveLanding($t,array_replace($draft,['title'=>'Zweite Landingpage zum selben Typ']),false,0);
-$s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,'KI im Unternehmen']);
+foreach(['KI im Unternehmen'=>30,'Automatisierung'=>45,'KI-Grundlagen & Orientierung'=>30,'Datenschutz und sicherer KI-Einsatz'=>45] as $name=>$duration)$s->run('INSERT INTO consultation_topics(organization_id,name,duration_minutes) VALUES(?,?,?)',[$org,$name,$duration]);
 $logo=base64_decode(trim(file_get_contents(__DIR__.'/reference_logo.webp.b64')),true);
 $parts=glob(__DIR__.'/reference_original_portrait/*.b64');sort($parts,SORT_STRING);
 if(count($parts)!==8)throw new RuntimeException('Original reference portrait missing');

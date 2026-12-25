@@ -79,7 +79,7 @@ check($booking>0,'public booking created');
 check($s->one('SELECT status FROM consultation_slots WHERE id=?',[$slot])['status']==='booked','slot marked booked');
 rejects(fn()=>$p->book($type,$slot,'other@example.invalid','Other'),'double booking blocked');
 check(count($p->publicSlots($type))===1,'booked slot no longer public');
-check(count($s->rows('SELECT id FROM delivery_jobs WHERE booking_id=?',[$booking]))===2,'jobs created once');
+check(count($s->rows('SELECT id FROM delivery_jobs WHERE booking_id=?',[$booking]))===3,'confirmation and independent participant and advisor reminders created once');
 check($s->processJobs()>=1,'confirmation processed test-only');
 check($s->processJobs()===0,'repeat job run idempotent');
 $q=$p->intake($type,'portal-visitor@example.invalid','Visitor replacement','Question','Body');
@@ -95,6 +95,7 @@ rejects(fn()=>$make($other)->cancelSlot($slot,'Foreign cancellation'),'foreign a
 $a->cancelSlot($slot,'Test cancellation');
 check($s->one('SELECT status FROM consultation_slots WHERE id=?',[$slot])['status']==='cancelled','slot cancelled');
 check($s->one("SELECT state FROM delivery_jobs WHERE booking_id=? AND kind='reminder'",[$booking])['state']==='cancelled','pending reminder cancelled');
+check($s->one("SELECT state FROM delivery_jobs WHERE booking_id=? AND kind='advisor_reminder'",[$booking])['state']==='cancelled','pending advisor reminder cancelled');
 $seriesStart=$next->modify('+7 days')->format('Y-m-d\TH:i');
 $series=$s->series($type,$advisor,$seriesStart,$next->modify('+21 days')->format('Y-m-d'),1);
 check(count($s->rows('SELECT slot_id FROM series_slots WHERE series_id=?',[$series]))===3,'weekly series generated');

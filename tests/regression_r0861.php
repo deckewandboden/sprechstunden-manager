@@ -72,5 +72,5 @@ deny(fn()=>$s->series($type,$advisor,$date.'T16:00',$date,1),'disabled appointme
 deny(fn()=>$s->generateDay($type,$advisor,$date,'16:00','17:00'),'disabled appointments deny generation');
 deny(fn()=>$s->reschedule($c2,$date.'T16:30'),'disabled appointments deny rescheduling');
 deny(fn()=>$s->transfer($c2,$advisor),'disabled appointments deny transfer');
-ck(!str_contains((new SprechstundenManager\CalendarWorkspace($s))->render($date),'&amp;booking='),'inactive appointment module leaves reservations read-only in calendar');
+ck(!str_contains((new SprechstundenManager\CalendarWorkspace($s))->render($date),'&amp;slot_edit='),'inactive appointment module leaves reservations read-only in calendar');
 $s->setModule('appointments',true);

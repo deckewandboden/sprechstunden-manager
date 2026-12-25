@@ -27,6 +27,12 @@ final class PortalView {
     public static function editorForm(string $page,string $action,string $fields,string $button='Speichern',array $hidden=[]):string {
         return str_replace('<button type="reset" class="cancel">Abbrechen</button>','<a class="button cancel" href="?page='.self::e($page).'">Abbrechen</a>',self::form($action,$fields,$button,$hidden));
     }
+    /** Dialog action order follows the original R08.61 master, including keyboard order. */
+    public static function dialogForm(string $page,string $action,string $fields,string $button='Speichern',array $hidden=[]):string {
+        $form=self::editorForm($page,$action,$fields,$button,$hidden);
+        $save='<button class="save">'.self::e($button).'</button>';$cancel='<a class="button cancel" href="?page='.self::e($page).'">Abbrechen</a>';
+        return str_replace($save.$cancel,$cancel.$save,$form);
+    }
     public static function panel(string $title,string $body,string $actions='',string $description=''):string {
         // Use the reference header hierarchy; keep the body as direct children so forms and existing handlers remain intact.
         // Move only a leading, non-nested action bar, preserving every action verbatim.

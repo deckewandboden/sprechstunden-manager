@@ -384,8 +384,8 @@ final class PortalController {
         if($edit==='holidays'){$this->guard('organization_calendar');return $this->calendarRecords('organization_calendar',['edit'=>'import']);}
         $date=$filters['week']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
         $view=(new CalendarWorkspace($s))->render($date,$filter==='0'?0:PortalStore::positive($filter));
-        if(isset($filters['booking'])){
-            $id=PortalStore::positive($filters['booking']);$back='?page=calendar&week='.rawurlencode($date).'&advisor_filter='.rawurlencode($filter);
+        if(isset($filters['slot_edit'])){
+            $id=PortalStore::positive($filters['slot_edit']);$back='?page=calendar&week='.rawurlencode($date).'&advisor_filter='.rawurlencode($filter);
             $view.=$this->bookingDialog($id,$back,['return_booking_calendar'=>'1','return_week'=>$date,'return_advisor'=>$filter]);
         }
         return $view;
@@ -468,7 +468,7 @@ final class PortalController {
                 .V::select('type','Sprechstundentyp',$this->types(),$val('type')).V::select('topic','Beratungsthema',$topics,$val('topic')).V::field('date','Datum',$val('date'),'date').V::field('time','Uhrzeit',$val('time'),'time')
                 .V::select('reminder','E-Mail-Erinnerung an beide Teilnehmer',$reminders,$val('reminder'))
                 .'<p class="booking-policy-note">Dauer gemäß Beratungsthema, sonst gemäß Sprechstundentyp. Terminpuffer gemäß Typ. '.($s->enabled('reminders')?'Erinnerungen werden als zwei getrennte Versandaufträge angelegt.':'Das Erinnerungsmodul ist derzeit deaktiviert; es werden keine Versandaufträge angelegt.').'</p>';
-            return $this->bookings().'<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" id="booking-plan-dialog" aria-labelledby="booking-plan-title"><header><h2 id="booking-plan-title">Persönlichen Beratungstermin buchen</h2><a class="button cancel" href="?page=bookings" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.V::editorForm('bookings','booking_plan',$fields).'</div></dialog>';
+            return $this->bookings().'<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" id="booking-plan-dialog" aria-labelledby="booking-plan-title"><header><h2 id="booking-plan-title">Persönlichen Beratungstermin buchen</h2><a class="button cancel" href="?page=bookings" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.V::dialogForm('bookings','booking_plan',$fields).'</div></dialog>';
         }
         if($edit!==''&&!in_array($edit,['new','series','grid'],true))return $this->bookings().$this->bookingDialog(PortalStore::positive($edit));
         if($s->enabled('calendar')){

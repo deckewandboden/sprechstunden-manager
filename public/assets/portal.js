@@ -518,3 +518,10 @@ document.addEventListener('DOMContentLoaded',()=>{
     window.addEventListener('resize',layout);
   }
 }
+
+// Native disclosure keeps all topic checkboxes available without expanding the default dialog.
+document.querySelectorAll('.plan-topic-picker').forEach(picker=>{
+ const summary=picker.querySelector('summary span');
+ const update=()=>{const selected=[...picker.querySelectorAll('input[name="topics[]"]:checked')];summary.textContent=selected.length>1?`${selected.length} Themen ausgewählt`:selected[0]?.closest('label')?.querySelector('span')?.textContent||'Kein Thema';};
+ picker.addEventListener('change',update);update();
+});

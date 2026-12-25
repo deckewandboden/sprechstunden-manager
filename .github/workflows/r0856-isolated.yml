@@ -281,6 +281,9 @@ jobs:
           </VirtualHost>
           CONF
           sudo a2enmod ssl headers
+          # Do not bind the runner's other services on ports 80 or 443. The isolated vhost declares only 9080/9443.
+          printf "# Listen directives are in sm-isolated.conf only\n" | sudo tee /etc/apache2/ports.conf >/dev/null
+          sudo a2dissite 000-default default-ssl || true
           sudo a2ensite sm-isolated
           sudo apache2ctl configtest
           # A service startup race on the runner must not be counted as a pass.

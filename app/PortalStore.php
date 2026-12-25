@@ -573,12 +573,12 @@ final class PortalStore {
             $contact=ContactLifecycle::findOrReactivate($this,$email,$name);
             $this->assertContactAvailable($contact,$start,$end,$slot);
             $this->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$id=$this->id();
-            if($details!==null)$this->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,?,1)',[$id,$details['topic_id'],$details['topic_name'],$details['reminder_minutes']]);
+            $this->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,?,1)',[$id,$details['topic_id']??null,$details['topic_name']??null,$details['reminder_minutes']??null]);
             $this->run("UPDATE consultation_slots SET status='booked' WHERE id=?",[$slot]);
             DeliveryQueue::identity($this,$id);
             if($this->enabled('reminders')){
                 DeliveryQueue::enqueue($this,$id,'confirmation',gmdate('Y-m-d H:i:s'));
-                DeliveryQueue::scheduleReminders($this,$id,$p,$start->getTimestamp(),$details!==null?($details+['advisor_reminder'=>1]):null);
+                DeliveryQueue::scheduleReminders($this,$id,$p,$start->getTimestamp(),($details??[])+['advisor_reminder'=>1]);
             }
             $this->audit('booking.created','booking',$id);return $id;
     }

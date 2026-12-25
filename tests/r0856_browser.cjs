@@ -118,7 +118,7 @@ for(const scheme of ['light','dark']){
 }
 await page.setViewportSize({width:1920,height:1080});
 await page.emulateMedia({colorScheme:'light'});
-async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){failures.push(name+' '+e.message)}}
+async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);failures.push(name+' '+e.stack+' URL: '+page.url());await page.screenshot({path:'/tmp/sm-r0856-browser/failure-'+slug+'.png',fullPage:true}).catch(()=>{});await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText().catch(()=>''));}}
 await check('Reference controls and mobile table actions remain visible and keyboard reachable',async()=>{
  await page.goto(base+'?page=sessions');
  const scroll=page.locator('.workspace .table-scroll').first();
@@ -180,7 +180,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   await d.locator('[name=contact]').selectOption(String(f.contact));
   assert.equal(await d.locator('.booking-new-contact').isVisible(),false);
   await d.locator('[name=type]').selectOption(String(f.type));
-  await d.locator('[name=topic]').selectOption({label:'KI im Unternehmen'});
+  await d.locator('[name=topic]').selectOption({label:'KI im Unternehmen (30 Min.)'});
   await d.locator('[name=reminder]').selectOption('30');
   await d.locator('.r52-date-control input[type=text]').fill(f.date.split('-').reverse().join('.'));
   await d.locator('[name=time]').fill('15:00');
@@ -200,7 +200,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  const editUrl=new URL(page.url()),id=editUrl.searchParams.get('edit');
  await record.getByRole('link',{name:'Schließen',exact:true}).last().click();
  await page.goto(base+'?page=calendar&week='+f.date+'&advisor_filter='+f.admin);
- await page.locator('a.calendar-event[href*="booking='+id+'"]').click();record=page.locator('#booking-record-dialog[open]');await record.waitFor();
+ await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();record=page.locator('#booking-record-dialog[open]');await record.waitFor();
  assert.match(page.url(),/page=calendar/);
  await record.locator('form:has(input[name=action][value=slot_cancel]) input[name=reason]').fill('CI cancellation');
  await record.locator('form:has(input[name=action][value=slot_cancel]) button.danger').click();
@@ -562,6 +562,9 @@ await check('Independent session planning: conflict, input retention, single occ
  assert(await page.locator('#session-plan-dialog').evaluate(x=>x.open));
  await form.locator('select[name=type]').selectOption(String(f.type));await form.locator('select[name=landing_id]').selectOption(String(f.published));
  await form.locator('select[name=open_host]').selectOption(String(f.admin));
+ const topicPicker=form.locator('.plan-topic-picker');assert.equal(await topicPicker.locator('input[type=checkbox]').first().isVisible(),false);
+ await topicPicker.locator('summary').click();await topicPicker.locator('input[type=checkbox]').first().check();await topicPicker.locator('input[type=checkbox]').nth(1).check();assert.match(await topicPicker.locator('summary').innerText(),/2 Themen ausgewählt/);await topicPicker.locator('summary').click();
+ const actionColors=await form.locator('.actions').evaluate(el=>{const test=document.createElement('span');el.append(test);test.style.backgroundColor='var(--ref-primary)';const primary=getComputedStyle(test).backgroundColor;test.style.backgroundColor='var(--ref-surface)';const surface=getComputedStyle(test).backgroundColor;test.remove();return {order:[...el.children].map(c=>c.textContent.trim()),save:getComputedStyle(el.querySelector('.save')).backgroundColor,cancel:getComputedStyle(el.querySelector('.cancel')).backgroundColor,primary,surface};});assert.deepEqual(actionColors.order,['Abbrechen','Speichern']);assert.equal(actionColors.save,actionColors.primary);assert.equal(actionColors.cancel,actionColors.surface);
  assert.equal(await form.locator('select[name=open_repeat]').inputValue(),'once');
  const startDate=f.date.split('-').reverse().join('.');
  await form.locator('label:has(input[name=open_first]) .r52-date-display').fill(startDate);
