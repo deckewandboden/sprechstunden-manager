@@ -67,6 +67,7 @@ function pixelDifference(reference,actual){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
    for(const c of dialogCases){
      try{
+       await ref.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()));
        await ref.goto('file://'+file+'#'+c.reference);
        await ref.evaluate(()=>{readRoute();render();document.querySelectorAll(".dn-demo").forEach(e=>e.style.display="none");});
        // Some historical actions use a browser-native confirm. Dismiss, never accept.

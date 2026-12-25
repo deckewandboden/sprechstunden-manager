@@ -232,7 +232,7 @@ html[data-portal-palette] .workspace .report-filter-actions :is(button,a.button)
 }
 
 /* R08.66: approved planning modal and aligned report filters. */
-html[data-portal-palette] .workspace .session-plan-dialog .plan-group{padding:14px 16px;margin:0;min-width:0;border:1px solid var(--line);border-radius:8px}
+html[data-portal-palette] .workspace .session-plan-dialog .plan-group{padding:12px 14px;margin:0;min-width:0;border:1px solid var(--line);border-radius:8px}
 html[data-portal-palette] .workspace .session-plan-dialog .plan-group legend{font-weight:700;padding:0 6px}
 html[data-portal-palette] .workspace .plan-topic-list{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
 html[data-portal-palette] .workspace .plan-topic-list label.check{width:auto;display:inline-flex;align-items:center;gap:6px}
@@ -252,7 +252,7 @@ html[data-portal-palette] .workspace .report-month-bar{display:grid;grid-templat
 html[data-portal-palette] .workspace .report-month-bar meter{width:100%;height:20px;margin:0}
 @media(max-width:650px){html[data-portal-palette] .workspace .report-month-bar{grid-template-columns:65px minmax(0,1fr) 32px;gap:6px}html[data-portal-palette] .workspace .report-month-bar span:last-child{grid-column:2/-1}}
 html[data-portal-palette] .workspace .plan-conflict{color:var(--danger);font-weight:600;font-size:12px}
-html[data-portal-palette] .workspace .session-plan-dialog>section.panel{margin:0 0 12px;box-shadow:none}
+html[data-portal-palette] .workspace .session-plan-dialog .session-plan-body>section.panel{margin:0 0 12px;box-shadow:none}
 
 html[data-portal-palette] .workspace .grid.report-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 @media(max-width:850px){html[data-portal-palette] .workspace .grid.report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -442,4 +442,38 @@ html[data-portal-palette] .app-shell .workspace .calendar-week-filter :is(select
 @media(max-width:520px){
  html[data-portal-palette] .app-shell .workspace .landing-link-bar{grid-template-columns:1fr}
  html[data-portal-palette] .app-shell .workspace .landing-link-bar>.copy-public-url{justify-self:end}
+}
+
+/* Approved R08.61 planning dialog dimensions and header, without the legacy row-dialog padding. */
+html[data-portal-palette] .workspace .session-plan-dialog {
+ width:min(920px,calc(100vw - 32px));max-width:920px;padding:0;line-height:normal;
+ border-radius:12px;box-shadow:0 16px 70px #0005;
+}
+html[data-portal-palette] .workspace .session-plan-dialog::backdrop{background:#07111f99}
+html[data-portal-palette] .workspace .session-plan-dialog>header{
+ position:sticky;top:0;z-index:3;gap:12px;margin:0;padding:14px 21px;
+ background:var(--ref-surface);border-bottom:1px solid var(--ref-line);min-height:70px;box-sizing:border-box;
+}
+html[data-portal-palette] .workspace .session-plan-dialog>header h2{
+ flex:1;min-width:0;margin:0;font-size:15px;line-height:normal;color:var(--ref-heading);
+}
+html[data-portal-palette] .workspace .session-plan-dialog>header .button.cancel{
+ display:inline-flex;align-items:center;justify-content:center;min-width:36px;width:36px;height:36px;
+ padding:0;background:var(--ref-surface);border:1px solid var(--ref-line);color:var(--ref-heading);
+}
+html[data-portal-palette] .workspace .session-plan-body{padding:20px;min-width:0}
+html[data-portal-palette] .workspace .session-plan-body>.form{gap:12px;grid-template-columns:minmax(0,1fr)}
+html[data-portal-palette] .workspace .session-plan-body>.form>.actions{
+ position:sticky;bottom:0;z-index:2;margin:6px 0 0;padding:12px 0 4px;
+ background:var(--ref-surface);border-top:1px solid var(--ref-line);justify-content:flex-end;
+}
+html[data-portal-palette] .workspace .session-plan-body>.form>.actions>.save{
+ background:var(--ref-primary);color:var(--ref-primary-text);border-color:var(--ref-primary);
+}
+html[data-portal-palette] .workspace .session-plan-body>.form>.actions>.cancel{
+ background:var(--ref-surface);color:var(--ref-primary);border-color:var(--ref-line);
+}
+@media(max-width:520px){
+ html[data-portal-palette] .workspace .session-plan-body{padding:12px}
+ html[data-portal-palette] .workspace .session-plan-dialog>header{min-height:56px;padding:10px 12px}
 }

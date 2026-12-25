@@ -29,7 +29,7 @@ final class SessionWorkspace {
         return $out;
     }
     private function planningDialog(string $title,string $editor):string{
-        return $this->render(false).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">'.V::e($title).'</h2><a class="button cancel" href="?page=sessions" aria-label="Schließen">×</a></header><div class="plan-errors"></div>'.$editor.'</dialog>';
+        return $this->render(false).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">'.V::e($title).'</h2><a class="button cancel" href="?page=sessions" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$editor.'</div></dialog>';
     }
     public function page(bool $mine,array $filters):string {
         $s=$this->s;$edit=$filters['edit']??'';
@@ -118,6 +118,8 @@ final class SessionWorkspace {
         $fields.='<fieldset class="plan-group"><legend>Termin &amp; Wiederholung</legend><div class="theme-field-grid">'.V::field('open_first','Datum / erster Termin',$v('first',$today),'date').V::select('open_repeat','Wiederholung',['once'=>'Einmalig','weekly'=>'Wöchentlich','biweekly'=>'Alle zwei Wochen','monthly'=>'Monatlich'],$v('repeat','once')).V::field('open_start','Beginn',$v('start','11:00'),'time').V::field('open_end','Ende',$v('end','12:00'),'time').V::field('open_last','Letzter Termin spätestens am',$v('last',$today),'date').'</div><input type="hidden" name="open_exceptions" value="'.V::e(implode("\n",$cfg['exceptions']??[])).'"><div class="session-plan-preview" data-reservations="'.$previewData.'" aria-live="polite"></div></fieldset>';
         $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).V::field('open_place','Veranstaltungsort',$v('place'),'text',false).V::select('open_meeting_mode','Microsoft-Kalender',['manual'=>'Eigener Link / keine Automatik','graph'=>'Outlook-Termin automatisch anlegen'],$v('meeting_mode','manual')).V::field('open_link','Eigener Teams-Link (optional)',$v('link'),'url',false).V::field('open_capacity','Teilnehmerlimit (0 = offen)',$v('capacity','0'),'number').'</div></fieldset>';
         $editor=($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten. Zukünftige Termine können unten abgesagt werden.</p>':V::editorForm('sessions','session_save',$fields,'Speichern',['id'=>$id]);
+        // Match the approved dialog action order in both visual and keyboard navigation.
+        $editor=preg_replace('~(<button class="save">Speichern</button>)(<a class="button cancel" href="\?page=sessions">Abbrechen</a>)~','$2$1',$editor)??$editor;
         $h=$editor;
         if($id){
             $rows=[];

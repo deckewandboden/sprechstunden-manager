@@ -365,7 +365,7 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  assert.equal(await page.locator('.table-scroll tbody tr').count(),11);
 });
 await check('Every management entry is a table, dedicated editors and actual type/topic CRUD',async()=>{
- for(const [route,action] of [['types','type_create'],['topics','topic_create'],['profiles','advisor_create'],['users','user_create'],['landing','landing_save'],['contacts','contact_create'],['bookings','slot_create'],['calendar','hours_add'],['integrations','graph_save'],['theme','theme_save'],['portal_design','portal_design_save']]){
+ for(const [route,action] of [['types','type_create'],['topics','topic_create'],['profiles','advisor_create'],['users','user_create'],['landing','landing_save'],['contacts','contact_create'],['bookings','slot_create'],['hours','hours_add'],['absences','block_add'],['organization_calendar','block_add'],['my_hours','hours_add'],['my_absences','block_add'],['integrations','graph_save'],['theme','theme_save'],['portal_design','portal_design_save']]){
   await page.goto(base+'?page='+route);
   if(await page.locator('.app-shell nav a[href="?page='+route+'"]').count()===0)continue;
   await page.locator('.workspace .table-scroll').first().waitFor();
