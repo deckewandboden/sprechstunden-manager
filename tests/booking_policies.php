@@ -59,6 +59,13 @@ $s->cancelSlot($otherSlot,'CI');
 $s->transfer($slot,$other);
 ck($pp->minutes($slot)===15,'transfer keeps immutable buffer');
 ck(str_contains((new CalendarWorkspace($s))->render($date,$other),'15 Min. Puffer'),'calendar displays buffer');
+$month=(new CalendarWorkspace($s))->month(substr($date,0,7),$other);
+ck(count($month['days'])===42&&$month['advisor']===$other,'unified monthly grid has 42 days and correct advisor scope');
+$monthly=(new CalendarWorkspace($s))->renderMonth(substr($date,0,7),$other);
+ck(str_contains($monthly,'15 Min. Puffer')&&str_contains($monthly,'slot_edit='.$slot)&&str_contains($monthly,'Wochenansicht'),'monthly calendar displays editable appointment and buffer');
+$otherMonth=(new CalendarWorkspace($s))->renderMonth(substr($date,0,7),$advisor);
+ck(!str_contains($otherMonth,'slot_edit='.$slot.'"'),'monthly calendar excludes other advisor appointments');
+
 $pp->save($type,array_replace($rules,['buffer_minutes'=>20]));
 ck($pp->minutes($slot)===15,'policy change preserves existing buffer');
 $generated=$s->generateDay($type,$advisor,$date,'12:00','14:30');

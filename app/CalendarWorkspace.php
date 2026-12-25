@@ -17,25 +17,36 @@ final class CalendarWorkspace {
             if(!$day||$day->format('Y-m-d')!==$date)throw new \InvalidArgumentException('Ungültiges Kalenderdatum.');
         }
         if((int)$day->format('Y')<2000||(int)$day->format('Y')>2100)throw new \InvalidArgumentException('Kalenderjahr außerhalb des Bereichs.');
-        $monday=$day->modify('monday this week');$end=$monday->modify('+7 days');
+        $monday=$day->modify('monday this week');
+        return $this->range($monday,$monday->modify('+7 days'),$advisor,1500);
+    }
+    public function month(string $month='',int $advisor=0):array {
+        $zone=CalendarRules::timezone($this->s->organization()['timezone']);
+        if($month==='' )$month=(new \DateTimeImmutable('today',$zone))->format('Y-m');
+        if(!preg_match('/^\d{4}-\d{2}$/D',$month)||!($day=\DateTimeImmutable::createFromFormat('!Y-m',$month,$zone))||$day->format('Y-m')!==$month||(int)$day->format('Y')<2000||(int)$day->format('Y')>2100)throw new \InvalidArgumentException('Ungültiger Kalendermonat.');
+        $first=$day->modify('monday this week');
+        return $this->range($first,$first->modify('+42 days'),$advisor,9000)+['month'=>$day];
+    }
+    private function range(\DateTimeImmutable $monday,\DateTimeImmutable $end,int $advisor,int $limit):array {
+        $s=$this->s;$s->requireModule('calendar');$s->requireRole('administrator','advisor');
         if(!$s->role('administrator')){
             if($advisor&&$advisor!==$s->actor())throw new PortalDenied('Nur eigener Kalender.');
             $advisor=$s->actor();
         }
         if($advisor&&!OpenConsultation::host($s,$advisor,false))throw new \InvalidArgumentException('Gastgeber nicht verfügbar.');
         $args=[$s->org,PortalStore::utc($end),PortalStore::utc($monday)];$scope=$advisor?' AND sl.advisor_id=?':'';if($advisor)$args[]=$advisor;
-        $slots=$s->rows("SELECT sl.id,sl.advisor_id,sl.starts_at,sl.ends_at,sl.status,COALESCE(bf.minutes,0) buffer,COALESCE(bd.topic_name,t.name) type_name,COALESCE(p.public_name,u.email) advisor FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id LEFT JOIN bookings b ON b.slot_id=sl.id LEFT JOIN booking_details bd ON bd.booking_id=b.id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id JOIN users u ON u.id=sl.advisor_id AND u.organization_id=sl.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE sl.organization_id=? AND sl.starts_at<? AND sl.ends_at>?".$scope.' ORDER BY sl.starts_at,sl.id LIMIT 1501',$args);
+        $slots=$s->rows("SELECT sl.id,sl.advisor_id,sl.starts_at,sl.ends_at,sl.status,COALESCE(bf.minutes,0) buffer,COALESCE(bd.topic_name,t.name) type_name,COALESCE(p.public_name,u.email) advisor FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id LEFT JOIN bookings b ON b.slot_id=sl.id LEFT JOIN booking_details bd ON bd.booking_id=b.id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id JOIN users u ON u.id=sl.advisor_id AND u.organization_id=sl.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE sl.organization_id=? AND sl.starts_at<? AND sl.ends_at>?".$scope.' ORDER BY sl.starts_at,sl.id LIMIT '.($limit+1),$args);
         $scope=$advisor?' AND (b.advisor_id=? OR b.advisor_id IS NULL)':'';
-        $blocks=$s->rows("SELECT b.id,b.advisor_id,b.starts_at,b.ends_at,b.kind,b.label,COALESCE(p.public_name,u.email,'Alle') advisor FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=? AND b.starts_at<? AND b.ends_at>?".$scope.' ORDER BY b.starts_at,b.id LIMIT 1501',$args);
+        $blocks=$s->rows("SELECT b.id,b.advisor_id,b.starts_at,b.ends_at,b.kind,b.label,COALESCE(p.public_name,u.email,'Alle') advisor FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=? AND b.starts_at<? AND b.ends_at>?".$scope.' ORDER BY b.starts_at,b.id LIMIT '.($limit+1),$args);
         $hours=$s->rows('SELECT h.advisor_id,h.weekday,h.start_time,h.end_time,COALESCE(p.public_name,u.email) advisor FROM working_hours h JOIN users u ON u.id=h.advisor_id AND u.active=1 LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE h.organization_id=? AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id AND r.code=\'advisor\' WHERE ur.user_id=u.id)'.($advisor?' AND h.advisor_id=?':'').' ORDER BY h.weekday,h.start_time',[$s->org,...($advisor?[$advisor]:[])]);
-        $sessions=(new SessionWorkspace($s))->events();
+        $sessions=(new SessionWorkspace($s))->events(false,$monday->format('Y-m-d'),$end->format('Y-m-d'));
         $days=[];
         for($d=$monday;$d<$end;$d=$d->modify('+1 day')){
             $a=PortalStore::utc($d);$b=PortalStore::utc($d->modify('+1 day'));
             $inside=static fn($r)=>$r['starts_at']<$b&&$r['ends_at']>$a;
-            $days[]=['date'=>$d,'sessions'=>array_values(array_filter($sessions,fn($r)=>$r['date']===$d->format('Y-m-d')&&(!$advisor||$r['host_id']===$advisor))),'slots'=>array_values(array_filter(array_slice($slots,0,1500),$inside)),'blocks'=>array_values(array_filter(array_slice($blocks,0,1500),$inside)),'hours'=>array_values(array_filter($hours,fn($r)=>(int)$r['weekday']===(int)$d->format('N')))];
+            $days[]=['date'=>$d,'sessions'=>array_values(array_filter($sessions,fn($r)=>$r['date']===$d->format('Y-m-d')&&(!$advisor||$r['host_id']===$advisor))),'slots'=>array_values(array_filter(array_slice($slots,0,$limit),$inside)),'blocks'=>array_values(array_filter(array_slice($blocks,0,$limit),$inside)),'hours'=>array_values(array_filter($hours,fn($r)=>(int)$r['weekday']===(int)$d->format('N')))];
         }
-        return ['monday'=>$monday,'end'=>$end,'advisor'=>$advisor,'days'=>$days,'truncated'=>count($slots)>1500||count($blocks)>1500];
+        return ['monday'=>$monday,'end'=>$end,'advisor'=>$advisor,'days'=>$days,'truncated'=>count($slots)>$limit||count($blocks)>$limit];
     }
     public function render(string $date='',int $advisor=0):string {
         $s=$this->s;$w=$this->week($date,$advisor);
@@ -49,7 +60,7 @@ final class CalendarWorkspace {
         $m=$w['monday'];$selected=$w['advisor'];$dayNames=['Mo','Di','Mi','Do','Fr','Sa','So'];
         $options=$s->role('administrator')?[0=>'Alle Gastgeber']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
         $url=static fn(\DateTimeImmutable $d)=>'?page=calendar&amp;week='.$d->format('Y-m-d').'&amp;advisor_filter='.$selected;
-        $h='<div class="calendar-toolbar"><a class="button" href="?page=sessions">Monatskalender</a><a class="button" href="'.$url($m->modify('-7 days')).'">← Vorwoche</a><a class="button" href="?page=calendar&amp;week='.(new \DateTimeImmutable('today',$m->getTimezone()))->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Heute</a><a class="button" href="'.$url($m->modify('+7 days')).'">Folgewoche →</a><strong>KW '.V::e($m->format('W / o')).' · '.V::e($m->format('d.m.').'–'.$w['end']->modify('-1 day')->format('d.m.Y')).'</strong></div>';
+        $h='<div class="calendar-toolbar"><a class="button" href="?page=calendar&amp;month='.$m->format('Y-m').'&amp;advisor_filter='.$selected.'">Monatskalender</a><a class="button" href="'.$url($m->modify('-7 days')).'">← Vorwoche</a><a class="button" href="?page=calendar&amp;week='.(new \DateTimeImmutable('today',$m->getTimezone()))->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Heute</a><a class="button" href="'.$url($m->modify('+7 days')).'">Folgewoche →</a><strong>KW '.V::e($m->format('W / o')).' · '.V::e($m->format('d.m.').'–'.$w['end']->modify('-1 day')->format('d.m.Y')).'</strong></div>';
         $h.='<form method="get" class="form calendar-week-filter"><input type="hidden" name="page" value="calendar">'.V::field('week','Datum in der Woche',$m->format('Y-m-d'),'date').V::select('advisor_filter','Berater',$options,$selected).'<button>Zeigen</button></form>';
         if($w['truncated'])$h.='<p class="notice error">Zu viele Einträge. Bitte einen einzelnen Berater auswählen.</p>';
         $h.='<p class="muted">Lokale Zeitzone: '.V::e($s->organization()['timezone']).' · Arbeitszeit, lokale Termine und Sperren. Externe Live-Verfügbarkeit wird bei der Buchung geprüft, nicht in dieser Wochenübersicht dargestellt.</p><div class="calendar-week">';
@@ -63,6 +74,59 @@ final class CalendarWorkspace {
             $h.='</section>';
         }
         return V::panel('Wochenkalender',$h.'</div>');
+    }
+    public function renderMonth(string $month='',int $advisor=0,bool $outlook=false):string {
+        $s=$this->s;$w=$this->month($month,$advisor);$m=$w['month'];$selected=$w['advisor'];
+        $today=new \DateTimeImmutable('today',$m->getTimezone());$todayStr=$today->format('Y-m-d');
+        $monthNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+        $name=$monthNames[(int)$m->format('n')-1].' '.$m->format('Y');
+        $options=$s->role('administrator')?[0=>'Alle Berater']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
+        $url=static fn(\DateTimeImmutable $d)=>'?page=calendar&amp;month='.$d->format('Y-m').'&amp;advisor_filter='.$selected;
+        $actions='<a class="button" aria-label="Vorheriger Monat" href="'.$url($m->modify('-1 month')).'">‹</a><a class="button" href="'.$url($today).'">Heute</a><a class="button" aria-label="Nächster Monat" href="'.$url($m->modify('+1 month')).'">›</a>';
+        $info='Outlook · keine Live-Abfrage';
+        $external=[];
+        if($outlook){
+            if(!$selected||!$s->enabled('integrations')||!$s->graph||$s->graph->configurationError()||!$s->graph->mapped($selected))$info='Outlook · kein prüfbarer Zugang für den ausgewählten Berater';
+            else {
+                try{
+                    // The grid spans six weeks; Graph allows at most 31 days per request.
+                    $split=$w['monday']->modify('+21 days');
+                    $busy=array_merge($s->graph->busyIntervals($selected,$w['monday'],$split),$s->graph->busyIntervals($selected,$split,$w['end']));
+                    // Meetings crossing the split can be present in both responses.
+                    foreach($busy as [$a,$b])$external[$a->getTimestamp().':'.$b->getTimestamp()]=[$a,$b];
+                    $info='Outlook · Belegung abgerufen';
+                }catch(\Throwable){$external=[];$info='Outlook · Belegung konnte nicht abgerufen werden';}
+            }
+        }
+        $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3><span class="muted">'.V::e($info).'</span></div><form method="get" class="form unified-month-filter"><input type="hidden" name="page" value="calendar">'.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
+        $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions"><a class="button" href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Wochenansicht</a>';
+        $h.='<a class="button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
+        if($selected&&$s->enabled('integrations')&&$s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($selected))$h.='<a class="button" href="'.$url($m).'&amp;outlook=1">Outlook-Belegung laden</a>';
+        $h.='</div></div>';
+        if($w['truncated'])$h.='<p class="notice error">Zu viele Einträge. Bitte einen einzelnen Berater auswählen.</p>';
+        $h.='<div class="unified-month-scroll"><div class="unified-month-grid">';
+        foreach(['Mo','Di','Mi','Do','Fr','Sa','So'] as $label)$h.='<strong class="unified-month-weekday">'.$label.'</strong>';
+        $localTime=static fn(string $utc)=>PortalStore::fromUtc($utc)->setTimezone($m->getTimezone())->format('H:i');
+        foreach($w['days'] as $day){
+            $d=$day['date'];$date=$d->format('Y-m-d');$next=$d->modify('+1 day');
+            $h.='<section class="unified-month-cell'.($d->format('Y-m')!==$m->format('Y-m')?' other-month':'').($date===$todayStr?' today':'').'" aria-label="'.V::e($d->format('d.m.Y')).'"><strong class="unified-month-day">'.$d->format('j').'</strong>';
+            $entries=[];
+            foreach($day['sessions'] as $e)$entries[]=['time'=>$e['start'],'html'=>'<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'"><small>'.V::e($e['start'].'–'.$e['end']).'</small><strong>'.V::e($e['name']).'</strong><small>'.V::e($e['host']).' · '.V::e($e['status']).'</small></a>'];
+            foreach($day['slots'] as $r){
+                $start=$localTime($r['starts_at']);$end=$localTime($r['ends_at']);
+                $link=$s->enabled('appointments');
+                $entries[]=['time'=>$start,'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<small>'.V::e($start.'–'.$end).'</small><strong>'.V::e($r['type_name']).'</strong><small>'.V::e($r['advisor']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').'</small>'.V::badge($r['status']).($link?'</a>':'</div>')];
+            }
+            foreach($day['blocks'] as $r)$entries[]=['time'=>$localTime($r['starts_at']),'html'=>'<div class="calendar-event status-block"><strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong><small>'.V::e($r['advisor']).'</small></div>'];
+            foreach($external as [$a,$b])if($a<$next&&$b>$d){
+                $start=max($a,$d)->setTimezone($m->getTimezone())->format('H:i');$end=min($b,$next)==$next?'24:00':$b->setTimezone($m->getTimezone())->format('H:i');
+                $entries[]=['time'=>$start,'html'=>'<div class="calendar-event status-outlook"><small>'.V::e($start.'–'.$end).'</small><strong>Belegt (Outlook)</strong></div>'];
+            }
+            usort($entries,static fn($a,$b)=>strcmp($a['time'],$b['time']));
+            foreach($entries as $e)$h.=$e['html'];
+            $h.='</section>';
+        }
+        return V::panel('Monatskalender',$h.'</div></div>',$actions);
     }
     public function export(int $slot):string {
         $s=$this->s;$s->requireModule('appointments');$s->requireRole('administrator','advisor');

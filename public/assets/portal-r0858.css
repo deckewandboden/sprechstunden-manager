@@ -664,3 +664,36 @@ html[data-portal-palette] .workspace .plan-topic-picker>summary span{overflow:hi
 html[data-portal-palette] .workspace .plan-topic-picker .plan-topic-list{display:grid;gap:4px;margin:6px 0 0;max-height:160px;overflow:auto;align-items:stretch}
 html[data-portal-palette] .workspace .plan-topic-picker .plan-topic-list label.check{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-height:32px;padding:6px 8px;font-weight:400;text-align:start}
 html[data-portal-palette] .workspace .plan-topic-picker .plan-topic-list input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;flex:none}
+
+/* R08.61 common month grid, linked to live records instead of duplicate tables. */
+html[data-portal-palette] .app-shell .workspace .unified-month-toolbar{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:4px 0 16px}
+html[data-portal-palette] .app-shell .workspace .unified-month-toolbar h3{margin:0 0 5px;font-size:17px}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter{display:grid;grid-template-columns:minmax(135px,160px) minmax(190px,240px) auto;align-items:end;gap:8px;margin:0;width:auto}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>label{margin:0;min-width:0}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>button{width:auto;grid-column:auto;justify-self:end;min-height:40px}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter :is(input[type=month],select){min-height:40px;height:40px;width:100%}
+html[data-portal-palette] .app-shell .workspace .unified-month-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px}
+html[data-portal-palette] .app-shell .workspace .unified-month-legend{display:flex;gap:12px 20px;flex-wrap:wrap;font-size:12px}
+.unified-month-legend span{display:inline-flex;align-items:center;gap:6px}
+.unified-month-legend span:before{content:"";width:10px;height:10px;border-radius:3px;background:var(--month-event)}
+.legend-outlook,.unified-month-grid .status-outlook{--month-event:#62758e}
+.legend-session,.unified-month-grid .status-session{--month-event:var(--ref-primary,#1769d2)}
+.legend-booking,.unified-month-grid .calendar-event{--month-event:#187c4a}
+.legend-block,.unified-month-grid .status-block{--month-event:#a27a2b}
+.unified-month-grid .status-session{--month-event:var(--ref-primary,#1769d2)}
+.unified-month-grid .status-outlook{--month-event:#62758e}
+.unified-month-grid .status-cancelled{--month-event:#a63039}
+html[data-portal-palette] .app-shell .workspace .unified-month-scroll{overflow:auto;max-width:100%;border:1px solid var(--ref-line);border-radius:7px}
+html[data-portal-palette] .app-shell .workspace .unified-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-width:735px;background:var(--ref-surface)}
+html[data-portal-palette] .app-shell .workspace .unified-month-weekday{padding:8px;text-align:center;background:color-mix(in srgb,var(--background) 60%,var(--ref-surface));border-right:1px solid var(--ref-line);border-bottom:1px solid var(--ref-line);font-size:12px}
+html[data-portal-palette] .app-shell .workspace .unified-month-cell{min-width:0;min-height:110px;padding:8px;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere;border-right:1px solid var(--ref-line);border-bottom:1px solid var(--ref-line);font-size:12px}
+html[data-portal-palette] .app-shell .workspace .unified-month-cell:nth-child(7n),html[data-portal-palette] .app-shell .workspace .unified-month-weekday:nth-child(7n){border-right:0}
+html[data-portal-palette] .app-shell .workspace .unified-month-cell:nth-last-child(-n+7){border-bottom:0}
+html[data-portal-palette] .app-shell .workspace .unified-month-cell.other-month{background:color-mix(in srgb,var(--background) 65%,var(--ref-surface));color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .workspace .unified-month-cell.today>.unified-month-day{color:var(--ref-primary)}
+html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event{display:flex;flex-direction:column;gap:2px;min-width:0;padding:5px 6px;margin:0;border:1px solid var(--ref-line);border-left:3px solid var(--month-event);border-radius:5px;background:color-mix(in srgb,var(--background) 65%,var(--ref-surface));color:var(--ref-heading);text-align:left;text-decoration:none;line-height:1.35;white-space:normal;overflow-wrap:anywhere;font-size:12px}
+html[data-portal-palette] .app-shell .workspace .unified-month-grid a.calendar-event:hover{outline:1px solid var(--month-event)}
+html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event small{font-size:11px;color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event .badge{align-self:flex-start;max-width:100%;white-space:normal}
+@media(max-width:850px){html[data-portal-palette] .app-shell .workspace .unified-month-filter{width:100%;grid-template-columns:1fr 1fr auto}html[data-portal-palette] .app-shell .workspace .unified-month-controls .inline-actions{flex-wrap:wrap}}
+@media(max-width:520px){html[data-portal-palette] .app-shell .workspace .unified-month-filter{grid-template-columns:1fr}html[data-portal-palette] .app-shell .workspace .unified-month-filter>button{width:100%}}

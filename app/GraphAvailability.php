@@ -163,6 +163,13 @@ final class GraphAvailability {
         $response=($this->transport)('https://graph.microsoft.com/v1.0/users/'.rawurlencode($user).'/calendar/getSchedule',['Authorization: Bearer '.$this->accessToken(),'Content-Type: application/json','Prefer: outlook.timezone="UTC"'],json_encode(['schedules'=>[$mailbox],'startTime'=>$format($start),'endTime'=>$format($end),'availabilityViewInterval'=>5],JSON_THROW_ON_ERROR));
         $this->cache[$advisor]=[$start,$end,self::parse($response,$mailbox)];
     }
+    /** Explicit read-only calendar overlay. No subjects or locations are returned or persisted. */
+    public function busyIntervals(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):array {
+        if($this->configurationError||!$this->mapped($advisor))throw new GraphConnectionError('Kein prüfbarer Microsoft-Graph-Zugang.');
+        if($this->aggregate)return $this->delegates[$advisor]->busyIntervals($advisor,$start,$end);
+        $this->warm($advisor,$start,$end);
+        return $this->cache[$advisor][2]??throw new GraphConnectionError('Microsoft-Kalender nicht verfügbar.');
+    }
     /** GET-only artifact retrieval. Fixed Graph origin, bounded pagination, no token in URLs. */
     private function graphCollection(string $url):array {
         $items=[];$path=parse_url($url,PHP_URL_PATH);$visited=[];

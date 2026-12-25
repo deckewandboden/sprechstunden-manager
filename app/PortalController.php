@@ -125,7 +125,7 @@ final class PortalController {
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.$newLabels[$p].'</a>';
         if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions.='<a class="button" href="?export=contacts">CSV exportieren</a>';
         if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'||ctype_digit((string)$filters['edit'])))$headingActions=$s->enabled('contacts')?'<a class="button primary-action" href="?page=bookings&amp;edit=plan">+ Termin buchen</a>':'<a class="button primary-action" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a>';
-        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
+        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action" href="?page=sessions&amp;edit=new">+ Sprechstunde planen</a>':'');
         if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){
             $headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit anlegen')).'</a>';
             if($p==='organization_calendar')$headingActions.='<a class="button" href="?page='.$p.'&amp;edit=import">Feiertage importieren</a>';
@@ -382,11 +382,15 @@ final class PortalController {
         if($edit==='hours')return $this->calendarRecords($s->role('administrator')?'hours':'my_hours',['edit'=>'new']);
         if($edit==='block')return $this->calendarRecords($s->role('administrator')?'absences':'my_absences',['edit'=>'new']);
         if($edit==='holidays'){$this->guard('organization_calendar');return $this->calendarRecords('organization_calendar',['edit'=>'import']);}
-        $date=$filters['week']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
-        $view=(new CalendarWorkspace($s))->render($date,$filter==='0'?0:PortalStore::positive($filter));
+        $date=$filters['week']??'';$month=$filters['month']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($month)||!is_string($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
+        $advisor=$filter==='0'?0:PortalStore::positive($filter);
+        $workspace=new CalendarWorkspace($s);
+        $weekly=$date!=='';
+        $view=$weekly?$workspace->render($date,$advisor):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1');
         if(isset($filters['slot_edit'])){
-            $id=PortalStore::positive($filters['slot_edit']);$back='?page=calendar&week='.rawurlencode($date).'&advisor_filter='.rawurlencode($filter);
-            $view.=$this->bookingDialog($id,$back,['return_booking_calendar'=>'1','return_week'=>$date,'return_advisor'=>$filter]);
+            $id=PortalStore::positive($filters['slot_edit']);
+            $back='?page=calendar&'.($weekly?'week='.rawurlencode($date):'month='.rawurlencode($month)).'&advisor_filter='.rawurlencode($filter);
+            $view.=$this->bookingDialog($id,$back,['return_booking_calendar'=>'1','return_week'=>$date,'return_month'=>$month,'return_advisor'=>$filter]);
         }
         return $view;
     }

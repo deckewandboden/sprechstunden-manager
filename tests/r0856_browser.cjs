@@ -199,9 +199,10 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.match(await record.innerText(),/Terminerinnerung \(Berater\)/);
  const editUrl=new URL(page.url()),id=editUrl.searchParams.get('edit');
  await record.getByRole('link',{name:'Schließen',exact:true}).last().click();
- await page.goto(base+'?page=calendar&week='+f.date+'&advisor_filter='+f.admin);
+ await page.goto(base+'?page=calendar&month='+f.date.slice(0,7)+'&advisor_filter='+f.admin);
+ assert.equal(await page.locator('.unified-month-cell').count(),42);
  await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();record=page.locator('#booking-record-dialog[open]');await record.waitFor();
- assert.match(page.url(),/page=calendar/);
+ assert.match(page.url(),/page=calendar/);assert.equal(new URL(page.url()).searchParams.get('month'),f.date.slice(0,7));
  await record.locator('form:has(input[name=action][value=slot_cancel]) input[name=reason]').fill('CI cancellation');
  await record.locator('form:has(input[name=action][value=slot_cancel]) button.danger').click();
  await page.locator('.record-confirm-dialog .danger').click();
@@ -220,6 +221,10 @@ await check('Landingpage content/design reference tabs and copy control; calenda
  await tabs.getByRole('link',{name:'Inhalte',exact:true}).click();
  await page.locator('#landing-edit').waitFor();
  await page.goto(base+'?page=calendar');
+ assert.equal(await page.locator('.unified-month-cell').count(),42);
+ const monthly=page.locator('.unified-month-filter');const monthFields=await monthly.locator('select,input[type=month],button').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().bottom));
+ assert(monthFields.length===3&&Math.max(...monthFields)-Math.min(...monthFields)<=3,'month calendar filter alignment');
+ await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
  const filter=page.locator('.calendar-week-filter');
  const fields=await filter.locator('select,.r52-date-display,button:has-text("Zeigen")').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().bottom));
  assert(fields.length>=2&&Math.max(...fields)-Math.min(...fields)<=3,'calendar filter baseline');

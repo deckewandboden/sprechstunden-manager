@@ -23,6 +23,10 @@ ck(!$g->free(2,$when('12:05:00'),$when('12:20:00')),'tentative denied');
 ck(!$g->free(2,$when('13:05:00'),$when('13:20:00')),'unknown denied');
 ck(count($requests)===2,'read cache scoped to request');
 ck(count(G::parse($response,$mail))===3,'only blocked intervals retained');
+$overlay=$g->busyIntervals(2,$when('09:00:00'),$when('14:00:00'));
+ck(count($overlay)===3&&count($overlay[0])===2&&$overlay[0][0] instanceof DateTimeImmutable&&$overlay[0][1] instanceof DateTimeImmutable&&!str_contains(json_encode($overlay),'PRIVATE'),'calendar overlay returns only busy intervals, no subjects or locations');
+try{$g->busyIntervals(3,$when('09:00:00'),$when('14:00:00'));throw new LogicException('unmapped overlay allowed');}catch(RuntimeException){ck(true,'calendar overlay requires mapped advisor');}
+
 $bad=new G($config,fn()=>throw new RuntimeException('fixture outage'));
 ck(!$bad->free(2,$when('10:00:00'),$when('10:30:00')),'transport failure blocks');
 ck(G::forPortal([])===null,'portal disconnected by default');
