@@ -281,3 +281,23 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-scroll{
 html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row{
  position:relative;
 }
+
+/* Measured original worktime controls (R08.74bd component artifact):
+ * desktop field height 36px, mobile 44px, native 13px-wide checkboxes,
+ * disabled input opacity .6 within the faded row. Preserve accessible labels. */
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row{
+ line-height:normal;background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day{gap:5px}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day input[type=checkbox]{
+ appearance:auto;-webkit-appearance:auto;display:inline-block;width:13px;min-width:13px;max-width:13px;height:44px;min-height:44px;max-height:44px;flex:0 0 13px;
+ border:initial;border-radius:0;background:initial;box-shadow:none;accent-color:var(--primary);
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day input[type=checkbox]::after{content:none}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){padding-block:0;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row:has(.organization-hours-day input:not(:checked)) input:not([type=checkbox]){opacity:.6}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){height:44px;min-height:44px}
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palette{font-weight:400}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-swatches{display:flex!important;grid-template-columns:none;gap:normal}
