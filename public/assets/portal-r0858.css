@@ -133,24 +133,35 @@ html[data-portal-palette] .workspace .record-context-actions :is(button,a.button
 html[data-portal-palette] .workspace #profile-design .theme-fields{margin-top:10px;}
 html[data-portal-palette] .workspace #profile-design .theme-field-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:12px 16px;}
 html[data-portal-palette] .workspace .theme-studio .theme-actions:first-child{margin:0 0 10px;}
-.record-confirm-dialog{box-sizing:border-box;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 70px #0005;width:min(660px,calc(100vw - 32px));max-width:90vw;max-height:calc(100dvh - 32px);overflow:auto;padding:0;line-height:normal;}
+.record-confirm-dialog{box-sizing:border-box;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 70px #0005;width:min(660px,calc(100vw - 32px));max-width:calc(90vw + 1px);max-height:calc(100dvh - 32px);overflow:auto;padding:0;line-height:normal;font-size:var(--portal-base-size,13px);}
 .record-confirm-dialog::backdrop{background:#07111f99;}
-.record-confirm-dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 21px;min-height:72px;box-sizing:border-box;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1;}
+/* R08.61 same-data measurement: 73px header, 20px body, 14px
+   structured-copy gap and 18px action separation. The original source
+   changes to 16px controls at small viewports. */
+.record-confirm-dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 21px;min-height:73px;box-sizing:border-box;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1;}
 .record-confirm-dialog h2{flex:1;min-width:0;margin:0;font-size:15px;line-height:normal;color:var(--tp-heading,var(--text));}
-.record-confirm-dialog .confirm-close{display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:36px;padding:0;background:var(--panel);color:var(--link);border:1px solid var(--line);}
+.record-confirm-dialog .confirm-close{display:inline-flex;align-items:center;justify-content:center;min-width:0;width:auto;height:36px;min-height:36px;padding:7px 14px;font-size:inherit;font-weight:600;line-height:1.15;border-radius:8px;background:var(--panel);color:var(--link);border:1px solid color-mix(in srgb,var(--link) 42%,var(--panel));}
 .record-confirm-dialog .record-confirm-body{padding:20px;}
-.record-confirm-dialog p{padding:12px 0;margin:0 0 16px;font-size:var(--portal-base-size,13px);line-height:1.55;overflow-wrap:anywhere;}
+.record-confirm-dialog .record-confirm-copy{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;}
+.record-confirm-dialog p{padding:0;margin:1em 0;font-size:inherit;line-height:normal;overflow-wrap:anywhere;}
 .record-confirm-dialog p[hidden]{display:none;}
-.record-confirm-dialog footer{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:12px 0 4px;border-top:1px solid var(--line);margin:0;position:sticky;bottom:0;background:var(--panel);}
-.record-confirm-dialog footer button{width:auto;min-width:0;min-height:36px;height:auto;margin:0;padding:8px 14px;}
-.record-confirm-dialog button.danger{background:var(--tp-button-primary-bg,var(--primary));color:var(--tp-button-primary-text,var(--primary-ink));border-color:var(--tp-button-primary-bg,var(--primary));}
+.record-confirm-dialog footer{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:12px 0 4px;border-top:1px solid var(--line);margin:18px 0 0;position:sticky;bottom:0;background:var(--panel);color:inherit;}
+.record-confirm-dialog footer button{width:auto;min-width:0;min-height:36px;height:36px;margin:0;padding:7px 14px;font-size:inherit;line-height:1.15;font-weight:600;border-radius:8px;}
+.record-confirm-dialog button.danger{background:var(--tp-button-primary-bg,var(--primary));color:var(--tp-button-primary-text,var(--primary-ink));border:0;}
 .record-confirm-dialog button.danger:hover{filter:brightness(.92);}
-.record-confirm-dialog.is-destructive button.danger{background:#b42318;color:#fff;border-color:#b42318;}
-.record-confirm-dialog.is-destructive button.danger:hover{background:#921a12;color:#fff;border-color:#921a12;filter:none;}
+.record-confirm-dialog.is-destructive button.danger{background:#b42318;color:#fff;}
+.record-confirm-dialog.is-destructive button.danger:hover{background:#921a12;color:#fff;filter:none;}
 .record-confirm-dialog button.cancel{background:var(--panel);color:#b42318;border-color:#b42318;}
 html[data-theme=dark] .record-confirm-dialog button.cancel{color:#ffb4ad;border-color:#ffb4ad;}
 .record-confirm-dialog .record-confirm-name{font-weight:700;}
-@media(max-width:520px){.record-confirm-dialog header{flex-wrap:wrap;gap:8px;}.record-confirm-dialog header h2{flex-basis:100%;}.record-confirm-dialog header .confirm-close{margin-left:auto;}.record-confirm-dialog footer button{flex:1 1 auto;}}
+@media(max-width:850px){
+ .record-confirm-dialog{font-size:16px;}
+ .record-confirm-dialog header{flex-wrap:wrap;justify-content:flex-start;gap:12px;}
+ .record-confirm-dialog header h2{flex-basis:100%;}
+ .record-confirm-dialog header .confirm-close{margin:0;padding:0 16px;height:36px;font-size:16px;line-height:normal;border-radius:9px;}
+ .record-confirm-dialog footer button{flex:1 1 auto;padding:0 16px;font-size:16px;line-height:normal;border-radius:9px;}
+ .record-confirm-dialog footer button.danger{height:42px;padding-inline:17px;}
+}
 @media(max-width:850px){
  html[data-portal-palette] .workspace .panel .form:not(.report-filter):not(.image-upload-form):not(.configuration-file-row):not(.r52-inline-actions *):not(.inline-actions *):not(.record-context-actions *):not(dialog *),
  html[data-portal-palette] .workspace #profile-design .theme-field-grid,

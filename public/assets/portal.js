@@ -85,7 +85,7 @@ const confirmationRecords={type_delete:['Sprechstundentyp löschen','Verknüpfte
 function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',action=''){
  const dialog=document.createElement('dialog');dialog.className='record-confirm-dialog';dialog.setAttribute('aria-labelledby','record-confirm-title');dialog.setAttribute('aria-describedby','record-confirm-message');
  const info=confirmationRecords[action];
- dialog.innerHTML='<header><h2 id="record-confirm-title"></h2><button class="confirm-close" type="button" aria-label="Schließen">×</button></header><div class="record-confirm-body"><p class="record-confirm-name"></p><p id="record-confirm-message"></p><footer><button type="button" class="cancel">Abbrechen</button><button type="button" class="danger"></button></footer></div>';
+ dialog.innerHTML='<header><h2 id="record-confirm-title"></h2><button class="confirm-close" type="button" aria-label="Schließen">×</button></header><div class="record-confirm-body"><div class="record-confirm-copy"><p class="record-confirm-name"></p><p id="record-confirm-message"></p></div><footer><button type="button" class="cancel">Abbrechen</button><button type="button" class="danger"></button></footer></div>';
  dialog.querySelector('h2').textContent=info?.[0]||'Sicherheitsabfrage';
  const name=dialog.querySelector('.record-confirm-name');name.textContent=record;name.hidden=!record;
  dialog.querySelector('#record-confirm-message').textContent=info?.[1]&&message==='Wirklich löschen?'?info[1]:message;

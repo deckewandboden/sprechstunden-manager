@@ -643,6 +643,9 @@ await check('Every management entry is a table, dedicated editors and actual typ
   assert(await page.locator('.record-confirm-dialog.is-destructive').isVisible());
   assert.equal(await page.locator('.record-confirm-dialog .danger').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(180, 35, 24)','master destructive confirmation color');
   assert.equal(await page.locator('.record-confirm-dialog .record-confirm-name').evaluate(e=>getComputedStyle(e).fontWeight),'700','record name visibly distinguished');
+  assert.equal(await page.locator('.record-confirm-dialog header').evaluate(e=>getComputedStyle(e).padding),'18px 21px','master header padding');
+  assert.equal(await page.locator('.record-confirm-copy').evaluate(e=>getComputedStyle(e).gap),'14px','master record/message gap');
+  assert.equal(await page.locator('.record-confirm-dialog footer').evaluate(e=>getComputedStyle(e).marginTop),'18px','master action separation');
   await page.locator('.record-confirm-dialog .confirm-close').click();assert(await changed.isVisible());
   assert(await changed.getByRole('button',{name:'Löschen',exact:true}).evaluate(e=>e===document.activeElement));
   await changed.getByRole('button',{name:'Löschen',exact:true}).click();
