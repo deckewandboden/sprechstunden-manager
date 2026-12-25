@@ -635,6 +635,9 @@ await check('Independent landing creation in designer',async()=>{
 });
 await check('Landingpage designer sections and original reset safety dialog',async()=>{
  await page.goto(base+'?page=theme&theme_type='+f.published);
+ assert.equal(await page.locator('.sidebar a[aria-current=page][href="?page=landing"]').count(),1,'landingpages remains selected in design editor');
+ const inherit=page.locator('form:has(input[name=action][value=theme_inherit]) button[data-confirm]');assert.equal(await inherit.evaluate(e=>e.classList.contains('secondary-button')&&!e.classList.contains('danger')),true);
+ await inherit.click();await page.locator('.record-confirm-dialog').getByRole('button',{name:'Abbrechen'}).click();assert.equal(await page.locator('.record-confirm-dialog').count(),0,'inherit cancels without applying anything');
  const form=page.locator('#theme-editor');
  assert.deepEqual(await form.locator('.theme-element-section>h3').allTextContents(),['Seite','Header','Hauptbereich','Fragen & Nachrichten','Footer']);
  await form.locator('.theme-element-section').first().locator('summary').first().click();

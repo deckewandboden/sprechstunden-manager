@@ -169,3 +169,6 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 
 ### R08.74ar – Persönlicher Bereich nach Designmaster
 - Originale Profilbild-/Namenskomposition (320-px-Bildspalte, Identität rechts, mobil einspaltig), ohne verschachtelte Formulare oder Änderung der Upload-/Speicherlogik; öffentliche Profilangaben und öffentlicher Avatar bilden einen getrennten Bereich. Eigenes Arbeitsprofil mit eindeutigen Links zu Arbeitszeit und Abwesenheit. Darstellungseinstellungen bleiben entsprechend expliziter NewsRadar-Referenz separat erreichbar.
+
+### R08.74as – Landingpage-Designer und Original-Komponenten
+- Aktiver Menüpunkt bleibt Landingpages auch beim Designeditor. Organisationsdesign übernehmen ist wie im Original eine neutrale Aktion, weiterhin mit eigener Sicherheitsabfrage; Löschaktionen bleiben rot. Originale Accordion-/Layout-Klassen eingebaut, Abstände und Überschriftfarben an Master übernommen.

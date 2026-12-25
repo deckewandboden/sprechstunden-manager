@@ -19,10 +19,10 @@ final class PortalView {
         return $h.'</select></label>';
     }
     public static function options(array $rows,string $label='name'):array{return array_column($rows,$label,'id');}
-    public static function form(string $action,string $fields,string $button='Speichern',array $hidden=[],bool $danger=false,string $confirmation=''):string {
+    public static function form(string $action,string $fields,string $button='Speichern',array $hidden=[],bool $danger=false,string $confirmation='',?string $buttonStyle=null):string {
         $h='<form method="post" class="form"><input type="hidden" name="csrf" value="'.self::e(Security::csrf()).'"><input type="hidden" name="action" value="'.self::e($action).'">';
         foreach($hidden as $k=>$v)$h.='<input type="hidden" name="'.self::e($k).'" value="'.self::e($v).'">';
-        return $h.$fields.'<div class="actions"><button class="'.($danger?'danger':'save').'"'.($danger?' data-confirm="'.self::e($confirmation!==''?$confirmation:($button==='Löschen'?'Wirklich löschen?':$button.' – wirklich ausführen?')).'"':'').'>'.self::e($button).'</button>'.($fields!==''&&!$danger?'<button type="reset" class="cancel">Abbrechen</button>':'').'</div></form>';
+        return $h.$fields.'<div class="actions"><button class="'.self::e($buttonStyle??($danger?'danger':'save')).'"'.(($danger||$confirmation!=='')?' data-confirm="'.self::e($confirmation!==''?$confirmation:($button==='Löschen'?'Wirklich löschen?':$button.' – wirklich ausführen?')).'"':'').'>'.self::e($button).'</button>'.($fields!==''&&!$danger?'<button type="reset" class="cancel">Abbrechen</button>':'').'</div></form>';
     }
     public static function editorForm(string $page,string $action,string $fields,string $button='Speichern',array $hidden=[]):string {
         return str_replace('<button type="reset" class="cancel">Abbrechen</button>','<a class="button cancel" href="?page='.self::e($page).'">Abbrechen</a>',self::form($action,$fields,$button,$hidden));
@@ -54,6 +54,8 @@ final class PortalView {
         return '<a class="nav-item'.($key===$active?' active':'').($child?' dn-nav-child':'').'"'.($key===$active?' aria-current="page"':'').' href="?page='.self::e($key).($key==='account'?'&amp;section=profile':'').'"><span class="nav-icon" aria-hidden="true">'.($icons[$key]??'·').'</span><span>'.self::e($label).'</span></a>';
     }
     private static function sidebarNavigation(array $nav,string $active):string {
+        // Landingpage design is an editor of the selected landingpage, not an independent navigation destination.
+        if($active==='theme')$active='landing';
         $items=[];foreach($nav as $group)$items+=$group;
         if(isset($items['organization']))unset($items['my_hours'],$items['my_absences']);
         $h='';$emit=static function(string $k)use(&$items,$active):string{if(!isset($items[$k]))return '';$v=self::navItem($k,$items[$k],$active);unset($items[$k]);return $v;};

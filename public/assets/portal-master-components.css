@@ -37,3 +37,11 @@ html[data-portal-palette] .app-shell .workspace .master-profile-identity{min-wid
 html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form>label{grid-column:1/-1}
 @media(max-width:850px){html[data-portal-palette] .app-shell .workspace .master-profile-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Original theme editor: actions are neutral outline actions; resetting a
+ * draft still requires the separate confirmation dialog. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.dn-theme-layout)>.theme-designer-bar{padding-top:18px}
+html[data-portal-palette] .app-shell .workspace .dn-element-section{display:grid;gap:6px;min-width:0}
+html[data-portal-palette] .app-shell .workspace .dn-element-section h3{margin:0 0 3px!important;font-size:12px!important;font-weight:650;color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .workspace .dn-element-accordion summary{min-height:39px!important;padding:10px 12px!important}
+html[data-portal-palette] .app-shell .workspace .dn-element-accordion{margin-bottom:7px!important}
