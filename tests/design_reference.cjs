@@ -206,6 +206,32 @@ function pixelDifference(reference,actual){
      componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix});
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
  }
+ // The mandated table-first portal design overview cannot be equated to
+ // the old single-screen editor. Keep the full-page comparison, and compare
+ // the original palette and worktime components on their real editor routes.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+   for(const c of [
+     {name:'portal-palette-preset',route:'branding',actual:'portal_design&edit=active',sourceSel:'.approval-preset[data-preset="netstyle"]',targetSel:'.branding-preset-card',label:/^netstyle blau$/i},
+     {name:'worktime-active-row',route:'hours',actual:'hours',sourceSel:'.dn-worktime-table .worktime-row:not(.worktime-row--head)',targetSel:'.organization-hours-grid .organization-hours-row',label:/Montag/},
+     {name:'worktime-inactive-row',route:'hours',actual:'hours',sourceSel:'.dn-worktime-table .worktime-row:not(.worktime-row--head)',targetSel:'.organization-hours-grid .organization-hours-row',label:/Samstag/}
+   ]){
+     const title=c.name+'-'+w;
+     try{
+       await ref.goto('file://'+file+'#'+c.route);await ref.reload();
+       await ref.evaluate(()=>{readRoute();render();});
+       await actual.goto(base+'?page='+c.actual);
+       const original=ref.locator(c.sourceSel).filter({hasText:c.label}).first(),production=actual.locator(c.targetSel).filter({hasText:c.label}).first();
+       await Promise.all([original.waitFor({timeout:5000}),production.waitFor({timeout:5000})]);
+       const state=e=>({text:e.textContent.replace(/\s+/g,' ').trim(),fields:[...e.querySelectorAll('input,select')].map(i=>({type:i.type,value:i.value,checked:i.checked,disabled:i.disabled})),width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height});
+       const source=await original.evaluate(state),target=await production.evaluate(state);
+       const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
+       const pix=pixelDifference(refShot,actualShot);
+       componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'&&JSON.stringify(source.fields)===JSON.stringify(target.fields)?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,source,target});
+       if(c.route==='branding')await actual.screenshot({path:out+'/portal-design-editor-'+w+'-actual.png',animations:'disabled',fullPage:true});
+     }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
+   }
+ }
  // The new privacy screen and newer functionality do not have a historical counterpart.
  await actual.setViewportSize({width:1920,height:1080});await actual.goto(base+'?page=privacy');await actual.screenshot({path:out+'/privacy-new-no-reference.png'});
  const p=actual.locator('form:has(input[name=action][value=privacy_save])');
