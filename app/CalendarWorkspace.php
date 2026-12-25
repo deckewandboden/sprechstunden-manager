@@ -60,7 +60,7 @@ final class CalendarWorkspace {
         $m=$w['monday'];$selected=$w['advisor'];$dayNames=['Mo','Di','Mi','Do','Fr','Sa','So'];
         $options=$s->role('administrator')?[0=>'Alle Gastgeber']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
         $url=static fn(\DateTimeImmutable $d)=>'?page=calendar&amp;week='.$d->format('Y-m-d').'&amp;advisor_filter='.$selected;
-        $h='<div class="calendar-toolbar"><a class="button" href="?page=calendar&amp;month='.$m->format('Y-m').'&amp;advisor_filter='.$selected.'">Monatskalender</a><a class="button" href="'.$url($m->modify('-7 days')).'">← Vorwoche</a><a class="button" href="?page=calendar&amp;week='.(new \DateTimeImmutable('today',$m->getTimezone()))->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Heute</a><a class="button" href="'.$url($m->modify('+7 days')).'">Folgewoche →</a><strong>KW '.V::e($m->format('W / o')).' · '.V::e($m->format('d.m.').'–'.$w['end']->modify('-1 day')->format('d.m.Y')).'</strong></div>';
+        $h='<div class="calendar-toolbar"><a class="button" href="?page=calendar&amp;month='.$m->format('Y-m').'&amp;advisor_filter='.$selected.'">Monatskalender</a><a class="button" href="'.$url($m->modify('-7 days')).'">← Vorwoche</a><a class="button secondary-button" href="?page=calendar&amp;week='.(new \DateTimeImmutable('today',$m->getTimezone()))->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Heute</a><a class="button" href="'.$url($m->modify('+7 days')).'">Folgewoche →</a><strong>KW '.V::e($m->format('W / o')).' · '.V::e($m->format('d.m.').'–'.$w['end']->modify('-1 day')->format('d.m.Y')).'</strong></div>';
         $h.='<form method="get" class="form calendar-week-filter"><input type="hidden" name="page" value="calendar">'.V::field('week','Datum in der Woche',$m->format('Y-m-d'),'date').V::select('advisor_filter','Berater',$options,$selected).'<button>Zeigen</button></form>';
         if($w['truncated'])$h.='<p class="notice error">Zu viele Einträge. Bitte einen einzelnen Berater auswählen.</p>';
         $h.='<p class="muted">Lokale Zeitzone: '.V::e($s->organization()['timezone']).' · Arbeitszeit, lokale Termine und Sperren. Externe Live-Verfügbarkeit wird bei der Buchung geprüft, nicht in dieser Wochenübersicht dargestellt.</p><div class="calendar-week">';
@@ -78,6 +78,18 @@ final class CalendarWorkspace {
     public function renderMonth(string $month='',int $advisor=0,bool $outlook=false):string {
         $s=$this->s;$w=$this->month($month,$advisor);$m=$w['month'];$selected=$w['advisor'];
         $today=new \DateTimeImmutable('today',$m->getTimezone());$todayStr=$today->format('Y-m-d');
+        if($month===''){
+            // Default to the next scheduled month when the current one has no upcoming appointments.
+            // Explicit month navigation always stays on the requested month, even if it is empty.
+            $nextDate=null;$end=$m->modify('first day of next month')->format('Y-m-d');
+            foreach((new SessionWorkspace($s))->events(false,$todayStr) as $e){
+                if(!$e['future']||($selected&&$e['host_id']!==$selected)||in_array($e['status'],['Archiviert','Gastgeber inaktiv','Abgesagt'],true))continue;
+                $nextDate=$e['date'];break;
+            }
+            $slot=$s->one("SELECT sl.starts_at FROM consultation_slots sl WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at>UTC_TIMESTAMP()".($selected?' AND sl.advisor_id=?':'').' ORDER BY sl.starts_at LIMIT 1',[$s->org,...($selected?[$selected]:[])]);
+            if($slot){$slotDate=PortalStore::fromUtc($slot['starts_at'])->setTimezone($m->getTimezone())->format('Y-m-d');if($nextDate===null||$slotDate<$nextDate)$nextDate=$slotDate;}
+            if($nextDate!==null&&$nextDate>=$end){$w=$this->month(substr($nextDate,0,7),$advisor);$m=$w['month'];}
+        }
         $monthNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
         $name=$monthNames[(int)$m->format('n')-1].' '.$m->format('Y');
         $options=$s->role('administrator')?[0=>'Alle Berater']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
@@ -98,9 +110,9 @@ final class CalendarWorkspace {
                 }catch(\Throwable){$external=[];$info='Outlook · Belegung konnte nicht abgerufen werden';}
             }
         }
-        $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3><span class="muted">'.V::e($info).'</span></div><form method="get" class="form unified-month-filter"><input type="hidden" name="page" value="calendar">'.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
-        $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions"><a class="button" href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Wochenansicht</a>';
-        $h.='<a class="button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
+        $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3><span class="muted">'.V::e($info).'</span></div><form method="get" class="unified-month-filter"><input type="hidden" name="page" value="calendar">'.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
+        $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions"><a class="button secondary-button" href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Wochenansicht</a>';
+        $h.='<a class="button secondary-button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button secondary-button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
         if($selected&&$s->enabled('integrations')&&$s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($selected))$h.='<a class="button" href="'.$url($m).'&amp;outlook=1">Outlook-Belegung laden</a>';
         $h.='</div></div>';
         if($w['truncated'])$h.='<p class="notice error">Zu viele Einträge. Bitte einen einzelnen Berater auswählen.</p>';

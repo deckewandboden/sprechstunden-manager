@@ -76,3 +76,7 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - Live-Vorschau ohne Anlage eines Termins, mit Berater-/Mandantenschutz, 15-Minuten-Raster, Themendauer, Typ-Puffer, Arbeitszeiten, bestehenden Einzel- und offenen Sprechstunden, Sperren, Kontaktkollisionen und einmaligem Outlook-Verfügbarkeitsabruf pro Abfrage. Bei Graph-Fehler keine angeblich freien Zeiten. Finale Speicherung prüft alle Regeln nochmals unter Transaktionssperre.
 - Dialogbreite, Eingabefelder, Outlook-Infokarte, Zeitfenster-Schaltflächen und Rückmeldung nach Originalvorlage. Sprechstundentyp bleibt sichtbar, weil er die bestehende Buchungsregel definiert; bestätigter Neuterminstatus ist schreibgeschützt. Keine simulierten Versandstatus.
 - PHP- und Browserregressionen erweitert; erneute technische und visuelle Freigabe offen.
+
+### R08.74aa – Korrektur aus realem Monatskalender-Browserlauf
+- CI 51847111211: fünf Backendjobs erfolgreich. Chromium hat einen konkreten Ausrichtungsfehler der Monatsfilterleiste gefunden; Screenshot bestätigt, dass eine ältere generische Formularregel die neue Dreispaltenstruktur überschreibt. Spezifische Kalenderleiste ohne generische Formular-Klasse, gleiche 40-px-Kontrollhöhe und gemeinsame Unterkante.
+- Der Desktop-Pixelabstand des Kalenders ging von rund 52 % auf 27,17 % zurück, ist aber noch keine exakte Übereinstimmung. Standardansicht springt bei fehlenden zukünftigen Terminen im aktuellen Monat zum nächsten Terminmonat; gezielte Monatsnavigation bleibt auch bei leeren Monaten verlässlich.

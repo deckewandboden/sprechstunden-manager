@@ -714,3 +714,8 @@ html[data-portal-palette] .workspace .booking-plan-dialog .booking-time-grid>but
 html[data-portal-palette] .workspace .booking-plan-dialog .booking-time-grid>button[aria-pressed=true]{background:var(--ref-primary);color:var(--ref-primary-text,#fff);border-color:var(--ref-primary)}
 .booking-availability-detail{color:var(--ref-muted)}
 @media(max-width:600px){html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{gap:15px}}
+
+/* No generic form grid override on this compact calendar filter. */
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>label{display:flex;flex-direction:column;justify-content:flex-end;align-self:end;gap:6px;min-width:0}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>button{height:40px;min-height:40px;margin:0;align-self:end}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter :is(input[type=month],select){box-sizing:border-box;margin:0}
