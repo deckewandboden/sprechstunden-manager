@@ -40,12 +40,11 @@ final class GroupRegistration {
             $e=$this->event($oid);$base=$this->base();if(!$base||!$this->available($e)||(int)$e['page_id']!==$page)throw new PortalDenied('Anmeldung derzeit nicht verfügbar.');
             $cfg=$s->privateConfig();$smtp=SmtpProbe::deliverySettings($cfg);if($smtp['staging']&&strcasecmp($smtp['test_recipient'],$email)!==0)throw new PortalDenied('In dieser Testinstallation sind nur freigegebene Testadressen möglich.');
             $this->promote($e);
-            $old=$s->one('SELECT * FROM group_registrations WHERE occurrence_id=? AND email=?',[$oid,$email]);
-            if($old&&in_array($old['status'],['pending','confirmed','waiting'],true))return; // do not reveal identity or replace tokens
+            // Keep each finished registration immutable. Only an ongoing attempt is unique.
+            if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND active_email=?',[$oid,$email]))return;
             $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$hold=(int)($this->occupied($oid)<self::capacity(OpenSessionPlans::config($e)));
             $privacy=PortalStore::legalUrl(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']);
-            if($old){$id=(int)$old['id'];$s->run("UPDATE group_registrations SET contact_id=NULL,display_name=?,status='pending',hold_seat=?,verify_hash=?,verify_until=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE),manage_hash=NULL,verified_at=NULL,attendance='unknown',privacy_url=?,requested_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=?",[$name,$hold,$hash,$privacy,$id]);}
-            else{$s->run("INSERT INTO group_registrations(occurrence_id,email,display_name,status,hold_seat,verify_hash,verify_until,privacy_url) VALUES(?,?,?,'pending',?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE),?)",[$oid,$email,$name,$hold,$hash,$privacy]);$id=$s->id();}
+            $s->run("INSERT INTO group_registrations(occurrence_id,email,display_name,status,hold_seat,verify_hash,verify_until,privacy_url) VALUES(?,?,?,'pending',?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE),?)",[$oid,$email,$name,$hold,$hash,$privacy]);$id=$s->id();
             $this->enqueue(['id'=>$id,'email'=>$email],$e,'group_verify','Anmeldung bestätigen',$this->date($e)."\nBestätigen Sie Ihre Adresse innerhalb von 30 Minuten:\n".$base.'?group=confirm#'.$token,$hash);
             $s->audit('group.requested','group_registration',$id);
         });
@@ -83,7 +82,7 @@ final class GroupRegistration {
     private function moveOptions(array $r,array $e):array {
         $s=$this->s;if(!in_array($r['status'],['confirmed','waiting'],true)||!$this->available($e)||!$this->base()||!$r['contact_id']||!$r['verified_at'])return [];
         $out=[];
-        foreach($s->rows("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.type_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at>UTC_TIMESTAMP() AND NOT EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id AND g.email=?) ORDER BY o.starts_at,o.id LIMIT 100",[$s->org,$e['type_id'],$e['page_id'],$e['occurrence_id'],$r['email']]) as $candidate){
+        foreach($s->rows("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.type_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at>UTC_TIMESTAMP() AND NOT EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id AND g.active_email=?) ORDER BY o.starts_at,o.id LIMIT 100",[$s->org,$e['type_id'],$e['page_id'],$e['occurrence_id'],$r['email']]) as $candidate){
             $target=$this->event((int)$candidate['id']);
             if(!$this->available($target)||$this->occupied((int)$target['occurrence_id'])>=self::capacity(OpenSessionPlans::config($target)))continue;
             if(PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy'])!==$r['privacy_url'])continue;
@@ -98,7 +97,7 @@ final class GroupRegistration {
             $r=$this->token($token,'manage_hash');$old=$this->event((int)$r['occurrence_id']);$target=$this->event($targetId);$base=$this->base();
             if(!$base||!$this->available($old)||!$this->available($target)||!in_array($r['status'],['confirmed','waiting'],true)||$targetId===(int)$old['occurrence_id']||(int)$old['type_id']!==(int)$target['type_id']||(int)$old['page_id']!==(int)$target['page_id']||!$r['contact_id']||!$r['verified_at'])throw new PortalDenied('Umbuchung nicht verfügbar.');
             $smtp=SmtpProbe::deliverySettings($s->privateConfig());if($smtp['staging']&&strcasecmp($smtp['test_recipient'],$r['email'])!==0)throw new PortalDenied('In dieser Testinstallation sind nur freigegebene Testadressen möglich.');
-            if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND email=?',[$targetId,$r['email']]))throw new \InvalidArgumentException('Zu diesem Termin besteht bereits ein Anmeldungsvorgang. Bitte wählen Sie einen anderen Termin.');
+            if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND active_email=?',[$targetId,$r['email']]))throw new \InvalidArgumentException('Zu diesem Termin besteht bereits ein Anmeldungsvorgang. Bitte wählen Sie einen anderen Termin.');
             $this->promote($target);
             if($this->occupied($targetId)>=self::capacity(OpenSessionPlans::config($target)))throw new \InvalidArgumentException('Der gewählte Termin ist inzwischen belegt. Ihre bisherige Anmeldung bleibt unverändert.');
             $privacy=PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']);

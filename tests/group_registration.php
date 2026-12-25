@@ -12,6 +12,23 @@ final class GroupFixtureChannel implements SmtpChannel{
  public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);} public function write(string $data):void{$this->writes[]=$data;} public function startTls():void{} public function close():void{}
  public function token(string $kind):string{$mime=implode('',$this->writes);if(!preg_match('/Content-Transfer-Encoding: base64\r\n\r\n(.*?)\r\n\.\r\n/s',$mime,$m)||!preg_match('/\?group='.$kind.'#([a-f0-9]{64})/',base64_decode($m[1]),$matches))throw new RuntimeException('Missing token in captured MIME');return $matches[1];}
 }
+// Exercise the exact migration DDL against an isolated copy of the pre-032
+// group table containing a verified cancelled and a pending legacy record.
+$legacy='ci_group_legacy_'.bin2hex(random_bytes(5));
+$db->exec('CREATE TABLE '.$legacy.' LIKE group_registrations');
+try {
+    $db->exec('ALTER TABLE '.$legacy.' DROP INDEX uq_group_active_email, DROP INDEX ix_group_email_history, DROP COLUMN active_email, ADD UNIQUE KEY uq_group_email(occurrence_id,email)');
+    $db->exec("INSERT INTO ".$legacy."(id,occurrence_id,email,display_name,status,manage_hash,verified_at,privacy_url) VALUES(81,11,'legacy@example.invalid','Legacy verified','cancelled',REPEAT('b',64),'2020-01-01 10:00:00','https://example.invalid/privacy'),(82,11,'pending@example.invalid','Legacy pending','pending',NULL,NULL,'https://example.invalid/privacy')");
+    $before=$db->query('SELECT * FROM '.$legacy.' ORDER BY id')->fetchAll(\PDO::FETCH_ASSOC);
+    $migration=str_replace('group_registrations',$legacy,file_get_contents(dirname(__DIR__).'/database/migrations/032_group_registration_history.sql'));
+    foreach(explode(';',$migration) as $sql)if(trim($sql)!=='')$db->exec($sql);
+    $after=$db->query('SELECT * FROM '.$legacy.' ORDER BY id')->fetchAll(\PDO::FETCH_ASSOC);
+    ck($after[0]['active_email']===null&&$after[1]['active_email']==='pending@example.invalid','legacy cancelled and active grouping derived without rewriting rows');
+    foreach($after as &$row)unset($row['active_email']);unset($row);
+    ck($before===$after,'all previous group fields byte-for-byte unchanged after migration');
+    foreach(explode(';',$migration) as $sql)if(trim($sql)!=='')$db->exec($sql);
+    ck(true,'group history migration restart safe');
+}finally{$db->exec('DROP TABLE '.$legacy);}
 $db->exec("INSERT INTO organizations(name,timezone) VALUES('Groups CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
 $admin=Users::create($db,$org,'group-admin@example.invalid','CI-group-password-123!','administrator');
 $dir=sys_get_temp_dir().'/sm-group-'.bin2hex(random_bytes(8));mkdir($dir,0700);$path=$dir.'/config.json';
@@ -97,5 +114,16 @@ try {
  deny(fn()=>$groups->move($mw,$oid4),'full destination cannot release another participant');
  ck($groups->manage($mw)['status']==='confirmed'&&$groups->occupied($oid3)===1&&$groups->occupied($oid4)===1,'capacity preserved after failed rescheduling');
  ck(count($s->rows("SELECT id FROM group_registrations WHERE contact_id=? AND occurrence_id IN (?,?)",[$contact,$oid3,$oid4]))===2,'source and destination both retained in participant history');
+ // Re-registering after a cancellation for the identical occurrence must not
+ // overwrite the original verified row, attendance, privacy version or token.
+ $previous=$groups->manage($new);
+ $groups->cancel($new);
+ $groups->request($page,$oid4,'a@example.invalid','Returning A');
+ $groups->request($page,$oid4,'a@example.invalid','Duplicate attempt');
+ $after=$s->rows("SELECT id,status,display_name,verified_at,privacy_url FROM group_registrations WHERE occurrence_id=? AND email=? ORDER BY id",[$oid4,'a@example.invalid']);
+ ck(count($after)===2&&$after[0]['status']==='cancelled'&&$after[1]['status']==='pending','same occurrence re-registration creates exactly one new row');
+ ck($after[0]['id']===$previous['id']&&$after[0]['verified_at']===$previous['verified_at']&&$after[0]['privacy_url']===$previous['privacy_url']&&$after[0]['display_name']===$previous['display_name'],'all previous history fields retained');
+ ck($groups->manage($new)['status']==='cancelled','old management token cannot access the new registration');
+
 
 } finally {@unlink($dir.'/mfa.key');@unlink($path);@rmdir($dir);}
