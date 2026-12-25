@@ -166,3 +166,6 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 ### R08.74aq – Originaler Planungsdialog
 - Unveränderte Überschrift und Aktionen hinter dem Planungsdialog; Kalenderaktion nur im Seitenkopf. Originalbeschriftungen der drei Zuordnungs-Auswahlfelder, Originalanordnung der Veranstaltungsart und Teams-Verbindung. Nicht verwendetes manuelles Linkfeld wird bei automatischer Graph-Anlage ausgeblendet und nicht übermittelt; beim Wechsel zurück bleibt die Eingabe im Dialog erhalten.
 - Browserregression für Hintergrundaktionen, wechselnde Graph-/manuelle Eingabe und bestehenden Planungsworkflow.
+
+### R08.74ar – Persönlicher Bereich nach Designmaster
+- Originale Profilbild-/Namenskomposition (320-px-Bildspalte, Identität rechts, mobil einspaltig), ohne verschachtelte Formulare oder Änderung der Upload-/Speicherlogik; öffentliche Profilangaben und öffentlicher Avatar bilden einen getrennten Bereich. Eigenes Arbeitsprofil mit eindeutigen Links zu Arbeitszeit und Abwesenheit. Darstellungseinstellungen bleiben entsprechend expliziter NewsRadar-Referenz separat erreichbar.

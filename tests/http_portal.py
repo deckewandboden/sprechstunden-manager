@@ -57,7 +57,7 @@ post(admin, login, "login", 401, email="webadmin@example.invalid", password="wro
 dashboard=post(admin,get(admin)[1],"login",email="webadmin@example.invalid",password=PASS)
 check("Dashboard" in dashboard and "CI Webspace" in dashboard, "Admin authenticated")
 account=get(admin,"?page=account&section=profile")[1]
-check('"internal_avatar"' in account and '"public_avatar"' in account and 'Profilbild &amp; Avatar' in account,"Own images available with consultations disabled")
+check('"internal_avatar"' in account and '"public_avatar"' in account and 'master-profile-grid' in account and 'Mein Profil' in account and 'Öffentliches Profil' in account,"Own images available with consultations disabled")
 personal=dict(name="CI Internal Name",mode="dark",colors="contrast",density="compact",motion="1")
 account=post(admin,get(admin,"?page=account")[1],"personal_preferences",**personal)
 check('data-theme="dark"' in account and 'data-density="compact"' in account and 'data-reduced-motion="1"' in account,"Personal choices applied independently")

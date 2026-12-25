@@ -397,6 +397,10 @@ await check('User management: own and other accounts, identity, roles, images, p
  await Promise.all([page.waitForURL(/page=account&section=profile/),page.locator('nav a[href="?page=account&section=profile"]').click()]);
  await page.locator('input[name=old]').waitFor({state:'visible'});
  assert.equal(await page.locator('form:has(input[name=action][value=personal_name]) input[name=name]').inputValue(),'CI Eigenes Konto');
+ assert.equal(await page.locator('.master-profile-grid').count(),2);
+ assert.equal(await page.locator('.master-profile-grid form form').count(),0,'no nested image/identity/profile forms');
+ assert.equal(await page.locator('.master-profile-grid').first().locator('input[type=file]').count(),1,'one private image with identity');
+ assert.equal(await page.locator('.master-profile-grid').last().locator('input[type=file]').count(),1,'one public image with public profile');
  await page.goto(base+'?page=users');await page.getByRole('link',{name:'+ Benutzer anlegen'}).click();
  const create=page.locator('form:has(input[name=action][value=user_create])');
  await create.locator('input[name=name]').fill('CI Benutzer neu');

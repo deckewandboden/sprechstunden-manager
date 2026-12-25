@@ -9,7 +9,7 @@ const history=require('/tmp/sm-r0873-reference.json');
 const pairs={
  dashboard:'dashboard',sessions:'sessions',bookings:'bookings',calendar:'calendar&month='+f.month,questions:'questions',contacts:'contacts',reminders:'reminders',users:'users',organization:'organization',
  'session-types':'types',topics:'topics',landingpages:'landing',activities:'audit',mail:'mail',integrations:'integrations',branding:'portal_design',profiles:'profiles','theme-designer':'theme',modules:'modules',configuration:'configuration',reports:'reports&year=all',
- 'my-sessions':'my_sessions',hours:'hours',absences:'absences','organization-calendar':'organization_calendar&year=2027','my-hours':'my_hours','my-absences':'my_absences',settings:'account','reports/sessions':'reports&year=all&report_tab=sessions','reports/participants':'reports&year=all&report_tab=participants','reports/person/p1':'reports&year=all&report_tab=participants&report_person='+history.person,'reports/session/6':'reports&year=all&report_tab=sessions&report_session='+history.occurrence,'questions/1':'?question_detail='+history.question,
+ 'my-sessions':'my_sessions',hours:'hours',absences:'absences','organization-calendar':'organization_calendar&year=2027','my-hours':'my_hours','my-absences':'my_absences',settings:'account&section=profile','reports/sessions':'reports&year=all&report_tab=sessions','reports/participants':'reports&year=all&report_tab=participants','reports/person/p1':'reports&year=all&report_tab=participants&report_person='+history.person,'reports/session/6':'reports&year=all&report_tab=sessions&report_session='+history.occurrence,'questions/1':'?question_detail='+history.question,
  'session-types/new':'types&edit=new','session-types/1':'types&edit='+f.type,'landingpages/new':'landing&edit=new','landingpages/1':'landing&edit='+f.published,'theme-designer/offer/1':'theme&theme_type='+f.published,'profiles/new':'profiles&edit=new','profiles/1':'profiles&advisor='+f.admin,'modules/new':'modules&edit=new','landing-preview/1/original':'?preview_frame='+f.published+'&variant=draft','landing-preview/1/public':'?preview_frame='+f.published+'&variant=live'
 };
 const selectors={logo:['.landing-page .header .logo','.landing-page .public-header .brand-logo'],portraitPanel:['.portrait-panel','.portrait-panel'],portraitImage:['.portrait-image','.portrait-image'],hero:['.hero','.landing-hero'],headline:['#headline','#headline'],lead:['.lead','.lead'],appointment:['.appointment','.appointment'],heroCopy:['.hero-content','.hero-content'],portrait:['.portrait','.portrait'],questionForm:['.question-form','.question-form'],publicHeader:['body > header','body > header'],publicFooter:['body > footer','body > footer'],themeGrid:['.dn-theme-layout','.theme-studio'],themeSection:['.dn-element-section','.theme-element-section'],accordion:['.dn-element-accordion summary','.element-settings summary'],previewToolbar:['.dn-theme-preview-toolbar','.theme-preview-switch'],previewViewport:['.dn-r02-viewport','.theme-preview,.landing-inspection-viewport'],dialog:['dialog[open]','dialog[open]'],dialogHeading:['dialog[open] h2,dialog[open] h3,dialog[open] header strong','dialog[open] h2,dialog[open] h3,dialog[open] header strong'],sidebar:['.sidebar','.sidebar'],topbar:['.topbar','.topbar'],heading:['.page-heading h1','.page-heading h1'],panel:['.panel','.panel'],table:['table','table'],tableHeader:['thead th','thead th'],field:['main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select','main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select'],primary:['.page-heading button,.page-heading a.primary-button,.page-heading a.primary-action','.page-heading a.primary-action,.page-heading button']};
@@ -182,6 +182,23 @@ function pixelDifference(reference,actual){
        componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,data:fixture.data,differences,sourceStyles,targetStyles});
      }catch(e){componentResults.push({route:'same-data-table-'+w+'-'+key,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
+ }
+ // Reference settings combines profile and appearance; the production UI intentionally
+ // exposes them as two independent pages, as requested in the NewsRadar screenshot.
+ // Compare the actual appearance component independently; do not hide discrepancies.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   const title='personal-appearance-'+w;
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await ref.goto('file://'+file+'#settings');await ref.reload();
+     await ref.evaluate(()=>{readRoute();render();});
+     await actual.goto(base+'?page=account');
+     const original=ref.locator('.personal-settings-panel').filter({visible:true}).first(),production=actual.locator('.personal-settings-card');
+     await Promise.all([original.waitFor(),production.waitFor()]);
+     const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
+     const pix=pixelDifference(refShot,actualShot);
+     componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix});
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
  }
  // The new privacy screen and newer functionality do not have a historical counterpart.
  await actual.setViewportSize({width:1920,height:1080});await actual.goto(base+'?page=privacy');await actual.screenshot({path:out+'/privacy-new-no-reference.png'});

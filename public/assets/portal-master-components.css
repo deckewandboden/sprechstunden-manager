@@ -28,3 +28,12 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-row-action-wr
  * as in R08.61; extensions remain in the subsequent structured grid. */
 html[data-portal-palette] .app-shell #session-plan-dialog .plan-group .theme-field-grid>label:has(select[name=open_meeting_mode]),
 html[data-portal-palette] .app-shell #session-plan-dialog .plan-group .theme-field-grid>label:has(input[name=open_link]){grid-column:1/-1}
+
+/* Original R08.61 personal-profile composition: portrait at the left,
+ * identity form on the right, one column on narrow screens. Independent
+ * upload and identity forms retain their own POST actions. */
+html[data-portal-palette] .app-shell .workspace .master-profile-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start;min-width:0}
+html[data-portal-palette] .app-shell .workspace .master-profile-identity{min-width:0;display:grid;align-content:start;gap:12px}
+html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form>label{grid-column:1/-1}
+@media(max-width:850px){html[data-portal-palette] .app-shell .workspace .master-profile-grid{grid-template-columns:minmax(0,1fr)}}

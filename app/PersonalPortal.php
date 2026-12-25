@@ -66,8 +66,7 @@ final class PersonalPortal {
         });
     }
     public static function identity(PortalStore $s):string {
-        $p=self::get($s);
-        return V::panel('Mein Profil',V::form('personal_name',V::field('name','Name (intern)',self::displayName($s,$s->actor())).'<label>Login-E-Mail<input type="email" value="'.V::e($s->user['email']).'" readonly></label>'));
+        return V::form('personal_name',V::field('name','Name (intern)',self::displayName($s,$s->actor())).'<label>Login-E-Mail<input type="email" value="'.V::e($s->user['email']).'" readonly></label>','Profil speichern');
     }
     private static function cards(string $name,string $label,array $values,string $selected,string $help=''):string {
         $h='<fieldset class="personal-choices"><legend>'.V::e($label).'</legend><div class="personal-choice-grid count-'.count($values).'">';

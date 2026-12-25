@@ -136,7 +136,7 @@ final class PortalController {
         if(in_array($p,['hours','my_hours'],true)&&is_string($filters['edit']??null)&&str_starts_with($filters['edit'],'profile-'))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=profile-new">+ Arbeitszeitprofil</a>';
         if($p==='topics'&&!empty($filters['edit'])&&$filters['edit']!=='assign')$headingActions='<a class="button primary-action" href="?page=topics&amp;edit=new">+ Thema anlegen</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
-        if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button" href="?page=dashboard">‹ Zurück</a>';
+        if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button secondary-button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button secondary-button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button secondary-button" href="?page=dashboard">‹ Zurück</a>';
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
         if($p==='landing'&&!empty($filters['edit']))$title=$filters['edit']==='new'?'Landingpage anlegen':'Landingpage bearbeiten';
         if($p==='theme'&&!empty($filters['theme_type']))$title='Landingpage bearbeiten';
