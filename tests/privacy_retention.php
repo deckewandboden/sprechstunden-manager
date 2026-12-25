@@ -138,4 +138,17 @@ $pendingPlan=$p->preview();
 ck(isset($pendingPlan['plan']['pending'][$pending],$pendingPlan['plan']['groups'][$unverified],$pendingPlan['plan']['groups'][$eventCancelled])&&!isset($pendingPlan['plan']['groups'][$recentRequest]),'pending category has own age limit');
 $p->apply($pendingPlan['digest'],true);
 ck(!$s->one('SELECT id FROM booking_requests WHERE id=?',[$pending])&&!$s->one('SELECT id FROM group_registrations WHERE id=?',[$unverified])&&!$s->one('SELECT id FROM group_registrations WHERE id=?',[$eventCancelled])&&$s->one('SELECT id FROM group_registrations WHERE id=?',[$recentRequest]),'approved pending cleanup removes only expired eligible requests');
+// A historic announcement can be the only link of an archived contact to a held occurrence.
+$noticeContact=Contacts::createOrFind($db,$org,'privacy-notice-only@example.invalid','Notice only');
+$s->run('INSERT INTO contact_archives(contact_id,actor_id,archived_at) VALUES(?,?,?)',[$noticeContact,$admin,$old]);
+$s->run("INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,guard_hash,occurrence_id,state,created_at,updated_at) VALUES(?,'announcement',?,?,?,?,?,?,'sent',?,?)",[$org,$sub,hash('sha256','privacy-notice-only'),'privacy-notice-only@example.invalid','Historic announcement',hash('sha256','privacy-notice-only-guard'),$oid,$old,$old]);$noticeId=$s->id();
+$p->save($rules,false);$p->hold('attendance',$oid,true,'Historic correspondence');
+$noticeHeld=$p->preview();
+ck(!isset($noticeHeld['plan']['contacts'][$noticeContact])&&!isset($noticeHeld['plan']['messages'][$noticeId]),'occurrence hold protects message-only contact in both retention paths');
+$p->apply($noticeHeld['digest'],true);
+ck(Contacts::find($db,$org,$noticeContact)!==null&&$s->one('SELECT recipient FROM message_outbox WHERE id=?',[$noticeId])['recipient']==='privacy-notice-only@example.invalid','held message and associated archived contact retained');
+$p->hold('attendance',$oid,false);$noticeReady=$p->preview();
+ck(isset($noticeReady['plan']['contacts'][$noticeContact],$noticeReady['plan']['messages'][$noticeId]),'released occurrence hold permits eligible historic correspondence');
+$p->apply($noticeReady['digest'],true);
+ck(!Contacts::find($db,$org,$noticeContact)&&str_ends_with($s->one('SELECT recipient FROM message_outbox WHERE id=?',[$noticeId])['recipient'],'@privacy.invalid'),'released contact and message anonymized');
 echo "Privacy retention PASS\n";

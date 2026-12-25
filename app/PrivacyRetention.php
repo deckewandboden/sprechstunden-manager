@@ -71,7 +71,7 @@ final class PrivacyRetention {
             'groups'=>$s->rows('SELECT g.id,g.status,g.updated_at,g.occurrence_id,g.verified_at,o.ends_at FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND (g.contact_id=? OR g.email=?) ORDER BY g.id',[$org,$id,$email]),
             'consents'=>$s->rows('SELECT r.id,r.status,r.consent_at FROM reminder_subscriptions r JOIN consultation_types t ON t.id=r.type_id WHERE t.organization_id=? AND r.contact_id=? ORDER BY r.id',[$org,$id]),
             'attendance'=>$s->rows('SELECT DISTINCT a.occurrence_id,o.ends_at,r.received_at FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN open_session_reports r ON r.occurrence_id=o.id WHERE p.organization_id=? AND a.email=? ORDER BY a.occurrence_id',[$org,$email]),
-            'messages'=>$s->rows("SELECT id,state,updated_at FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset' ORDER BY id",[$org,$email]),
+            'messages'=>$s->rows("SELECT id,state,updated_at,occurrence_id FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset' ORDER BY id",[$org,$email]),
             'pending'=>$s->rows('SELECT id,verify_until FROM booking_requests WHERE organization_id=? AND email=? ORDER BY id',[$org,$email]),
         ];
     }
@@ -141,7 +141,9 @@ final class PrivacyRetention {
         }
         foreach($data['consents'] as $r)if($r['status']!=='revoked'||!$this->mature($this->lastAudit('subscription',(int)$r['id'],$r['consent_at']),$rules['consents']))return false;
         foreach($data['attendance'] as $r)if(!$this->mature(max($r['ends_at'],$r['received_at']),$rules['attendance'])||self::held($s,'attendance',(int)$r['occurrence_id']))return false;
-        foreach($data['messages'] as $r)if(!in_array($r['state'],['sent','superseded'],true)||!$this->mature($r['updated_at'],$rules['messages']))return false;
+        // The recipient's contact can have no other link to a held occurrence (e.g. historic announcement).
+        // A complete erasure must respect the same occurrence hold as individual mail retention.
+        foreach($data['messages'] as $r)if(!in_array($r['state'],['sent','superseded'],true)||!$this->mature($r['updated_at'],$rules['messages'])||($r['occurrence_id']!==null&&self::held($s,'attendance',(int)$r['occurrence_id'])))return false;
         foreach($data['pending'] as $r)if(!$this->mature($r['verify_until'],$rules['pending']))return false;
         return true;
     }
