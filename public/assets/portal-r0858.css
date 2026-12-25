@@ -412,7 +412,7 @@ html[data-portal-palette] .app-shell .workspace .form:not(.personal-settings-for
 /* R08.72 record-specific navigation follows the approved reference;
    content and publishing remain separate from visual editing. */
 html[data-portal-palette] .app-shell .workspace .record-tabs{
- display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--ref-line);margin:-12px 0 0;
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--ref-line);margin:-12px 0 16px;
 }
 html[data-portal-palette] .app-shell .workspace .record-tabs a{
  display:inline-flex;align-items:center;min-height:40px;padding:0 15px;color:var(--ref-primary);
@@ -492,7 +492,7 @@ html[data-portal-palette] .app-shell .workspace .theme-designer-bar{
 html[data-portal-palette] .app-shell .workspace .theme-designer-bar :is(.form,.actions){display:inline-flex!important;width:auto!important;margin:0;padding:0;gap:0}
 html[data-portal-palette] .app-shell .workspace .theme-designer-bar :is(button,a.button){min-height:36px;margin:0}
 html[data-portal-palette] .app-shell .workspace .theme-element-section{display:grid;gap:6px;min-width:0}
-html[data-portal-palette] .app-shell .workspace .theme-element-section h3{margin:0 0 3px;font-size:12px;font-weight:650;color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .workspace .theme-element-section h3{margin:0 0 3px;font-size:12px;font-weight:650;color:var(--ref-heading)}
 html[data-portal-palette] .app-shell .workspace .theme-element-section .theme-fields.element-settings{
  border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);margin:0 0 7px;padding:0
 }
@@ -529,3 +529,8 @@ html[data-portal-palette] .app-shell .workspace .landing-inspection{min-width:0}
 html[data-portal-palette] .app-shell .workspace .landing-inspection-viewport{width:100%;max-height:75vh;overflow:auto;overflow-x:hidden;background:var(--background);border:1px solid var(--ref-line);border-radius:8px}
 html[data-portal-palette] .app-shell .workspace .landing-inspection-canvas{position:relative;overflow:hidden;min-height:180px;margin-inline:auto}
 html[data-portal-palette] .app-shell .workspace .landing-inspection-canvas iframe{display:block;position:absolute;top:0;left:0;border:0;transform-origin:top left;max-width:none;min-width:0}
+
+/* Designer geometry checked against R08.61 at 1920px. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.theme-designer-bar)>.panel-header{margin-bottom:18px}
+html[data-portal-palette] .app-shell .workspace .theme-preview-switch>label select{height:40px;min-height:40px;padding:8px 12px}
+html[data-portal-palette] .app-shell .workspace .theme-element-section .element-settings>summary{box-sizing:border-box;min-height:39px;padding:10px 12px;line-height:1.35}

@@ -1,10 +1,8 @@
-/* Independent reference: approved workflow HTML R08.61; only the oversized portrait payload is
-   replaced with a transparent stand-in. All CSS, JS, markup and logo are from the source.
-   This measures differences, not a fictional pixel-equivalence pass. */
+/* Independent reference: restore the exact original workflow HTML R08.61 and verify its SHA256 before rendering. */
 const {chromium,firefox}=require('playwright');
 const {PNG}=require('pngjs');
 const fs=require('node:fs/promises'),zlib=require('node:zlib'),path=require('node:path');
-const assert=require('node:assert/strict');
+const assert=require('node:assert/strict'),crypto=require('node:crypto');
 const out='/tmp/sm-r0856-browser/design-reference';
 const f=require('/tmp/sm-r0856-fixture.json');
 const history=require('/tmp/sm-r0873-reference.json');
@@ -14,7 +12,7 @@ const pairs={
  'my-sessions':'my_sessions',hours:'hours',absences:'absences','organization-calendar':'organization_calendar','my-hours':'my_hours','my-absences':'my_absences',settings:'account','reports/sessions':'reports&report_tab=sessions','reports/participants':'reports&report_tab=participants','reports/person/p1':'reports&year=all&report_tab=participants&report_person='+history.person,'reports/session/6':'reports&year=all&report_tab=sessions&report_session='+history.occurrence,'questions/1':'?question_detail='+history.question,
  'session-types/new':'types&edit=new','session-types/1':'types&edit='+f.type,'landingpages/new':'landing&edit=new','landingpages/1':'landing&edit='+f.published,'theme-designer/offer/1':'theme&theme_type='+f.published,'profiles/new':'profiles&edit=new','profiles/1':'profiles&advisor='+f.admin,'modules/new':'modules&edit=new','landing-preview/1/original':'landing_preview&id='+f.published+'&variant=draft','landing-preview/1/public':'landing_preview&id='+f.published+'&variant=live'
 };
-const selectors={dialog:['dialog[open]','dialog[open]'],dialogHeading:['dialog[open] h2,dialog[open] h3,dialog[open] header strong','dialog[open] h2,dialog[open] h3,dialog[open] header strong'],sidebar:['.sidebar','.sidebar'],topbar:['.topbar','.topbar'],heading:['.page-heading h1','.page-heading h1'],panel:['.panel','.panel'],table:['table','table'],tableHeader:['thead th','thead th'],field:['main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select','main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select'],primary:['.page-heading button,.page-heading a.primary-button,.page-heading a.primary-action','.page-heading a.primary-action,.page-heading button']};
+const selectors={themeGrid:['.dn-theme-layout','.theme-studio'],themeSection:['.dn-element-section','.theme-element-section'],accordion:['.dn-element-accordion summary','.element-settings summary'],previewToolbar:['.dn-theme-preview-toolbar','.theme-preview-switch'],previewViewport:['.dn-r02-viewport','.theme-preview,.landing-inspection-viewport'],dialog:['dialog[open]','dialog[open]'],dialogHeading:['dialog[open] h2,dialog[open] h3,dialog[open] header strong','dialog[open] h2,dialog[open] h3,dialog[open] header strong'],sidebar:['.sidebar','.sidebar'],topbar:['.topbar','.topbar'],heading:['.page-heading h1','.page-heading h1'],panel:['.panel','.panel'],table:['table','table'],tableHeader:['thead th','thead th'],field:['main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select','main input:not([type=hidden]):not([type=checkbox]):not([type=radio]),main select'],primary:['.page-heading button,.page-heading a.primary-button,.page-heading a.primary-action','.page-heading a.primary-action,.page-heading button']};
 const attrs=['fontFamily','fontSize','fontWeight','lineHeight','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRadius','color','backgroundColor'];
 const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{const out={};for(const [name,sel] of Object.entries(selectors)){const e=[...document.querySelectorAll(sel[which])].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');if(!e)continue;const s=getComputedStyle(e),r=e.getBoundingClientRect();out[name]={left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height)};for(const k of attrs)out[name][k]=s[k];}return out},{selectors,attrs,which});
 // Compare actual rendered RGBA values, not screenshot file bytes. Data and portrait
@@ -32,7 +30,14 @@ function pixelDifference(reference,actual){
 (async()=>{
  await fs.mkdir(out,{recursive:true});
  const source=await fs.readFile(path.join(__dirname,'design_reference_r0861.html.gz.b64'),'utf8');
- const file=out+'/reference.html';await fs.writeFile(file,zlib.gunzipSync(Buffer.from(source.trim(),'base64')));
+ const portraitDir=path.join(__dirname,'reference_original_portrait');
+ const chunks=(await fs.readdir(portraitDir)).filter(x=>/^\d{2}\.b64$/.test(x)).sort();
+ assert.equal(chunks.length,8,'original portrait transfer chunks');
+ const portrait=(await Promise.all(chunks.map(x=>fs.readFile(path.join(portraitDir,x),'utf8')))).join('');
+ const original=zlib.gunzipSync(Buffer.from(source.trim(),'base64')).toString('utf8').replaceAll('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','data:image/png;base64,'+portrait);
+ const sourceSHA256=crypto.createHash('sha256').update(original).digest('hex');
+ assert.equal(sourceSHA256,'8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a','exact approved source');
+ const file=out+'/reference.html';await fs.writeFile(file,original);
  const browser=process.env.QA_BROWSER==='firefox'?await firefox.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
  const actual=await browser.newPage({viewport:{width:1920,height:1080}}),ref=await browser.newPage({viewport:{width:1920,height:1080}});
  const base='http://127.0.0.1:8765/';
@@ -100,7 +105,7 @@ function pixelDifference(reference,actual){
  assert.equal(await actual.locator('input[name=days_contacts]').inputValue(),'30');
  await actual.locator('input[name=days_contacts]').fill('0');await actual.locator('form:has(input[name=action][value=privacy_save]) button').first().click();
  const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; large portrait replaced for transfer; demo-only banner excluded from production comparison; seed data differs',exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking create/edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','hours and absence editor','other confirmations'],dialogs,results};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking create/edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','hours and absence editor','other confirmations'],dialogs,results};
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');

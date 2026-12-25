@@ -83,7 +83,7 @@ final class PortalController {
             return V::shell('Auswertungen',V::panel('Auswertungen aktivieren','<p>Das Modul ist derzeit nicht aktiv. Nach der Aktivierung stehen die gespeicherten Sprechstunden- und Anwesenheitsdaten wieder zur Verfügung. Benötigte Module werden mit aktiviert.</p>',$action),$s,$this->nav(),$p,$message,$error);
         }
         $this->guard($p);
-        if($p==='landing_preview')return $this->landingPreview($filters);
+        if($p==='landing_preview')return isset($filters['id'])?$this->landingPreview($filters):$this->page('landing',$message,$error);
         $org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
         $reporter=$p==='reports'?new Reporting($s):null;
         $h=match($p){
@@ -127,7 +127,7 @@ final class PortalController {
             $headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit anlegen')).'</a>';
             if($p==='organization_calendar')$headingActions.='<a class="button" href="?page='.$p.'&amp;edit=import">Feiertage importieren</a>';
         }
-        if(($p==='contacts'&&isset($filters['contact']))||!empty($filters['edit'])||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
+        if(($p==='contacts'&&isset($filters['contact']))||!empty($filters['edit'])||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button secondary-button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button" href="?page=dashboard">‹ Zurück</a>';
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
