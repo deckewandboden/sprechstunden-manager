@@ -75,7 +75,9 @@ function pixelDifference(reference,actual){
    {id:'plan-new',reference:'sessions',trigger:'[data-action="r59-plan"][data-id=""]',actual:'sessions&edit=new'},
    {id:'delete-type',reference:'session-types',trigger:'[data-action="delete-session-type"]',actual:'types',actualTrigger:'form:has(input[name=action][value=type_delete]) button[data-confirm]'},
    {id:'delete-landingpage',reference:'landingpages',trigger:'[data-action="r59-delete-page"]',actual:'landing',actualTrigger:'form:has(input[name=action][value=landing_delete]) button[data-confirm]'},
-   {id:'delete-module',reference:'modules',trigger:'[data-action="r59-remove-module"]',actual:'modules',actualTrigger:'form:has(input[name=action][value=module_delete]) button[data-confirm]'}
+   {id:'delete-module',reference:'modules',trigger:'[data-action="r59-remove-module"]',actual:'modules',actualTrigger:'form:has(input[name=action][value=module_delete]) button[data-confirm]'},
+   {id:'delete-advisor',reference:'profiles',trigger:'[data-action="delete-user"]',actual:'profiles',actualTrigger:'form:has(input[name=action][value=advisor_delete]) button[data-confirm]'},
+   {id:'plan-existing',reference:'sessions',trigger:'[data-action="session"][data-id]:not([data-id=""])',actual:'sessions',actualTrigger:'a[href*="page=sessions&edit="][href*="occurrence="]'}
  ];
  const dialogs=[];
  for(const [w,h] of [[1920,1080],[390,844]]){
@@ -116,6 +118,8 @@ function pixelDifference(reference,actual){
  await actual.locator('input[name=days_contacts]').fill('0');await actual.locator('form:has(input[name=action][value=privacy_save]) button').first().click();
  const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
  const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['booking create/edit and detail','calendar event detail','question form','personal profile and password dialogs','color editor and date picker','hours and absence editor','other confirmations'],dialogs,results};
+ const allVisualCases=[...results,...dialogs];
+ report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');

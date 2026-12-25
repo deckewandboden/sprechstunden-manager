@@ -565,3 +565,13 @@ html[data-portal-palette] .app-shell .workspace .panel>.table-scroll :is(th,td){
  html[data-portal-palette] .app-shell .workspace .theme-studio{padding:12px 13px}
  html[data-portal-palette] .app-shell .workspace .theme-studio+.designer-context{padding:12px 13px}
 }
+/* Mobile reference gutters and button sizing; no artificial blank areas. */
+@media(max-width:620px){
+ html[data-portal-palette] .app-shell .workspace #main{padding-top:16px}
+ html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child{padding-inline:6px;min-width:0}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions .primary-action{
+  font-size:16px;line-height:1.2;padding:9px 14px;border:0;border-radius:9px;white-space:normal;max-width:100%;
+ }
+ html[data-portal-palette] .app-shell .workspace .panel>.table-tools{padding-inline:16px}
+ html[data-portal-palette] .app-shell .workspace .table-scroll th{padding-left:16px!important;color:var(--text)}
+}

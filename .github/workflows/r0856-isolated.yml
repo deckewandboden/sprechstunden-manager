@@ -94,9 +94,11 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           export CHROME_BIN=$(command -v google-chrome || command -v chromium)
-          php tests/r0856_workflows.php || rc=1
+          # Compare the clean reference state before workflows deliberately change
+          # palettes, delete presets and duplicate entities.
           php tests/report_reference_fixture.php && node tests/design_reference.cjs || rc=1
           php tests/report_reference_fixture.php cleanup || rc=1
+          php tests/r0856_workflows.php || rc=1
           node tests/r0856_browser.cjs || rc=1
           # Deliberately separate proof of exact visual acceptance from regression status.
           python3 bin/release_gate.py /tmp/sm-r0856-browser/design-reference/comparison.json > /tmp/sm-r0856-browser/release-gate.txt 2>&1 || true
@@ -293,7 +295,7 @@ jobs:
         run: sudo tail -100 /var/log/apache2/error.log
   release-readiness:
     name: Exact design and complete functionality release gate
-    needs: [integrated-browser, php-regression]
+    needs: [integrated-browser, php-regression, graph-proxy, upgrade-preservation, smtp-native, apache-webspace]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -306,4 +308,12 @@ jobs:
       - name: Require visual and functional evidence before release
         run: |
           mapfile -t reports < <(find /tmp/release-evidence -path '*/design-reference/comparison.json' -type f | sort)
-          python3 bin/release_gate.py "${reports[@]}"
+          test '${{ needs.integrated-browser.result }}' = success
+          test '${{ needs.php-regression.result }}' = success
+          test '${{ needs.graph-proxy.result }}' = success
+          test '${{ needs.upgrade-preservation.result }}' = success
+          test '${{ needs.smtp-native.result }}' = success
+          test '${{ needs.apache-webspace.result }}' = success
+          evidence=()
+          if test -f qa/release-evidence.json; then evidence=(--evidence qa/release-evidence.json); fi
+          python3 bin/release_gate.py "${reports[@]}" "${evidence[@]}"
