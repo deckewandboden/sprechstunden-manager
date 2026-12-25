@@ -283,7 +283,14 @@ jobs:
           sudo a2enmod ssl headers
           sudo a2ensite sm-isolated
           sudo apache2ctl configtest
-          sudo systemctl restart apache2
+          # A service startup race on the runner must not be counted as a pass.
+          if ! sudo systemctl restart apache2; then
+            sudo systemctl status apache2 --no-pager || true
+            sudo journalctl -u apache2 --no-pager -n 80 || true
+            sleep 2
+            sudo systemctl restart apache2
+          fi
+          sudo systemctl is-active --quiet apache2
       - name: Actual HTTPS install, auth, document root and cron
         run: |
           python3 tests/apache_webspace.py
@@ -292,7 +299,10 @@ jobs:
           sudo test "$(sudo stat -c '%a' /var/www/sm-isolated/private/config.json)" = 600
       - name: Apache error log
         if: always()
-        run: sudo tail -100 /var/log/apache2/error.log
+        run: |
+          sudo systemctl status apache2 --no-pager || true
+          sudo journalctl -u apache2 --no-pager -n 100 || true
+          sudo tail -100 /var/log/apache2/error.log || true
   release-readiness:
     name: Exact design and complete functionality release gate
     needs: [integrated-browser, php-regression, graph-proxy, upgrade-preservation, smtp-native, apache-webspace]

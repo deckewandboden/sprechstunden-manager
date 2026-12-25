@@ -57,6 +57,10 @@ denied(fn()=>ThemeDesign::validated(array_replace($old,['header_text'=>"Bad\nHea
 denied(fn()=>ThemeDesign::validated(array_replace($old,['footer_text'=>str_repeat('x',241)])),'footer length bound');
 $design=array_replace($old,['primary_color'=>'#F0E000','secondary_color'=>'#ffffff','theme'=>'light','density'=>'comfortable','button_color'=>'#ffee00','font_family'=>'serif','font_size'=>'17','heading_size'=>'34','corner_radius'=>'16','button_radius'=>'999','public_width'=>'1024','light_background'=>'#000000','light_panel'=>'#ffffff','light_text'=>'#777777','dark_background'=>'#ffffff','dark_panel'=>'#000000','dark_text'=>'#777777','header_surface'=>'custom','header_color'=>'#ffffff','header_layout'=>'center','logo_mode'=>'text','header_text'=>'CI public header','footer_surface'=>'custom','footer_color'=>'#000000','footer_layout'=>'split','footer_text'=>'CI public footer']);
 $design=ThemeDesign::validated($design);
+$originalPalette=ThemeDesign::palette(array_replace(ThemeDesign::DEFAULT,['font_family'=>'humanist','light_panel'=>'#ffffff','light_text'=>'#081b35','header_surface'=>'panel']),'light');
+ck($originalPalette['--header-ink']==='#081b35'&&$originalPalette['--footer-ink']==='#081b35','original header and footer use corporate text ink against white');
+ck($originalPalette['--theme-font']==='"Segoe UI", Aptos, Arial, sans-serif','original humanist font stack');
+
 ck($design['primary_color']==='#f0e000','hex normalization');
 foreach(['light','dark'] as $mode){
     $p=ThemeDesign::palette($design,$mode);

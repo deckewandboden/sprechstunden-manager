@@ -613,3 +613,7 @@ html:root:root:root body.landing-page .hero-content{min-width:0!important;overfl
 
 /* Disabled controls remain recognizable even when applying custom element colors. */
 html:root:root:root:root body.landing-page :is(.hero .btn,.ask .form-submit):disabled{opacity:.6!important;cursor:not-allowed!important}
+
+/* Original public page footer inherits landingpage typography, not the
+   generic internal portal's build-status footer. */
+.landing-page .public-footer.footer{font:inherit;border-top:0}

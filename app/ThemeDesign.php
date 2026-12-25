@@ -43,7 +43,7 @@ final class ThemeDesign {
         'footer_surface'=>['panel'=>'Kartenfarbe','sidebar'=>'Navigation / Sidebar','custom'=>'Eigene Farbe']
     ];
     const NUMBER_RANGES=['portal_font_size'=>[10,24],'portal_heading_size'=>[16,48],'font_size'=>[12,26],'heading_size'=>[16,60]];
-    const FONTS=['system'=>'Inter, Segoe UI, Arial, sans-serif','humanist'=>'Segoe UI, Calibri, Arial, sans-serif','geometric'=>'Arial, Helvetica, sans-serif','serif'=>'Georgia, Times New Roman, serif','corporate'=>'SMCorporate, Inter, Segoe UI, Arial, sans-serif'];
+    const FONTS=['system'=>'Inter, Segoe UI, Arial, sans-serif','humanist'=>'"Segoe UI", Aptos, Arial, sans-serif','geometric'=>'Arial, Helvetica, sans-serif','serif'=>'Georgia, Times New Roman, serif','corporate'=>'SMCorporate, Inter, Segoe UI, Arial, sans-serif'];
     public static function validated(mixed $raw):array {
         if(is_array($raw))$raw+=self::EXTRA+PortalPalette::DEFAULT+LandingLayout::DEFAULT;
         if(!is_array($raw)||array_diff(array_keys($raw),array_keys(self::DEFAULT))||array_diff(array_keys(self::DEFAULT),array_keys($raw)))throw new \InvalidArgumentException('Design: fehlende oder unbekannte Einstellung.');
@@ -119,7 +119,7 @@ final class ThemeDesign {
             '--line'=>self::ink($panel,$mode==='dark'?'#304760':'#dce4ef').'40',
             '--link'=>self::ink($panel,$d['primary_color']),'--body-link'=>self::ink($bg,$d['primary_color']),
             '--button-color'=>$d['button_color'],'--button-ink'=>self::ink($d['button_color'],'#ffffff'),
-            '--header-bg'=>$header,'--header-ink'=>self::ink($header,'#ffffff'),
+            '--header-bg'=>$header,'--header-ink'=>self::ink($header,$text),
             '--footer-bg'=>$footer,'--footer-ink'=>self::ink($footer,$text),
             '--portal-font'=>self::FONTS[$d['portal_font_family']],'--portal-base-size'=>$d['portal_font_size'].'px','--portal-heading-size'=>$d['portal_heading_size'].'px',
             '--theme-font'=>self::FONTS[$d['font_family']],'--base-size'=>$d['font_size'].'px','--heading-size'=>$d['heading_size'].'px',
