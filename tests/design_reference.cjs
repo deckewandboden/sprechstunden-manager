@@ -106,7 +106,7 @@ function pixelDifference(reference,actual){
    {id:'delete-advisor',reference:'profiles',trigger:'[data-action="delete-user"]',actual:'profiles',actualTrigger:'form:has(input[name=action][value=advisor_delete]) button[data-confirm]'},
    {id:'plan-existing',reference:'sessions',trigger:'[data-action="r59-plan"][data-id]:not([data-id=""])',actual:'sessions',actualTrigger:'a[href*="page=sessions&edit="][href*="occurrence="]'}
  ];
- const dialogs=[];
+ const dialogs=[],dialogComponents=[];
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
    for(const c of dialogCases){
@@ -132,13 +132,19 @@ function pixelDifference(reference,actual){
          const refShot=await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
          const actualShot=await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
          dialogs.push({route:c.id,width:w,status:diffs.length?'DIFFERENT':'COMPONENT_MATCH',differences:diffs,pixels:pixelDifference(refShot,actualShot)});
+         // Also measure the open dialog itself, without unrelated list data
+         // and navigation behind its backdrop. Full-page evidence is retained.
+         const isolatedRef=await ref.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-reference.png',animations:'disabled'});
+         const isolatedActual=await actual.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-actual.png',animations:'disabled'});
+         const isolatedPixels=pixelDifference(isolatedRef,isolatedActual);
+         dialogComponents.push({route:'isolated-dialog-'+id,width:w,status:isolatedPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:isolatedPixels,notes:'Real dialog only; values and historical extensions may differ; no masks applied.'});
        }finally{ref.off('dialog',dismiss);actual.off('dialog',dismiss);}
      }catch(e){dialogs.push({route:c.id,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
  // Independent same-data component comparison. It is additional evidence,
  // never a replacement for the real, unmodified full-page comparisons above.
- const componentResults=[];
+ const componentResults=[...dialogComponents];
  const fixtures=JSON.parse(await fs.readFile('/tmp/sm-r0874-table-components.json','utf8'));
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);

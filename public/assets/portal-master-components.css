@@ -119,3 +119,12 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table tbody tr:is(:hover,:focus-within)>td{
  background:color-mix(in srgb,var(--ref-primary) 5%,var(--ref-surface));
 }
+
+/* Basic record dialogs use the original 660px dialog shell, rather than the
+ * 840px planning shell. Planning and booking keep their wider master layout. */
+html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog){
+ width:min(660px,calc(100vw - 32px));max-width:90vw;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{padding-inline:21px}
+}
