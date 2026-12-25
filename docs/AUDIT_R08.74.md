@@ -115,3 +115,8 @@ R08.74q CI 51842635651: Alle sieben technischen Jobs erfolgreich, einschließlic
 - Ergänzt: PHP-Regressionsfälle für stabile IDs, mehrere Fenster, parallele Änderungen, Rollen, Kollision und Wiedervererbung; Browserfälle für Wocheneditor, Detailtabelle und gestalteten Löschdialog. Alte Einzelzeitfenster-Routen bleiben kompatibel.
 - Codex-CLI-Zweitprüfung versucht (read-only sowie workspace-write/on-request); beide Aufrufe scheitern in der bereitgestellten Umgebung beim Start des App-Server-Clients mit `Read-only file system (os error 30)`. GitHub-CI ist die ausführbare Testumgebung; keine erfolgreiche CLI-Prüfung behauptet.
 - R08.74af CI 51850594383: sämtliche fünf Backendjobs erfolgreich. Chromium meldet bei der Kalenderjahresauswahl eine abweichende Unterkante; die generische Formularformatierung wird wie bei der Monatsauswahl entfernt und durch eine eigene 40-px-Kontrollzeile ersetzt. Neue Browserprüfung ausstehend.
+
+### R08.74ah – Arbeitszeitdialog nach Originalvorlage
+- Der Originalmaster verwendet zur Bearbeitung eines Arbeitszeitprofils einen Dialog über der unveränderten Übersicht. Entsprechend öffnet die Anwendung einen nativen gestalteten Dialog mit Escape-/Abbrechen-Rückkehr und Meldung im Dialog statt einer separaten Formularseite. Der Ausgangsmodus ist wie im Original die Organisationsvorgabe; vorhandene individuelle Fenster bleiben erhalten.
+- Referenz-Browservergleich um diesen tatsächlichen Dialog (Desktop und Mobil) ergänzt; keine Ausblendung der Abweichungen. Malformed mehrdimensionale Wochentagswerte werden vor Konvertierung zurückgewiesen.
+- R08.74ag, CI 51851368539: alle fünf Backendjobs erfolgreich, darunter die neuen Profil- und Datenbestandstests. Browserergebnis noch ausstehend.

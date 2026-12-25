@@ -752,10 +752,15 @@ html[data-portal-palette] .app-shell .workspace .calendar-event.status-hint{bord
 @media(max-width:650px){.calendar-policy-grid{grid-template-columns:1fr}html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form{grid-template-columns:minmax(0,1fr) max-content}}
 
 /* Weekly profile editor uses the same reference grid as organization defaults. */
-html[data-portal-palette] .app-shell .workspace .panel .hours-profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+html[data-portal-palette] .app-shell .workspace .hours-profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .hours-profile-form>fieldset,.hours-profile-form>p,.hours-profile-form>.actions{grid-column:1/-1;min-width:0}
 .hours-profile-form fieldset:not(.organization-hours-grid){display:grid;gap:8px}
 .hours-profile-form fieldset:not(.organization-hours-grid) .organization-hours-row{grid-template-columns:repeat(3,minmax(0,1fr))}
-@media(max-width:650px){html[data-portal-palette] .app-shell .workspace .panel .hours-profile-form,.hours-profile-form fieldset:not(.organization-hours-grid) .organization-hours-row{grid-template-columns:1fr}}
+@media(max-width:650px){html[data-portal-palette] .app-shell .workspace .hours-profile-form,.hours-profile-form fieldset:not(.organization-hours-grid) .organization-hours-row{grid-template-columns:1fr}}
 html[data-portal-palette] .app-shell .workspace .calendar-year-form>label{display:flex;flex-direction:column;gap:6px;min-width:0;align-self:end}
 html[data-portal-palette] .app-shell .workspace .calendar-year-form input[type=number]{box-sizing:border-box;height:40px;min-height:40px;width:100%;margin:0}
+
+html[data-portal-palette] .workspace .hours-profile-dialog{width:min(840px,calc(100vw - 24px))}
+html[data-portal-palette] .workspace .hours-profile-dialog .hours-profile-form{margin:0;padding:0}
+html[data-portal-palette] .workspace .hours-profile-dialog .hours-profile-form>.organization-hours-grid{background:transparent;padding:0;border:0;margin:0}
+html[data-portal-palette] .workspace .hours-profile-dialog .hours-profile-form>.actions{border-top:1px solid var(--ref-line);padding-top:16px;margin:0;justify-content:flex-end}

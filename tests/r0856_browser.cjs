@@ -143,8 +143,11 @@ await check('Personal working hours profile CRUD, weekly editor, security confir
  const table=page.locator('main .table-scroll').first();await table.waitFor();
  assert.equal(await table.locator('tbody tr').count(),1);
  await page.getByRole('link',{name:'+ Arbeitszeitprofil',exact:true}).click();
- assert.equal(await page.locator('main .table-scroll').count(),0);
- const form=page.locator('form:has(input[name=action][value=hours_profile_save])');
+ await page.locator('#hours-profile-dialog[open]').waitFor();
+ assert.equal(await page.locator('main .table-scroll').count(),1);
+ const form=page.locator('#hours-profile-dialog form:has(input[name=action][value=hours_profile_save])');
+ assert.equal(await form.locator('[name=mode]').inputValue(),'standard');
+ await form.locator('[name=mode]').selectOption('individual');
  for(let d=1;d<=7;d++)await form.locator('[name=work_active_'+d+']').check();
  // All days must cover the existing scheduled open consultations.
  await form.locator('[name=work_start_7]').fill('06:10');await form.locator('[name=work_end_7]').fill('06:20');

@@ -312,7 +312,7 @@ final class PortalStore {
         if($mode==='individual'){
             if(count($extras)>64)throw new \InvalidArgumentException('Zu viele zusätzliche Arbeitszeitfenster.');
             foreach($extras as $r){
-                if(!is_array($r)||!isset($r['weekday'],$r['start_time'],$r['end_time'])||!in_array((string)$r['weekday'],array_map('strval',range(1,7)),true)||!is_string($r['start_time'])||!is_string($r['end_time'])||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$r['start_time'])||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$r['end_time'])||$r['start_time']>=$r['end_time'])throw new \InvalidArgumentException('Ungültiges zusätzliches Arbeitszeitfenster.');
+                if(!is_array($r)||!isset($r['weekday'],$r['start_time'],$r['end_time'])||(!is_int($r['weekday'])&&!is_string($r['weekday']))||!in_array((string)$r['weekday'],array_map('strval',range(1,7)),true)||!is_string($r['start_time'])||!is_string($r['end_time'])||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$r['start_time'])||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$r['end_time'])||$r['start_time']>=$r['end_time'])throw new \InvalidArgumentException('Ungültiges zusätzliches Arbeitszeitfenster.');
                 $windows[]=$r;
             }
             if(!$windows)throw new \InvalidArgumentException('Mindestens ein Arbeitstag erforderlich.');

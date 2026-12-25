@@ -132,6 +132,7 @@ final class PortalController {
             if($p==='organization_calendar')$headingActions='';
         }
         if(($p==='contacts'&&isset($filters['contact']))||(!empty($filters['edit'])&&!($p==='bookings'&&($filters['edit']==='plan'||ctype_digit((string)$filters['edit']))))||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button secondary-button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zurück zur Übersicht</a>';
+        if(in_array($p,['hours','my_hours'],true)&&is_string($filters['edit']??null)&&str_starts_with($filters['edit'],'profile-'))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=profile-new">+ Arbeitszeitprofil</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button" href="?page=dashboard">‹ Zurück</a>';
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
@@ -417,7 +418,7 @@ final class PortalController {
                 $new=$edit==='profile-new';$id=$new?0:PortalStore::positive(substr($edit,8));
                 if(!$new&&!isset($hosts[$id]))throw new \InvalidArgumentException('Arbeitszeitprofil fehlt.');
                 $choices=$new?array_diff_key($hosts,$grouped):[$id=>$hosts[$id]];
-                if(!$choices)return V::panel('Arbeitszeitprofil anlegen','<p>Alle Berater haben bereits ein individuelles Profil. Bestehende Profile können in der Übersicht bearbeitet werden.</p><a class="button" href="?page='.$page.'">Zurück zur Übersicht</a>');
+                if(!$choices)return $this->hoursProfileDialog($page,'Arbeitszeitprofil anlegen','<p>Alle Berater haben bereits ein individuelles Profil. Bestehende Profile können in der Übersicht bearbeitet werden.</p><div class="actions"><a class="button" href="?page='.$page.'">Schließen</a></div>');
                 $old=$new?[]:$s->hoursProfile($id);$standard=$s->organizationHours();$week=[];$extra=[];
                 foreach($days as $d=>$name)$week[$d]=$old?['active'=>false,'start'=>'09:00','end'=>'17:00','pause'=>0]:($standard[$d]??['active'=>$d<=5,'start'=>'09:00','end'=>'17:00','pause'=>0]);
                 foreach($old as $r){
@@ -432,7 +433,7 @@ final class PortalController {
                         foreach(['start','end','pause'] as $k)if(isset($draft['work_'.$k.'_'.$d])&&is_string($draft['work_'.$k.'_'.$d])&&strlen($draft['work_'.$k.'_'.$d])<20)$week[$d][$k]=$draft['work_'.$k.'_'.$d];
                     }
                 }
-                $mode=$draft['mode']??($new||$old?'individual':'standard');
+                $mode=$draft['mode']??($old?'individual':'standard');
                 $fields=V::select('advisor','Berater',$choices,$draft['advisor']??$id).V::select('mode','Arbeitszeitregel',['standard'=>'Organisationsstandard verwenden','individual'=>'Individuelle Arbeitszeiten'],$mode);
                 $fields.=$this->weekFields($days,$week);
                 if($extra){
@@ -444,8 +445,8 @@ final class PortalController {
                     $fields.='</fieldset>';
                 }
                 $fields.='<p class="muted">Individuelle Zeiten ersetzen die Organisationsvorgabe vollständig. Beim Wechsel zum Organisationsstandard werden individuelle Zeitfenster zurückgesetzt. Änderungen werden gegen bestehende Termine geprüft.</p>';
-                $form=V::editorForm($page,'hours_profile_save',$fields,'Speichern',$return+['profile_edit'=>$edit,'extra_count'=>count($extra),'expected'=>is_string($draft['expected']??null)?$draft['expected']:PortalStore::hoursProfileDigest($old)]);
-                return V::panel($new?'Arbeitszeitprofil anlegen':'Arbeitszeitprofil bearbeiten',str_replace('class="form"','class="form hours-profile-form"',$form));
+                $form=V::dialogForm($page,'hours_profile_save',$fields,'Speichern',$return+['profile_edit'=>$edit,'extra_count'=>count($extra),'expected'=>is_string($draft['expected']??null)?$draft['expected']:PortalStore::hoursProfileDigest($old)]);
+                return $this->hoursProfileDialog($page,$new?'Arbeitszeitprofil anlegen':'Arbeitszeitprofil bearbeiten',str_replace('class="form"','class="form hours-profile-form"',$form));
             }
             if(str_starts_with($edit,'windows-')){
                 $id=PortalStore::positive(substr($edit,8));if(!isset($hosts[$id]))throw new \InvalidArgumentException('Arbeitszeitprofil fehlt.');
@@ -500,6 +501,9 @@ final class PortalController {
             return V::panel(($r?'Bearbeiten: ':'Anlegen: ').($holidays?'Feiertag':'Abwesenheit / Sperrzeit'),V::editorForm($page,'block_add',V::select('advisor','Geltungsbereich',$advisors,$r['advisor_id']??0).V::select('kind','Art',$choices,$r['kind']??($holidays?'holiday':'absence')).V::field('start','Beginn',$local($r['starts_at']??null),'datetime-local').V::field('end','Ende',$local($r['ends_at']??null),'datetime-local').V::field('label','Bezeichnung',$r['label']??''),'Speichern',$return+['id'=>$r['id']??0]));
         }
         return $this->list($holidays?'Feiertage':'Abwesenheiten und Sperrzeiten',['Geltung','Beginn','Ende','Art','Bezeichnung','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($kinds[$r['kind']]??$r['kind']),V::e($r['label']),V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows));
+    }
+    private function hoursProfileDialog(string $page,string $title,string $body):string {
+        return $this->calendarRecords($page,[]).'<dialog class="r52-row-dialog session-plan-dialog hours-profile-dialog" id="hours-profile-dialog" aria-labelledby="hours-profile-title" data-return="?page='.V::e($page).'"><header><h2 id="hours-profile-title">'.V::e($title).'</h2><a class="button cancel" href="?page='.V::e($page).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$body.'</div></dialog>';
     }
     private function weekFields(array $days,array $week):string {
         $fields='<fieldset class="organization-hours-grid"><legend>Arbeitstage und Zeiten</legend><div class="organization-hours-header" aria-hidden="true"><span>Wochentag</span><span>Beginn</span><span>Ende</span><span>Pause (Min.)</span></div>';

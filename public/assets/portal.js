@@ -554,3 +554,10 @@ document.querySelectorAll('.plan-topic-picker').forEach(picker=>{
  const update=()=>{const selected=[...picker.querySelectorAll('input[name="topics[]"]:checked')];summary.textContent=selected.length>1?`${selected.length} Themen ausgewählt`:selected[0]?.closest('label')?.querySelector('span')?.textContent||'Kein Thema';};
  picker.addEventListener('change',update);update();
 });
+
+/* Weekly work-profile modal: same navigation and focus semantics as booking dialogs. */
+(()=>{
+ const dialog=document.querySelector('#hours-profile-dialog');if(!dialog)return;
+ const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);
+ dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href=dialog.dataset.return;});
+})();
