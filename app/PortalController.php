@@ -113,11 +113,14 @@ final class PortalController {
             'account'=>$accountProfile?AccountSecurityView::account($s).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
         };
         $headingActions='';
-        if($p==='sessions'&&$s->role('administrator')&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=sessions&amp;edit=new">+ Sprechstunde planen</a>';
-        if($p==='types'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=types&amp;edit=new">+ Typ anlegen</a>';
+        if($p==='sessions'&&empty($filters['edit'])){
+            $headingActions=$this->allowed('calendar')?'<a class="button secondary-button" href="?page=calendar">Kalender</a>':'';
+            if($s->role('administrator'))$headingActions.='<a class="button primary-action" href="?page=sessions&amp;edit=new">+ Sprechstunde planen</a>';
+        }
+        if($p==='types'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=types&amp;edit=new">+ Sprechstundentyp anlegen</a>';
         if($p==='theme'&&!isset($filters['theme_type'])&&$s->enabled('consultations'))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new&amp;from=theme">+ Landingpage anlegen</a>';
         if($p==='landing'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new">+ Landingpage anlegen</a>';
-        if($p==='profiles'&&$s->role('administrator')&&empty($filters['advisor'])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=profiles&amp;edit=new">+ Berater anlegen</a><a class="button secondary-button" href="?page=users">Benutzer &amp; Rollen</a>';
+        if($p==='profiles'&&$s->role('administrator')&&empty($filters['advisor'])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=profiles&amp;edit=new">+ Berater anlegen</a>';
         $newLabels=['topics'=>'Thema anlegen','users'=>'Benutzer anlegen','contacts'=>'Kontakt anlegen','portal_design'=>'Farbprofil anlegen'];
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.$newLabels[$p].'</a>';
         if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions.='<a class="button" href="?export=contacts">CSV exportieren</a>';

@@ -90,6 +90,13 @@ for(const scheme of ['light','dark']){
       const q=r(p);
       for(const field of p.querySelectorAll('input:not([type=hidden]),select'))if(visible(field)){const f=r(field);if(f.left<q.left-t||f.right>q.right+t)out.push('filter outside grid');}
      }
+     for(const head of document.querySelectorAll('.page-heading:has(.page-heading-actions)')){
+       const actions=head.querySelector('.page-heading-actions'),title=head.firstElementChild;
+       const a=r(actions),h=r(title),outer=r(head);
+       if(innerWidth>=1366&&Math.abs((a.top+a.bottom)-(h.top+h.bottom))>2*t)out.push('page heading actions not vertically centered');
+       if(innerWidth>=1366&&Math.abs(a.right-outer.right)>t)out.push('page heading actions not right aligned');
+       for(const b of actions.querySelectorAll('a,button'))if(visible(b)){const x=r(b);if(x.left<outer.left-t||x.right>outer.right+t||b.scrollWidth>b.clientWidth+t)out.push('page heading action clipped: '+b.textContent.trim());}
+     }
      for(const nav of document.querySelectorAll('.session-month-nav')){
        const a=nav.querySelector('.month-picker button'),b=nav.querySelector('a:last-child');
        if(a&&b&&b!==nav.querySelector('.month-picker a')&&innerWidth>=1366&&Math.abs(r(a).bottom-r(b).bottom)>t)out.push('calendar buttons not aligned');
@@ -386,7 +393,7 @@ await check('Every management entry is a table, dedicated editors and actual typ
   await page.locator('.workspace .table-scroll').first().waitFor();
   assert.equal(await page.locator(route==='portal_design'?'.portal-profile-form':'main form:has(input[name=action][value='+action+'])').count(),0,route+' entry exposes editor');
  }
- for(const [route,label,action,name] of [['types','+ Typ anlegen','type','CI Browser Typ R0857'],['topics','+ Thema anlegen','topic','CI Browser Thema R0857']]){
+ for(const [route,label,action,name] of [['types','+ Sprechstundentyp anlegen','type','CI Browser Typ R0857'],['topics','+ Thema anlegen','topic','CI Browser Thema R0857']]){
   await page.goto(base+'?page='+route);
   await page.getByRole('link',{name:label,exact:true}).click();
   const form=page.locator('form:has(input[name=action][value='+action+'_create])');

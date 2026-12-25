@@ -557,8 +557,8 @@ html[data-portal-palette] .app-shell .workspace .theme-studio+.designer-context{
 html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-fields :is(input:not([type=hidden]),select){padding-block:8px!important}
 html[data-portal-palette] .app-shell .workspace .panel>.table-scroll :is(th,td){padding-right:17px}
 @media(min-width:851px){
- html[data-portal-palette] .app-shell .page-heading{align-items:flex-start}
- html[data-portal-palette] .app-shell .page-heading-actions .primary-action{border-width:0}
+ html[data-portal-palette] .app-shell .page-heading{align-items:center;gap:12px}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions .primary-action{border:0}
 }
 @media(max-width:520px){
  html[data-portal-palette] .app-shell .workspace .panel:has(>.theme-studio)>.theme-designer-bar{padding-inline:13px}
@@ -614,3 +614,14 @@ html[data-portal-palette] .app-shell .workspace .report-month-bar span:last-chil
  html[data-portal-palette] .app-shell .workspace .report-month-bar>span:first-child,
  html[data-portal-palette] .app-shell .workspace .report-month-bar>span:last-child{grid-column:1/-1;text-align:left}
 }
+
+/* R08.61 .r59-tabs and report controls: source geometry and theme tokens.
+   The actual meter remains semantic and works in both supported engines. */
+html[data-portal-palette] .app-shell .workspace .page-heading:has(+.report-tabs){margin-bottom:0}
+html[data-portal-palette] .app-shell .workspace .report-tabs{align-items:center;gap:6px;margin:0 0 16px;border-color:var(--ref-line)}
+html[data-portal-palette] .app-shell .workspace .report-tabs a{display:inline-flex;align-items:center;min-height:40px;padding:0 15px;box-sizing:border-box;color:var(--ref-primary)}
+html[data-portal-palette] .app-shell .workspace .panel>.report-filter>label>select{padding:9px 36px 9px 12px!important}
+html[data-portal-palette] .app-shell .workspace .report-month-bar meter{appearance:none;display:block;background:var(--ref-line);border:0;border-radius:4px;overflow:hidden}
+html[data-portal-palette] .app-shell .workspace .report-month-bar meter::-webkit-meter-bar{height:16px;background:var(--ref-line);border:0;border-radius:4px;box-shadow:none}
+html[data-portal-palette] .app-shell .workspace .report-month-bar meter::-webkit-meter-optimum-value{background:var(--ref-primary);border-radius:4px}
+html[data-portal-palette] .app-shell .workspace .report-month-bar meter::-moz-meter-bar{background:var(--ref-primary);border-radius:4px}
