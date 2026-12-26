@@ -831,3 +831,37 @@ html[data-portal-palette] .app-shell .workspace .topbar .global-search button{he
 @media(max-width:850px){html[data-portal-palette] .app-shell .workspace .topbar-account-actions{gap:8px;}
  html[data-portal-palette] .app-shell .workspace .topbar .global-search button{padding-inline:7px;}}
 @media(max-width:600px){html[data-portal-palette] .app-shell .workspace .topbar .topbar-audit-link{display:none;}}
+
+/* The two body-level pickers are not ordinary record dialogs. Prevent the
+   global primary-button/input styles from changing their original geometry. */
+html[data-portal-palette] body dialog.r52-date-picker{font-size:13px;line-height:normal;}
+html[data-portal-palette] body dialog.r52-date-picker :is(header,footer){line-height:normal;background:var(--ref-surface);color:var(--ref-ink);}
+html[data-portal-palette] body dialog.r52-date-picker header strong{font-size:13px;line-height:normal;}
+html[data-portal-palette] body dialog.r52-date-picker :is(header,footer,.r52-date-nav) button{
+ color:var(--ref-secondary-text);background:var(--ref-secondary);border:1px solid var(--ref-secondary-border);font-size:13px;font-weight:600;line-height:normal;box-shadow:none;
+}
+html[data-portal-palette] body dialog.r52-date-picker header button{width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border-radius:9px;}
+html[data-portal-palette] body dialog.r52-date-picker footer button{height:36px;min-height:36px;padding:0 14px;border-radius:8px;}
+html[data-portal-palette] body dialog.r52-date-picker .r52-date-nav :is(input,select,button){height:34px!important;min-height:34px!important;font-weight:400;line-height:normal;}
+html[data-portal-palette] body dialog.r52-date-picker .r52-date-nav :is(input,select){border-radius:0;font-size:13px;}
+html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid{line-height:normal;}
+html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid>span{font-size:11px;color:var(--ref-muted);line-height:normal;}
+html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid button{height:34px!important;min-height:34px!important;font-size:13px;font-weight:400;line-height:normal;border-radius:5px;box-shadow:none;}
+html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid button:not(.selected):not(:hover){color:var(--ref-ink);background:var(--ref-surface);border-color:var(--ref-line);}
+html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid button:is(.selected,:hover){color:var(--ref-primary-text);background:var(--ref-primary);border-color:var(--ref-primary);}
+/* Keep the reference color editor's dark frame, but do not copy its
+   barely readable dark headings; all text and operation labels remain legible. */
+html[data-portal-palette] body dialog.sm-picker{color:#fff;font:13px system-ui,sans-serif;line-height:normal;}
+html[data-portal-palette] body dialog.sm-picker header{padding:12px 16px;color:#fff;line-height:normal;}
+html[data-portal-palette] body dialog.sm-picker header strong,html[data-portal-palette] body dialog.sm-picker .cp-body strong{color:#fff;font-size:13px;line-height:normal;}
+html[data-portal-palette] body dialog.sm-picker header button{box-sizing:border-box;width:28px;height:26px;min-width:28px;min-height:26px;padding:0;color:#fff;background:#ffffff10;border:0;border-radius:4px;font-size:20px;font-weight:400;line-height:1;}
+html[data-portal-palette] body dialog.sm-picker .cp-body label{font-size:11px;font-weight:400;line-height:normal;color:#e5edf5;}
+html[data-portal-palette] body dialog.sm-picker .cp-body input:not([type=range]){height:36px;min-height:36px;font-size:13px;font-weight:400;line-height:normal;color:#172033;background:#fff;border:1px solid #a6bbce;border-radius:5px;padding:7px;}
+html[data-portal-palette] body dialog.sm-picker footer{border:0;padding:16px;}
+html[data-portal-palette] body dialog.sm-picker footer button{color:#fff;font-size:13px;font-weight:400;line-height:normal;height:37px;min-height:37px;padding:0 12px;border-radius:6px;}
+html[data-portal-palette] body dialog.sm-picker footer button:first-child{background:#1b4058;border:1px solid #58758a;}
+html[data-portal-palette] body dialog.sm-picker footer button:last-child{background:#1769d2;border:1px solid #1769d2;}
+@media(max-width:520px){html[data-portal-palette] body dialog.sm-picker{max-height:calc(100dvh - 24px);overflow:auto;}
+ html[data-portal-palette] body dialog.sm-picker .cp-body{grid-template-columns:minmax(0,1fr);gap:12px;}
+ html[data-portal-palette] body dialog.sm-picker .cp-palette{grid-template-columns:repeat(8,minmax(0,1fr));}
+ html[data-portal-palette] body dialog.sm-picker footer{flex-wrap:wrap;}}
