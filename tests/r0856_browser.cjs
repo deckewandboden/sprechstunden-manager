@@ -1133,15 +1133,15 @@ await check('Date and color pickers: responsive bounds, legibility and actual se
   const q=d.getBoundingClientRect(),controls=[...d.querySelectorAll('button,input,select')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
   const rgb=v=>{const el=document.createElement('span');el.style.color=v;document.body.append(el);const c=document.createElement('canvas').getContext('2d');c.fillStyle=getComputedStyle(el).color;c.fillRect(0,0,1,1);const a=[...c.getImageData(0,0,1,1).data].slice(0,3);el.remove();return a;};
   const lum=v=>rgb(v).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,n,i)=>a+n*[.2126,.7152,.0722][i],0);
-  const ratio=e=>{const s=getComputedStyle(e),a=lum(s.color),b=lum(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
+  const ratio=e=>{const s=getComputedStyle(e);let bg=s.backgroundColor;const transparent=v=>v==='transparent'||/^rgba\([^)]*,\s*0\s*\)$/.test(v);for(let p=e.parentElement;transparent(bg)&&p;p=p.parentElement)bg=getComputedStyle(p).backgroundColor;const a=lum(s.color),b=lum(bg);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
   return {bounds:q.left>=-1&&q.right<=innerWidth+1&&q.top>=-1&&q.bottom<=innerHeight+1,
    clipped:controls.filter(e=>e.matches('button')&&e.textContent.trim()&&e.scrollWidth>e.clientWidth+3).map(e=>e.textContent.trim()),
-   contrast:[...d.querySelectorAll('footer button')].map(e=>({label:e.textContent.trim(),ratio:ratio(e)}))};
+   contrast:[...d.querySelectorAll('footer button')].map(e=>({label:e.textContent.trim(),foreground:getComputedStyle(e).color,background:getComputedStyle(e).backgroundColor,ratio:ratio(e)}))};
  });
  for(const width of [1920,390,320]){
   for(const scheme of ['light','dark']){
    await page.setViewportSize({width,height:width===1920?1080:844});await page.emulateMedia({colorScheme:scheme});
-   await page.goto(base+'?page=dashboard');
+   await page.goto(base+'?page=dashboard');await page.locator('html').evaluate((e,scheme)=>e.setAttribute('data-theme',scheme),scheme);
    const filter=page.locator('.table-tools').first(),from=filter.locator('.r52-date-display').first();
    await from.fill('01.01.2027');await from.press('Tab');
    await filter.locator('.r52-date-toggle').first().click();
@@ -1149,7 +1149,7 @@ await check('Date and color pickers: responsive bounds, legibility and actual se
    let measure=await pickerChecks('dialog.r52-date-picker[open]');assert(measure.bounds&&!measure.clipped.length&&measure.contrast.every(x=>x.ratio>=4.5),'date picker '+width+' '+scheme+' '+JSON.stringify(measure));
    assert(await date.locator('button[data-date="2027-01-02"]').isVisible());
    await date.locator('button[data-date="2027-01-02"]').click();assert.equal(await from.inputValue(),'02.01.2027');
-   await page.goto(base+'?page=theme&theme_type='+f.published);
+   await page.goto(base+'?page=theme&theme_type='+f.published);await page.locator('html').evaluate((e,scheme)=>e.setAttribute('data-theme',scheme),scheme);
    const group=page.locator('#theme-editor details:has(input[name=nameplate_bg])');await group.locator('summary').click();
    await group.locator('[name=nameplate_style]').selectOption('custom');
    await group.locator('input[name=nameplate_bg]+button.sm-color-trigger').click();

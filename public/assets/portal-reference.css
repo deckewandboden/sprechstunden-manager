@@ -2,7 +2,8 @@
  * Scoped to the authenticated shell. Corporate/personal colour tokens are retained.
  * Reference source: app-shell, page-heading, panel-header, kpi-grid, dashboard-main,
  * dn-stack, dn-data-table, dn-aligned-toolbar, dn-subnav-tree in design acceptance. */
-html[data-portal-palette] .app-shell{
+html[data-portal-palette]{
+  --ref-ink:var(--tp-text,var(--text));
   --ref-heading:var(--tp-heading,var(--text));
   --ref-muted:var(--tp-text-secondary,var(--muted));
   --ref-line:var(--tp-border,var(--line));
@@ -12,6 +13,8 @@ html[data-portal-palette] .app-shell{
   --ref-secondary:var(--tp-button-secondary-bg,var(--panel));
   --ref-secondary-text:var(--tp-button-secondary-text,var(--link));
   --ref-secondary-border:var(--tp-button-secondary-border,var(--line));
+}
+html[data-portal-palette] .app-shell{
   display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh;
   font-family:var(--portal-font,Arial,sans-serif);
 }
