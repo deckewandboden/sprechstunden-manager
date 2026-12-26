@@ -270,9 +270,15 @@ function pixelDifference(reference,actual){
      const a=await rd.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
      const b=await ad.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
      const pixels=pixelDifference(a,b);
-     dialogs.push({route:'contact-preview',width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',referenceLayout,actualLayout,pixels,notes:'Actual preview inputs deliberately disabled to prevent requests.'});
+     // The designer preview may expose editable-looking fields to demonstrate
+     // appearance. It is never a submitting form: the sandbox, response CSP and
+     // absence of executable scripts independently enforce that boundary.
+     assert.equal(await actual.locator('#theme-preview-frame').getAttribute('sandbox'),'allow-same-origin');
+     const previewResponse=await actual.request.get(base+'?design_preview='+f.published);
+     assert.match(previewResponse.headers()['content-security-policy']||'',/form-action 'none'/);
+     assert.equal(await af.locator('script').count(),0);
+     dialogs.push({route:'contact-preview',width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',referenceLayout,actualLayout,pixels,notes:'Actual preview is non-submitting (sandbox, CSP and no script); required privacy acknowledgement intentionally retained.'});
      if(!actualLayout.boundsOk||actualLayout.buttons.some(b=>b.clipped))structuralGeometry.failures.push({route:'contact-preview',width:w,actualLayout});
-     assert.equal(await ad.locator('input:not(:disabled)').count(),0,'preview cannot submit real personal data');
      await actual.locator('#theme-preview-dialog').click();await ref.locator('#approval-contact').click();
    }catch(e){dialogs.push({route:'contact-preview',width:w,status:'NOT_COMPARABLE',error:e.message});}
  }

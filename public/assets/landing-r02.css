@@ -690,3 +690,13 @@ html:root:not([data-calendar-style=custom]) body.landing-page .hero .btn-seconda
  html[data-avatar-position=original][data-avatar-mobile=original][data-avatar-vertical=original]:not([data-adjust~="hero_padding"]) .landing-page .has-portrait .hero-content{padding-block:0}
  html[data-footer-layout=split][data-footer-text-align=original][data-footer-links-align=original]:not([data-adjust~="footer_height"]) .landing-page .footer-inner{padding-block:21px}
 }
+
+/* Original R02 contact step: compact heading and left-aligned public CTA.
+   The later required privacy acknowledgement stays in the flow. */
+body.landing-page .contact-dialog h2{font-size:24px;line-height:1.2;letter-spacing:-.035em;margin:0 0 12px;}
+body.landing-page .contact-dialog .dialog-actions{justify-content:flex-start;gap:10px;flex-wrap:wrap;}
+html:not([data-dialog-style=custom]) body.landing-page .contact-dialog .btn.save{background:#014ba4;color:#fff;border-color:#014ba4;}
+html:not([data-dialog-style=custom]) body.landing-page .contact-dialog .btn.cancel{background:#b92936;color:#fff;border-color:#b92936;}
+/* The sandbox cannot submit; display the chosen colors even on disabled
+   preview actions so the designer reflects the actual public design. */
+body.landing-page #theme-contact-preview .btn:disabled{opacity:1;cursor:not-allowed;}
