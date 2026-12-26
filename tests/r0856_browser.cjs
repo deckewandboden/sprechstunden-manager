@@ -763,9 +763,11 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  const row=page.locator('tbody tr').filter({hasText:'browser-trainer@example.invalid'});
  await row.waitFor();assert.equal(await page.locator('.table-scroll tbody tr').count(),12);
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ const imageUrls=[];
  for(const kind of ['internal_avatar','public_avatar']){
   const img=page.locator('[data-image-kind='+kind+'] img.preview-image');await img.waitFor();
-  const response=await page.request.get(new URL(await img.getAttribute('src'),page.url()).href);
+  const imageUrl=new URL(await img.getAttribute('src'),page.url()).href;imageUrls.push(imageUrl);
+  const response=await page.request.get(imageUrl);
   assert.equal(response.status(),200);assert.match(response.headers()['content-type'],/image\/png/);
  }
  const edit=page.locator('form:has(input[name=action][value=profile])');
@@ -790,6 +792,7 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
  await row.waitFor({state:'detached'});
  assert.equal(await page.locator('.table-scroll tbody tr').count(),11);
+ for(const url of imageUrls)assert((await page.request.get(url)).status()>=400,'deleted advisor image no longer accessible');
 });
 await check('Every management entry is a table, dedicated editors and actual type/topic CRUD',async()=>{
  for(const [route,action] of [['types','type_create'],['topics','topic_create'],['profiles','advisor_create'],['users','user_create'],['landing','landing_save'],['contacts','contact_create'],['bookings','slot_create'],['hours','hours_add'],['absences','block_add'],['organization_calendar','block_add'],['my_hours','hours_add'],['my_absences','block_add'],['integrations','graph_save'],['theme','theme_save'],['portal_design','portal_design_save']]){

@@ -130,12 +130,16 @@ final class PortalStore {
     }
     public function deleteUser(int $id):void {
         $this->requireRole('administrator');
-        $this->transaction(function()use($id){
+        require_once __DIR__.'/PortalImages.php';
+        PortalImages::transaction($this,function(array &$files)use($id){
             if($id===$this->actor()||!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Eigenes oder unbekanntes Konto kann nicht gelöscht werden.');
             if($this->graphConfigPath!==null){$raw=Config::load($this->graphConfigPath)['graph']??null;$entries=is_array($raw)?($raw['connections']??[$raw]):[];foreach($entries as $entry)if(isset($entry['mailboxes'][$id]))throw new \InvalidArgumentException('Bitte zuerst die Graph-Postfachzuordnung entfernen.');}
             if($this->graph&&$this->graph->mapped($id))throw new \InvalidArgumentException('Bitte zuerst die Graph-Postfachzuordnung entfernen.');
             if($this->one('SELECT id FROM open_session_plans WHERE organization_id=? AND advisor_id=? LIMIT 1',[$this->org,$id]))throw new \InvalidArgumentException('Konto ist mit Sprechstunden verknüpft. Bitte deaktivieren statt löschen.');
-            foreach(['portal_images','portal_image_files'] as $table)if($this->one("SELECT owner_id FROM ".$table." WHERE organization_id=? AND owner_id=? AND kind IN ('internal_avatar','public_avatar') LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Bitte zuerst Profilbild und Landingpage-Avatar entfernen.');
+            // The delete confirmation covers the user's own images. Do not remove
+            // any file until the account deletion has actually committed.
+            foreach($this->rows("SELECT file_path FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind IN ('internal_avatar','public_avatar')",[$this->org,$id]) as $image)$files[]=$image['file_path'];
+            foreach(['portal_images','portal_image_files'] as $table)$this->run("DELETE FROM ".$table." WHERE organization_id=? AND owner_id=? AND kind IN ('internal_avatar','public_avatar')",[$this->org,$id]);
             foreach(['user_recovery_codes','password_reset_tokens','user_mfa','user_security','advisor_profiles','user_roles'] as $table)$this->run('DELETE FROM '.$table.' WHERE user_id=?',[$id]);
             try{$this->run('DELETE FROM users WHERE organization_id=? AND id=?',[$this->org,$id]);}catch(\PDOException $e){if($e->getCode()==='23000')throw new \InvalidArgumentException('Das Konto ist mit Vorgängen oder der Historie verknüpft. Bitte deaktivieren statt löschen.');throw $e;}
             $this->run('DELETE FROM organization_settings WHERE organization_id=? AND (setting_key=? OR setting_key=? OR setting_key=? OR LEFT(setting_key,?)=?)',[$this->org,'advisor_function_'.$id,'personal_'.$id,'public_layout_'.$id,strlen('public_layout_'.$id.'_'),'public_layout_'.$id.'_']);

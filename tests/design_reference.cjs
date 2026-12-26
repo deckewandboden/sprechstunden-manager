@@ -345,6 +345,20 @@ function pixelDifference(reference,actual){
      }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
+ // Real question record navigation: keep status and note actions within
+ // the record, preserve server-side state and keep contact access scoped.
+ await actual.goto(base+'?question_detail='+history.question);
+ assert.equal(await actual.locator('.dn-question-summary').count(),1);
+ assert.deepEqual((await actual.locator('.question-detail-workspace .panel-header h2').allTextContents()).slice(0,4),['Fragestellung','Interne Notizen','Kontakt','Bearbeitung']);
+ const qform=actual.locator('form:has(input[name=action][value=question])');
+ const originalStatus=await qform.locator('[name=status]').inputValue();
+ await qform.locator('[name=status]').selectOption('in_progress');await qform.getByRole('button',{name:'Speichern',exact:true}).click();
+ await actual.locator('.dn-question-summary').waitFor();assert.equal(await qform.locator('[name=status]').inputValue(),'in_progress');
+ await qform.locator('[name=status]').selectOption(originalStatus);await qform.getByRole('button',{name:'Speichern',exact:true}).click();
+ await actual.locator('.dn-question-summary').waitFor();
+ const noteForm=actual.locator('form:has(input[name=action][value=question_note])');await noteForm.locator('[name=note]').fill('CI Referenzprüfung Notiz');await noteForm.getByRole('button',{name:'Notiz hinzufügen'}).click();
+ await actual.locator('.question-notes').getByText('CI Referenzprüfung Notiz',{exact:true}).waitFor();
+ await actual.getByRole('link',{name:'Kontakt öffnen',exact:true}).click();await actual.getByRole('heading',{name:'Kontaktakte',exact:true}).waitFor();
  // The new privacy screen and newer functionality do not have a historical counterpart.
  await actual.setViewportSize({width:1920,height:1080});await actual.goto(base+'?page=privacy');await actual.screenshot({path:out+'/privacy-new-no-reference.png'});
  const p=actual.locator('form:has(input[name=action][value=privacy_save])');

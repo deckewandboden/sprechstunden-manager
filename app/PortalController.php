@@ -239,7 +239,7 @@ final class PortalController {
             $rows[]=$catalog?[...$base,V::form('module_add','','Hinzufügen',['module'=>$m])]:[...$base,V::badge($effective?'Aktiv':($configured?'Blockiert':'Inaktiv')),V::badge($effective?'Verfügbar':($configured?'Fehlt: '.implode(', ',array_map(fn($k)=>$names[$k]??$k,array_filter(Modules::missing($values,$m),fn($k)=>$k!==$m))):'Inaktiv')),V::form('module_toggle','',$effective?'Deaktivieren':($configured?'Voraussetzungen aktivieren':'Aktivieren'),['module'=>$m,'enabled'=>$effective?0:1],$effective).V::form('module_delete','','Löschen',['module'=>$m],true,'Modul aus der Installation entfernen? Vorhandene Fach- und Konfigurationsdaten bleiben erhalten. Abhängige Module werden unverfügbar. Das Modul kann später erneut hinzugefügt werden.')];
         }
         if($catalog)return V::panel('Verfügbare Module',V::table(['Modul','Voraussetzungen','Aktionen'],$rows));
-        return V::panel('Module','<p>Beim Aktivieren werden fehlende Voraussetzungen ebenfalls aktiviert. Beim Deaktivieren oder Entfernen bleiben vorhandene Daten erhalten.</p>'.V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows));
+        return V::panel('Module',V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows),'','Beim Aktivieren werden fehlende Voraussetzungen ebenfalls aktiviert. Beim Deaktivieren oder Entfernen bleiben vorhandene Daten erhalten.');
     }
     public int $savedUserId=0;
     private function users(array $filters=[]):string{
@@ -269,7 +269,7 @@ final class PortalController {
         }
         $rows=[];foreach($people as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($s->db,$id,false);
             $actions='<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
-            if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true).V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']) .($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'').$actions;
+            if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true,'Benutzerkonto einschließlich Profilbild und Landingpage-Avatar löschen? Verknüpfte Vorgänge und vorhandene Historie werden geschützt.').V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']) .($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'').$actions;
             $name=PersonalPortal::displayName($s,$id)?:'–';
             $words=preg_split('/\s+/u',trim($name),-1,PREG_SPLIT_NO_EMPTY)?:[];
             $initials=mb_strtoupper(mb_substr($words[0]??'–',0,1,'UTF-8').(count($words)>1?mb_substr($words[count($words)-1],0,1,'UTF-8'):''),'UTF-8');
@@ -436,7 +436,7 @@ final class PortalController {
             $rows=[];foreach($people as $person){
                 $id=(int)$person['id'];$fun=$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??($person['is_advisor']?'Berater':'Administrator / Gastgeber');
                 $actions=$person['active']?'<a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-edit">Bearbeiten</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#graph-assignment">Graph</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Design</a>'.V::form('profile_state','',$person['published']?'Zurückziehen':'Veröffentlichen',['id'=>$id,'published'=>$person['published']?0:1],(bool)$person['published']):'<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
-                if($id!==$s->actor())$actions.=V::form('advisor_active','',$person['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$person['active']?0:1],(bool)$person['active']).V::form('advisor_delete','','Löschen',['id'=>$id],true);
+                if($id!==$s->actor())$actions.=V::form('advisor_active','',$person['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$person['active']?0:1],(bool)$person['active']).V::form('advisor_delete','','Löschen',['id'=>$id],true,'Beraterkonto einschließlich Profilbild und Landingpage-Avatar löschen? Verknüpfte Vorgänge und vorhandene Historie werden geschützt.');
                 if(!$person['is_advisor']&&$person['active'])$actions.=V::form('advisor_grant','','Beraterrolle ergänzen',['id'=>$id]);
                 $rows[]=[V::e($person['public_name']?:$person['email']),V::e($person['email']),V::e($fun),V::badge($person['active']?'Aktiv':'Inaktiv'),V::badge($person['published']?'Veröffentlicht':'Entwurf'),V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($id)?'Zugeordnet':'Nicht zugeordnet'),$actions];
             }
@@ -1221,18 +1221,34 @@ final class PortalController {
         }}finally{$s->mutationModule(null);}
         return $this->calendarReturnPage($action,$f);
     }
-    public function questionDetail(int $id):string {
-        $this->guard('questions');$w=new QuestionWorkflow($this->s);$q=$w->question($id);$draft=$w->draft($id);
-        $h=V::panel($q['subject'],'<p>'.V::e($q['display_name']).' · '.V::e($q['email']).'</p><p>'.V::e($q['type_name']).' · '.V::e($q['topic_name']??'Ohne Thema').' '.V::badge($q['status']).'</p><div class="prewrap">'.V::e($q['body']).'</div>');
-        if(PrivacyRetention::placeholder($this->s,(int)$q['contact_id']))return V::shell('Frage – anonymisierte Historie',$h.'<p>Die personenbezogenen Inhalte wurden bereinigt. Eine erneute Bearbeitung ist nicht möglich.</p><p><a href="?page=questions">Zurück zu Fragen</a></p>',$this->s,$this->nav(),'questions');
-        $fields=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$q['status']);
-        if($this->s->role('administrator'))$fields.=V::select('advisor','Zuweisung',[0=>'Unverändert']+$this->advisors(),$q['advisor_id']??0);
-        $h.=V::panel('Bearbeitungsstatus',V::editorForm('questions','question',$fields,'Speichern',['id'=>$id]));
-        $h.=V::panel('Interne Notizen',V::form('question_note',V::area('note','Notiz'),'Notiz hinzufügen',['id'=>$id]).V::table(['Zeit (UTC)','Bearbeiter','Notiz'],array_map(fn($r)=>[V::e($r['created_at']),V::e($r['actor_name']),'<div class="prewrap">'.V::e($r['note_body']).'</div>'],$w->notes($id))));
+    public function questionDetail(int $id,string $message='',bool $error=false):string {
+        $this->guard('questions');$s=$this->s;$w=new QuestionWorkflow($s);$q=$w->question($id);$draft=$w->draft($id);
+        $back='<a class="button secondary-button record-back" href="?page=questions">‹ Zur Übersicht</a>';
+        $title='Frage '.str_pad((string)$id,4,'0',STR_PAD_LEFT);
+        $anonymous=PrivacyRetention::placeholder($s,(int)$q['contact_id']);
+        $local=static fn(string $utc)=>PortalStore::fromUtc($utc)->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('d.m.Y, H:i');
+        $owner=$q['advisor_id']?$s->one('SELECT COALESCE(p.public_name,u.email) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.id=?',[$s->org,$q['advisor_id']]):null;
+        $cell=static fn(string $label,string $value)=>'<span><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></span>';
+        $h='<div class="dn-question-summary">'.V::badge($q['status']).$cell('Sprechstundentyp',$q['type_name']).$cell('Konkreter Termin','Nicht zugeordnet').$cell('Zuständig',$owner['name']??'Nicht zugewiesen').$cell('Eingereicht',$local($q['created_at'])).'</div>';
+        $h.=V::panel('Fragestellung','<div class="question-text"><div class="question-subject">'.V::e($q['subject']).'</div><div class="prewrap">'.V::e($q['body']).'</div></div>');
+        if($anonymous)return V::shell('Frage – anonymisierte Historie',$h.'<p>Die personenbezogenen Inhalte wurden bereinigt. Eine erneute Bearbeitung ist nicht möglich.</p>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:'Anonymisierte Historie');
+        $notes=$w->notes($id);
+        $notesBody=$notes?'<div class="question-notes">'.implode('',array_map(fn($r)=>'<article class="dn-note"><div><strong>'.V::e($r['actor_name']).'</strong><small>'.V::e($local($r['created_at'])).'</small></div><p class="prewrap">'.V::e($r['note_body']).'</p></article>',$notes)).'</div>':'<p class="muted question-empty-notes">Noch keine internen Notizen.</p>';
+        $h.=V::panel('Interne Notizen',$notesBody);
+        $contact='<div class="question-contact"><table class="dn-contact-columns"><thead><tr><th>Name</th><th>E-Mail</th></tr></thead><tbody><tr><td>'.V::e($q['display_name']).'</td><td>'.V::e($q['email']).'</td></tr></tbody></table>'.($this->allowed('contacts')?'<a class="button secondary-button" href="?page=contacts&amp;contact='.(int)$q['contact_id'].'">Kontakt öffnen</a>':'').'</div>';
+        $h.=V::panel('Kontakt',$contact);
+        $fields='<label>Sprechstundentyp<input readonly value="'.V::e($q['type_name']).'"></label><label>Konkreter Termin<input readonly value="Nicht zugeordnet"></label>';
+        if($s->role('administrator'))$fields.=V::select('advisor','Zuständig',[0=>'Unverändert']+$this->advisors(),$q['advisor_id']??0);
+        else $fields.='<label>Zuständig<input readonly value="'.V::e($owner['name']??''). '"></label>';
+        $fields.=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$q['status']);
+        $h.=V::panel('Bearbeitung',V::editorForm('questions','question','<div class="question-edit-fields">'.$fields.'</div>','Speichern',['id'=>$id,'return_detail'=>1]).V::form('question_note',V::area('note','Interne Notiz hinzufügen'),'Notiz hinzufügen',['id'=>$id]));
         $h.=V::panel('Antwort vorbereiten','<p>Antwort speichern und anschließend gesondert zur Zustellung freigeben. '.V::badge($draft['state']??'draft').'</p>'.V::form('question_answer',V::area('answer','Antworttext',$draft['draft_body']??'').'<label class="check"><input type="checkbox" name="prepared" value="1"'.(($draft['state']??'')==='prepared'?' checked':'').'> Antwort zur Zustellung vorbereiten</label>','Speichern',['id'=>$id]));
-        $mailRows=$this->s->rows("SELECT subject,state,created_at,error_code FROM message_outbox WHERE organization_id=? AND kind='question_reply' AND entity_id=? ORDER BY id DESC",[$this->s->org,$id]);
-        $h.=V::panel('Antwortversand',((new MessageOutbox($this->s))->configured()?((($draft['state']??'')==='prepared')?V::form('question_send','','Antwort senden',['id'=>$id],true,'Die gespeicherte Antwort an den angegebenen Kontakt senden?'):'<p>Speichern Sie zuerst eine vorbereitete Antwort.</p>'):'<p>E-Mail-Versand noch nicht freigegeben.</p>').V::table(['Betreff','Status','Angelegt (UTC)','Fehlercode'],array_map(fn($r)=>[V::e($r['subject']),V::badge($r['state']),V::e($r['created_at']),V::e($r['error_code'])],$mailRows)));
-        return V::shell('Frage bearbeiten',$h.'<p><a href="?page=questions">Zurück zu Fragen</a></p>',$this->s,$this->nav(),'questions');
+        $mailRows=$s->rows("SELECT subject,state,created_at,error_code FROM message_outbox WHERE organization_id=? AND kind='question_reply' AND entity_id=? ORDER BY id DESC",[$s->org,$id]);
+        $h.=V::panel('Antwortversand',((new MessageOutbox($s))->configured()?((($draft['state']??'')==='prepared')?V::form('question_send','','Antwort senden',['id'=>$id],true,'Die gespeicherte Antwort an den angegebenen Kontakt senden?'):'<p>Speichern Sie zuerst eine vorbereitete Antwort.</p>'):'<p>E-Mail-Versand noch nicht freigegeben.</p>').V::table(['Betreff','Status','Angelegt (UTC)','Fehlercode'],array_map(fn($r)=>[V::e($r['subject']),V::badge($r['state']),V::e($r['created_at']),V::e($r['error_code'])],$mailRows)));
+        $events=$s->rows("SELECT a.created_at,a.event_code,COALESCE(p.public_name,'System') actor_name FROM audit_events a LEFT JOIN advisor_profiles p ON p.user_id=a.actor_id WHERE a.entity_type='question' AND a.entity_id=? ORDER BY a.id DESC LIMIT 200",[$id]);
+        $labels=['question.updated'=>'Bearbeitung gespeichert','question.note_added'=>'Interne Notiz hinzugefügt','question.answer_prepared'=>'Antwort vorbereitet','question.answer_draft'=>'Antwortentwurf gespeichert','question.answer_queued'=>'Antwort zur Zustellung vorgemerkt','question.created'=>'Frage eingereicht'];
+        $h.=V::panel('Änderungshistorie',V::table(['Zeitpunkt','Benutzer','Aktion'],array_map(fn($r)=>[V::e($local($r['created_at'])),V::e($r['actor_name']),V::e($labels[$r['event_code']]??$r['event_code'])],$events)),'','Gespeicherte Vorgangsereignisse.');
+        return V::shell($title,'<div class="question-detail-workspace">'.$h.'</div>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:$q['display_name'].' · '.$q['email']);
     }
     public function mailPreview(int $id,string $context=''):string {
         $this->guard('reminders');$m=(new DeliveryQueue($this->s))->preview($id);
