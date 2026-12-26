@@ -180,7 +180,7 @@ html[data-portal-palette] .app-shell .report-detail-info small{color:var(--ref-m
 .profile-list-name{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:100%}
 .profile-list-swatches{display:inline-grid;flex:0 1 124px;width:124px;max-width:100%;height:18px;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--ref-line);border-radius:5px;overflow:hidden}
 .profile-list-swatches i{display:block;min-width:0}
-html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-grid{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px}
 html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-swatches{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;height:30px;border:1px solid var(--ref-line);border-radius:5px;overflow:hidden}
 html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-swatches i{border:0;border-radius:0}
 

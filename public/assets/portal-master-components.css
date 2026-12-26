@@ -883,3 +883,7 @@ html[data-portal-palette] body dialog.sm-picker .cp-palette button{font-weight:4
  html[data-portal-palette] body dialog.r52-date-picker{width:min(360px,calc(100vw - 38px));font-size:16px;}
  html[data-portal-palette] body dialog.r52-date-picker header strong{font-size:16px;}
 }
+
+/* R08.61 preset interaction: original selection outline, including saved profiles. */
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-card[aria-pressed=true]{outline:2px solid var(--ref-primary);outline-offset:1px;box-shadow:none;}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-card:focus-visible{outline:2px solid var(--ref-primary);outline-offset:3px;}
