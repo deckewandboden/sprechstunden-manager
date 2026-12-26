@@ -44,6 +44,7 @@ final class OpenSessionPlans {
     public function legacy(int $type,int $page,?array $cfg,bool $publish):void{
         $s=$this->s;$kind=$publish?'published':'draft';
         $old=$s->one('SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? AND legacy_kind=?',[$s->org,$page,$kind]);
+        if($old)$this->assertNoQuestionLinks((int)$old['id']);
         if($cfg){
             if(!$type)throw new \InvalidArgumentException('Sprechstundentyp fehlt.');
             OpenConsultation::assertUnoccupied($s,$cfg,0,$page);
@@ -74,7 +75,11 @@ final class OpenSessionPlans {
             $s->audit('open_session.saved','open_session',$id);return $id;
         });
     }
+    private function assertNoQuestionLinks(int $plan,int $oid=0):void {
+        if($this->s->one('SELECT q.question_id FROM question_occurrences q JOIN open_session_occurrences o ON o.id=q.occurrence_id WHERE o.plan_id=? AND (?=0 OR o.id=?) LIMIT 1',[$plan,$oid,$oid]))throw new \InvalidArgumentException('Dem Termin sind Fragen zugeordnet. Bitte die Fragen zuerst neu zuordnen oder den Termin absagen, damit die Historie erhalten bleibt.');
+    }
     private function assertNoRegistrations(int $plan,int $oid=0):void {
+        $this->assertNoQuestionLinks($plan,$oid);
         if($this->s->one('SELECT g.id FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id WHERE o.plan_id=? AND (?=0 OR o.id=?) LIMIT 1',[$plan,$oid,$oid]))throw new \InvalidArgumentException('Anmeldungen vorhanden. Termin absagen statt ändern oder löschen, damit Teilnahmehistorie und Benachrichtigungen erhalten bleiben.');
     }
     private function graphFree(int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b,int $plan=0,int $occurrence=0):bool {

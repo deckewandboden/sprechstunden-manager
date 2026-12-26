@@ -712,3 +712,10 @@ document.querySelectorAll('form:has(.organization-hours-grid)').forEach(form=>{
  });
  sync();
 });
+
+/* A question belongs to one type and optionally one occurrence of that type. */
+document.querySelectorAll('select[data-question-occurrence]').forEach(select=>{
+ const type=select.form?.elements.type;if(!type)return;
+ const sync=()=>{for(const opt of select.options){const mismatched=opt.dataset.type!==undefined&&opt.dataset.type!==type.value;opt.hidden=mismatched;opt.disabled=mismatched;}if(select.selectedOptions[0]?.disabled)select.value='0';};
+ type.addEventListener('change',sync);sync();
+});

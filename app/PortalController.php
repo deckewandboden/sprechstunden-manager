@@ -822,8 +822,9 @@ final class PortalController {
     }
     private function questions(array $filters=[]):string{
         $s=$this->s;[$scope,$args]=$s->scope('a.advisor_id');
-        $rows=$s->rows('SELECT q.*,c.display_name,c.email,t.name type_name,a.advisor_id FROM questions q JOIN contacts c ON c.id=q.contact_id AND c.organization_id=q.organization_id JOIN consultation_types t ON t.id=q.type_id LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=?'.$scope.' ORDER BY q.id DESC LIMIT 300',[$s->org,...$args]);
-        return $this->list('Eingang',['Kontakt','Typ','Frage','Status','Aktionen'],array_map(fn($r)=>[V::e($r['display_name']).'<br>'.V::e($r['email']),V::e($r['type_name']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div>',V::badge($r['status']),'<a class="button" href="?question_detail='.(int)$r['id'].'">Bearbeiten</a>'.($s->role('administrator')?V::form('question_delete','','Löschen',['id'=>$r['id']],true):'')],$rows));
+        $rows=$s->rows("SELECT q.*,c.display_name,c.email,t.name type_name,a.advisor_id,COALESCE(NULLIF(pr.public_name,''),u.email) advisor_name,oo.starts_at occurrence_starts,oo.cancelled occurrence_cancelled,op.status occurrence_status FROM questions q JOIN contacts c ON c.id=q.contact_id AND c.organization_id=q.organization_id JOIN consultation_types t ON t.id=q.type_id AND t.organization_id=q.organization_id LEFT JOIN question_assignments a ON a.question_id=q.id LEFT JOIN users u ON u.id=a.advisor_id AND u.organization_id=q.organization_id LEFT JOIN advisor_profiles pr ON pr.user_id=u.id LEFT JOIN question_occurrences qo ON qo.question_id=q.id LEFT JOIN open_session_occurrences oo ON oo.id=qo.occurrence_id LEFT JOIN open_session_plans op ON op.id=oo.plan_id AND op.organization_id=q.organization_id WHERE q.organization_id=?".$scope.' ORDER BY q.id DESC LIMIT 300',[$s->org,...$args]);
+        $local=static fn(string $utc)=>PortalStore::fromUtc($utc)->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('d.m.Y, H:i');
+        return $this->list('Eingang',['Sprechstundentyp','Konkreter Termin','Kontakt','Frage','Zuständig','Status','Aktionen'],array_map(fn($r)=>[V::e($r['type_name']),V::e($r['occurrence_starts']?$local($r['occurrence_starts']).($r['occurrence_cancelled']||$r['occurrence_status']==='cancelled'?' (Abgesagt)':''):'Nicht zugeordnet'),V::e($r['display_name']).'<br>'.V::e($r['email']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div>',V::e($r['advisor_name']??'Nicht zugewiesen'),V::badge($r['status']),'<a class="button" href="?question_detail='.(int)$r['id'].'">Bearbeiten</a>'.($s->role('administrator')?V::form('question_delete','','Löschen',['id'=>$r['id']],true):'')],$rows));
     }
     private function contacts(array $filters=[]):string{
         $s=$this->s;$q=$filters['q']??'';if(!is_string($q))throw new \InvalidArgumentException('Ungültige Suche.');$q=PortalStore::text($q,190,false);$query=$q!==''?' AND (LOCATE(?,c.display_name)>0 OR LOCATE(?,c.email)>0)':'';
@@ -1210,7 +1211,7 @@ final class PortalController {
             case 'contact_archive':(new ContactLifecycle($s))->archive($i('id'));break;
             case 'contact_delete':(new ContactLifecycle($s))->delete($i('id'));break;
             case 'contact_restore':(new ContactLifecycle($s))->restore($i('id'));break;
-            case 'question':$s->question($i('id'),$str('status'),in_array($str('advisor'),['','0'],true)?null:$i('advisor'));break;
+            case 'question':$s->question($i('id'),$str('status'),in_array($str('advisor'),['','0'],true)?null:$i('advisor'),isset($f['type'])?$i('type'):null,isset($f['occurrence'])?($str('occurrence')==='0'?0:$i('occurrence')):null);break;
             case 'contact_create':$s->transaction(function()use($s,$org,$str){$id=ContactLifecycle::findOrReactivate($s,$str('email'),$str('name'));$s->audit('contact.saved','contact',$id);});break;
             case 'contact_rename':$s->transaction(function()use($s,$org,$i,$str){$id=$i('id');if(PrivacyRetention::placeholder($s,$id)||!Contacts::find($s->db,$org,$id)||$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Aktiver Kontakt fehlt.');Contacts::rename($s->db,$org,$id,$str('name'));$s->audit('contact.updated','contact',$id);});break;
             case 'subscription_revoke':(new ReminderConsent($s))->adminRevoke($i('id'));break;
@@ -1229,7 +1230,7 @@ final class PortalController {
         $local=static fn(string $utc)=>PortalStore::fromUtc($utc)->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('d.m.Y, H:i');
         $owner=$q['advisor_id']?$s->one('SELECT COALESCE(p.public_name,u.email) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.id=?',[$s->org,$q['advisor_id']]):null;
         $cell=static fn(string $label,string $value)=>'<span><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></span>';
-        $h='<div class="dn-question-summary">'.V::badge($q['status']).$cell('Sprechstundentyp',$q['type_name']).(!empty($q['topic_name'])?$cell('Beratungsthema',$q['topic_name']):'').$cell('Konkreter Termin','Nicht zugeordnet').$cell('Zuständig',$owner['name']??'Nicht zugewiesen').$cell('Eingereicht',$local($q['created_at'])).'</div>';
+        $h='<div class="dn-question-summary">'.V::badge($q['status']).$cell('Sprechstundentyp',$q['type_name']).(!empty($q['topic_name'])?$cell('Beratungsthema',$q['topic_name']):'').$cell('Konkreter Termin',$q['occurrence_starts']?$local($q['occurrence_starts']).($q['occurrence_cancelled']||$q['occurrence_status']==='cancelled'?' (Abgesagt)':''):'Nicht zugeordnet').$cell('Zuständig',$owner['name']??'Nicht zugewiesen').$cell('Eingereicht',$local($q['created_at'])).'</div>';
         $h.=V::panel('Fragestellung','<div class="question-text"><div class="question-subject">'.V::e($q['subject']).'</div><div class="prewrap">'.V::e($q['body']).'</div></div>');
         if($anonymous)return V::shell('Frage – anonymisierte Historie',$h.'<p>Die personenbezogenen Inhalte wurden bereinigt. Eine erneute Bearbeitung ist nicht möglich.</p>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:'Anonymisierte Historie');
         $notes=$w->notes($id);
@@ -1237,7 +1238,17 @@ final class PortalController {
         $h.=V::panel('Interne Notizen',$notesBody);
         $contact='<div class="question-contact"><table class="dn-contact-columns"><thead><tr><th>Name</th><th>E-Mail</th></tr></thead><tbody><tr><td>'.V::e($q['display_name']).'</td><td>'.V::e($q['email']).'</td></tr></tbody></table>'.($this->allowed('contacts')?'<a class="button secondary-button" href="?page=contacts&amp;contact='.(int)$q['contact_id'].'">Kontakt öffnen</a>':'').'</div>';
         $h.=V::panel('Kontakt',$contact);
-        $fields='<label>Sprechstundentyp<input readonly value="'.V::e($q['type_name']).'"></label><label>Konkreter Termin<input readonly value="Nicht zugeordnet"></label>';
+        $typeOptions=$this->types();
+        $typeOptions[(int)$q['type_id']]=$q['type_name'];
+        if($q['topic_name'])$typeOptions=array_filter($typeOptions,fn($name,$typeId)=>(int)$typeId===(int)$q['type_id']||$s->one('SELECT tt.topic_id FROM type_topics tt JOIN question_topics qt ON qt.topic_id=tt.topic_id WHERE qt.question_id=? AND tt.type_id=?',[$id,$typeId]),ARRAY_FILTER_USE_BOTH);
+        $fields=V::select('type','Sprechstundentyp',$typeOptions,$q['type_id']);
+        $current=(int)$q['occurrence_id'];
+        $scope=$s->role('administrator')?'':' AND p.advisor_id=?';
+        $args=[$s->org,$current,...($scope?[$s->actor()]:[])];
+        $occurrences=$s->rows("SELECT o.id,o.starts_at,o.cancelled,p.status,p.type_id,t.name type_name,COALESCE(NULLIF(pr.public_name,''),u.email) host FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id AND p.organization_id=? JOIN consultation_types t ON t.id=p.type_id JOIN users u ON u.id=p.advisor_id LEFT JOIN advisor_profiles pr ON pr.user_id=u.id WHERE (o.id=? OR (p.status='planned' AND o.cancelled=0".$scope.")) ORDER BY o.starts_at DESC",$args);
+        $fields.='<label>Konkreter Termin<select name="occurrence" data-question-occurrence required><option value="0">Nicht zugeordnet</option>';
+        foreach($occurrences as $row){if(!isset($typeOptions[(int)$row['type_id']]))continue;$fields.='<option value="'.(int)$row['id'].'" data-type="'.(int)$row['type_id'].'"'.($current===(int)$row['id']?' selected':'').'>'.V::e($local($row['starts_at']).' · '.$row['type_name'].' · '.$row['host'].($row['cancelled']||$row['status']==='cancelled'?' (Abgesagt)':'')).'</option>';}
+        $fields.='</select></label>';
         if($s->role('administrator'))$fields.=V::select('advisor','Zuständig',[0=>'Unverändert']+$this->advisors(),$q['advisor_id']??0);
         else $fields.='<label>Zuständig<input readonly value="'.V::e($owner['name']??''). '"></label>';
         $fields.=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$q['status']);

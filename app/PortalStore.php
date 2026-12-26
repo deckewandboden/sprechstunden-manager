@@ -900,13 +900,32 @@ final class PortalStore {
             $id=Questions::create($this->db,$this->org,$contact,$type,ContactInput::subject($subject),ContactInput::body($body));if($topic!==null)$this->run('INSERT INTO question_topics(question_id,topic_id) VALUES(?,?)',[$id,$topic]);$this->audit('question.created','question',$id);return $id;
         });
     }
-    public function question(int $id,string $status,?int $advisor):void {
+    public function question(int $id,string $status,?int $advisor,?int $type=null,?int $occurrence=null):void {
         $this->requireModule('questions');$this->requireRole('administrator','advisor');
-        $this->transaction(function()use($id,$status,$advisor){
+        $this->transaction(function()use($id,$status,$advisor,$type,$occurrence){
             $this->requireModule('questions');
-            $q=$this->one('SELECT q.status,q.contact_id,a.advisor_id FROM questions q LEFT JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND q.id=?',[$this->org,$id])??throw new \InvalidArgumentException('Frage fehlt.');
+            $q=$this->one('SELECT q.status,q.contact_id,q.type_id,a.advisor_id,qo.occurrence_id,qt.topic_id FROM questions q LEFT JOIN question_assignments a ON a.question_id=q.id LEFT JOIN question_occurrences qo ON qo.question_id=q.id LEFT JOIN question_topics qt ON qt.question_id=q.id WHERE q.organization_id=? AND q.id=?',[$this->org,$id])??throw new \InvalidArgumentException('Frage fehlt.');
             if(PrivacyRetention::placeholder($this,(int)$q['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             if(!$this->role('administrator')&&((int)$q['advisor_id']!==$this->actor()||$advisor!==null))throw new PortalDenied('Nur zugewiesene Fragen.');
+            $nextType=$type??(int)$q['type_id'];
+            $nextOccurrence=$occurrence??(int)$q['occurrence_id'];
+            if($nextType!==(int)$q['type_id']){
+                $this->type($nextType,true);
+                if($q['topic_id']&&!$this->one('SELECT topic_id FROM type_topics WHERE type_id=? AND topic_id=?',[$nextType,$q['topic_id']]))throw new \InvalidArgumentException('Das zugeordnete Beratungsthema gehört nicht zum ausgewählten Sprechstundentyp.');
+            }
+            if($nextOccurrence){
+                $linked=$this->one('SELECT p.type_id,p.advisor_id,p.status,o.cancelled FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND o.id=?',[$this->org,$nextOccurrence]);
+                if(!$linked||(int)$linked['type_id']!==$nextType)throw new \InvalidArgumentException('Der Termin gehört nicht zum ausgewählten Sprechstundentyp.');
+                if($nextOccurrence!==(int)$q['occurrence_id']){
+                    if($linked['status']!=='planned'||$linked['cancelled'])throw new \InvalidArgumentException('Nur geplante, nicht abgesagte Termine können neu zugeordnet werden.');
+                    if(!$this->role('administrator')&&(int)$linked['advisor_id']!==$this->actor())throw new PortalDenied('Nur eigene Sprechstunden zuordnen.');
+                }
+            }
+            if($nextType!==(int)$q['type_id'])$this->run('UPDATE questions SET type_id=? WHERE id=? AND organization_id=?',[$nextType,$id,$this->org]);
+            if($nextOccurrence!==(int)$q['occurrence_id']){
+                if($nextOccurrence)$this->run('INSERT INTO question_occurrences(question_id,occurrence_id) VALUES(?,?) ON DUPLICATE KEY UPDATE occurrence_id=VALUES(occurrence_id),linked_at=UTC_TIMESTAMP()',[$id,$nextOccurrence]);
+                else $this->run('DELETE FROM question_occurrences WHERE question_id=?',[$id]);
+            }
             if($status!=='closed'&&$this->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$q['contact_id']]))throw new \InvalidArgumentException('Kontakt zuerst reaktivieren.');
             if($status!=='closed'&&$advisor===null&&!empty($q['advisor_id']))$this->advisor((int)$q['advisor_id']);
             if($advisor!==null){$this->advisor($advisor);$this->run('INSERT INTO question_assignments(question_id,advisor_id) VALUES(?,?) ON DUPLICATE KEY UPDATE advisor_id=VALUES(advisor_id)',[$id,$advisor]);}
