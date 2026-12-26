@@ -7,11 +7,15 @@ final class Migrator {
      * Add the broader named check before removing the legacy narrower check.
      * Restart safe even if DDL committed just before the migration ledger write. */
     private static function extendOrganizationLogoKinds(\PDO $db):void {
-        $maria=stripos((string)$db->query('SELECT VERSION()')->fetchColumn(),'MariaDB')!==false;
+        $versionQuery=$db->query('SELECT VERSION()');
+        $maria=stripos((string)$versionQuery->fetchColumn(),'MariaDB')!==false;
+        $versionQuery->closeCursor();
         $query=$maria
           ?"SELECT CONSTRAINT_NAME,CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='portal_image_files'"
           :"SELECT tc.CONSTRAINT_NAME,cc.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS tc JOIN information_schema.CHECK_CONSTRAINTS cc ON tc.CONSTRAINT_SCHEMA=cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME=cc.CONSTRAINT_NAME WHERE tc.TABLE_SCHEMA=DATABASE() AND tc.TABLE_NAME='portal_image_files' AND tc.CONSTRAINT_TYPE='CHECK'";
-        $checks=$db->query($query)->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $checkQuery=$db->query($query);
+        $checks=$checkQuery->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $checkQuery->closeCursor();
         $name='sm_portal_image_kind_v2';
         if(!array_key_exists($name,$checks)){
             $db->exec("ALTER TABLE portal_image_files ADD CONSTRAINT sm_portal_image_kind_v2 CHECK (kind IN ('organization_logo','organization_logo_dark','internal_avatar','public_avatar'))");
