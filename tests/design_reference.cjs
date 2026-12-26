@@ -132,6 +132,8 @@ function pixelDifference(reference,actual){
  // Approved dialog states: independently drive the source UI and the real application.
  // Never confirm a destructive action. A missing or differently styled dialog is a release blocker.
  const dialogCases=[
+   {id:'date-picker',reference:'sessions',trigger:'.r52-date-toggle',actual:'sessions',actualTrigger:'.r52-date-toggle'},
+   {id:'color-picker',reference:'theme-designer/offer/1',trigger:'input[name=nameplate_bg]+button.sm-color-trigger',actual:'theme&theme_type='+f.published,actualTrigger:'input[name=nameplate_bg]+button.sm-color-trigger'},
    {id:'booking-new',reference:'bookings',trigger:'[data-action="booking"][data-id=""]',actual:'bookings&edit=plan'},
    {id:'booking-edit',reference:'bookings',trigger:'[data-action="booking"][data-id]:not([data-id=""])',actual:'bookings&edit='+history.booking.bookingSlot},
    {id:'booking-detail',reference:'bookings',trigger:'[data-action="booking-info"]',actual:'bookings&edit='+history.booking.bookingSlot+'&record=details'},
@@ -159,8 +161,20 @@ function pixelDifference(reference,actual){
        const dismiss=d=>d.dismiss().catch(()=>{});
        ref.on('dialog',dismiss);actual.on('dialog',dismiss);
        try{
-         await ref.locator(c.trigger).first().click({timeout:4000});
-         if(c.actualTrigger){await actual.goto(base+'?page='+c.actual);await actual.locator(c.actualTrigger).first().click({timeout:4000});}
+         const prepare=async page=>{
+           if(c.id==='date-picker'){
+             const field=page.locator('.r52-date-display').first();
+             await field.fill('01.01.2027');await field.press('Tab');
+           }
+           if(c.id==='color-picker'){
+             const group=page.locator('details:has(input[name=nameplate_bg])').first();
+             await group.locator('summary').click();
+             const style=group.locator('select[name=nameplate_style]');
+             if(await style.count())await style.selectOption('custom');
+           }
+         };
+         await prepare(ref);await ref.locator(c.trigger).first().click({timeout:4000});
+         if(c.actualTrigger){await actual.goto(base+'?page='+c.actual);await prepare(actual);await actual.locator(c.actualTrigger).first().click({timeout:4000});}
          else await actual.goto(base+'?page='+c.actual);
          await Promise.all([ref.locator('dialog[open]').first().waitFor({timeout:4000}),actual.locator('dialog[open]').first().waitFor({timeout:4000})]);
          // Populate both new-booking dialogs with the same explicit date and time
@@ -203,6 +217,8 @@ function pixelDifference(reference,actual){
            return {fields,buttons};
          });
          const [referenceLayout,actualLayout]=await Promise.all([fieldLayout(ref),fieldLayout(actual)]);
+         if(c.id==='date-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.r52-date-picker[open] button[data-date="2027-01-02"]').isVisible(),'same calendar month rendered');}
+         if(c.id==='color-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.sm-picker[open] .cp-code').isVisible(),'color editor is open');}
          const m=await measurements(ref,0),n=await measurements(actual,1),diffs=[];
          for(const name of ['dialog','dialogHeading']){
            for(const [key,value] of Object.entries(m[name]||{})){
@@ -436,7 +452,7 @@ function pixelDifference(reference,actual){
    }
    recordGeometry.compared+=compared;recordGeometry.cases.push({route,width,compared});
  }
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','other confirmations',...['color-picker','date-picker'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
