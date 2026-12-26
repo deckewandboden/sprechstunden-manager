@@ -686,3 +686,12 @@ html[data-portal-palette] .app-shell .workspace .landing-content-editor .actions
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .workspace .page-heading:has(.record-back){margin-bottom:25px;}
 }
+
+/* R08.74cf – optional image selection is part of the advisor's dedicated
+   creation form, not a nested POST form. The existing per-image cards
+   retain their independent upload/removal workflow for saved profiles. */
+html[data-portal-palette] .workspace .dn-create-upload .dn-create-image-fields{display:grid;gap:8px;min-width:0;justify-items:stretch}
+html[data-portal-palette] .workspace .dn-create-upload .dn-create-image-fields small{font-size:11px;color:var(--ref-muted)}
+html[data-portal-palette] .workspace .dn-create-upload .dn-create-image-fields .image-upload-status{font-size:11px;color:var(--ref-muted);margin:0;overflow-wrap:anywhere}
+html[data-portal-palette] .workspace .dn-create-upload .dn-image-clear[hidden]{display:none!important}
+html[data-portal-palette] .workspace .dn-create-upload .dn-image-clear{color:var(--ref-danger,#b91c1c)}

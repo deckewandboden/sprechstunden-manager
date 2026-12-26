@@ -141,6 +141,24 @@ final class PortalImages {
         }
         return null;
     }
+    /** Optional images in a new-user transaction. File bytes never enter form drafts. */
+    public static function creationFiles(array $uploads):array {
+        $images=[];
+        foreach(['internal_avatar'=>'internal_avatar_file','public_avatar'=>'public_avatar_file'] as $kind=>$field){
+            $file=$uploads[$field]??null;
+            if($file===null||(is_array($file)&&($file['error']??null)===UPLOAD_ERR_NO_FILE))continue;
+            if(!extension_loaded('gd'))throw new \InvalidArgumentException('Bild-Upload benötigt die PHP-Erweiterung GD.');
+            if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>self::uploadLimit()||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültiger Bild-Upload. Bitte die Bilddatei erneut auswählen.');
+            $data=file_get_contents($file['tmp_name'],false,null,0,self::uploadLimit()+1);if($data===false)throw new \InvalidArgumentException('Bild nicht lesbar.');
+            $images[$kind]=self::normalize($data,$kind==='internal_avatar'?768:2048);
+        }
+        return $images;
+    }
+    public static function creationCard(string $kind,string $label,string $detail,string $field):string {
+        $h='<div class="dn-upload-card image-control dn-create-upload" data-image-kind="'.PortalView::e($kind).'" data-image-upload-limit="'.self::uploadLimit().'"><h3>'.PortalView::e($label).'</h3><p class="muted">'.PortalView::e($detail).'</p><div class="dn-editor-image image-preview-stage"><span class="muted">Kein Bild hinterlegt</span><canvas class="local-image-preview" width="1" height="1" hidden aria-label="Vorschau der ausgewählten Bilddatei"></canvas></div>';
+        if(!extension_loaded('gd'))return $h.'<p>Bild-Upload benötigt die PHP-Erweiterung GD.</p></div>';
+        return $h.'<div class="dn-create-image-fields"><label class="dn-native-image-field"><span>Bilddatei</span><input type="file" name="'.PortalView::e($field).'" accept="image/png,image/jpeg,image/webp"></label><div class="dn-upload-pick"><button type="button" class="secondary-button dn-image-browse" hidden>Datei auswählen</button><button type="button" class="secondary-button dn-image-clear" hidden>Entfernen</button></div><small>PNG, JPEG oder WebP · max. '.PortalView::e(number_format(self::uploadLimit()/1048576,1,',','.')).' MiB · max. 4 Megapixel</small><p class="image-upload-status" role="status">Keine neue Datei ausgewählt</p></div></div>';
+    }
     public static function form(PortalStore $s,string $kind,int $owner,string $label,string $return=''):string {
         self::permitted($s,$kind,$owner);
         $exists=self::exists($s,$kind,$owner);$h='<div class="image-control dn-upload-card" data-image-kind="'.PortalView::e($kind).'" data-image-upload-limit="'.self::uploadLimit().'"><h3>'.PortalView::e($label).'</h3>';

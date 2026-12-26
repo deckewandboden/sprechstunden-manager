@@ -739,12 +739,35 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  assert.equal(await d.locator('[name=password]').inputValue(),'');
  assert.equal(await d.locator('[name=confirm_password]').inputValue(),'');
  await d.locator('[name=website]').fill('https://example.invalid/trainer');
+ const imageBytes=Buffer.from((await fs.readFile('tests/reference_logo.webp.b64','utf8')).trim(),'base64');
+ const internal=d.locator('[data-image-kind=internal_avatar]'),external=d.locator('[data-image-kind=public_avatar]');
+ const csrf=await d.locator('input[name=csrf]').inputValue();
+ const failedUpload=await page.request.post(base,{multipart:{csrf,action:'advisor_create',name:'CI Invalid Image',email:'invalid-image@example.invalid',password:'CI-Invalid-image-password-123!',confirm_password:'CI-Invalid-image-password-123!',role:'advisor',internal_avatar_file:{name:'valid.webp',mimeType:'image/webp',buffer:imageBytes},public_avatar_file:{name:'invalid.webp',mimeType:'image/webp',buffer:Buffer.from('invalid image bytes')}}});
+ assert.equal(failedUpload.status(),422);
+ assert(!((await failedUpload.text()).includes('CI-Invalid-image-password-123!')));
+ const before=await page.request.get(base+'?page=profiles');assert(!((await before.text()).includes('invalid-image@example.invalid')));
+ await internal.locator('input[type=file]').setInputFiles({name:'profile.webp',mimeType:'image/webp',buffer:imageBytes});
+ await internal.locator('canvas:not([hidden])').waitFor();
+ await internal.getByRole('button',{name:'Entfernen',exact:true}).click();
+ assert.equal(await internal.locator('input[type=file]').evaluate(e=>e.files.length),0);
+ await internal.locator('input[type=file]').setInputFiles({name:'profile.webp',mimeType:'image/webp',buffer:imageBytes});
+ await external.locator('input[type=file]').setInputFiles({name:'avatar.webp',mimeType:'image/webp',buffer:imageBytes});
+ await external.locator('canvas:not([hidden])').waitFor();
  await d.locator('[name=password]').fill('CI-Browser-trainer-password-123!');
  await d.locator('[name=confirm_password]').fill('CI-Browser-trainer-password-123!');
+ await d.locator('[name=configure_graph]').selectOption('1');
  await d.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.locator('#graph-assignment').waitFor();
+ assert.match(page.url(),/page=profiles&advisor=\d+#graph-assignment/);
+ await page.goto(base+'?page=profiles');
  const row=page.locator('tbody tr').filter({hasText:'browser-trainer@example.invalid'});
  await row.waitFor();assert.equal(await page.locator('.table-scroll tbody tr').count(),12);
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ for(const kind of ['internal_avatar','public_avatar']){
+  const img=page.locator('[data-image-kind='+kind+'] img.preview-image');await img.waitFor();
+  const response=await page.request.get(new URL(await img.getAttribute('src'),page.url()).href);
+  assert.equal(response.status(),200);assert.match(response.headers()['content-type'],/image\/png/);
+ }
  const edit=page.locator('form:has(input[name=action][value=profile])');
  for(const [name,value] of [['company','CI Testunternehmen'],['phone','+49 123 456'],['email','public-trainer@example.invalid'],['website','https://example.invalid/trainer'],['bio','CI Kurzprofil'],['show_contact','0']])assert.equal(await edit.locator('[name='+name+']').inputValue(),value,'saved advisor '+name);
  assert.deepEqual(await edit.locator('.actions :is(button,a)').allTextContents(),['Abbrechen','Speichern']);

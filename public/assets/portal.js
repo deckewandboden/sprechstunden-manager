@@ -630,9 +630,9 @@ document.querySelectorAll('.plan-topic-picker').forEach(picker=>{
 // Real image selection and local preview. The server remains authoritative
 // for MIME, byte/dimension limits, re-encoding, ownership and CSRF.
 document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach(card=>{
- const form=card.querySelector('.image-upload-form'),input=form?.querySelector('input[type=file]'),stage=card.querySelector('.dn-editor-image'),canvas=stage?.querySelector('canvas'),status=form?.querySelector('.image-upload-status');
+ const form=card.querySelector('.image-upload-form,.dn-create-image-fields'),input=form?.querySelector('input[type=file]'),stage=card.querySelector('.dn-editor-image'),canvas=stage?.querySelector('canvas'),status=form?.querySelector('.image-upload-status');
  if(!form||!input||!stage||!canvas||!status)return;
- const browse=form.querySelector('.dn-image-browse');
+ const browse=form.querySelector('.dn-image-browse'),remove=form.querySelector('.dn-image-clear');
  if(browse){
   browse.hidden=false;input.tabIndex=-1;
   form.classList.add('dn-enhanced-upload');
@@ -645,10 +645,12 @@ document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach(ca
  }
  const existing=[...stage.children].filter(e=>e!==canvas);
  let generation=0;
- const clear=()=>{generation++;canvas.hidden=true;existing.forEach(e=>e.hidden=false);input.setCustomValidity('');status.hidden=false;status.textContent='Keine neue Datei ausgewählt';};
+ const clear=()=>{generation++;canvas.hidden=true;existing.forEach(e=>e.hidden=false);input.setCustomValidity('');status.hidden=false;status.textContent='Keine neue Datei ausgewählt';if(remove)remove.hidden=true;};
+ if(remove)remove.addEventListener('click',()=>{input.value='';clear();browse?.focus();});
  const show=message=>{status.hidden=false;status.textContent=message;};
  const select=async()=>{
   clear();const file=input.files?.[0];if(!file)return;
+  if(remove)remove.hidden=false;
   const ticket=generation;
   if(file.size>Number(card.dataset.imageUploadLimit)||(file.type&&!['image/png','image/jpeg','image/webp'].includes(file.type))){
    const message='Bitte PNG, JPEG oder WebP innerhalb des angegebenen Dateilimits auswählen.';

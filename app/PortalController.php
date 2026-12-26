@@ -447,7 +447,10 @@ final class PortalController {
                 .V::field('phone','Telefon',$val('phone'),'tel',false).V::field('public_email','Öffentliche E-Mail',$val('public_email'),'email',false)
                 .V::field('website','Website',$val('website'),'url',false).V::select('show_contact','Kontaktdaten anzeigen',[1=>'Ja',0=>'Nein'],$choice('show_contact','1'))
                 .V::area('bio','Kurzprofil',$val('bio'),false).V::select('published','Profilstatus',[0=>'Entwurf',1=>'Veröffentlicht'],$choice('published','0')).'</div></fieldset>';
-            return '<div id="advisor-create">'.V::panel('Beraterprofil',V::editorForm('profiles','advisor_create',$create)).'</div>';
+            $create.='<fieldset class="r52-section form-field-full"><legend>Profilbild &amp; Landingpage-Avatar</legend><div class="image-grid">'.PortalImages::creationCard('internal_avatar','Profilbild','Portal und Benutzerliste','internal_avatar_file').PortalImages::creationCard('public_avatar','Landingpage-Avatar','Freigestelltes PNG oder WebP','public_avatar_file').'</div></fieldset>';
+            if($this->graphPath!==null)$create.='<fieldset class="r52-section form-field-full"><legend>Microsoft Graph &amp; Outlook</legend><div class="structured-form-grid theme-field-grid">'.V::select('configure_graph','Persönliche Kalenderzuordnung',[0=>'Später einrichten',1=>'Nach dem Speichern einrichten'],$choice('configure_graph','0')).'</div><p class="muted">Die Verbindung wird dem gespeicherten Beraterkonto zugeordnet. Zugangsdaten werden erst in der persönlichen Graph-Einrichtung erfasst und geprüft.</p></fieldset>';
+            $form=str_replace('<form method="post" class="form">','<form method="post" class="form" enctype="multipart/form-data">',V::editorForm('profiles','advisor_create',$create));
+            return '<div id="advisor-create">'.V::panel('Beraterprofil',$form).'</div>';
         }elseif(!$admin) $selected=$s->actor();
         if(!$selected)return $h;
         self::profilePermit($s,$selected);
@@ -990,7 +993,7 @@ final class PortalController {
             'privacy_save','privacy_apply','privacy_hold','privacy_correct'=>'privacy','graph_reconcile'=>'integrations','mail_template_save','mail_template_reset','mail_retry','mail_cancel'=>'mail','question','question_note','question_answer','question_send','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
     }
-    public function act(string $action,array $f):string {
+    public function act(string $action,array $f,array $uploads=[]):string {
         $s=$this->s;$org=$s->org;
         $str=static function(string $k)use($f):string{if(!is_string($f[$k]??''))throw new \InvalidArgumentException('Ungültige Eingabe.');return $f[$k]??'';};
         $i=static fn($k)=>PortalStore::positive($str($k));
@@ -1120,7 +1123,7 @@ final class PortalController {
                 $s->run("INSERT IGNORE INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code='advisor'",[$id]);
                 PortalAuth::invalidate($s->db,$id);$s->audit('user.advisor_granted','user',$id);
             });break;
-            case 'advisor_create':$s->requireRole('administrator');$s->transaction(function()use($s,$org,$str,$f){
+            case 'advisor_create':$s->requireRole('administrator');$images=PortalImages::creationFiles($uploads);PortalImages::transaction($s,function(array &$files)use($s,$org,$str,$f,$images){
                 $name=ContactInput::name($str('name'));$email=ContactInput::email($str('email'));
                 if($str('password')!==$str('confirm_password'))throw new \InvalidArgumentException('Die Passwörter stimmen nicht überein.');
                 if($s->one('SELECT id FROM users WHERE organization_id=? AND email=?',[$org,$email]))throw new \InvalidArgumentException('Diese Login-E-Mail ist bereits vorhanden.');
@@ -1130,7 +1133,8 @@ final class PortalController {
                     if(!in_array($v,['0','1'],true))throw new \InvalidArgumentException('Ungültiger Profil- oder Kontostatus.');
                     return (int)$v;
                 };
-                $active=$flag('active','1');$published=$flag('published','0');$visible=$flag('show_contact','1');
+                $active=$flag('active','1');$published=$flag('published','0');$visible=$flag('show_contact','1');$configure=$flag('configure_graph','0');
+                if($configure&&(!$active||$this->graphPath===null))throw new \InvalidArgumentException('Für die Microsoft-Graph-Einrichtung muss das Beraterkonto aktiv sein.');
                 $publicEmail=$str('public_email')!==''?ContactInput::email($str('public_email')):'';
                 $company=PortalStore::text($str('company'),190,false);$function=PortalStore::text($str('function'),190,false);
                 $phone=PortalStore::text($str('phone'),80,false);$bio=PortalStore::text($str('bio'),5000,false);
@@ -1139,6 +1143,8 @@ final class PortalController {
                 $s->setting('personal_'.$id,json_encode(array_replace(PersonalPortal::DEFAULT,['name'=>$name]),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
                 $s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,public_phone,bio,published,public_company,public_website,public_contact_visible) VALUES(?,?,?,?,?,?,?,?,?)',[$id,$name,$publicEmail,$phone,$bio,$published,$company,$website,$visible]);
                 $s->setting('advisor_function_'.$id,$function);
+                foreach($images as $kind=>$png)PortalImages::saveLocked($s,$kind,$id,$png,$files);
+                $this->savedUserId=$id;
                 if(!$active)$s->run('UPDATE users SET active=0 WHERE organization_id=? AND id=?',[$org,$id]);
                 $s->audit('user.created','user',$id);
             });break;
