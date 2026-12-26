@@ -55,7 +55,7 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
-    ck(count(Migrator::pending($db))===20,'migration gate detects all twenty pending migrations');
+    ck(count(Migrator::pending($db))===21,'migration gate detects all twenty-one pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
