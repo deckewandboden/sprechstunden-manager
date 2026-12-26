@@ -94,17 +94,23 @@ for(const scheme of ['light','dark']){
          if(wrapper.scrollWidth>wrapper.clientWidth+t&&!['auto','scroll'].includes(getComputedStyle(wrapper).overflowX))out.push('table scroll not available');
        }
      }
-     // Audit opaque action foreground/background pairs. Transparent controls,
-     // gradients, swatches and disabled states need context-specific checks.
-     const colorCache=new Map(),ctx=document.createElement('canvas').getContext('2d');
-     const opaqueLuminance=value=>{if(colorCache.has(value))return colorCache.get(value);ctx.clearRect(0,0,1,1);ctx.fillStyle=value;ctx.fillRect(0,0,1,1);const [red,green,blue,alpha]=ctx.getImageData(0,0,1,1).data;const n=alpha===255?[red,green,blue].map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0):null;colorCache.set(value,n);return n;};
+     // Audit text on opaque or composited solid backgrounds, including transparent
+     // buttons. Gradient/image-backed and disabled states need separate checks.
+     const colorCache=new Map(),backgroundCache=new WeakMap(),ctx=document.createElement('canvas').getContext('2d');
+     const rgba=value=>{if(colorCache.has(value))return colorCache.get(value);ctx.clearRect(0,0,1,1);ctx.fillStyle=value;ctx.fillRect(0,0,1,1);const c=[...ctx.getImageData(0,0,1,1).data];colorCache.set(value,c);return c;};
+     const luminance=rgb=>rgb.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+     const blend=(fg,bg)=>fg.slice(0,3).map((v,i)=>(v*fg[3]+bg[i]*(255-fg[3]))/255).concat(255);
+     const solidBackground=el=>{if(!el)return [255,255,255,255];if(backgroundCache.has(el))return backgroundCache.get(el);
+       const style=getComputedStyle(el),bg=rgba(style.backgroundColor);let c=null;
+       if(style.backgroundImage==='none'&&Number(style.opacity)===1){if(bg[3]===255)c=bg;else{const parent=solidBackground(el.parentElement);if(parent)c=blend(bg,parent);}}
+       backgroundCache.set(el,c);return c;};
      // Check every actual button or action link, not only table rows and headings.
      // Local horizontal scrolling is allowed, clipped button labels and overlapping
      // controls are not. This covers the older isolated editor/toolbars, too.
      for(const button of document.querySelectorAll('.workspace :is(button,a.button),dialog[open] :is(button,a.button)')){
        if(!visible(button)||button.closest('dialog:not([open])'))continue;
        const rect=r(button),label=button.textContent.trim(),style=getComputedStyle(button);
-       if(label.length>1&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&style.backgroundImage==='none'&&Number(style.opacity)===1){const fg=opaqueLuminance(style.color),bg=opaqueLuminance(style.backgroundColor);if(fg!==null&&bg!==null){const ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);if(ratio<4.5)out.push('action text contrast: '+label+' '+ratio.toFixed(2)+' '+style.color+' / '+style.backgroundColor);}}
+       if(label.length>1&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&style.backgroundImage==='none'&&Number(style.opacity)===1){const surface=solidBackground(button);if(surface){const fg=luminance(blend(rgba(style.color),surface)),bg=luminance(surface);const ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);if(ratio<4.5)out.push('action text contrast: '+label+' '+ratio.toFixed(2)+' '+style.color+' / '+style.backgroundColor+' (effective '+surface.slice(0,3).map(x=>Math.round(x)).join(',')+')');}}
        if(rect.width>0&&rect.height>0&&button.scrollWidth>button.clientWidth+t&&button.textContent.trim())out.push('visible action label clipped: '+button.textContent.trim());
      }
      for(const group of document.querySelectorAll('.workspace :is(.actions,.form-actions,.panel-actions,.r53-form-actions,.r53-link-actions,.calendar-year-actions,.theme-preview-switch,.report-filter-actions),dialog[open] :is(.actions,.form-actions)')){
