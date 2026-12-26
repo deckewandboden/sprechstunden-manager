@@ -429,7 +429,7 @@ final class PortalController {
         if(isset($filters['slot_edit'])){
             $id=PortalStore::positive($filters['slot_edit']);
             $back='?page=calendar&'.($weekly?'week='.rawurlencode($date):'month='.rawurlencode($month)).'&advisor_filter='.rawurlencode($filter);
-            $view.=$this->bookingDialog($id,$back,['return_booking_calendar'=>'1','return_week'=>$date,'return_month'=>$month,'return_advisor'=>$filter]);
+            $view.=$this->bookingDialog($id,$back,['return_booking_calendar'=>'1','return_week'=>$date,'return_month'=>$month,'return_advisor'=>$filter],is_string($filters['record']??null)?$filters['record']:'calendar',is_array($filters['booking_edit_draft']??null)?$filters['booking_edit_draft']:[]);
         }
         return $view;
     }
@@ -620,9 +620,40 @@ final class PortalController {
         $valid=match($action){'hours_add','hours_remove','hours_profile_save','hours_profile_delete'=>['hours','my_hours'],'block_add','block_remove'=>['absences','my_absences','organization_calendar'],'holidays_import'=>['organization_calendar'],default=>[]};
         return is_string($p)&&in_array($p,$valid,true)&&$this->allowed($p)?$p:self::actionPage($action);
     }
-    private function bookingDialog(int $id,string $back='?page=bookings',array $return=[],string $mode='edit'):string{
-        $s=$this->s;$this->guard('bookings');if(!in_array($mode,['edit','details','cancel','delete'],true))throw new \InvalidArgumentException('Unbekannte Terminaktion.');[$scope,$args]=$s->scope('s.advisor_id');
-        $r=$s->one("SELECT s.*,COALESCE(bf.minutes,0) buffer,t.name type_name,bd.topic_name,bd.reminder_minutes,COALESCE(p.public_name,u.email) advisor,u.email advisor_email,c.display_name,c.email,bc.reason,b.id booking_id FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN consultation_types t ON t.id=s.type_id JOIN users u ON u.id=s.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN bookings b ON b.slot_id=s.id LEFT JOIN booking_details bd ON bd.booking_id=b.id LEFT JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id WHERE s.organization_id=? AND s.id=?".$scope,[$s->org,$id,...$args])??throw new \InvalidArgumentException('Termin nicht gefunden.');
+    /** Reference booking editor: distinct from delivery/meeting detail and destructive actions. */
+    private function bookingEdit(array $r,string $back,array $return,array $draft=[]):string{
+        $s=$this->s;$id=(int)$r['id'];
+        $local=PortalStore::fromUtc($r['starts_at'])->setTimezone(CalendarRules::timezone($s->organization()['timezone']));
+        $val=static fn(string $k,string $default):string=>is_string($draft[$k]??null)?$draft[$k]:$default;
+        $advisors=$this->advisors();$advisor=$val('advisor',(string)$r['advisor_id']);
+        if(!isset($advisors[$advisor]))$advisor=(string)$r['advisor_id'];
+        if(!isset($advisors[$advisor]))$advisors[$advisor]=$r['advisor'];
+        $reminders=PortalStore::TOPIC_REMINDERS;$reminder=$val('reminder',$r['reminder_minutes']===null?'default':(string)$r['reminder_minutes']);
+        if(!isset($reminders[$reminder])&&ctype_digit($reminder)&&(int)$reminder<=10080)$reminders[$reminder]=$reminder.' Minuten vorher';
+        $readonly=static fn(string $label,string $v):string=>'<label>'.V::e($label).'<input value="'.V::e($v).'" readonly></label>';
+        $duration=intdiv(strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'),60);
+        $fields=V::select('advisor','Berater',$advisors,$advisor)
+            .$readonly('Kontakt',(string)($r['display_name']??'–'))
+            .$readonly('Thema',($r['topic_name']??$r['type_name']).' ('.$duration.' Min.)')
+            .V::field('date','Datum',$val('date',$local->format('Y-m-d')),'date')
+            .V::field('time','Uhrzeit',$val('time',$local->format('H:i')),'time')
+            .$readonly('Status','Bestätigt')
+            .V::select('reminder','E-Mail-Erinnerung an beide Teilnehmer',$reminders,$reminder)
+            .'<section class="booking-outlook-info"><strong>Outlook &amp; Teams</strong><p>'.($s->enabled('integrations')?'Bei eingerichteter Beraterverbindung wird die Outlook-Belegung geprüft. Änderungen werden über die freigegebene Synchronisation verarbeitet.':'Integrationen sind deaktiviert. Die Terminprüfung verwendet lokale Kalenderdaten.').'</p></section>'
+            .'<section class="booking-availability"><p>Verfügbarkeit: Sprechstunden, Beratungstermine, Arbeitszeiten, Abwesenheiten, Feiertage, Pausen und Outlook-Belegungen.</p><div class="booking-availability-title"><strong>Verfügbare Zeitfenster</strong><button class="button" type="button" data-refresh-availability>Aktualisieren</button></div><div class="booking-time-grid"></div><p class="booking-time-feedback" role="status" aria-live="polite">Zeitfenster werden geprüft.</p><p class="booking-availability-detail"></p></section>';
+        $hidden=['id'=>$id,'type'=>$r['type_id'],'topic'=>0,'contact'=>0]+$return;
+        $form=V::dialogForm('bookings','booking_update',$fields,'Speichern',$hidden);
+        $form=str_replace('href="?page=bookings">Abbrechen','href="'.V::e($back).'">Abbrechen',$form);
+        return '<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" id="booking-plan-dialog" aria-labelledby="booking-plan-title" data-return="'.V::e($back).'" data-edit-booking="'.$id.'"><header><h2 id="booking-plan-title">Beratungstermin bearbeiten</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.'</div></dialog>';
+    }
+    private function bookingDialog(int $id,string $back='?page=bookings',array $return=[],string $mode='edit',array $draft=[]):string{
+        $s=$this->s;$this->guard('bookings');if(!in_array($mode,['edit','details','cancel','delete','calendar'],true))throw new \InvalidArgumentException('Unbekannte Terminaktion.');[$scope,$args]=$s->scope('s.advisor_id');
+        $r=$s->one("SELECT s.*,COALESCE(bf.minutes,0) buffer,t.name type_name,bd.topic_name,bd.reminder_minutes,COALESCE(p.public_name,u.email) advisor,u.email advisor_email,c.display_name,c.email,bc.reason,b.id booking_id,b.contact_id FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN consultation_types t ON t.id=s.type_id JOIN users u ON u.id=s.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN bookings b ON b.slot_id=s.id LEFT JOIN booking_details bd ON bd.booking_id=b.id LEFT JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id WHERE s.organization_id=? AND s.id=?".$scope,[$s->org,$id,...$args])??throw new \InvalidArgumentException('Termin nicht gefunden.');
+        if($mode==='calendar')$mode=$r['booking_id']?'details':'edit';
+        if($mode==='edit'&&$r['booking_id']){
+            if($s->enabled('calendar')&&$s->enabled('contacts')&&$r['status']==='booked'&&strtotime($r['starts_at'].' UTC')>time()&&!PrivacyRetention::placeholder($s,(int)$r['contact_id']))return $this->bookingEdit($r,$back,$return,$draft);
+            $mode='details';
+        }
         $footer='';$previewContext=isset($return['return_booking_calendar'])?(!empty($return['return_week'])?'calendar-week':'calendar-month'):($mode==='details'?'details':'edit');$bookedView=$r['booking_id']&&in_array($mode,['details','edit'],true);
         if($bookedView){
             $minutes=intdiv(strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'),60);
@@ -647,6 +678,12 @@ final class PortalController {
         }
         if($forms!=='')$h.='<div class="booking-edit-actions">'.$forms.'</div>';
         if($bookedView){
+            $url=isset($return['return_booking_calendar'])?$back.'&slot_edit='.$id:'?page=bookings&edit='.$id;
+            if($mode==='details'&&$future){
+                $h.='<div class="actions booking-detail-actions">';
+                if($s->enabled('calendar')&&$s->enabled('contacts')&&!PrivacyRetention::placeholder($s,(int)$r['contact_id']))$h.='<a class="button secondary-button" href="'.V::e($url.'&record=edit').'">Bearbeiten</a>';
+                $h.='<a class="button danger-outline" href="'.V::e($url.'&record=cancel').'">Absagen</a></div>';
+            }
             $link=BookingGraphSync::link($s,(int)$r['booking_id']);$g=$s->one('SELECT state,error_code FROM booking_graph_events WHERE organization_id=? AND booking_id=?',[$s->org,$r['booking_id']]);
             $graphState=$g['state']??(BookingGraphSync::configuredFor($s,(int)$r['advisor_id'],(string)$r['email'])?'pending':'not_configured');
             $jobs=$s->rows('SELECT j.id,j.kind,j.due_at,j.state,d.state dispatch_state,a.result FROM delivery_jobs j LEFT JOIN delivery_transmissions d ON d.job_id=j.id AND d.generation=j.generation LEFT JOIN delivery_attempts a ON a.job_id=j.id WHERE j.organization_id=? AND j.booking_id=? ORDER BY j.due_at,j.id',[$s->org,$r['booking_id']]);
@@ -694,7 +731,7 @@ final class PortalController {
                 .'<p class="booking-policy-note">Dauer gemäß Beratungsthema, sonst gemäß Sprechstundentyp. Terminpuffer gemäß Typ. '.($s->enabled('reminders')?'Erinnerungen werden als zwei getrennte Versandaufträge angelegt.':'Das Erinnerungsmodul ist derzeit deaktiviert; es werden keine Versandaufträge angelegt.').'</p>';
             return $this->bookings().'<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" id="booking-plan-dialog" aria-labelledby="booking-plan-title"><header><h2 id="booking-plan-title">Persönlichen Beratungstermin buchen</h2><a class="button cancel" href="?page=bookings" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.V::dialogForm('bookings','booking_plan',$fields).'</div></dialog>';
         }
-        if($edit!==''&&!in_array($edit,['new','series','grid'],true))return $this->bookings().$this->bookingDialog(PortalStore::positive($edit),'?page=bookings',[],is_string($filters['record']??null)?$filters['record']:'edit');
+        if($edit!==''&&!in_array($edit,['new','series','grid'],true))return $this->bookings().$this->bookingDialog(PortalStore::positive($edit),'?page=bookings',[],is_string($filters['record']??null)?$filters['record']:'edit',is_array($filters['booking_edit_draft']??null)?$filters['booking_edit_draft']:[]);
         $view=$filters['view']??'list';
         if(!is_string($view)||!in_array($view,['list','series','history'],true))throw new \InvalidArgumentException('Ungültige Terminübersicht.');
         if($view==='series')$s->requireModule('calendar');
@@ -908,7 +945,7 @@ final class PortalController {
             'attendance_archive_enable','attendance_archive_disable'=>'reports','modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_roles','user_identity','profile_user','user_advisor_grant','user_delete'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
             'group_attendance','session_save','session_move','session_edit_occurrence','session_attendance','session_attendance_delete','session_occurrence_delete','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
-            'calendar_policy_save','calendar_period_save','calendar_period_delete'=>'organization_calendar','hours_org_save'=>'hours','hours_add','hours_remove','hours_profile_save','hours_profile_delete','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_delete','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal','booking_plan'=>'bookings',
+            'calendar_policy_save','calendar_period_save','calendar_period_delete'=>'organization_calendar','hours_org_save'=>'hours','hours_add','hours_remove','hours_profile_save','hours_profile_delete','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_delete','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal','booking_plan','booking_update'=>'bookings',
             'privacy_save','privacy_apply','privacy_hold','privacy_correct'=>'privacy','graph_reconcile'=>'integrations','mail_template_save','mail_template_reset','mail_retry','mail_cancel'=>'mail','question','question_note','question_answer','question_send','question_delete'=>'questions','contact_create','contact_rename','contact_archive','contact_restore','contact_delete'=>'contacts','jobs_test','job_retry','subscription_revoke','subscription_pause'=>'reminders','password'=>'account',default=>throw new PortalDenied('Aktion nicht verfügbar.')
         };
     }
@@ -1082,6 +1119,9 @@ final class PortalController {
             case 'slot_transfer':$s->transfer($i('id'),$i('advisor'));break;
             case 'slot_cancel':$s->cancelSlot($i('id'),$str('reason'));break;
             case 'slot_delete':$s->deleteSlot($i('id'));break;
+            case 'booking_update':
+                $reminder=$str('reminder');if($reminder!=='default'&&(!ctype_digit($reminder)||(int)$reminder>10080))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
+                $s->updateBooking($i('id'),$i('advisor'),$str('date').'T'.$str('time'),$reminder==='default'?null:(int)$reminder);break;
             case 'booking_plan':
                 $reminder=$str('reminder');if($reminder!==''&&$reminder!=='default'&&!in_array($reminder,['0','15','30','60','120','1440','2880','10080'],true))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
                 $s->planBooking($i('type'),$i('advisor'),$str('date').'T'.$str('time'),$str('contact')==='0'?0:$i('contact'),$str('email'),$str('name'),in_array($str('topic'),['','0'],true)?null:$i('topic'),in_array($reminder,['','default'],true)?null:(int)$reminder);break;

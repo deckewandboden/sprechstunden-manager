@@ -585,14 +585,20 @@ final class PortalStore {
         return ['name'=>$r['name']??null,'duration'=>CalendarRules::duration((int)($r['duration_minutes']??$t['duration_minutes'])),'reminder'=>isset($r['reminder_minutes'])?(int)$r['reminder_minutes']:null];
     }
     /** Read-only selectable 15-minute starts. Saving always checks again under the organization lock. */
-    public function bookingAvailability(int $type,int $advisor,string $date,?int $topic=null,int $contact=0):array {
+    public function bookingAvailability(int $type,int $advisor,string $date,?int $topic=null,int $contact=0,int $slot=0):array {
         $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
         $this->advisorScope($advisor);
-        if($contact<0||($contact&&!$this->bookingContacts($contact)))throw new \InvalidArgumentException('Aktiver Kontakt nicht verfügbar.');
-        $detail=$this->bookingTopic($type,$topic);$duration=$detail['duration'];
+        if($slot){
+            $row=$this->editableBooking($slot);
+            $type=(int)$row['type_id'];$contact=(int)$row['contact_id'];
+            $duration=intdiv(self::fromUtc($row['ends_at'])->getTimestamp()-self::fromUtc($row['starts_at'])->getTimestamp(),60);
+        }else{
+            if($contact<0||($contact&&!$this->bookingContacts($contact)))throw new \InvalidArgumentException('Aktiver Kontakt nicht verfügbar.');
+            $detail=$this->bookingTopic($type,$topic);$duration=$detail['duration'];
+        }
         $day=$this->local($date.'T00:00');$next=$day->modify('+1 day');
         if($next->getTimestamp()<=time()||$day->getTimestamp()>time()+366*86400)throw new \InvalidArgumentException('Datum liegt außerhalb des Planungszeitraums.');
-        $policy=new BookingPolicy($this);$buffer=$policy->get($type)['buffer_minutes'];
+        $policy=new BookingPolicy($this);$buffer=$slot?$policy->minutes($slot):$policy->get($type)['buffer_minutes'];
         $graph='Nicht zugeordnet – lokale Verfügbarkeit';
         if($this->enabled('integrations')&&$this->graph&&$this->graph->mapped($advisor)){
             try{$this->graph->warm($advisor,$day,$next);$graph='Outlook-Belegung geprüft';}
@@ -604,8 +610,8 @@ final class PortalStore {
             try{$a=$this->local($date.'T'.$time);}catch(\InvalidArgumentException){continue;}
             if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400)continue;
             $b=$a->add(new \DateInterval('PT'.$duration.'M'));
-            if(!$policy->available($advisor,$a,$b,$buffer))continue;
-            if($contact)try{$this->assertContactAvailable($contact,$a,$b);}catch(\InvalidArgumentException){continue;}
+            if(!$policy->available($advisor,$a,$b,$buffer,$slot))continue;
+            if($contact)try{$this->assertContactAvailable($contact,$a,$b,$slot);}catch(\InvalidArgumentException){continue;}
             $times[]=$time;
         }
         return ['times'=>$times,'duration'=>$duration,'buffer'=>$buffer,'graph'=>$graph,'available'=>true];
@@ -726,6 +732,33 @@ final class PortalStore {
             DeliveryQueue::changed($this,(int)$b['id'],self::utc($start));
         }
         $this->audit('slot.'.$kind,'slot',(int)$r['id']);
+    }
+    /** A booked future record is editable only by its assigned advisor or an administrator. */
+    private function editableBooking(int $id,bool $lock=false):array {
+        $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
+        $this->requireRole('administrator','advisor');
+        $r=$this->one("SELECT sl.*,b.id booking_id,b.contact_id,bd.reminder_minutes,bd.advisor_reminder FROM consultation_slots sl JOIN bookings b ON b.slot_id=sl.id LEFT JOIN booking_details bd ON bd.booking_id=b.id WHERE sl.organization_id=? AND sl.id=? AND sl.status='booked' AND sl.starts_at>UTC_TIMESTAMP()".($lock?' FOR UPDATE':''),[$this->org,$id])??throw new \InvalidArgumentException('Aktiver zukünftiger Beratungstermin nicht verfügbar.');
+        $this->advisorScope((int)$r['advisor_id']);
+        if(PrivacyRetention::placeholder($this,(int)$r['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
+        return $r;
+    }
+    /** Save date, time, advisor and reminder in one transaction. Contact/topic binding remains historical. */
+    public function updateBooking(int $id,int $advisor,string $newStart,?int $reminder):void {
+        if($reminder!==null&&($reminder<0||$reminder>10080))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
+        $this->transaction(function()use($id,$advisor,$newStart,$reminder){
+            $r=$this->editableBooking($id,true);
+            $this->advisorScope($advisor);
+            $start=$this->local($newStart);$seconds=self::fromUtc($r['ends_at'])->getTimestamp()-self::fromUtc($r['starts_at'])->getTimestamp();
+            $moved=self::utc($start)!==$r['starts_at']||$advisor!==(int)$r['advisor_id'];
+            $old=$r['reminder_minutes']===null?null:(int)$r['reminder_minutes'];
+            if($old!==$reminder){
+                // Older bookings may have no detail row; preserve the type's historical name fallback.
+                $this->run('INSERT INTO booking_details(booking_id,reminder_minutes,advisor_reminder) VALUES(?,?,1) ON DUPLICATE KEY UPDATE reminder_minutes=VALUES(reminder_minutes),advisor_reminder=1',[$r['booking_id'],$reminder]);
+                $this->audit('booking.reminder_changed','booking',(int)$r['booking_id']);
+            }
+            if($moved)$this->moveLocked($r,$advisor,$start,$start->setTimestamp($start->getTimestamp()+$seconds),$advisor!==(int)$r['advisor_id']?'transferred':'rescheduled');
+            elseif($old!==$reminder&&$this->enabled('reminders'))DeliveryQueue::scheduleReminders($this,(int)$r['booking_id'],(new BookingPolicy($this))->get((int)$r['type_id']),$start->getTimestamp(),['reminder_minutes'=>$reminder,'advisor_reminder'=>1]);
+        });
     }
     public function transfer(int $slot,int $target):void {
         $this->requireRole('administrator');$this->requireModule('appointments');$this->requireModule('calendar');

@@ -436,7 +436,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  const dialog=document.querySelector('#booking-plan-dialog');if(!dialog)return;
  const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);
  const form=dialog.querySelector('form'),fields=dialog.querySelector('.booking-new-contact'),sync=()=>{
-  const manual=form.elements.contact.value==='0';fields.hidden=!manual;fields.querySelectorAll('input').forEach(e=>{e.disabled=!manual;e.required=manual;});
+  if(!fields)return;const manual=form.elements.contact.value==='0';fields.hidden=!manual;fields.querySelectorAll('input').forEach(e=>{e.disabled=!manual;e.required=manual;});
  };
  form.elements.contact.addEventListener('change',sync);sync();dialog.showModal();
  const grid=form.querySelector('.booking-time-grid'),feedback=form.querySelector('.booking-time-feedback'),detail=form.querySelector('.booking-availability-detail');
@@ -451,6 +451,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  const refresh=async()=>{
   const version=++revision;request?.abort();request=new AbortController();checked=false;grid.replaceChildren();detail.textContent='';
   const data=new URLSearchParams({booking_availability:'1',advisor:form.elements.advisor.value,contact:form.elements.contact.value,type:form.elements.type.value,topic:form.elements.topic.value,date:form.elements.date.value});
+  if(dialog.dataset.editBooking)data.set('slot',dialog.dataset.editBooking);
   if(!data.get('advisor')||!data.get('type')||!data.get('date')){feedback.textContent='Berater, Sprechstundentyp und Datum auswählen.';return;}
   feedback.textContent='Verfügbarkeit wird geprüft …';
   try{
@@ -480,7 +481,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  if(defaultOption&&initial.reminder!=null)defaultOption.textContent=initial.reminder===0?'Themenvorgabe: keine Erinnerung':'Themenvorgabe: '+initial.reminder+' Min. vorher';
  for(const name of ['advisor','contact','type','topic','date']){form.elements[name].addEventListener('change',schedule);form.elements[name].addEventListener('input',schedule);}
  form.elements.time.addEventListener('input',showSelection);refreshButton.addEventListener('click',()=>{clearTimeout(timer);refresh();});schedule();
- dialog.addEventListener('cancel',e=>{e.preventDefault();location.href='?page=bookings';});
+ dialog.addEventListener('cancel',e=>{e.preventDefault();location.href=dialog.dataset.return||'?page=bookings';});
 });
 
 // Planning editor: one date for a single occurrence, explicit end date for a series.

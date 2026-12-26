@@ -360,3 +360,12 @@ html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-enhanced-upl
 html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-pick{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;width:100%}
 html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-pick button{width:auto;min-width:0;max-width:100%;white-space:normal;height:auto;min-height:36px;padding:8px 12px}
 html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-image-browse[hidden]{display:none!important}
+
+/* Edit and detail are independent reference dialog states. Footer remains
+   reserved for preview/close; record actions align on a single baseline. */
+html[data-portal-palette] .workspace .booking-record-dialog .booking-detail-actions{
+ display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin:12px 0 0;
+}
+html[data-portal-palette] .workspace .booking-record-dialog .booking-detail-actions>a{
+ white-space:normal;max-width:100%;
+}
