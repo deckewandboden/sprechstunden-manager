@@ -357,6 +357,28 @@ function pixelDifference(reference,actual){
      componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix});
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
  }
+ // The old demo groups login, installation and security in one illustrative
+ // system view. Real authenticated password management is a separate account
+ // panel. Compare its real controls with those of the source, retaining both
+ // screenshots; MFA-dependent additional controls are never fabricated.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   const title='account-password-'+w;
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await ref.goto('file://'+file+'#system-views');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
+     await actual.goto(base+'?page=account&section=profile');
+     const original=ref.locator('.panel').filter({has:ref.locator('input[name="old_password"]')}).first();
+     const production=actual.locator('.panel').filter({has:actual.locator('form>input[name=action][value=password]')}).first();
+     await Promise.all([original.waitFor(),production.waitFor()]);
+     const measure=e=>{const root=e.getBoundingClientRect();return [...e.querySelectorAll('input[type=password],button')].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {name:n.name||n.textContent.trim(),height:r.height,width:r.width,x:r.x-root.x,y:r.y-root.y,fontSize:s.fontSize,radius:s.borderRadius,clipped:n.scrollWidth>n.clientWidth+3};});};
+     const referenceLayout=await original.evaluate(measure),actualLayout=await production.evaluate(measure);
+     assert.equal(actualLayout.filter(e=>['old','new','confirm'].includes(e.name)).length,3);
+     assert(actualLayout.some(e=>e.name==='Passwort ändern'),'real password change action');
+     assert(actualLayout.every(e=>!e.clipped),'account password controls not clipped');
+     const pixels=pixelDifference(await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'}));
+     componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,referenceLayout,actualLayout,notes:'Source system view is demonstrative. Actual password policy and MFA-dependent fields remain enforced.'});
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
+ }
  // The mandated table-first portal design overview cannot be equated to
  // the old single-screen editor. Keep the full-page comparison, and compare
  // the original palette and worktime components on their real editor routes.

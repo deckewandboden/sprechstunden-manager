@@ -21,7 +21,7 @@ final class AccountSecurityView {
     }
     public static function account(PortalStore $s):string {
         $id=$s->actor();$enabled=AccountSecurity::enabled($s->db,$id);
-        $h=V::panel('Passwort ändern',V::form('password',self::password('old','Bisheriges Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').($enabled?self::second():'')));
+        $h=V::panel('Passwort ändern',V::form('password',self::password('old','Bisheriges Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').($enabled?self::second():''),'Passwort ändern'));
         if($enabled){
             $remaining=AccountSecurity::remaining($s->db,$id);
             $h.=V::panel('Mehrfaktor-Anmeldung','<p>'.V::badge('Aktiv').' · '.(int)$remaining.' Wiederherstellungscodes verfügbar.</p><p>Für Änderungen benötigen Sie Ihr Passwort und einen neuen Authenticator- oder unbenutzten Wiederherstellungscode. Danach müssen Sie sich neu anmelden.</p>');
