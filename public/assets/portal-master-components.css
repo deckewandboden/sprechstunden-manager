@@ -795,3 +795,13 @@ html[data-portal-palette] .app-shell .workspace .calendar-year-actions{display:f
  html[data-portal-palette] .app-shell .workspace .calendar-year-form>input{width:100%;}
  html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-text{font-size:16px;}
 }
+
+/* Form elements in each expanded designer block use the original compact
+   field height, while the preview canvas uses the portal surface. */
+html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview.frame-preview{
+ background:var(--ref-surface);color:var(--ref-ink,var(--text));
+}
+html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields>label:not(.check)>:is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range]),select){
+ padding:6px 12px;min-width:0;
+}
+html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields>label>select{padding-inline-end:36px;}
