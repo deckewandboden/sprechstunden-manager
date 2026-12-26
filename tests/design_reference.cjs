@@ -148,6 +148,12 @@ function pixelDifference(reference,actual){
          const availability=actual.locator('dialog[open] .booking-time-feedback');
          if(await availability.count())await actual.waitForFunction(()=>{const e=document.querySelector('dialog[open] .booking-time-feedback');return e&&!/werden geprüft|wird geprüft/i.test(e.textContent);},null,{timeout:15000});
          await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
+         // A real interaction may scroll a long mobile dialog to the chosen
+         // availability field. Compare both dialogs from their initial top,
+         // retaining the actual scrolled state in separate interaction tests.
+         await Promise.all([ref,actual].map(p=>p.locator('dialog[open]').first().evaluate(async d=>{
+           d.scrollTop=0;d.scrollLeft=0;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));d.scrollTop=0;
+         })));
          const fieldLayout=async page=>page.locator('dialog[open]').first().evaluate(dialog=>{
            const d=dialog.getBoundingClientRect(),visible=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&(!e.closest('details:not([open])')||Boolean(e.closest('summary')));
            const rect=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:Math.round((r.x-d.x)*100)/100,y:Math.round((r.y-d.y)*100)/100,w:Math.round(r.width*100)/100,h:Math.round(r.height*100)/100,font:s.fontSize,weight:s.fontWeight,radius:s.borderRadius};};
