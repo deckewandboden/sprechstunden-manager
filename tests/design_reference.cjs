@@ -149,11 +149,11 @@ function pixelDifference(reference,actual){
          if(await availability.count())await actual.waitForFunction(()=>{const e=document.querySelector('dialog[open] .booking-time-feedback');return e&&!/werden geprüft|wird geprüft/i.test(e.textContent);},null,{timeout:15000});
          await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
          const fieldLayout=async page=>page.locator('dialog[open]').first().evaluate(dialog=>{
-           const d=dialog.getBoundingClientRect(),visible=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
+           const d=dialog.getBoundingClientRect(),visible=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&(!e.closest('details:not([open])')||Boolean(e.closest('summary')));
            const rect=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:Math.round((r.x-d.x)*100)/100,y:Math.round((r.y-d.y)*100)/100,w:Math.round(r.width*100)/100,h:Math.round(r.height*100)/100,font:s.fontSize,weight:s.fontWeight,radius:s.borderRadius};};
-           const fields=[...dialog.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(visible).map(e=>{
+           const fields=[...dialog.querySelectorAll('input:not([type=hidden]),select,textarea,.plan-topic-picker>summary')].filter(visible).map(e=>{
              const l=e.closest('label')||e.closest('.form-field')?.querySelector('label');
-             const label=l?[...l.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ').trim():e.getAttribute('aria-label')||'';
+             const label=e.matches('.plan-topic-picker>summary')?'Beratungsthemen (optional)':l?[...l.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ').trim():e.getAttribute('aria-label')||'';
              return {label,type:e.tagName.toLowerCase(),name:e.name||'',control:rect(e),labelBox:visible(l)?rect(l):null};
            });
            const buttons=[...dialog.querySelectorAll('button,a.button')].filter(visible).map(e=>({label:e.textContent.trim(),...rect(e)}));
