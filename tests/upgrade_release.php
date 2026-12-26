@@ -60,7 +60,8 @@ if($mode==='pending'){
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db),'all 39 migrations valid and applied');
+ck(!Migrator::pending($db)&&(int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===40,'all 40 migrations valid and applied');
+ck((int)$db->query('SELECT COUNT(*) FROM question_occurrences')->fetchColumn()===0,'upgrade does not fabricate session assignments for historic questions');
 ck((int)$db->query('SELECT COUNT(*) FROM consultation_type_defaults')->fetchColumn()===0,'new type defaults do not infer standards from existing scheduled records');
 ck((int)$db->query('SELECT COUNT(*) FROM absence_details')->fetchColumn()===0,'new absence metadata does not modify existing calendar blocks');
 ck((int)$db->query('SELECT COUNT(*) FROM topic_defaults')->fetchColumn()===0,'new topic defaults do not assign existing advisors or reminders');
