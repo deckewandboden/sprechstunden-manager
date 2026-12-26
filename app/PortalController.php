@@ -163,6 +163,7 @@ final class PortalController {
             $doc=json_decode($s->landingRecord(PortalStore::positive($filters['theme_type']))['draft_json'],true,16,JSON_THROW_ON_ERROR);
             $description=LandingReference::internalName($doc);
         }
+        if($p==='organization_calendar'&&empty($filters['edit']))$description='Zentraler Arbeitskalender · '.(Organization::settings($s->db,$s->org)['company_region']??'Region nicht eingerichtet');
         if($reporter&&$reporter->detailTitle!==null){$title=$reporter->detailTitle;$description=$reporter->detailDescription;$headingActions=$reporter->detailActions;}
         return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$description);
     }
@@ -654,7 +655,7 @@ final class PortalController {
         $form=str_replace('<form method="post" class="form">','<form method="post" class="form calendar-policy-form">',V::form('calendar_policy_save',$cards,'Regeln speichern',$return));
         $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
         $h=V::panel('Kalenderregeln',$form);
-        $h.=V::panel('Kalenderjahr','<form method="get" class="calendar-year-form"><input type="hidden" name="page" value="organization_calendar"><label>Jahr<input name="year" type="number" min="2000" max="2100" value="'.V::e($year).'" required></label><button>Jahr anzeigen</button></form><p class="muted">Region: '.V::e(Organization::settings($s->db,$s->org)['company_region']??'Nicht eingerichtet').'. Manuell gepflegte Daten. Keine amtliche automatische Synchronisation eingerichtet.</p>','<a class="button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=import">Feiertage importieren</a>');
+        $h.=V::panel('Kalenderjahr','<form method="get" class="calendar-year-form"><input type="hidden" name="page" value="organization_calendar"><label for="organization-calendar-year">Jahr</label><input id="organization-calendar-year" name="year" type="number" min="2000" max="2100" value="'.V::e($year).'" required><button class="primary-action">Jahr anzeigen</button></form><p class="muted">Region: '.V::e(Organization::settings($s->db,$s->org)['company_region']??'Nicht eingerichtet').'. Manuell gepflegte Daten. Keine amtliche automatische Synchronisation eingerichtet.</p><div class="calendar-year-actions"><a class="button secondary-button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=import">Feiertage importieren</a></div>');
         $rows=$s->rows("SELECT * FROM calendar_blocks WHERE organization_id=? AND kind='holiday' AND starts_at<? AND ends_at>? ORDER BY starts_at,id",[$s->org,PortalStore::utc($until),PortalStore::utc($from)]);
         $days=[1=>'Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
         $h.=V::panel('Feiertage',V::table(['Datum','Wochentag','Bezeichnung','Herkunft','Aktionen'],array_map(fn($r)=>[V::e($local($r['starts_at'])->format('d.m.Y')),V::e($days[(int)$local($r['starts_at'])->format('N')]),V::e($r['label']),'Manuell',V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true).'<a class="button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows)),'<a class="button primary-action" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=new">+ Feiertag</a>');
