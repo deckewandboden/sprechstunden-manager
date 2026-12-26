@@ -24,7 +24,7 @@ final class SessionWorkspace {
             $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':(!$r['active']?'Archiviert':(!$host?'Gastgeber inaktiv':($r['status']==='draft'?'Entwurf':($b->getTimestamp()<=time()?'Abgelaufen':'Geplant'))));
             $cfg=OpenSessionPlans::config($r);$landing=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);
-            $out[]=['landing'=>$landing['title']??'Landingpage','repeat'=>match($cfg['repeat']??'once'){'weekly'=>'Wöchentlich','biweekly'=>'14-tägig','monthly'=>'Monatlich',default=>'Einmalig'},'id'=>(int)$r['id'],'page_id'=>(int)$r['page_id'],'occurrence_id'=>(int)$r['occurrence_id'],'name'=>$r['name'],'date'=>$r['local_date'],'start'=>$a->format('H:i'),'end'=>$b->format('H:i'),'host_id'=>$owner,'host'=>$host?($host['public_name']?:'Beratungsteam'):'Gastgeber nicht verfügbar','published'=>(bool)$published,'future'=>$a->getTimestamp()>time(),'status'=>$status];
+            $out[]=['landing'=>LandingReference::internalName($landing)?:'Landingpage','repeat'=>match($cfg['repeat']??'once'){'weekly'=>'Wöchentlich','biweekly'=>'14-tägig','monthly'=>'Monatlich',default=>'Einmalig'},'id'=>(int)$r['id'],'page_id'=>(int)$r['page_id'],'occurrence_id'=>(int)$r['occurrence_id'],'name'=>$r['name'],'date'=>$r['local_date'],'start'=>$a->format('H:i'),'end'=>$b->format('H:i'),'host_id'=>$owner,'host'=>$host?($host['public_name']?:'Beratungsteam'):'Gastgeber nicht verfügbar','published'=>(bool)$published,'future'=>$a->getTimestamp()>time(),'status'=>$status];
         }
         return $out;
     }
@@ -47,7 +47,7 @@ final class SessionWorkspace {
         $cfg=$r?OpenSessionPlans::config($r):[];
         $types=V::options($s->rows('SELECT id,name FROM consultation_types WHERE organization_id=? AND active=1 ORDER BY name',[$s->org]));
         $pages=[];
-        foreach($s->rows('SELECT id,draft_json,type_id FROM landing_page_records WHERE organization_id=? ORDER BY id',[$s->org]) as $p)$pages[$p['id']]=json_decode($p['draft_json'],true,16,JSON_THROW_ON_ERROR)['title'];
+        foreach($s->rows('SELECT id,draft_json,type_id FROM landing_page_records WHERE organization_id=? ORDER BY id',[$s->org]) as $p)$pages[$p['id']]=LandingReference::internalName(json_decode($p['draft_json'],true,16,JSON_THROW_ON_ERROR));
         $type=$r['type_id']??'';$page=$r['page_id']??'';$status=$r['status']??'planned';
         $posted=$filters['session_draft']??null;
         if(is_array($posted)){

@@ -21,9 +21,14 @@ final class LandingReference {
         }
         return $out;
     }
-    public static function fields(array $d):string {
-        $h='<fieldset class="form-wide theme-fields"><legend>Landingpage im Originaldesign R02</legend><div class="theme-field-grid">';
-        foreach(self::FIELDS as $k=>$label)$h.=$k==='logo_tint'?V::select($k,$label,['original'=>'Originaldatei','primary'=>'Primärfarbe (einfarbiges Logo)'],$d[$k]??'original'):V::field($k,$label,$d[$k]??'',match($k){'header_email'=>'email','header_phone'=>'tel','header_site','footer_contact_url'=>'url',default=>'text'},false);
+    /** Internal management name, independent of the public headline. Legacy pages retain their title. */
+    public static function internalName(array $doc):string {
+        $name=is_string($doc['internal_name']??null)?trim($doc['internal_name']):'';
+        return $name!==''?$name:(string)($doc['title']??'');
+    }
+    public static function fields(array $d,array $exclude=[]):string {
+        $h='<fieldset class="r52-section form-field-full"><legend>Weitere Inhalte und Originalvorlage R02</legend><div class="structured-form-grid theme-field-grid">';
+        foreach(self::FIELDS as $k=>$label){if(in_array($k,$exclude,true))continue;$h.=$k==='logo_tint'?V::select($k,$label,['original'=>'Originaldatei','primary'=>'Primärfarbe (einfarbiges Logo)'],$d[$k]??'original'):V::field($k,$label,$d[$k]??'',match($k){'header_email'=>'email','header_phone'=>'tel','header_site','footer_contact_url'=>'url',default=>'text'},false);}
         return $h.'</div><button type="button" class="reference-preset" data-reference-preset>netstyle-Entwurf R02 in die Felder laden</button><small>Übernimmt die Originaltexte und Modulauswahl als bearbeitbaren Entwurf. Keine automatische Veröffentlichung.</small></fieldset>';
     }
     public static function question(int $type,array $d,string $topic,bool $preview,int $offerType=0):string {

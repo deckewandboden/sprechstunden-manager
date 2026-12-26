@@ -28,9 +28,10 @@ final class ConfigurationTransfer {
     private static function sequence(mixed $v,int $max):array{if(!is_array($v)||!array_is_list($v)||count($v)>$max)throw new \InvalidArgumentException('Ungültige oder zu umfangreiche Konfigurationsliste.');return $v;}
     private static function object(mixed $v):array {if(!is_array($v)||array_is_list($v))throw new \InvalidArgumentException('Ungültiges Konfigurationsobjekt.');return $v;}
     private static function landing(mixed $v,bool $legacy=false):?array {
-        if($v===null)return null;$d=self::object($v);$hasDesign=array_key_exists('design',$d);self::fields($d,['title','intro','privacy','imprint','sections',...array_keys(array_intersect_key($d,array_flip(['lead','claim',...array_keys(LandingReference::FIELDS)]))),...(!$legacy&&$hasDesign?['design']:[])]);
+        if($v===null)return null;$d=self::object($v);$hasDesign=array_key_exists('design',$d);self::fields($d,['title','intro','privacy','imprint','sections',...array_keys(array_intersect_key($d,array_flip(['lead','claim','internal_name',...array_keys(LandingReference::FIELDS)]))),...(!$legacy&&$hasDesign?['design']:[])]);
         $out=['title'=>PortalStore::text(self::text($d['title']),190),'intro'=>PortalStore::text(self::text($d['intro']),5000,false),'privacy'=>$d['privacy']===''?'':PortalStore::legalUrl(self::text($d['privacy'])),'imprint'=>$d['imprint']===''?'':PortalStore::legalUrl(self::text($d['imprint'])),'sections'=>LandingSections::normalize(self::sequence($d['sections'],count(LandingSections::LABELS)))];
         foreach(['lead','claim'] as $field)if(array_key_exists($field,$d))$out[$field]=PortalStore::text(self::text($d[$field]),300,false);
+        if(array_key_exists('internal_name',$d))$out['internal_name']=PortalStore::text(self::text($d['internal_name']),190);
         $out+=LandingReference::clean($d);if($hasDesign)$out['design']=ThemeDesign::validated($d['design']);return $out;
     }
     private static function branding(mixed $v):array {

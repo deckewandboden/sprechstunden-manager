@@ -145,18 +145,23 @@ final class PortalController {
         $description=$p==='account'&&!$accountProfile?'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.':null;
         if($p==='types'){
             $description='Standardwerte für neue Sprechstundentermine.';
-            if(!empty($filters['edit'])){$new=$filters['edit']==='new';$title=$new?'Sprechstundentyp anlegen':'Sprechstundentyp bearbeiten';$description=$new?'':$s->type(PortalStore::positive($filters['edit']))['name'];$headingActions='<a class="button" href="?page=types">‹ Zurück zur Übersicht</a>';}
+            if(!empty($filters['edit'])){$new=$filters['edit']==='new';$title=$new?'Sprechstundentyp anlegen':'Sprechstundentyp bearbeiten';$description=$new?'':$s->type(PortalStore::positive($filters['edit']))['name'];$headingActions='<a class="button secondary-button record-back" href="?page=types">‹ Zur Übersicht</a>';}
         }
         if($p==='hours')$description='Organisationsstandard und persönliche Arbeitszeitprofile.';
         if($p==='my_hours')$description='Meine Arbeitszeit und verfügbare Zeitfenster.';
         if(in_array($p,['absences','my_absences'],true)){$title=$p==='absences'?'Abwesenheiten & Vertretungen':'Meine Abwesenheiten & Vertretung';$description='Urlaub, Krankheit und sonstige Abwesenheit mit Vertretung.';}
+        if($p==='profiles'&&($filters['edit']??'')==='new'){$description='';$headingActions='<a class="button secondary-button record-back" href="?page=profiles">‹ Zur Übersicht</a>';}
+        if($p==='landing'&&!empty($filters['edit'])){
+            $description=$filters['edit']==='new'?'':LandingReference::internalName(json_decode($s->landingRecord(PortalStore::positive($filters['edit']))['draft_json'],true,16,JSON_THROW_ON_ERROR));
+            $headingActions='<a class="button secondary-button record-back" href="?page='.(($filters['from']??'')==='theme'?'theme':'landing').'">‹ Zur Übersicht</a>';
+        }
         if($p==='profiles'&&$title==='Beraterprofil bearbeiten'){
             $id=$s->role('administrator')?PortalStore::positive($filters['advisor']):$s->actor();
             $description=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'';
         }
         if($p==='theme'&&!empty($filters['theme_type'])){
             $doc=json_decode($s->landingRecord(PortalStore::positive($filters['theme_type']))['draft_json'],true,16,JSON_THROW_ON_ERROR);
-            $description=$doc['title']??'';
+            $description=LandingReference::internalName($doc);
         }
         if($reporter&&$reporter->detailTitle!==null){$title=$reporter->detailTitle;$description=$reporter->detailDescription;$headingActions=$reporter->detailActions;}
         return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$description);
@@ -341,9 +346,9 @@ final class PortalController {
                 $d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$id=(int)$r['id'];$live=!empty($r['published_json']);
                 $plans=$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=? AND page_id=?',[$s->org,$id])['n'];
                 $actions='<a class="button" href="?page=landing&amp;edit='.$id.'">Bearbeiten</a><a class="button" href="?page=landing_preview&amp;id='.$id.'&amp;variant=draft">Vorschau</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Live öffnen</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true);
-                $rows[]=[V::e($d['title']),V::e($r['type_name']??'Nicht zugeordnet'),V::e($plans),V::badge($live?($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id']?'Änderungen offen':'Veröffentlicht'):'Entwurf'),$actions];
+                $rows[]=[V::e(LandingReference::internalName($d)),V::e($d['title']),V::e($r['type_name']??'Nicht zugeordnet'),V::e($plans),V::badge($live?($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id']?'Änderungen offen':'Veröffentlicht'):'Entwurf'),$actions];
             }
-            return V::panel('Landingpages verwalten',V::table(['Landingpage','Standardtyp (Formulare)','Planungen','Status','Aktionen'],$rows));
+            return V::panel('Landingpages verwalten',V::table(['Landingpage','Überschrift','Standardtyp (Formulare)','Planungen','Status','Aktionen'],$rows));
         }
         $id=$edit==='new'?0:PortalStore::positive($edit);$r=$id?$s->landingRecord($id):null;
         $type=$r?(int)$r['type_id']:(!empty($filters['type'])&&$filters['type']!=='0'?PortalStore::positive($filters['type']):0);
@@ -353,7 +358,7 @@ final class PortalController {
         $d=$r?json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR):[];
         $submitted=$filters['landing_draft']??null;
         if(is_array($submitted)){
-            foreach(['title','lead','intro','claim','privacy','imprint',...array_keys(LandingReference::FIELDS)] as $key)if(isset($submitted[$key])&&is_string($submitted[$key]))$d[$key]=$submitted[$key];
+            foreach(['internal_name','title','lead','intro','claim','privacy','imprint',...array_keys(LandingReference::FIELDS)] as $key)if(isset($submitted[$key])&&is_string($submitted[$key]))$d[$key]=$submitted[$key];
             $postedSections=[];for($j=0;$j<count(LandingSections::LABELS);$j++)if(is_string($submitted['section_'.$j]??null)&&isset(LandingSections::LABELS[$submitted['section_'.$j]]))$postedSections[]=$submitted['section_'.$j];
             $d['sections']=$postedSections;
             if(isset($types[(int)($submitted['type']??0)]))$type=(int)$submitted['type'];
@@ -366,14 +371,38 @@ final class PortalController {
             $versions=$s->rows('SELECT id,published_at FROM landing_page_versions WHERE organization_id=? AND page_id=? ORDER BY id DESC LIMIT 20',[$s->org,$id]);
             if($versions)$links.='<details><summary>Veröffentlichte Versionen</summary>'.V::table(['Version','Veröffentlicht (UTC)','Aktionen'],array_map(fn($v)=>[V::e($v['id']),V::e($v['published_at']),V::form('landing_restore','','Als Entwurf übernehmen',['id'=>$id,'version'=>$v['id']])],$versions)).'</details>';
         }
-            $fields=V::select('type','Standardtyp für Formulare',$types,$type).V::field('title','Überschrift',$d['title']??($type?($types[$type]??''):'')).V::field('lead','Unterüberschrift',$d['lead']??'Stellen Sie Ihre Fragen – wir nehmen uns Zeit für Sie.','text',false).V::area('intro','Einleitung',$d['intro']??'',false).V::field('claim','Abschließender Leitsatz',$d['claim']??'Kostenlos, unverbindlich und ohne Anmeldung.','text',false).V::field('privacy','Datenschutz (HTTPS)',$d['privacy']??'','url',false).V::field('imprint','Impressum (HTTPS)',$d['imprint']??'','url',false);
-            $fields.=LandingReference::fields($d);
-            $ordered=($r||$submitted)?($d['sections']??LandingSections::DEFAULT):['appointment','advisors','questions'];$fields.='<p class="form-wide">Reihenfolge der öffentlichen Module. Nicht benötigte Positionen auf „Ausblenden“ setzen. Jedes Modul höchstens einmal.</p>';
-            for($i=0;$i<count(LandingSections::LABELS);$i++)$fields.=V::select('section_'.$i,'Position '.($i+1),['none'=>'Ausblenden']+LandingSections::LABELS,$ordered[$i]??'none');
-            $fields.='<label class="check"><input type="checkbox" name="publish" value="1"> Änderungen jetzt veröffentlichen (Einleitung und Rechtslinks erforderlich)</label>';
+        $section=static fn(string $title,string $content):string=>'<fieldset class="r52-section form-field-full"><legend>'.V::e($title).'</legend><div class="structured-form-grid theme-field-grid">'.$content.'</div></fieldset>';
+        $fields=$section('Allgemein',
+            V::field('internal_name','Interner Name',LandingReference::internalName($d),'text',false)
+            .V::field('title','Öffentliche Überschrift',$d['title']??($type?($types[$type]??''):''))
+            .V::field('lead','Unterüberschrift',$d['lead']??'Stellen Sie Ihre Fragen – wir nehmen uns Zeit für Sie.','text',false)
+            .V::field('join_label','Teilnahmebutton',$d['join_label']??'','text',false)
+            .V::area('intro','Einleitung',$d['intro']??'',false)
+            .V::area('claim','Abschließender Leitsatz',$d['claim']??'Kostenlos, unverbindlich und ohne Anmeldung.',false));
+        $fields.=$section('Header & Footer',
+            V::field('header_phone','Telefon',$d['header_phone']??'','tel',false)
+            .V::field('header_email','E-Mail',$d['header_email']??'','email',false)
+            .V::field('header_site','Website',$d['header_site']??'','url',false)
+            .V::field('footer_address','Firmenanschrift',$d['footer_address']??'','text',false)
+            .V::field('privacy','Datenschutz (HTTPS)',$d['privacy']??'','url',false)
+            .V::field('imprint','Impressum (HTTPS)',$d['imprint']??'','url',false));
+        $fields.=$section('Fragebereich',
+            V::field('question_title','Überschrift',$d['question_title']??'','text',false)
+            .V::field('question_label','Beschriftung Nachrichtenfeld',$d['question_label']??'','text',false)
+            .V::area('question_intro','Einleitung',$d['question_intro']??'',false));
+        // Retain all later editorial settings without duplicating any input.
+        $fields.=LandingReference::fields($d,['join_label','header_phone','header_email','header_site','footer_address','question_title','question_label','question_intro']);
+        $ordered=($r||$submitted)?($d['sections']??LandingSections::DEFAULT):['appointment','advisors','questions'];
+        $assign=V::select('type','Standardtyp für Formulare',$types,$type).'<p class="form-wide">Reihenfolge der öffentlichen Module. Nicht benötigte Positionen auf „Ausblenden“ setzen. Jedes Modul höchstens einmal.</p>';
+        for($i=0;$i<count(LandingSections::LABELS);$i++)$assign.=V::select('section_'.$i,'Position '.($i+1),['none'=>'Ausblenden']+LandingSections::LABELS,$ordered[$i]??'none');
+        $fields.=$section('Formularzuordnung und öffentliche Module',$assign);
         $h.=V::landingTabs($id,'content',$s->role('administrator'));
         if($id)$h.=V::panel('Veröffentlichung & Vorschau',$links);
-        return $h.'<div id="landing-edit">'.V::panel($id?'Inhalte':'Landingpage anlegen',V::editorForm(($filters['from']??'')==='theme'?'theme':'landing','landing_save',$fields,'Speichern',['id'=>$id,'from'=>($filters['from']??'')==='theme'?'theme':'landing'])).'</div>';
+        $save=$id&&!empty($r['published_json'])?'Entwurf speichern':'Speichern';
+        $publish=$id&&!empty($r['published_json'])?'Änderungen veröffentlichen':'Veröffentlichen';
+        $form=V::editorForm(($filters['from']??'')==='theme'?'theme':'landing','landing_save',$fields,$save,['id'=>$id,'from'=>($filters['from']??'')==='theme'?'theme':'landing']);
+        $form=str_replace('<button class="save">'.V::e($save).'</button>','<button class="save save-draft">'.V::e($save).'</button><button class="save" name="publish" value="1">'.V::e($publish).'</button>',$form);
+        return $h.'<div id="landing-edit" class="landing-content-editor">'.V::panel('Inhalte',$form).'</div>';
     }
     public static function profilePermit(PortalStore $s,int $id,bool $allowInactiveAdmin=false):void {
         if(!$s->actor()||!empty($s->user['mfa_setup_required'])||(!$s->role('administrator')&&$s->actor()!==$id))throw new PortalDenied('Nur eigenes Profil.');
@@ -1064,6 +1093,7 @@ final class PortalController {
             case 'landing_save':
                 $sections=LandingSections::DEFAULT;if(array_key_exists('section_0',$f)){$sections=[];for($j=0;$j<count(LandingSections::LABELS);$j++)$sections[]=array_key_exists('section_'.$j,$f)?$str('section_'.$j):'none';}
                 $draft=['title'=>$str('title'),'intro'=>$str('intro'),'lead'=>$str('lead'),'claim'=>$str('claim'),'privacy'=>$str('privacy'),'imprint'=>$str('imprint'),'sections'=>$sections];
+                if(array_key_exists('internal_name',$f))$draft['internal_name']=$str('internal_name');
                 foreach(LandingReference::FIELDS as $key=>$label)if(array_key_exists($key,$f))$draft[$key]=$str($key);
                 $this->savedLandingId=$s->saveLanding($str('type')==='0'?0:$i('type'),$draft,$str('publish')==='1',$str('id')==='0'?0:$i('id'));break;
             case 'landing_restore':$s->restoreLanding($i('id'),$i('version'));break;

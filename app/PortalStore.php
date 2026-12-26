@@ -185,6 +185,11 @@ final class PortalStore {
         $clean+=LandingReference::clean($draft);
             $existing=$this->one('SELECT draft_json FROM landing_page_records WHERE id=?',[$pageId]);
             if($existing){$old=json_decode($existing['draft_json'],true,16,JSON_THROW_ON_ERROR);if(isset($old['design']))$clean['design']=ThemeDesign::validated($old['design']);}
+            // Missing internal_name is a legacy caller, not an instruction to erase it.
+            if(array_key_exists('internal_name',$draft)){
+                if(!is_string($draft['internal_name']))throw new \InvalidArgumentException('Ungültiger interner Landingpage-Name.');
+                $clean['internal_name']=self::text($draft['internal_name'],190,false)?:$clean['title'];
+            }elseif(isset($old['internal_name']))$clean['internal_name']=self::text((string)$old['internal_name'],190);
             $legacy=array_key_exists('open_settings',$draft);
             if($legacy){$this->requireRole('administrator');$open=OpenConsultation::validated($this,$draft['open_settings']);}
             $json=json_encode($clean,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);

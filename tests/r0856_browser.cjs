@@ -856,11 +856,22 @@ await check('Designer toolbar and advisor override fields aligned in two columns
 await check('Independent landing creation in designer',async()=>{
  await page.goto(base+'?page=theme');await page.getByRole('link',{name:'+ Landingpage anlegen',exact:true}).click();
  const form=page.locator('form:has(input[name=action][value=landing_save])');
+ await form.locator('input[name=internal_name]').fill('Browser eigenständige Landingpage · intern');
  await form.locator('input[name=title]').fill('Browser eigenständige Landingpage');
+ assert.deepEqual(await form.locator('fieldset.r52-section legend').allTextContents(),['Allgemein','Header & Footer','Fragebereich','Weitere Inhalte und Originalvorlage R02','Formularzuordnung und öffentliche Module']);
+ assert.equal(await form.locator('input[name=title]').count(),1);assert.equal(await form.locator('input[name=join_label]').count(),1);
+ assert.equal(await form.getByRole('button',{name:'Veröffentlichen',exact:true}).getAttribute('value'),'1');
  assert.equal(await form.locator('select[name=type]').inputValue(),'0');
  await form.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=theme&theme_type=\d+/);
- await page.goto(base+'?page=theme');assert(await page.getByText('Browser eigenständige Landingpage',{exact:true}).count());
+ const pageId=new URL(page.url()).searchParams.get('theme_type');
+ await page.goto(base+'?page=theme');const row=page.locator('tbody tr').filter({hasText:'Browser eigenständige Landingpage · intern'});
+ assert.equal(await row.count(),1);assert.equal(await row.getByText('Browser eigenständige Landingpage',{exact:true}).count(),1);
+ await page.goto(base+'?page=landing&edit='+pageId);
+ assert.equal(await page.locator('input[name=internal_name]').inputValue(),'Browser eigenständige Landingpage · intern');
+ assert.equal(await page.locator('input[name=title]').inputValue(),'Browser eigenständige Landingpage');
+ await page.goto(base+'?page=sessions&edit=new');
+ assert.equal(await page.locator('#session-plan-dialog select[name=landing_id] option[value="'+pageId+'"]').innerText(),'Browser eigenständige Landingpage · intern');
 });
 await check('Landingpage designer sections and original reset safety dialog',async()=>{
  await page.goto(base+'?page=theme&theme_type='+f.published);

@@ -132,10 +132,10 @@ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absenc
 /* R08.61 record editor: the reference uses an unpadded panel and a padded
  * body (.dn-pad), not a padded panel with a negatively offset heading.
  * Retain direct form children for the PHP POST and existing event handlers. */
-html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:has(>fieldset.r52-section):last-child){
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:last-child > fieldset.r52-section){
  padding:0;line-height:normal;
 }
-html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:has(>fieldset.r52-section):last-child)>.panel-header{
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:last-child > fieldset.r52-section)>.panel-header{
  margin:0;
 }
 html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){
@@ -667,4 +667,22 @@ html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-
  }
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions button.save{height:42px;min-height:42px;}
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions .cancel{border-color:color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));}
+}
+
+/* Native CSS forbids nested :has(). The valid relational selector above
+ * removes the double panel/form padding in every section-based editor. */
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section) .structured-form-grid>label>input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=submit],[type=button],.r52-date-display){
+ padding-block:0!important;
+}
+html[data-portal-palette] .app-shell .workspace .landing-link-bar label>input.public-url{
+ height:42px;min-height:42px;font-weight:400;line-height:normal;padding:8px 11px;border-radius:8px;
+}
+html[data-portal-palette] .app-shell .workspace .landing-content-editor .r52-section .reference-preset{
+ margin-top:12px;
+}
+html[data-portal-palette] .app-shell .workspace .landing-content-editor .actions>.save-draft{
+ background:var(--ref-surface);color:var(--ref-primary);border-color:color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));
+}
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .page-heading:has(.record-back){margin-bottom:25px;}
 }
