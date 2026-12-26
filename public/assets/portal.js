@@ -488,6 +488,20 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
  const dialog=document.querySelector('#session-plan-dialog');
  if(dialog){const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href='?page=sessions';});}
+ // The single-occurrence editor shares the production location/link
+ // rules without touching dates, recurrence or series settings.
+ const occurrence=document.querySelector('form:has(input[name=action][value=session_edit_occurrence])');
+ if(occurrence){
+  const format=occurrence.elements.open_format,place=occurrence.elements.open_place,link=occurrence.elements.open_link,meetingMode=occurrence.elements.open_meeting_mode;
+  if(format&&place&&link){
+   const syncOccurrence=()=>{
+    const online=format.value==='online',hideLink=format.value==='onsite'||meetingMode?.value==='graph';
+    place.required=!online;place.closest('label').hidden=online;place.closest('label').style.display=online?'none':'';
+    link.closest('label').hidden=hideLink;link.closest('label').style.display=hideLink?'none':'';link.disabled=hideLink;
+   };
+   format.addEventListener('change',syncOccurrence);meetingMode?.addEventListener('change',syncOccurrence);syncOccurrence();
+  }
+ }
  const form=document.querySelector('form:has(input[name=action][value=session_save])');if(!form)return;
  const first=form.elements.open_first,last=form.elements.open_last,repeat=form.elements.open_repeat,format=form.elements.open_format,place=form.elements.open_place,link=form.elements.open_link,meetingMode=form.elements.open_meeting_mode,exceptions=form.elements.open_exceptions,preview=form.querySelector('.session-plan-preview');
  if(!first||!last||!repeat||!format||!place||!link)return;

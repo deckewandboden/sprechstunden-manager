@@ -525,3 +525,11 @@ html[data-portal-palette] .app-shell .workspace .unified-month-controls .inline-
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .workspace .report-tabs{margin-bottom:22px;}
 }
+
+/* Measurements R08.74bv: reference first planning group already matches
+ * exactly; successive groups need 7px more section separation. Reference
+ * weekday controls are 3px below the checkbox centre. */
+@media(min-width:651px){
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .session-plan-body>.form:has(>.plan-group){row-gap:19px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-grid .organization-hours-row>label:not(.organization-hours-day){padding-top:6px;}
+}

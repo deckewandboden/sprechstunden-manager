@@ -75,8 +75,10 @@ final class SessionWorkspace {
             $fields='<fieldset class="plan-group"><legend>Zuordnung</legend><div class="theme-field-grid">'.V::select('type','Sprechstundentyp',[''=>'Bitte Sprechstundentyp auswählen']+$types,$value('type',$type)).V::select('landing_id','Landingpage',[''=>'Bitte Landingpage auswählen']+$pages,$value('landing_id',$page)).V::select('open_host','Berater / Gastgeber',[''=>'Bitte Berater auswählen']+OpenConsultation::hosts($s),$value('open_host',$cfg['host'])).$this->topicControl($selected).'</div></fieldset>';
             $fields.='<fieldset class="plan-group"><legend>Termin</legend><div class="theme-field-grid">'.V::field('date','Datum',$value('date',$o['local_date']),'date').V::field('start','Beginn',$value('start',$a->format('H:i')),'time').V::field('end','Ende',$value('end',$b->format('H:i')),'time').'</div></fieldset>';
             $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$value('open_format',$cfg['format'])).V::field('open_place','Veranstaltungsort',$value('open_place',$cfg['place']),'text',false).V::select('open_meeting_mode','Teams-Link erstellen',['manual'=>'Eigener Link / keine Automatik','graph'=>'Outlook-Termin automatisch anlegen'],$value('open_meeting_mode',$cfg['meeting_mode']??'manual')).V::field('open_link','Eigener Teams-Link (optional)',$value('open_link',$cfg['link']),'url',false).V::field('open_capacity','Teilnehmerlimit (0 = offen)',$value('open_capacity',$cfg['capacity']??0),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$value('status',$r['status'])).'</div></fieldset>';
+            $editable=$future&&!$o['cancelled'];
+            $editor=$editable?V::dialogForm('sessions','session_edit_occurrence',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid]):'';
             $summary='<p>'.V::e($types[$type]??'Sprechstunde').' · '.V::e($pages[$page]??'Landingpage').' · '.V::e($a->format('d.m.Y H:i').' – '.$b->format('H:i')).' Uhr</p>';
-            if($future&&!$o['cancelled'])$summary.=V::dialogForm('sessions','session_edit_occurrence',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid]).V::form('session_cancel_occurrence','','Einzeltermin absagen',['id'=>$id,'occurrence'=>$oid],true);
+            if($editable)$summary.='<p>Änderungen betreffen nur diesen Einzeltermin, nicht die gesamte Serie.</p>';
             elseif($o['cancelled'])$summary.=V::badge('Abgesagt');
             else $summary.=V::badge('Abgelaufen');
             if(($cfg['meeting_mode']??'manual')==='graph'){
@@ -97,7 +99,10 @@ final class SessionWorkspace {
                 if($s->enabled('integrations')&&$s->graph?->attendanceIdentity((int)$r['advisor_id'])!==null&&$teams)$summary.=V::form('session_attendance','',($archiveState['state']??'')==='deleted'?'Bericht erneut importieren':'Microsoft-Anwesenheitsbericht abrufen',['id'=>$id,'occurrence'=>$oid]);
                 $summary.='<a class="button" href="?page=reports&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">Zur Auswertung</a></div>';
             }
-            $detail=V::panel('Einzeltermin bearbeiten','<div id="session-occurrence-fields">'.$summary.'</div>',$series);
+            $actions=$series.($editable?V::form('session_cancel_occurrence','','Einzeltermin absagen',['id'=>$id,'occurrence'=>$oid],true):'');
+            // Future records use the original direct modal editor; history stays
+            // in a dedicated read-only panel. Do not nest or duplicate forms.
+            $detail=$editor.V::panel($editable?'Einzeltermin & Serie':'Einzeltermin','<div id="session-occurrence-fields">'.$summary.'</div>',$actions);
             if(isset($report)&&$report){
                 $seen=[];$attendees=[];
                 foreach(OpenSessionAttendance::summaries($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$oid])) as $at){
