@@ -92,6 +92,24 @@ for(const scheme of ['light','dark']){
          if(wrapper.scrollWidth>wrapper.clientWidth+t&&!['auto','scroll'].includes(getComputedStyle(wrapper).overflowX))out.push('table scroll not available');
        }
      }
+     // Check every actual button or action link, not only table rows and headings.
+     // Local horizontal scrolling is allowed, clipped button labels and overlapping
+     // controls are not. This covers the older isolated editor/toolbars, too.
+     for(const button of document.querySelectorAll('.workspace :is(button,a.button),dialog[open] :is(button,a.button)')){
+       if(!visible(button)||button.closest('dialog:not([open])'))continue;
+       const rect=r(button);
+       if(rect.width>0&&rect.height>0&&button.scrollWidth>button.clientWidth+t&&button.textContent.trim())out.push('visible action label clipped: '+button.textContent.trim());
+     }
+     for(const group of document.querySelectorAll('.workspace :is(.actions,.form-actions,.panel-actions,.r53-form-actions,.r53-link-actions,.calendar-year-actions,.theme-preview-switch,.report-filter-actions),dialog[open] :is(.actions,.form-actions)')){
+       if(!visible(group)||group.closest('dialog:not([open])'))continue;
+       const buttons=[...group.querySelectorAll(':scope > button,:scope > a.button,:scope > form > button,:scope > form > a.button')].filter(visible);
+       const bounds=r(group);
+       for(const b of buttons){const q=r(b);if(q.left<bounds.left-t||q.right>bounds.right+t)out.push('action outside toolbar: '+b.textContent.trim());}
+       for(let i=0;i<buttons.length;i++)for(let j=i+1;j<buttons.length;j++){
+         const a=r(buttons[i]),b=r(buttons[j]);
+         if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>t&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>t)out.push('overlapping actions: '+buttons[i].textContent.trim()+' / '+buttons[j].textContent.trim());
+       }
+     }
      for(const cell of document.querySelectorAll('td.action-cell')){
        const buttons=[...cell.querySelectorAll('a.button,button')].filter(e=>visible(e)&&!e.closest('dialog'));
        const c=r(cell);
