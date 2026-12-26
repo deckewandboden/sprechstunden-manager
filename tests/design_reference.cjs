@@ -42,7 +42,7 @@ function pixelDifference(reference,actual){
  const actual=await browser.newPage({viewport:{width:1920,height:1080}}),ref=await browser.newPage({viewport:{width:1920,height:1080}});
  const base='http://127.0.0.1:8765/';
  await actual.goto(base);await actual.locator('input[name=email]').fill('webadmin@example.invalid');await actual.locator('input[name=password]').fill('CI-web-only-password-123!');await actual.locator('form:has(input[name=action][value=login]) button.save').click();await actual.locator('.app-shell').waitFor();
- const results=[],recordLayouts=[];
+ const results=[],recordLayouts=[],structuralGeometry={cases:[],failures:[]};
  const recordLayout=async(page,which)=>page.evaluate(which=>{
    const form=document.querySelector(which===0?'.r53-record-form':'.panel>.form:has(>fieldset.r52-section)');
    if(!form)return null;
@@ -79,6 +79,25 @@ function pixelDifference(reference,actual){
          await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
          const [referenceLayout,actualLayout]=await Promise.all([recordLayout(ref,0),recordLayout(actual,1)]);
          recordLayouts.push({route:r,width:w,referenceLayout,actualLayout});
+       }
+       if(r==='questions/1'){
+         const get=async(page,source)=>page.evaluate(source=>{
+           const root=document.querySelector(source?'.dn-question-grid':'.question-detail-workspace');
+           if(!root)return null;
+           const panels=[...root.querySelectorAll('.panel')].slice(0,4).map(e=>e.getBoundingClientRect());
+           return panels.slice(1).map((q,i)=>Math.round((q.top-panels[i].bottom)*100)/100);
+         },source);
+         const [reference,production]=await Promise.all([get(ref,true),get(actual,false)]);
+         structuralGeometry.cases.push({route:r,width:w,reference,production});
+         if(!reference||!production||reference.length!==3||production.length!==3||reference.some((n,i)=>Math.abs(n-production[i])>1))structuralGeometry.failures.push({route:r,width:w,reference,production});
+       }
+       if(r==='organization-calendar'){
+         const v=await actual.locator('.calendar-year-form').evaluate(e=>{
+           const input=e.querySelector('input[name=year]').getBoundingClientRect(),button=e.querySelector('button').getBoundingClientRect(),form=e.getBoundingClientRect();
+           return {inputWidth:input.width,formWidth:form.width,centerDifference:Math.abs(input.top+input.height/2-button.top-button.height/2),inputBottom:input.bottom,buttonTop:button.top,overflow:document.documentElement.scrollWidth>innerWidth+2};
+         });
+         structuralGeometry.cases.push({route:r,width:w,production:v});
+         if(v.overflow||(w>=850?(v.centerDifference>1||v.inputWidth<v.formWidth*.7):(v.buttonTop<v.inputBottom-1)))structuralGeometry.failures.push({route:r,width:w,production:v});
        }
        const m=await measurements(refContent,0),n=await measurements(actualContent,1),diffs=[];
        for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
@@ -417,12 +436,13 @@ function pixelDifference(reference,actual){
    }
    recordGeometry.compared+=compared;recordGeometry.cases.push({route,width,compared});
  }
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
+ assert.equal(structuralGeometry.failures.length,0,'Reference structural geometry: '+JSON.stringify(structuralGeometry));
  assert.equal(recordGeometry.failures.length,0,'Record reference control geometry: '+JSON.stringify(recordGeometry));
  assert.equal(sharedGeometry.failures.length,0,'Shared reference control geometry: '+JSON.stringify(sharedGeometry));
 })().catch(err=>{console.error(err);process.exit(1)});
