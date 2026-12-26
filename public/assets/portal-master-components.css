@@ -865,3 +865,10 @@ html[data-portal-palette] body dialog.sm-picker footer button:last-child{backgro
  html[data-portal-palette] body dialog.sm-picker .cp-body{grid-template-columns:minmax(0,1fr);gap:12px;}
  html[data-portal-palette] body dialog.sm-picker .cp-palette{grid-template-columns:repeat(8,minmax(0,1fr));}
  html[data-portal-palette] body dialog.sm-picker footer{flex-wrap:wrap;}}
+
+/* A button-styled hyperlink is an actual box even outside flex toolbars.
+   Firefox otherwise reports a zero-width inline client box and long labels
+   can extend beyond their painted frame. Keep wrapping enabled on narrow pages. */
+html[data-portal-palette] .app-shell .workspace :where(a.button){display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;max-width:100%;min-width:0;vertical-align:middle;white-space:normal;text-align:center;overflow-wrap:anywhere;}
+html[data-portal-palette] .app-shell .workspace .topbar-account-actions{max-width:50%;}
+html[data-portal-palette] .app-shell .workspace .topbar-account-actions .user-data{max-width:220px;}
