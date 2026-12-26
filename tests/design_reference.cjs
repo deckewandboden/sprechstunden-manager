@@ -239,6 +239,43 @@ function pixelDifference(reference,actual){
      }catch(e){dialogs.push({route:c.id,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
+ // Public contact/question dialog is a separate document in the preview.
+ // Drive both existing controls and inspect the true dialog within each frame;
+ // do not remove the actual read-only preview protection.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await ref.goto('file://'+file+'#theme-designer/offer/1');await ref.reload();
+     await ref.evaluate(()=>{readRoute();render();document.querySelectorAll('.dn-demo').forEach(e=>e.style.display='none');});
+     await actual.goto(base+'?page=theme&theme_type='+f.published);
+     const device=w===390?'mobile':'desktop';
+     await ref.locator('#approval-width').selectOption(device);
+     await actual.locator('#theme-preview-width').selectOption(device);
+     const rf=ref.frameLocator('#approval-frame'),af=actual.frameLocator('#theme-preview-frame');
+     await Promise.all([rf.locator('#headline').waitFor(),af.locator('#headline').waitFor()]);
+     await ref.locator('#approval-contact').click();
+     await actual.locator('#theme-preview-dialog').click();
+     const rd=rf.locator('#contact-dialog[open]'),ad=af.locator('#theme-contact-preview[open]');
+     await Promise.all([rd.waitFor(),ad.waitFor()]);
+     const geometry=el=>el.evaluate(d=>{
+       const q=d.getBoundingClientRect();
+       const style=getComputedStyle(d);
+       const buttons=[...d.querySelectorAll('button,a.button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
+       return {width:q.width,height:q.height,viewport:innerWidth,borderRadius:style.borderRadius,
+        boundsOk:q.left>=-1&&q.right<=innerWidth+1,
+        buttons:buttons.map(b=>({text:b.textContent.trim(),height:b.getBoundingClientRect().height,clipped:b.scrollWidth>b.clientWidth+3}))};
+     });
+     const [referenceLayout,actualLayout]=await Promise.all([geometry(rd),geometry(ad)]);
+     const id=w+'-dialog-contact-preview';
+     const a=await rd.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
+     const b=await ad.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
+     const pixels=pixelDifference(a,b);
+     dialogs.push({route:'contact-preview',width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',referenceLayout,actualLayout,pixels,notes:'Actual preview inputs deliberately disabled to prevent requests.'});
+     if(!actualLayout.boundsOk||actualLayout.buttons.some(b=>b.clipped))structuralGeometry.failures.push({route:'contact-preview',width:w,actualLayout});
+     assert.equal(await ad.locator('input:not(:disabled)').count(),0,'preview cannot submit real personal data');
+     await actual.locator('#theme-preview-dialog').click();await ref.locator('#approval-contact').click();
+   }catch(e){dialogs.push({route:'contact-preview',width:w,status:'NOT_COMPARABLE',error:e.message});}
+ }
  // Independent same-data component comparison. It is additional evidence,
  // never a replacement for the real, unmodified full-page comparisons above.
  const componentResults=[...dialogComponents];
@@ -452,7 +489,7 @@ function pixelDifference(reference,actual){
    }
    recordGeometry.compared+=compared;recordGeometry.cases.push({route,width,compared});
  }
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','other confirmations',...['color-picker','date-picker'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
