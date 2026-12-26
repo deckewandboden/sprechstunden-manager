@@ -22,6 +22,8 @@ if(($argv[1]??'')==='cleanup'){
         foreach($x['fixture_periods']??[] as $pid)$db->prepare('DELETE FROM calendar_periods WHERE id=? AND organization_id=?')->execute([$pid,$x['org']]);
         if(isset($x['booking'])) {
             $b=$x['booking'];
+            foreach($b['fixtureHours']??[] as $hid)$db->prepare('DELETE FROM working_hours WHERE id=? AND organization_id=?')->execute([$hid,$x['org']]);
+            foreach($b['previousHours']??[] as $w)$db->prepare('INSERT INTO working_hours(id,organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,?,?,?,?)')->execute([$w['id'],$w['organization_id'],$w['advisor_id'],$w['weekday'],$w['start_time'],$w['end_time']]);
             $db->prepare('DELETE FROM booking_details WHERE booking_id=?')->execute([$b['bookingId']]);
             $db->prepare('DELETE FROM bookings WHERE id=? AND slot_id=?')->execute([$b['bookingId'],$b['bookingSlot']]);
             $db->prepare('DELETE FROM consultation_slots WHERE id=? AND organization_id=?')->execute([$b['bookingSlot'],$x['org']]);
@@ -109,7 +111,16 @@ try{
     $store->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,?,1)',[$bookingId,$topicIds[0],$topics[0],30]);
     $store->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,'absence',?)",[$org,$advisors[0],PortalStore::utc($store->local('2027-01-25T00:00')),PortalStore::utc($store->local('2027-01-30T00:00')),'Urlaub']);
     $absenceBlock=$store->id();
-    $booking=compact('bookingContact','bookingSlot','bookingId','absenceBlock');
+    // Match the reference edit dialog's Wednesday availability. Restore the original
+    // isolated test rows verbatim before the independent functional browser suite.
+    $previousHours=$store->rows('SELECT id,organization_id,advisor_id,weekday,start_time,end_time FROM working_hours WHERE organization_id=? AND advisor_id=? AND weekday=3',[$org,$advisors[0]]);
+    $store->run('DELETE FROM working_hours WHERE organization_id=? AND advisor_id=? AND weekday=3',[$org,$advisors[0]]);
+    $fixtureHours=[];
+    foreach([['09:00','10:00'],['11:00','17:00']] as [$start,$end]){
+        $store->run('INSERT INTO working_hours(organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,3,?,?)',[$org,$advisors[0],$start,$end]);
+        $fixtureHours[]=$store->id();
+    }
+    $booking=compact('bookingContact','bookingSlot','bookingId','absenceBlock','previousHours','fixtureHours');
     $db->commit();
     $fixturePeriods=[];foreach([
         ['school','Beispiel-Schulferien','2027-01-01','2027-01-07',0],

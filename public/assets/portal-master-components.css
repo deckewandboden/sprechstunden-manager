@@ -369,3 +369,26 @@ html[data-portal-palette] .workspace .booking-record-dialog .booking-detail-acti
 html[data-portal-palette] .workspace .booking-record-dialog .booking-detail-actions>a{
  white-space:normal;max-width:100%;
 }
+
+/* R08.74br – reference form rhythm. R08.61 uses a 14px grid gap plus
+   17px field bottom margin, and 7px label margin plus a 6px inner gap.
+   The production label contains its control, so reproduce that geometry
+   with composite grid/label gaps rather than adding empty rows. */
+html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form{
+ row-gap:31px;column-gap:18px;
+}
+html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form>label,
+html[data-portal-palette] .workspace .absence-editor-dialog .absence-time-fields>label{
+ display:flex;flex-direction:column;gap:13px;margin:0;align-self:start;min-width:0;
+}
+html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form label :is(input:not([type=hidden],[type=checkbox],[type=radio]),select){
+ height:40px;min-height:40px;margin:0;font-weight:400;
+}
+html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form label:has(input[name=duration])>input{
+ height:44px;min-height:44px;
+}
+html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{row-gap:36px}
+@media(max-width:650px){
+ html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form,
+ html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{row-gap:20px}
+}

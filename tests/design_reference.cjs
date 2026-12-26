@@ -126,6 +126,22 @@ function pixelDifference(reference,actual){
          if(c.actualTrigger){await actual.goto(base+'?page='+c.actual);await actual.locator(c.actualTrigger).first().click({timeout:4000});}
          else await actual.goto(base+'?page='+c.actual);
          await Promise.all([ref.locator('dialog[open]').first().waitFor({timeout:4000}),actual.locator('dialog[open]').first().waitFor({timeout:4000})]);
+         // Capture completed UI, not the transient loading frame after showModal.
+         const availability=actual.locator('dialog[open] .booking-time-feedback');
+         if(await availability.count())await actual.waitForFunction(()=>{const e=document.querySelector('dialog[open] .booking-time-feedback');return e&&!/werden geprüft|wird geprüft/i.test(e.textContent);},null,{timeout:15000});
+         await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
+         const fieldLayout=async page=>page.locator('dialog[open]').first().evaluate(dialog=>{
+           const d=dialog.getBoundingClientRect(),visible=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
+           const rect=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:Math.round((r.x-d.x)*100)/100,y:Math.round((r.y-d.y)*100)/100,w:Math.round(r.width*100)/100,h:Math.round(r.height*100)/100,font:s.fontSize,weight:s.fontWeight,radius:s.borderRadius};};
+           const fields=[...dialog.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(visible).map(e=>{
+             const l=e.closest('label')||e.closest('.form-field')?.querySelector('label');
+             const label=l?[...l.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ').trim():e.getAttribute('aria-label')||'';
+             return {label,type:e.tagName.toLowerCase(),name:e.name||'',control:rect(e),labelBox:visible(l)?rect(l):null};
+           });
+           const buttons=[...dialog.querySelectorAll('button,a.button')].filter(visible).map(e=>({label:e.textContent.trim(),...rect(e)}));
+           return {fields,buttons};
+         });
+         const [referenceLayout,actualLayout]=await Promise.all([fieldLayout(ref),fieldLayout(actual)]);
          const m=await measurements(ref,0),n=await measurements(actual,1),diffs=[];
          for(const name of ['dialog','dialogHeading']){
            for(const [key,value] of Object.entries(m[name]||{})){
@@ -135,7 +151,7 @@ function pixelDifference(reference,actual){
          const id=w+'-dialog-'+c.id;
          const refShot=await ref.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
          const actualShot=await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
-         dialogs.push({route:c.id,width:w,status:diffs.length?'DIFFERENT':'COMPONENT_MATCH',differences:diffs,pixels:pixelDifference(refShot,actualShot)});
+         dialogs.push({route:c.id,width:w,status:diffs.length?'DIFFERENT':'COMPONENT_MATCH',differences:diffs,referenceLayout,actualLayout,pixels:pixelDifference(refShot,actualShot)});
          // Also measure the open dialog itself, without unrelated list data
          // and navigation behind its backdrop. Full-page evidence is retained.
          const isolatedRef=await ref.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-reference.png',animations:'disabled'});
