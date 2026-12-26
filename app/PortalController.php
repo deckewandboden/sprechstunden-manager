@@ -247,7 +247,7 @@ final class PortalController {
         $edit=$filters['edit']??'';$people=Users::list($s->db,$s->org);
         $draft=is_array($filters['user_draft']??null)?$filters['user_draft']:[];
         $val=static fn($k,$default='')=>is_string($draft[$k]??null)?$draft[$k]:$default;
-        if($edit==='new')return V::panel('Benutzer anlegen',V::editorForm('users','user_create',V::field('name','Name',$val('name')).V::field('email','Login-E-Mail',$val('email'),'email').V::select('role','Rolle',$roles,$val('role','advisor')).V::field('password','Initialpasswort (14–72 Byte)','','password').V::field('confirm_password','Passwort bestätigen','','password').'<p class="form-wide muted">Das Profil und die Bilder können nach dem Anlegen direkt bearbeitet werden.</p><p class="r52-field-error" data-password-error role="alert" hidden></p>'));
+        if($edit==='new')return V::panel('Benutzer anlegen',V::editorForm('users','user_create',V::field('name','Name',$val('name')).V::field('email','Login-E-Mail',$val('email'),'email').V::select('role','Rolle',$roles,$val('role','advisor')).str_replace('name="password"','name="password" aria-describedby="advisor-password-policy" title="Mindestens 14, höchstens 72 UTF-8-Bytes. Umlaute können mehrere Bytes belegen."',V::field('password','Initialpasswort (14–72 UTF-8-Bytes)','','password')).V::field('confirm_password','Passwort bestätigen','','password').'<p class="form-wide muted">Das Profil und die Bilder können nach dem Anlegen direkt bearbeitet werden.</p><p class="r52-field-error" data-password-error role="alert" hidden></p>'));
         if($edit!==''){
             $id=PortalStore::positive($edit);$r=array_column($people,null,'id')[$id]??throw new \InvalidArgumentException('Benutzer nicht gefunden.');
             $rs=PortalAuth::roles($s->db,$id,false);$self=$id===$s->actor();
@@ -449,7 +449,7 @@ final class PortalController {
                 .V::select('role','Berechtigungsrolle',['advisor'=>'Berater'],'advisor').V::select('active','Kontostatus',[1=>'Aktiv',0=>'Inaktiv'],$choice('active','1')).'</div></fieldset>';
             $create.='<fieldset class="r52-section form-field-full"><legend>Zugang einrichten</legend><div class="structured-form-grid theme-field-grid">'
                 .V::field('password','Initialpasswort (14–72 Byte)','','password').V::field('confirm_password','Passwort bestätigen','','password')
-                .'</div><p class="password-help">Mindestens 14, höchstens 72 UTF-8-Bytes. Bei Umlauten kann ein Zeichen mehrere Bytes belegen.</p><p class="r52-field-error" data-password-error role="alert" hidden></p></fieldset>';
+                .'</div><p class="visually-hidden-password-help" id="advisor-password-policy">Mindestens 14, höchstens 72 UTF-8-Bytes. Bei Umlauten kann ein Zeichen mehrere Bytes belegen.</p><p class="r52-field-error" data-password-error role="alert" hidden></p></fieldset>';
             $create.='<fieldset class="r52-section form-field-full"><legend>Öffentliches Beraterprofil</legend><div class="structured-form-grid theme-field-grid">'
                 .V::field('company','Unternehmen / Partner',$val('company'),'text',false).V::field('function','Funktion / Titel',$val('function'),'text',false)
                 .V::field('phone','Telefon',$val('phone'),'tel',false).V::field('public_email','Öffentliche E-Mail',$val('public_email'),'email',false)

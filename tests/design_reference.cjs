@@ -389,11 +389,29 @@ function pixelDifference(reference,actual){
    }
    sharedGeometry.compared+=compared;sharedGeometry.cases.push({route,width,compared,expected:n});
  }
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordLayouts,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
+ const recordGeometry={compared:0,cases:[],failures:[]};
+ for(const {route,width,referenceLayout,actualLayout} of recordLayouts){
+   if(!referenceLayout||!actualLayout){recordGeometry.failures.push({route,width,missing:'record layout'});continue;}
+   const sections=route==='profiles/new'?3:referenceLayout.sections.length;
+   let compared=0;
+   for(let i=0;i<sections;i++){
+     const a=referenceLayout.sections[i],b=actualLayout.sections[i];
+     if(!a||!b||a.title!==b.title||a.fields.length!==b.fields.length){recordGeometry.failures.push({route,width,i,reference:a?.title,actual:b?.title,fields:[a?.fields.length,b?.fields.length]});continue;}
+     for(let j=0;j<a.fields.length;j++){
+       const source=a.fields[j],target=b.fields[j];
+       const differences=Object.fromEntries(['x','y','w','h'].map(k=>[k,Math.abs(source.control[k]-target.control[k])]));
+       if(source.label!==target.label||Object.values(differences).some(v=>!Number.isFinite(v)||v>1))recordGeometry.failures.push({route,width,section:a.title,field:source.label,actual:target.label,differences});
+       compared++;
+     }
+   }
+   recordGeometry.compared+=compared;recordGeometry.cases.push({route,width,compared});
+ }
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
+ assert.equal(recordGeometry.failures.length,0,'Record reference control geometry: '+JSON.stringify(recordGeometry));
  assert.equal(sharedGeometry.failures.length,0,'Shared reference control geometry: '+JSON.stringify(sharedGeometry));
 })().catch(err=>{console.error(err);process.exit(1)});
