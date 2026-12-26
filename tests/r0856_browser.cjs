@@ -68,6 +68,8 @@ for(const scheme of ['light','dark']){
    try{
     const response=await page.goto(url.href);assert.equal(response.status(),200);
     await page.locator((url.searchParams.has('booking')||url.searchParams.has('group'))?'main':'.app-shell').waitFor({timeout:5000});
+    // Exercise both real portal token sets regardless of the fixture's saved account mode.
+    if(await page.locator('.app-shell').count())await page.locator('html').evaluate((e,mode)=>e.setAttribute('data-theme',mode),scheme);
     if(url.searchParams.get('page')==='sessions'&&url.searchParams.get('edit')) await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
     if(url.searchParams.get('page')==='bookings'&&url.searchParams.get('edit')==='plan') await page.locator('#booking-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
     const issues=await page.evaluate(()=>{
@@ -92,12 +94,17 @@ for(const scheme of ['light','dark']){
          if(wrapper.scrollWidth>wrapper.clientWidth+t&&!['auto','scroll'].includes(getComputedStyle(wrapper).overflowX))out.push('table scroll not available');
        }
      }
+     // Audit opaque action foreground/background pairs. Transparent controls,
+     // gradients, swatches and disabled states need context-specific checks.
+     const colorCache=new Map(),ctx=document.createElement('canvas').getContext('2d');
+     const opaqueLuminance=value=>{if(colorCache.has(value))return colorCache.get(value);ctx.clearRect(0,0,1,1);ctx.fillStyle=value;ctx.fillRect(0,0,1,1);const [red,green,blue,alpha]=ctx.getImageData(0,0,1,1).data;const n=alpha===255?[red,green,blue].map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0):null;colorCache.set(value,n);return n;};
      // Check every actual button or action link, not only table rows and headings.
      // Local horizontal scrolling is allowed, clipped button labels and overlapping
      // controls are not. This covers the older isolated editor/toolbars, too.
      for(const button of document.querySelectorAll('.workspace :is(button,a.button),dialog[open] :is(button,a.button)')){
        if(!visible(button)||button.closest('dialog:not([open])'))continue;
-       const rect=r(button);
+       const rect=r(button),label=button.textContent.trim(),style=getComputedStyle(button);
+       if(label.length>1&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&style.backgroundImage==='none'&&Number(style.opacity)===1){const fg=opaqueLuminance(style.color),bg=opaqueLuminance(style.backgroundColor);if(fg!==null&&bg!==null){const ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);if(ratio<4.5)out.push('action text contrast: '+label+' '+ratio.toFixed(2)+' '+style.color+' / '+style.backgroundColor);}}
        if(rect.width>0&&rect.height>0&&button.scrollWidth>button.clientWidth+t&&button.textContent.trim())out.push('visible action label clipped: '+button.textContent.trim());
      }
      for(const group of document.querySelectorAll('.workspace :is(.actions,.form-actions,.panel-actions,.r53-form-actions,.r53-link-actions,.calendar-year-actions,.theme-preview-switch,.report-filter-actions),dialog[open] :is(.actions,.form-actions)')){
