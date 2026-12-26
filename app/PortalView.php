@@ -33,13 +33,16 @@ final class PortalView {
         return $h.$fields.'<div class="actions"><button class="'.self::e($buttonStyle??($danger?'danger':'save')).'"'.(($danger||$confirmation!=='')?' data-confirm="'.self::e($confirmation!==''?$confirmation:($button==='Löschen'?'Wirklich löschen?':$button.' – wirklich ausführen?')).'"':'').'>'.self::e($button).'</button>'.($fields!==''&&!$danger?'<button type="reset" class="cancel">Abbrechen</button>':'').'</div></form>';
     }
     public static function editorForm(string $page,string $action,string $fields,string $button='Speichern',array $hidden=[]):string {
-        return str_replace('<button type="reset" class="cancel">Abbrechen</button>','<a class="button cancel" href="?page='.self::e($page).'">Abbrechen</a>',self::form($action,$fields,$button,$hidden));
+        $form=self::form($action,$fields,$button,$hidden);
+        $save='<button class="save">'.self::e($button).'</button>';
+        $cancel='<a class="button cancel" href="?page='.self::e($page).'">Abbrechen</a>';
+        // Master record footer order, including keyboard order: Back/cancel,
+        // primary save. The action remains a real link, not a form submit.
+        return str_replace($save.'<button type="reset" class="cancel">Abbrechen</button>',$cancel.$save,$form);
     }
     /** Dialog action order follows the original R08.61 master, including keyboard order. */
     public static function dialogForm(string $page,string $action,string $fields,string $button='Speichern',array $hidden=[]):string {
-        $form=self::editorForm($page,$action,$fields,$button,$hidden);
-        $save='<button class="save">'.self::e($button).'</button>';$cancel='<a class="button cancel" href="?page='.self::e($page).'">Abbrechen</a>';
-        return str_replace($save.$cancel,$cancel.$save,$form);
+        return self::editorForm($page,$action,$fields,$button,$hidden);
     }
     public static function panel(string $title,string $body,string $actions='',string $description=''):string {
         // Use the reference header hierarchy; keep the body as direct children so forms and existing handlers remain intact.

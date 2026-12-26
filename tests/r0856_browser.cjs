@@ -707,10 +707,32 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  await d.locator('[name=name]').fill('CI Browser Trainer');
  await d.locator('[name=function]').fill('Trainer');
  await d.locator('[name=email]').fill('browser-trainer@example.invalid');
+ await d.locator('[name=company]').fill('CI Testunternehmen');
+ await d.locator('[name=phone]').fill('+49 123 456');
+ await d.locator('[name=public_email]').fill('public-trainer@example.invalid');
+ await d.locator('[name=website]').fill('https://example.invalid/trainer');
+ await d.locator('[name=bio]').fill('CI Kurzprofil');
+ await d.locator('[name=show_contact]').selectOption('0');
+ assert.equal(await d.locator('[name=active]').inputValue(),'1');
+ assert.equal(await d.locator('[name=published]').inputValue(),'0');
+ assert.deepEqual(await d.locator('form>.actions :is(button,a)').allTextContents(),['Abbrechen','Speichern']);
  await d.locator('[name=password]').fill('kurz');
  await d.locator('[name=confirm_password]').fill('kurz');
  assert(await d.locator('[data-password-error]').isVisible());
  assert(!(await d.locator('[name=password]').evaluate(e=>e.validity.valid)));
+ await d.locator('[name=password]').fill('CI-Browser-trainer-password-123!');
+ await d.locator('[name=confirm_password]').fill('CI-Browser-trainer-password-123!');
+ // Force a real server validation error (the browser accepts http URLs);
+ // all non-secret fields are retained and no password is reflected.
+ await d.locator('[name=website]').fill('http://example.invalid/trainer');
+ await d.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.locator('main .notice.error').waitFor();
+ assert.equal(await d.locator('[name=company]').inputValue(),'CI Testunternehmen');
+ assert.equal(await d.locator('[name=public_email]').inputValue(),'public-trainer@example.invalid');
+ assert.equal(await d.locator('[name=website]').inputValue(),'http://example.invalid/trainer');
+ assert.equal(await d.locator('[name=password]').inputValue(),'');
+ assert.equal(await d.locator('[name=confirm_password]').inputValue(),'');
+ await d.locator('[name=website]').fill('https://example.invalid/trainer');
  await d.locator('[name=password]').fill('CI-Browser-trainer-password-123!');
  await d.locator('[name=confirm_password]').fill('CI-Browser-trainer-password-123!');
  await d.getByRole('button',{name:'Speichern',exact:true}).click();
@@ -718,6 +740,8 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  await row.waitFor();assert.equal(await page.locator('.table-scroll tbody tr').count(),12);
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  const edit=page.locator('form:has(input[name=action][value=profile])');
+ for(const [name,value] of [['company','CI Testunternehmen'],['phone','+49 123 456'],['email','public-trainer@example.invalid'],['website','https://example.invalid/trainer'],['bio','CI Kurzprofil'],['show_contact','0']])assert.equal(await edit.locator('[name='+name+']').inputValue(),value,'saved advisor '+name);
+ assert.deepEqual(await edit.locator('.actions :is(button,a)').allTextContents(),['Abbrechen','Speichern']);
  await edit.locator('[name=function]').fill('Coach');
  assert.equal(await edit.locator('select[name=published]').inputValue(),'0');
  await edit.locator('select[name=published]').selectOption('1');
@@ -727,6 +751,11 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  assert(await row.getByText('Veröffentlicht',{exact:true}).isVisible());
  await row.getByRole('button',{name:'Deaktivieren',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
  await row.getByText('Inaktiv',{exact:true}).waitFor();
+ await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ await page.locator('form:has(input[name=action][value=profile_user])').waitFor();
+ assert.equal(await page.locator('form:has(input[name=action][value=user_identity]) input[name=name]').inputValue(),'CI Browser Trainer');
+ assert.equal(await page.locator('form:has(input[name=action][value=profile_user]) input[name=company]').inputValue(),'CI Testunternehmen');
+ await page.goto(base+'?page=profiles');
  await row.getByRole('button',{name:'Aktivieren',exact:true}).click();
  await row.getByText('Aktiv',{exact:true}).waitFor();
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
@@ -747,6 +776,8 @@ await check('Every management entry is a table, dedicated editors and actual typ
   if(route==='topics')await page.locator('#topic-editor-dialog[open]').waitFor();else assert.equal(await page.locator('main .table-scroll').count(),0);
   await form.locator('[name=name]').fill(name);
   if(route==='types'){
+   assert.deepEqual(await form.locator('fieldset').first().locator('input:not([type=hidden]),select,textarea').evaluateAll(es=>es.map(e=>e.name)),['name','duration','active','description']);
+   assert.deepEqual(await form.locator('form>.actions :is(button,a)').allTextContents(),['Abbrechen','Speichern']);
    await form.locator('[name=duration]').fill('45');await form.locator('[name=description]').fill('CI Standardbeschreibung');await form.locator('[name=weekday]').selectOption('1');await form.locator('[name=default_advisor]').selectOption(String(f.admin));await form.locator('[name=default_start]').fill('11:30');await form.locator('[name=default_end]').fill('12:15');
   }
   else {await form.locator('[name=default_advisor]').selectOption(String(f.admin));await form.locator('[name=reminder]').selectOption('30');}

@@ -283,9 +283,9 @@ final class PortalController {
             foreach($values as $key=>$v)if(is_string($filters['type_draft'][$key]??null))$values[$key]=$filters['type_draft'][$key];
             $hosts=[0=>'Kein Standardberater']+OpenConsultation::hosts($s);
             if($d['advisor_id']&&!isset($hosts[$d['advisor_id']]))$hosts[$d['advisor_id']]='Bisheriger Berater (nicht verfügbar)';
-            $fields='<fieldset class="r52-section form-field-full"><legend>Stammdaten</legend><div class="structured-form-grid theme-field-grid">'.V::field('name','Bezeichnung',$values['name']).V::select('active','Status',[1=>'Aktiv',0=>'Inaktiv'],$values['active']).V::area('description','Beschreibung',$values['description'],false).V::field('duration','Dauer für Beratungstermine (Minuten)',$values['duration'],'number').'</div></fieldset>';
+            $fields='<fieldset class="r52-section form-field-full"><legend>Sprechstundentyp</legend><div class="structured-form-grid theme-field-grid">'.V::field('name','Bezeichnung',$values['name']).V::field('duration','Standarddauer (Minuten)',$values['duration'],'number').V::select('active','Status',[1=>'Aktiv',0=>'Inaktiv'],$values['active']).V::area('description','Beschreibung',$values['description'],false).'</div></fieldset>';
             $fields.='<fieldset class="r52-section form-field-full"><legend>Standardtermin</legend><div class="structured-form-grid theme-field-grid">'.V::select('weekday','Wochentag',['none'=>'Keine Vorgabe']+ConsultationTypes::DAYS,$values['weekday']).V::select('default_advisor','Berater',$hosts,$values['default_advisor']).V::field('default_start','Beginn',$values['default_start'],'time',false).V::field('default_end','Ende',$values['default_end'],'time',false).'</div></fieldset>';
-            $h=V::panel('Sprechstundentyp',V::editorForm('types',$id?'type_update':'type_create',$fields,'Speichern',$id?['id'=>$id]:[]));
+            $h=V::panel('Stammdaten',V::editorForm('types',$id?'type_update':'type_create',$fields,'Speichern',$id?['id'=>$id]:[]));
             if($id){
                 $p=(new BookingPolicy($s))->get($id);
                 $h.=V::panel('Buchungsregeln',V::form('type_policy',
@@ -390,7 +390,7 @@ final class PortalController {
             $account='<fieldset class="profile-section"><legend>Benutzerkonto</legend><div class="theme-field-grid">'.V::field('name','Name',$p['public_name']??'').($s->role('administrator')?V::field('login_email','Login-E-Mail',$identity['email'],'email'):'<label>Login-E-Mail<input type="email" readonly value="'.V::e($identity['email']).'"></label>').'<label>Berechtigungsrolle<input readonly value="'.V::e(implode(' / ',array_map(fn($r)=>$roleLabels[$r]??$r,$roles))).'"></label><label>Kontostatus<input readonly value="'.($identity['active']?'Aktiv':'Inaktiv').'"></label></div>'.($s->role('administrator')?'<div class="profile-section-actions"><a class="button secondary-button" href="?page=users&amp;edit='.$id.'">Rollen und Kontostatus bearbeiten</a></div>':'').'</fieldset>';
         }
         $fields=$account.'<fieldset class="profile-section"><legend>Öffentliches Beraterprofil</legend><div class="theme-field-grid">'.($return!=='profiles'?V::field('name','Öffentlicher Name',$p['public_name']??''):'').($s->role('administrator')&&$return==='account'?V::field('login_email','Login-E-Mail',$identity['email'],'email'):'').V::field('company','Unternehmen / Partner',$p['public_company']??'','text',false).V::field('function','Funktion / Titel',$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??'','text',false).V::field('phone','Telefon',$p['public_phone']??'','tel',false).V::field('email','Öffentliche E-Mail',$p['public_email']??'','email',false).V::field('website','Website',$p['public_website']??'','url',false).V::select('show_contact','Kontaktdaten anzeigen',[1=>'Ja',0=>'Nein'],(int)($p['public_contact_visible']??1)).'<label class="profile-full">Kurzprofil<textarea name="bio" rows="4">'.V::e($p['bio']??'').'</textarea></label>'.V::select('published','Profilstatus',[0=>'Entwurf',1=>'Veröffentlicht'],(int)($p['published']??0)).'</div></fieldset>';
-        return V::form($return==='account'?'profile_self':($return==='users'?'profile_user':'profile'),$fields,'Speichern',['id'=>$id]) .($return==='users'?($s->enabled('consultations')&&$identity['active']?'<p><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Persönliche Landingpage-Gestaltung bearbeiten</a></p>':''):($return==='profiles'?'':'<div id="profile-design">'.LandingLayout::forms($s,$id,$return).'</div>'));
+        return ($return==='profiles'?V::editorForm('profiles','profile',$fields,'Speichern',['id'=>$id]):V::form($return==='account'?'profile_self':'profile_user',$fields,'Speichern',['id'=>$id])) .($return==='users'?($s->enabled('consultations')&&$identity['active']?'<p><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Persönliche Landingpage-Gestaltung bearbeiten</a></p>':''):($return==='profiles'?'':'<div id="profile-design">'.LandingLayout::forms($s,$id,$return).'</div>'));
     }
     private function profiles(array $filters=[]):string{
         $s=$this->s;$admin=$s->role('administrator');$selected=isset($filters['advisor'])?PortalStore::positive($filters['advisor']):0;$h='';
@@ -398,7 +398,7 @@ final class PortalController {
             $people=$s->rows("SELECT u.id,u.email,u.active,p.public_name,p.published,EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='advisor') is_advisor FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code IN ('administrator','advisor')) ORDER BY COALESCE(p.public_name,u.email)",[$s->org]);
             $rows=[];foreach($people as $person){
                 $id=(int)$person['id'];$fun=$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??($person['is_advisor']?'Berater':'Administrator / Gastgeber');
-                $actions=$person['active']?'<a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-edit">Bearbeiten</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#graph-assignment">Graph</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Design</a>'.V::form('profile_state','',$person['published']?'Zurückziehen':'Veröffentlichen',['id'=>$id,'published'=>$person['published']?0:1],(bool)$person['published']):'';
+                $actions=$person['active']?'<a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-edit">Bearbeiten</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#graph-assignment">Graph</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Design</a>'.V::form('profile_state','',$person['published']?'Zurückziehen':'Veröffentlichen',['id'=>$id,'published'=>$person['published']?0:1],(bool)$person['published']):'<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
                 if($id!==$s->actor())$actions.=V::form('advisor_active','',$person['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$person['active']?0:1],(bool)$person['active']).V::form('advisor_delete','','Löschen',['id'=>$id],true);
                 if(!$person['is_advisor']&&$person['active'])$actions.=V::form('advisor_grant','','Beraterrolle ergänzen',['id'=>$id]);
                 $rows[]=[V::e($person['public_name']?:$person['email']),V::e($person['email']),V::e($fun),V::badge($person['active']?'Aktiv':'Inaktiv'),V::badge($person['published']?'Veröffentlicht':'Entwurf'),V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($id)?'Zugeordnet':'Nicht zugeordnet'),$actions];
@@ -406,8 +406,19 @@ final class PortalController {
             if(($filters['edit']??'')!=='new'&&!isset($filters['advisor_draft']))return V::panel('Berater, Trainer und Gastgeber',V::table(['Name','Login-E-Mail','Funktion','Status','Profilstatus','Graph','Aktionen'],$rows));
             $draft=is_array($filters['advisor_draft']??null)?$filters['advisor_draft']:[];
             $val=static fn($k)=>is_string($draft[$k]??null)?$draft[$k]:'';
-            $create='<fieldset><legend>Persönliche Daten</legend><div class="theme-field-grid">'.V::field('name','Name',$val('name')).V::field('function','Funktion / Berufsbezeichnung',$val('function'),'text',false).'</div></fieldset><fieldset><legend>Benutzerkonto</legend><div class="theme-field-grid">'.V::field('email','Login-E-Mail',$val('email'),'email').V::select('role','Rolle',['advisor'=>'Berater / Trainer / Gastgeber'],'advisor').V::field('password','Initialpasswort (14–72 Byte)','','password').V::field('confirm_password','Passwort bestätigen','','password').'</div><p class="password-help">Mindestens 14, höchstens 72 UTF-8-Bytes. Bei Umlauten kann ein Zeichen mehrere Bytes belegen.</p><p class="r52-field-error" data-password-error role="alert" hidden></p></fieldset>';
-            return '<div id="advisor-create">'.V::panel('Berater anlegen',V::editorForm('profiles','advisor_create',$create)).'</div>';
+            $choice=static fn(string $k,string $default)=>in_array($val($k),['0','1'],true)?$val($k):$default;
+            $create='<fieldset class="r52-section form-field-full"><legend>Benutzerkonto</legend><div class="structured-form-grid theme-field-grid">'
+                .V::field('name','Name',$val('name')).V::field('email','Login-E-Mail',$val('email'),'email')
+                .V::select('role','Berechtigungsrolle',['advisor'=>'Berater'],'advisor').V::select('active','Kontostatus',[1=>'Aktiv',0=>'Inaktiv'],$choice('active','1')).'</div></fieldset>';
+            $create.='<fieldset class="r52-section form-field-full"><legend>Zugang einrichten</legend><div class="structured-form-grid theme-field-grid">'
+                .V::field('password','Initialpasswort (14–72 Byte)','','password').V::field('confirm_password','Passwort bestätigen','','password')
+                .'</div><p class="password-help">Mindestens 14, höchstens 72 UTF-8-Bytes. Bei Umlauten kann ein Zeichen mehrere Bytes belegen.</p><p class="r52-field-error" data-password-error role="alert" hidden></p></fieldset>';
+            $create.='<fieldset class="r52-section form-field-full"><legend>Öffentliches Beraterprofil</legend><div class="structured-form-grid theme-field-grid">'
+                .V::field('company','Unternehmen / Partner',$val('company'),'text',false).V::field('function','Funktion / Titel',$val('function'),'text',false)
+                .V::field('phone','Telefon',$val('phone'),'tel',false).V::field('public_email','Öffentliche E-Mail',$val('public_email'),'email',false)
+                .V::field('website','Website',$val('website'),'url',false).V::select('show_contact','Kontaktdaten anzeigen',[1=>'Ja',0=>'Nein'],$choice('show_contact','1'))
+                .V::area('bio','Kurzprofil',$val('bio'),false).V::select('published','Profilstatus',[0=>'Entwurf',1=>'Veröffentlicht'],$choice('published','0')).'</div></fieldset>';
+            return '<div id="advisor-create">'.V::panel('Beraterprofil',V::editorForm('profiles','advisor_create',$create)).'</div>';
         }elseif(!$admin) $selected=$s->actor();
         if(!$selected)return $h;
         self::profilePermit($s,$selected);
@@ -1079,11 +1090,27 @@ final class PortalController {
                 $s->run("INSERT IGNORE INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code='advisor'",[$id]);
                 PortalAuth::invalidate($s->db,$id);$s->audit('user.advisor_granted','user',$id);
             });break;
-            case 'advisor_create':$s->requireRole('administrator');$s->transaction(function()use($s,$org,$str){
+            case 'advisor_create':$s->requireRole('administrator');$s->transaction(function()use($s,$org,$str,$f){
                 $name=ContactInput::name($str('name'));$email=ContactInput::email($str('email'));
                 if($str('password')!==$str('confirm_password'))throw new \InvalidArgumentException('Die Passwörter stimmen nicht überein.');
                 if($s->one('SELECT id FROM users WHERE organization_id=? AND email=?',[$org,$email]))throw new \InvalidArgumentException('Diese Login-E-Mail ist bereits vorhanden.');
-                $id=Users::create($s->db,$org,$email,$str('password'),'advisor');$s->run('INSERT INTO advisor_profiles(user_id,public_name,bio) VALUES(?,?,?)',[$id,$name,'']);$s->setting('advisor_function_'.$id,PortalStore::text($str('function'),190,false));$s->audit('user.created','user',$id);
+                if(isset($f['role'])&&$str('role')!=='advisor')throw new \InvalidArgumentException('Ungültige Berechtigungsrolle für ein Beraterprofil.');
+                $flag=static function(string $key,string $default)use($f,$str):int{
+                    $v=array_key_exists($key,$f)?$str($key):$default;
+                    if(!in_array($v,['0','1'],true))throw new \InvalidArgumentException('Ungültiger Profil- oder Kontostatus.');
+                    return (int)$v;
+                };
+                $active=$flag('active','1');$published=$flag('published','0');$visible=$flag('show_contact','1');
+                $publicEmail=$str('public_email')!==''?ContactInput::email($str('public_email')):'';
+                $company=PortalStore::text($str('company'),190,false);$function=PortalStore::text($str('function'),190,false);
+                $phone=PortalStore::text($str('phone'),80,false);$bio=PortalStore::text($str('bio'),5000,false);
+                $website=trim($str('website'));if($website!=='')$website=PortalStore::legalUrl($website);
+                $id=Users::create($s->db,$org,$email,$str('password'),'advisor');
+                $s->setting('personal_'.$id,json_encode(array_replace(PersonalPortal::DEFAULT,['name'=>$name]),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
+                $s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,public_phone,bio,published,public_company,public_website,public_contact_visible) VALUES(?,?,?,?,?,?,?,?,?)',[$id,$name,$publicEmail,$phone,$bio,$published,$company,$website,$visible]);
+                $s->setting('advisor_function_'.$id,$function);
+                if(!$active)$s->run('UPDATE users SET active=0 WHERE organization_id=? AND id=?',[$org,$id]);
+                $s->audit('user.created','user',$id);
             });break;
             case 'advisor_active':$s->setUser($i('id'),$bool('active'));break;
             case 'advisor_delete':$s->deleteUser($i('id'));break;
