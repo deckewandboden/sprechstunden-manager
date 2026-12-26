@@ -338,6 +338,31 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  const editUrl=new URL(page.url()),id=editUrl.searchParams.get('edit');
  let editor=page.locator('#booking-plan-dialog[open]');await editor.waitFor();
+ // A real existing appointment must also be usable in every supported
+ // viewport, not only the new-booking route in the initial layout sweep.
+ for(const scheme of ['light','dark']){
+  await page.emulateMedia({colorScheme:scheme});
+  for(const [width,height] of sizes){
+   await page.setViewportSize({width,height});
+   const issues=await editor.evaluate(dialog=>{
+    const d=dialog.getBoundingClientRect(),t=3,problems=[];
+    if(d.left<-t||d.right>innerWidth+t||d.top<-t||d.bottom>innerHeight+t)problems.push('dialog outside viewport');
+    if(document.documentElement.scrollWidth>innerWidth+t)problems.push('document overflow');
+    for(const el of dialog.querySelectorAll('input:not([type=hidden]),select,button,a.button')){
+     if(!el.getClientRects().length||getComputedStyle(el).visibility==='hidden')continue;
+     const r=el.getBoundingClientRect();
+     if(r.left<d.left-t||r.right>d.right+t)problems.push('control outside dialog: '+(el.name||el.textContent));
+     if(el.matches('button,a.button')&&el.scrollWidth>el.clientWidth+t)problems.push('action text clipped: '+el.textContent);
+    }
+    const actions=[...dialog.querySelectorAll('.form>.actions :is(button,a.button)')].map(e=>e.getBoundingClientRect());
+    if(innerWidth>=1366&&actions.length>1&&Math.max(...actions.map(a=>a.y))-Math.min(...actions.map(a=>a.y))>t)problems.push('footer baseline mismatch');
+    return problems;
+   });
+   assert.deepEqual(issues,[],scheme+' '+width+'px appointment edit');
+   if(width===320||width===1920)await editor.screenshot({path:'/tmp/sm-r0856-browser/appointment-edit-'+scheme+'-'+width+'.png',animations:'disabled'});
+  }
+ }
+ await page.emulateMedia({colorScheme:'light'});await page.setViewportSize({width:1366,height:900});
  assert.equal(await editor.locator('h2').innerText(),'Beratungstermin bearbeiten');
  assert.equal(await editor.locator('[name=action]').inputValue(),'booking_update');
  assert.equal(await editor.locator('[name=time]').inputValue(),'15:00');

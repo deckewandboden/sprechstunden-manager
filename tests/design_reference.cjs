@@ -126,6 +126,24 @@ function pixelDifference(reference,actual){
          if(c.actualTrigger){await actual.goto(base+'?page='+c.actual);await actual.locator(c.actualTrigger).first().click({timeout:4000});}
          else await actual.goto(base+'?page='+c.actual);
          await Promise.all([ref.locator('dialog[open]').first().waitFor({timeout:4000}),actual.locator('dialog[open]').first().waitFor({timeout:4000})]);
+         // Populate both new-booking dialogs with the same explicit date and time
+         // using their public editing controls. The original source bytes are unchanged.
+         if(c.id==='booking-new'){
+           const data={date:'13.01.2027',time:'14:00'};
+           for(const view of [ref,actual]){
+             const dialog=view.locator('dialog[open]').first();
+             const date=dialog.locator('.r52-date-display').first();
+             await date.fill(data.date);await date.press('Tab');
+             await dialog.locator('input[name=time]').fill(data.time);
+           }
+           await actual.locator('dialog[open] select[name=advisor]').selectOption(String(f.admin));
+           await actual.locator('dialog[open] select[name=contact]').selectOption(String(history.booking.bookingContact));
+           // Select the real fixture corresponding to the existing reference topic.
+           const topic=actual.locator('dialog[open] select[name=topic]');
+           const match=await topic.locator('option').filter({hasText:/^KI im Unternehmen(?: \(|$)/}).first();
+           if(await match.count())await topic.selectOption(await match.getAttribute('value'));
+           await actual.locator('dialog[open] [data-refresh-availability]').click();
+         }
          // Capture completed UI, not the transient loading frame after showModal.
          const availability=actual.locator('dialog[open] .booking-time-feedback');
          if(await availability.count())await actual.waitForFunction(()=>{const e=document.querySelector('dialog[open] .booking-time-feedback');return e&&!/werden geprüft|wird geprüft/i.test(e.textContent);},null,{timeout:15000});

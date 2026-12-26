@@ -384,11 +384,51 @@ html[data-portal-palette] .workspace .absence-editor-dialog .absence-time-fields
 html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form label :is(input:not([type=hidden],[type=checkbox],[type=radio]),select){
  height:40px;min-height:40px;margin:0;font-weight:400;
 }
-html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form label:has(input[name=duration])>input{
- height:44px;min-height:44px;
-}
+html[data-portal-palette] .workspace .topic-editor-dialog .session-plan-body>.form input[name=name]{height:44px;min-height:44px}
 html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{row-gap:36px}
 @media(max-width:650px){
  html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form,
  html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{row-gap:20px}
+}
+
+/* R08.74bs – original R08.61 date control and dialog form rhythm.  
+ * Preserve native hidden ISO date fields, the keyboard-editable German
+ * display input, accessible popup buttons and validation on the wrapper. */
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control{
+ display:flex;align-items:center;gap:4px;width:100%;max-width:none;min-width:0;height:40px;
+ padding:0 6px 0 10px;border:1px solid var(--ref-line);border-radius:8px;
+ box-sizing:border-box;background:var(--ref-surface);
+}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control:focus-within{
+ border-color:var(--ref-primary);box-shadow:0 0 0 1px var(--ref-primary);
+}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control:has(input[aria-invalid=true]){border-color:#b42318!important}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control input.r52-date-display{
+ flex:1 1 0;min-width:0;width:100%;height:100%;min-height:0;margin:0;
+ padding:0!important;line-height:normal;text-align:left;border:0!important;box-shadow:none!important;
+ background:transparent!important;outline:none;
+}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control button.r52-date-toggle{
+ position:static;transform:none;display:inline-flex;align-items:center;justify-content:center;
+ flex:0 0 26px;width:26px;height:26px;min-width:0;min-height:0;max-width:26px;
+ margin:0;padding:0;border:0;box-shadow:none;background:transparent;
+}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog :is(header,.form>.actions,.booking-record-footer) :is(button,a.button){
+ border-radius:8px;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day{
+ font-size:12px;font-weight:700;line-height:normal;
+}
+html[data-portal-palette] .app-shell .workspace fieldset.organization-hours-grid .organization-hours-table .organization-hours-row input:not([type=checkbox]){
+ padding:0 12px!important;
+}
+@media(min-width:651px){
+ html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.booking-plan-dialog)>header{min-height:73px}
+ html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.booking-plan-dialog) .session-plan-body>.form>label{
+  display:flex;flex-direction:column;gap:15px;font-weight:700;line-height:normal;align-self:start;
+ }
+ html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{
+  row-gap:33px;margin:0;padding:0;
+ }
+ html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form input[type=time]{height:44px;min-height:44px}
 }
