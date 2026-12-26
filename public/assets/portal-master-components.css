@@ -646,3 +646,25 @@ html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-
  }
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions button.save{min-height:42px;}
 }
+
+/* R08.74cd: independent 390px reference measurements in Chromium/Firefox.
+ * Remove the inherited form margin, reproduce the fieldset rhythm and
+ * match the auto-sized action pair without changing the editable values. */
+@media(max-width:520px){
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{padding-inline:21px;}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>a.button.cancel{
+  color:var(--ref-primary);border-color:color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));font-weight:600;
+ }
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog) .session-plan-body>.form{margin:0;padding:0;}
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group{padding-top:12px;}
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .session-plan-body>.form:has(>.plan-group){row-gap:12px;}
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog :is(.plan-topics-label,.plan-topic-picker>summary){font-size:13px;line-height:normal;}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions{
+  display:flex;align-items:center;justify-content:flex-end;gap:8px;
+ }
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions :is(button,a.button){
+  flex:1 1 auto;width:auto;min-width:0;padding:0 14px;min-height:36px;height:36px;white-space:normal;
+ }
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions button.save{height:42px;min-height:42px;}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions .cancel{border-color:color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));}
+}

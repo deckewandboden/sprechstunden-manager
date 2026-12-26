@@ -341,21 +341,21 @@ function pixelDifference(reference,actual){
  // against nonexistent reference fields. Never count them as pixel matches.
  const expectedShared={'booking-new':7,'booking-edit':7,'absence-new':5,'absence-edit':5,'topic-new':4,'plan-new':10,'plan-existing':9,'hours-profile-new':30};
  const sharedGeometry={toleranceCssPixels:1,compared:0,failures:[],cases:[]};
- for(const [route,n] of Object.entries(expectedShared)){
-   const d=dialogs.find(x=>x.route===route&&x.width===1920);
+ for(const width of [1920,390])for(const [route,n] of Object.entries(expectedShared)){
+   const d=dialogs.find(x=>x.route===route&&x.width===width);
    const a=d?.referenceLayout?.fields??[],b=d?.actualLayout?.fields??[];
-   if(a.length!==n||b.length<n){sharedGeometry.failures.push({route,expected:n,reference:a.length,actual:b.length});continue;}
+   if(a.length!==n||b.length<n){sharedGeometry.failures.push({route,width,expected:n,reference:a.length,actual:b.length});continue;}
    let compared=0;
    for(let i=0;i<n;i++){
      const source=a[i],target=b[i];
      const alias=(route.startsWith('plan-')&&source.label==='Beratungsthema (optional)')?'Beratungsthemen (optional)':(route==='plan-existing'&&source.label==='Datum / erster Termin')?'Datum':source.label;
      const worktimeRow=route==='hours-profile-new'&&i>=2;
-     if(!worktimeRow&&alias!==target.label){sharedGeometry.failures.push({route,i,reference:source.label,actual:target.label});continue;}
+     if(!worktimeRow&&alias!==target.label){sharedGeometry.failures.push({route,width,i,reference:source.label,actual:target.label});continue;}
      const differences=Object.fromEntries(['x','y','w','h'].map(k=>[k,Math.abs(source.control[k]-target.control[k])]));
-     if(Object.values(differences).some(v=>!Number.isFinite(v)||v>1))sharedGeometry.failures.push({route,i,field:source.label,differences});
+     if(Object.values(differences).some(v=>!Number.isFinite(v)||v>1))sharedGeometry.failures.push({route,width,i,field:source.label,differences});
      compared++;
    }
-   sharedGeometry.compared+=compared;sharedGeometry.cases.push({route,compared,expected:n});
+   sharedGeometry.compared+=compared;sharedGeometry.cases.push({route,width,compared,expected:n});
  }
  const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
