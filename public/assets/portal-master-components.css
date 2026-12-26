@@ -845,7 +845,7 @@ html[data-portal-palette] body dialog.r52-date-picker footer button{height:36px;
 html[data-portal-palette] body dialog.r52-date-picker .r52-date-nav :is(input,select,button){height:34px!important;min-height:34px!important;font-weight:400;line-height:normal;}
 html[data-portal-palette] body dialog.r52-date-picker .r52-date-nav :is(input,select){border-radius:0;font-size:13px;}
 html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid{line-height:normal;}
-html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid>span{font-size:11px;color:var(--ref-muted);line-height:normal;}
+html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid>small{font-size:11px;color:var(--ref-muted);line-height:normal;}
 html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid button{height:34px!important;min-height:34px!important;font-size:13px;font-weight:400;line-height:normal;border-radius:5px;box-shadow:none;}
 html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid button:not(.selected):not(:hover){color:var(--ref-ink);background:var(--ref-surface);border-color:var(--ref-line);}
 html[data-portal-palette] body dialog.r52-date-picker .r52-date-grid button:is(.selected,:hover){color:var(--ref-primary-text);background:var(--ref-primary);border-color:var(--ref-primary);}
