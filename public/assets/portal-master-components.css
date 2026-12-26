@@ -502,3 +502,26 @@ html[data-portal-palette] .record-confirm-dialog footer button.cancel{
 html[data-portal-palette] .record-confirm-dialog footer button.cancel:hover{
  background:color-mix(in srgb,var(--link) 7%,var(--panel));color:var(--link);
 }
+
+/* Calendar uses the same select and action rail as every other reference
+ * toolbar. Direct month selection and weekly/working-time shortcuts stay
+ * available; controls align at their lower edge on all responsive widths. */
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>label{
+ font-weight:700;line-height:normal;gap:8px;
+}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>label>:is(select,input[type=month]){
+ padding:9px 12px;font-weight:400;line-height:normal;border-radius:8px;min-width:0;
+}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>label>select{padding-right:36px;}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>button{
+ border-radius:8px;padding:0 14px;align-self:end;
+}
+html[data-portal-palette] .app-shell .workspace .unified-month-controls .inline-actions>a{
+ white-space:normal;text-align:center;max-width:100%;
+}
+
+/* The desktop report tabs carry the master section separation. The
+ * responsive collapse remains independent of the expanded demo navigation. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .report-tabs{margin-bottom:22px;}
+}
