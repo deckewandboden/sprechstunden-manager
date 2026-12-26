@@ -1229,7 +1229,7 @@ final class PortalController {
         $local=static fn(string $utc)=>PortalStore::fromUtc($utc)->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('d.m.Y, H:i');
         $owner=$q['advisor_id']?$s->one('SELECT COALESCE(p.public_name,u.email) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.id=?',[$s->org,$q['advisor_id']]):null;
         $cell=static fn(string $label,string $value)=>'<span><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></span>';
-        $h='<div class="dn-question-summary">'.V::badge($q['status']).$cell('Sprechstundentyp',$q['type_name']).$cell('Konkreter Termin','Nicht zugeordnet').$cell('Zuständig',$owner['name']??'Nicht zugewiesen').$cell('Eingereicht',$local($q['created_at'])).'</div>';
+        $h='<div class="dn-question-summary">'.V::badge($q['status']).$cell('Sprechstundentyp',$q['type_name']).(!empty($q['topic_name'])?$cell('Beratungsthema',$q['topic_name']):'').$cell('Konkreter Termin','Nicht zugeordnet').$cell('Zuständig',$owner['name']??'Nicht zugewiesen').$cell('Eingereicht',$local($q['created_at'])).'</div>';
         $h.=V::panel('Fragestellung','<div class="question-text"><div class="question-subject">'.V::e($q['subject']).'</div><div class="prewrap">'.V::e($q['body']).'</div></div>');
         if($anonymous)return V::shell('Frage – anonymisierte Historie',$h.'<p>Die personenbezogenen Inhalte wurden bereinigt. Eine erneute Bearbeitung ist nicht möglich.</p>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:'Anonymisierte Historie');
         $notes=$w->notes($id);
