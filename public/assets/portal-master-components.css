@@ -533,3 +533,116 @@ html[data-portal-palette] .app-shell .workspace .unified-month-controls .inline-
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog .session-plan-body>.form:has(>.plan-group){row-gap:19px;}
  html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-grid .organization-hours-row>label:not(.organization-hours-day){padding-top:6px;}
 }
+
+
+/* R08.74bz – size every data toolbar by its own available width, exactly
+ * as the master does. Embedded desktop tables are not full-width pages.
+ * Keep enough space for complete German date values and keyboard editing. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table{container-type:inline-size}
+html[data-portal-palette] .app-shell .workspace .dn-data-table>.dn-data-toolbar{
+ display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px!important;
+ margin:0!important;padding:12px 16px!important;box-sizing:border-box;
+ border-bottom:1px solid var(--ref-line);background:var(--ref-surface);
+}
+@container(max-width:1100px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-toolbar-fields>*{grid-column:auto!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table:is(.q0,.q2) .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>:first-child{grid-column:span 2!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table:not(.has-date) .dn-advanced-toolbar>.dn-toolbar-fields>*{grid-column:auto!important}
+}
+@container(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar{
+  grid-template-columns:minmax(0,1fr) 100px 100px!important;
+ }
+}
+@container(max-width:760px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields{grid-column:1/-1!important;grid-row:1!important;}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>button:nth-child(2){grid-column:1!important;grid-row:2!important;}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>button:nth-child(3),
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-table-count{grid-column:2!important;grid-row:2!important;}
+}
+@container(max-width:440px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields{grid-template-columns:minmax(0,1fr)!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields>*,
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table:is(.q0,.q2) .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>:first-child,
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table:not(.has-date) .dn-advanced-toolbar>.dn-toolbar-fields>*{grid-column:1/-1!important;}
+}
+@container(min-width:761px) and (max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .dn-data-table .dn-advanced-toolbar>button,
+ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .dn-data-table .dn-advanced-toolbar>.dn-table-count{align-self:center;}
+}
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog .dn-data-table .workorder-table th button.table-sort{
+ display:inline-flex!important;align-items:center;gap:5px;width:auto!important;min-width:0!important;
+ height:auto;min-height:0;padding:0!important;border:0;border-radius:0;font-size:10px;font-weight:700;
+ background:transparent!important;box-shadow:none;
+}
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog :is(.dn-workflow,.booking-detail-actions) :is(a.button,button){
+ border-radius:8px;
+}
+/* The week filter has a 40px outer date control with a 38px inset field.
+ * Align the outer control, not the native inner input border. */
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter>label{display:flex;flex-direction:column;gap:8px;align-self:end;min-width:0;}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter>label>.r52-date-control{
+ display:flex;align-items:center;gap:4px;width:100%;height:40px;min-height:40px;
+ padding:0 6px 0 10px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);box-sizing:border-box;
+}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-display{
+ flex:1 1 0;min-width:0;height:100%!important;min-height:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;
+}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-toggle{
+ position:static;transform:none;width:26px;height:26px;min-width:0;min-height:0;margin:0;padding:0;flex:0 0 26px;background:transparent;
+}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-control:focus-within{border-color:var(--ref-primary);box-shadow:0 0 0 1px var(--ref-primary);}
+
+
+/* R08.74ca – narrow-dialog dimensions from the original master. Its
+ * mobile header wraps to its own line; the form retains 20px insets and
+ * the same 13px controls and vertical field rhythm as on desktop. */
+@media(max-width:520px){
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog){
+  font-size:16px;
+ }
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog){
+  max-width:calc(90vw + 1px);
+ }
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{
+  display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:flex-start;align-content:start;
+  padding:18px 20px;gap:11px 8px;min-height:102px;height:auto;
+ }
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>h2{
+  flex:0 0 100%;width:100%;margin:0;line-height:18px;
+ }
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>a.button.cancel{
+  width:43px;min-width:43px;min-height:36px;height:36px;border-radius:9px;font-size:16px;
+ }
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body{padding:20px;}
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.booking-plan-dialog) .session-plan-body>.form>label,
+ html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-time-fields>label{
+  display:flex;flex-direction:column;gap:15px;line-height:normal;font-size:13px;font-weight:700;align-self:start;margin:0;
+ }
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form{row-gap:31px;}
+ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .session-plan-body>.form{row-gap:33px;}
+ html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-time-fields{row-gap:31px;}
+ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .session-plan-body>.form input[type=time]{height:44px;min-height:44px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .hours-profile-form>label>select,
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group .theme-field-grid>label>select{
+  height:40px;min-height:40px;
+ }
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group{padding-top:5px;}
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group .theme-field-grid{row-gap:12px;}
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .session-plan-body>.form:has(>.plan-group){row-gap:19px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-grid>legend{font-weight:700;margin-bottom:28px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-header{background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));border-radius:8px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-grid .organization-hours-row{min-height:79px;border-radius:10px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-grid .organization-hours-row>label:not(.organization-hours-day){padding-top:6px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-day{font-size:13px;padding-left:4px;}
+ /* Buttons retain the original mobile 16px action typography, while
+  * longest labels wrap instead of escaping the narrow modal viewport. */
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions :is(button,a.button){
+  font-size:16px;line-height:1.2;border-radius:9px;min-height:36px;height:auto;white-space:normal;
+ }
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions button.save{min-height:42px;}
+}

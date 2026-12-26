@@ -178,7 +178,13 @@ await check('One organization logo workspace, independent dark logo and immutabl
  }
  await dark.getByRole('button',{name:'Bild entfernen',exact:true}).click();
  const confirm=page.locator('.record-confirm-dialog');await confirm.waitFor();
- const colors=await confirm.evaluate(e=>{const cancel=e.querySelector('footer button.cancel'),close=e.querySelector('.confirm-close'),del=e.querySelector('footer button.danger');return [getComputedStyle(cancel).color,getComputedStyle(close).color,getComputedStyle(del).backgroundColor]});assert.equal(colors[0],colors[1],'Cancel is a neutral portal action');assert.equal(colors[2],'rgb(180, 35, 24)','Delete is always red');
+ // Moving the mouse off the invoking row prevents a centered dialog from
+ // opening directly beneath the pointer and inadvertently measuring hover.
+ await page.mouse.move(0,0);
+ const colors=await confirm.evaluate(e=>{const cancel=e.querySelector('footer button.cancel'),close=e.querySelector('.confirm-close'),del=e.querySelector('footer button.danger');return [getComputedStyle(cancel).color,getComputedStyle(close).color,getComputedStyle(del).backgroundColor]});assert.equal(colors[0],colors[1],'Cancel is a neutral portal action');assert.equal(colors[2],'rgb(180, 35, 24)','Delete base is red');
+ await confirm.locator('.danger').hover();
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('.record-confirm-dialog .danger')).backgroundColor==='rgb(146, 26, 18)');
+ await page.mouse.move(0,0);
  await confirm.getByRole('button',{name:'Abbrechen',exact:true}).click();assert.match(await dark.locator('img.preview-image').getAttribute('src'),/organization_logo_dark/);
  await dark.getByRole('button',{name:'Bild entfernen',exact:true}).click();await confirm.locator('.danger').click();
  await page.waitForURL(/page=organization#firm-logos/);
