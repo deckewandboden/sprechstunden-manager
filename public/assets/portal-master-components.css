@@ -490,3 +490,15 @@ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group{padding-top:5px}
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group .theme-field-grid{row-gap:12px;}
 }
+
+/* The selected palette uses the original outline, not another colored
+ * border. Cancellation is a neutral escape action, never destructive. */
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palettes{line-height:normal;}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palette[aria-pressed=true]{border-color:var(--ref-line);}
+html[data-portal-palette] .record-confirm-dialog footer button.cancel{
+ background:var(--panel);color:var(--link);
+ border-color:color-mix(in srgb,var(--link) 42%,var(--panel));
+}
+html[data-portal-palette] .record-confirm-dialog footer button.cancel:hover{
+ background:color-mix(in srgb,var(--link) 7%,var(--panel));color:var(--link);
+}
