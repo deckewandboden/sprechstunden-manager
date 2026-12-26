@@ -779,20 +779,21 @@ html[data-portal-palette] .app-shell .workspace .calendar-policy-form .calendar-
 html[data-portal-palette] .app-shell .workspace .calendar-policy-form>.actions{
  margin:4px 0 0!important;padding-block-start:14px;border-top:1px solid var(--ref-line);justify-content:flex-end;
 }
-html[data-portal-palette] .app-shell .workspace .calendar-year-form{
+html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form{
  display:flex;align-items:center;gap:8px;min-width:0;max-width:none;width:100%;margin:10px 0 0;
 }
-html[data-portal-palette] .app-shell .workspace .calendar-year-form>label{flex:0 0 auto;margin:0;font-size:13px;font-weight:400;}
-html[data-portal-palette] .app-shell .workspace .calendar-year-form>input{flex:1 1 auto;width:0;min-width:0;height:40px;border-radius:8px;}
-html[data-portal-palette] .app-shell .workspace .calendar-year-form>button{flex:0 0 auto;height:40px;white-space:nowrap;}
+html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>label{display:block;flex:0 0 auto;align-self:center;margin:0;font-size:13px;font-weight:400;}
+html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>input[type=number]{flex:1 1 0%;box-sizing:border-box;width:0;min-width:0;max-width:none;margin:0;height:40px;min-height:40px;border-radius:8px;}
+html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>button{flex:0 0 auto;height:40px;white-space:nowrap;}
 html[data-portal-palette] .app-shell .workspace .calendar-year-actions{display:flex;gap:8px;align-items:center;margin-top:10px;}
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .calendar-policy-form .calendar-policy-grid{grid-template-columns:minmax(0,1fr);margin-top:0;}
  html[data-portal-palette] .app-shell .workspace .calendar-policy-form{padding:12px!important;}
 }
 @media(max-width:520px){
- html[data-portal-palette] .app-shell .workspace .calendar-year-form{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;}
- html[data-portal-palette] .app-shell .workspace .calendar-year-form>input{width:100%;}
+ html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;}
+ html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>input[type=number]{width:100%;}
+ html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>label{align-self:start;}
  html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-text{font-size:16px;}
 }
 
