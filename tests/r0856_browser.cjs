@@ -10,7 +10,20 @@ const failures=[],errors=[],results=[];
 page.on('pageerror',err=>errors.push(err.message));
 page.on('dialog',d=>d.accept());
 await fs.mkdir('/tmp/sm-r0856-browser',{recursive:true});
-await page.goto(base);
+const verifyAssetVersions=async()=>{
+ const urls=await page.locator('link[rel=stylesheet][href^="assets/"],script[src^="assets/"]').evaluateAll(es=>es.map(e=>e.getAttribute('href')||e.getAttribute('src')));
+ assert(urls.some(u=>u.startsWith('assets/portal-master-components.css?')));
+ assert(urls.some(u=>u.startsWith('assets/portal.js?')));
+ for(const raw of urls){
+  const u=new URL(raw,base),file='public'+u.pathname;
+  const bytes=await fs.readFile(file),hash=require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0,20);
+  assert.equal(u.searchParams.get('v'),hash,'version equals installed asset bytes: '+u.pathname);
+  const served=await page.request.get(u.href);
+  assert.equal(served.status(),200);
+  assert.deepEqual(await served.body(),bytes,'HTTP serves the exact fingerprinted asset');
+ }
+};
+await page.goto(base);await verifyAssetVersions();
 for(const [w,h] of sizes){
  await page.setViewportSize({width:w,height:h});
  assert(await page.locator('.auth-logo').evaluate(e=>e.complete&&e.naturalWidth>0),'uploaded logo loads');
@@ -30,7 +43,7 @@ await page.locator('.auth-card button.save').click();assert.equal(await page.get
 await page.locator('input[name=email]').fill('webadmin@example.invalid');
 await page.locator('input[name=password]').fill('CI-web-only-password-123!');
 await page.locator('form:has(input[name=action][value=login]) button.save').click();
-await page.locator('.app-shell').waitFor();
+await page.locator('.app-shell').waitFor();await verifyAssetVersions();
 await page.emulateMedia({colorScheme:'light'});
 assert.equal(await page.locator('html').getAttribute('data-portal-palette'),'custom');
 assert.equal(await page.locator('.sidebar').evaluate(e=>getComputedStyle(e).color),'rgb(215, 229, 245)','reference default sidebar ink');
@@ -43,7 +56,7 @@ await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#
 await page.locator('.dn-tree-toggle').click();assert.equal(await page.locator('#dn-org-nav').isVisible(),false);
 
 const routes=new Set(await page.locator('.app-shell nav a[href*="?page="]').evaluateAll(as=>as.map(a=>a.getAttribute('href'))));
-for (const r of ['?page=sessions&edit=new','?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=users&edit='+f.admin,'?page=account','?page=portal_design&edit=profile&profile=netstyle%20Blau','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=bookings&edit=plan','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new','?page=mail&edit=confirmation','?page=contacts&contact='+f.contact])routes.add(r);
+for (const r of ['?page=sessions&edit=new','?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=users&edit='+f.admin,'?page=account','?page=portal_design&edit=profile&profile=netstyle%20Blau','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=bookings&edit=plan','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new','?page=organization&section=design','?page=mail&edit=confirmation','?page=contacts&contact='+f.contact])routes.add(r);
 routes.add('?page=landing_preview&id='+f.published+'&variant=draft');routes.add('?page=landing_preview&id='+f.published+'&variant=live');
 routes.add('?booking=confirm');routes.add('?booking=manage');routes.add('?group=confirm');routes.add('?group=manage');routes.add('?page=my_hours');routes.add('?page=my_absences');
 for(const scheme of ['light','dark']){
@@ -133,6 +146,46 @@ for(const scheme of ['light','dark']){
 await page.setViewportSize({width:1920,height:1080});
 await page.emulateMedia({colorScheme:'light'});
 async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);failures.push(name+' '+e.stack+' URL: '+page.url());await page.screenshot({path:'/tmp/sm-r0856-browser/failure-'+slug+'.png',fullPage:true}).catch(()=>{});await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText().catch(()=>''));}}
+await check('One organization logo workspace, independent dark logo and immutable asset versions',async()=>{
+ await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=organization');
+ const cards=page.locator('#firm-logos .dn-upload-card');
+ assert.equal(await cards.count(),2);
+ const standard=cards.filter({has:page.locator('input[name=kind][value=organization_logo]')});
+ const dark=cards.filter({has:page.locator('input[name=kind][value=organization_logo_dark]')});
+ const standardURL=await standard.locator('img.preview-image').getAttribute('src');
+ assert.equal(await dark.locator('img.preview-image').getAttribute('src'),standardURL,'fallback displays existing standard logo');
+ const standardBytes=await (await page.request.get(new URL(standardURL,base).href)).body();
+ assert.equal(await page.locator('form:has(input[name=action][value=branding])').count(),0,'no duplicate legacy color editor');
+ await page.getByRole('link',{name:'Portal-Design & Farbprofile',exact:true}).last().click();
+ await page.locator('.dn-data-table').first().waitFor();assert.match(page.url(),/page=portal_design/);
+ await page.goto(base+'?page=organization&section=design');assert.equal(await cards.count(),2,'legacy route resolves to same company workspace');
+ const bytes=Buffer.from((await fs.readFile('tests/reference_logo.webp.b64','utf8')).trim(),'base64');
+ await dark.locator('input[type=file]').setInputFiles({name:'logo-dark.webp',mimeType:'image/webp',buffer:bytes});
+ await dark.getByRole('button',{name:'Bild speichern',exact:true}).click();
+ await page.waitForURL(/page=organization#firm-logos/);
+ const darkURL=await dark.locator('img.preview-image').getAttribute('src');assert.match(darkURL,/image=organization_logo_dark/);
+ assert.deepEqual(await (await page.request.get(new URL(standardURL,base).href)).body(),standardBytes);
+ await page.locator('html').evaluate(e=>e.setAttribute('data-theme','dark'));
+ assert(await page.locator('.brand-logo-dark').isVisible());assert(!(await page.locator('.brand-logo-standard').isVisible()));
+ await page.locator('html').evaluate(e=>e.setAttribute('data-theme','light'));
+ assert(await page.locator('.brand-logo-standard').isVisible());assert(!(await page.locator('.brand-logo-dark').isVisible()));
+ const guest=await browser.newPage({viewport:{width:390,height:844}});
+ try{await guest.goto(base);assert.match(await guest.locator('.auth-logo').getAttribute('src'),/organization_logo_dark/);await guest.locator('.auth-logo').evaluate(e=>e.decode());}finally{await guest.close()}
+ for(const [w,h] of sizes){
+  await page.setViewportSize({width:w,height:h});
+  assert(await cards.first().evaluate(e=>document.documentElement.scrollWidth<=innerWidth+2),'company logo editor does not overflow');
+  if(w===1920||w===390)await page.screenshot({path:'/tmp/sm-r0856-browser/organization-logos-'+w+'.png',fullPage:true});
+ }
+ await dark.getByRole('button',{name:'Bild entfernen',exact:true}).click();
+ const confirm=page.locator('.record-confirm-dialog');await confirm.waitFor();
+ await confirm.getByRole('button',{name:'Abbrechen',exact:true}).click();assert.match(await dark.locator('img.preview-image').getAttribute('src'),/organization_logo_dark/);
+ await dark.getByRole('button',{name:'Bild entfernen',exact:true}).click();await confirm.locator('.danger').click();
+ await page.waitForURL(/page=organization#firm-logos/);
+ await dark.locator('img.preview-image[src*="image=organization_logo&"]').waitFor();
+ assert.equal(await dark.locator('img.preview-image').getAttribute('src'),standardURL);
+ assert.deepEqual(await (await page.request.get(new URL(standardURL,base).href)).body(),standardBytes);
+ await page.setViewportSize({width:1366,height:900});
+});
 await check('Mobile identity columns remain readable and role filter available',async()=>{
  await page.setViewportSize({width:390,height:844});await page.goto(base+'?page=users');
  const table=page.locator('main .table-scroll').first();await table.waitFor();

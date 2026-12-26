@@ -3,6 +3,28 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 
 final class Migrator {
+    /** Upgrade only the kind check; no existing image record or file is rewritten.
+     * Add the broader named check before removing the legacy narrower check.
+     * Restart safe even if DDL committed just before the migration ledger write. */
+    private static function extendOrganizationLogoKinds(\PDO $db):void {
+        $maria=stripos((string)$db->query('SELECT VERSION()')->fetchColumn(),'MariaDB')!==false;
+        $query=$maria
+          ?"SELECT CONSTRAINT_NAME,CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='portal_image_files'"
+          :"SELECT tc.CONSTRAINT_NAME,cc.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS tc JOIN information_schema.CHECK_CONSTRAINTS cc ON tc.CONSTRAINT_SCHEMA=cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME=cc.CONSTRAINT_NAME WHERE tc.TABLE_SCHEMA=DATABASE() AND tc.TABLE_NAME='portal_image_files' AND tc.CONSTRAINT_TYPE='CHECK'";
+        $checks=$db->query($query)->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $name='sm_portal_image_kind_v2';
+        if(!array_key_exists($name,$checks)){
+            $db->exec("ALTER TABLE portal_image_files ADD CONSTRAINT sm_portal_image_kind_v2 CHECK (kind IN ('organization_logo','organization_logo_dark','internal_avatar','public_avatar'))");
+        }elseif(!str_contains(strtolower($checks[$name]),"'organization_logo_dark'"))throw new \RuntimeException('Unexpected image kind constraint.');
+        foreach($checks as $constraint=>$clause){
+            if($constraint===$name)continue;
+            $clause=strtolower($clause);
+            if(!str_contains($clause,"'organization_logo'")||!str_contains($clause,"'internal_avatar'")||!str_contains($clause,"'public_avatar'")||str_contains($clause,"'organization_logo_dark'"))continue;
+            $ident='`'.str_replace('`','``',$constraint).'`';
+            $db->exec('ALTER TABLE portal_image_files DROP '.($maria?'CONSTRAINT ':'CHECK ').$ident);
+        }
+    }
+
     /** Validate all shipped and applied checksums without mutating the database. */
     public static function pending(\PDO $db): array {
         $files = glob(dirname(__DIR__) . '/database/migrations/*.sql');
@@ -52,6 +74,7 @@ final class Migrator {
                     if($invalid)throw new \RuntimeException('Landingpage organization migration verification failed.');
                 }
                 if($version==='020_open_session_plans.sql'){require_once __DIR__.'/OpenSessionPlans.php';OpenSessionPlans::migrateLegacy($db);}
+                if($version==='039_organization_logo_variants.sql')self::extendOrganizationLogoKinds($db);
                 $db->prepare('INSERT INTO schema_migrations (version,checksum) VALUES (?,?)')
                     ->execute([$version,hash('sha256',$sql)]);
             }

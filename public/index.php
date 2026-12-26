@@ -74,7 +74,7 @@ try {
         if(!$post&&(!$_GET||(count($_GET)===1&&($_GET['page']??null)==='dashboard')))$redirect('?page=account');
         $accountGet=!$post&&($_GET['page']??null)==='account'&&(count($_GET)===1||(count($_GET)===2&&($_GET['section']??null)==='profile'));
         $accountPost=$post&&in_array($action,['mfa_begin','mfa_enable','mfa_cancel','password','logout'],true);
-        $logoGet=!$post&&count($_GET)===2&&($_GET['image']??null)==='organization_logo'&&($_GET['owner']??null)===(string)$org;
+        $logoGet=!$post&&count($_GET)===2&&in_array($_GET['image']??null,['organization_logo','organization_logo_dark'],true)&&($_GET['owner']??null)===(string)$org;
         $fontGet=!$post&&count($_GET)===1&&in_array($_GET['font']??null,['400','700'],true);
         if(!$accountGet&&!$accountPost&&!$logoGet&&!$fontGet)throw new PortalDenied('Administrator: Mehrfaktor-Anmeldung zuerst einrichten.');
     }
@@ -100,7 +100,7 @@ try {
             PortalImages::save($s,$kind,$owner,$data);
         }else PortalImages::remove($s,$kind,$owner);
         $_SESSION['notice']='Bild aktualisiert.';$return=$input($_POST,'return_page');
-        $redirect($kind==='organization_logo'?'?page=organization&section=design':($return==='users'&&$s->role('administrator')?'?page=users&edit='.$owner.'#user-images':($return==='account'&&$owner===$s->actor()?'?page=account&section=profile':($s->enabled('consultations')?'?page=profiles&advisor='.$owner.'#profile-edit':'?page=account&section=profile'))));
+        $redirect(in_array($kind,['organization_logo','organization_logo_dark'],true)?'?page=organization#firm-logos':($return==='users'&&$s->role('administrator')?'?page=users&edit='.$owner.'#user-images':($return==='account'&&$owner===$s->actor()?'?page=account&section=profile':($s->enabled('consultations')?'?page=profiles&advisor='.$owner.'#profile-edit':'?page=account&section=profile'))));
     }
 
     if($post&&$action==='login'){

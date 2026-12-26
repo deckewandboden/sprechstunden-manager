@@ -11,7 +11,7 @@ final class PortalImages {
     public static function uploadLimit():int{return max(0,min(self::MAX_UPLOAD,self::iniBytes('upload_max_filesize'),self::iniBytes('post_max_size')===PHP_INT_MAX?PHP_INT_MAX:self::iniBytes('post_max_size')-65536));}
 
     public static function permitted(PortalStore $s,string $kind,int $owner):void {
-        if($kind==='organization_logo'){$s->requireRole('administrator');if($owner!==$s->org)throw new PortalDenied('Unbekannte Organisation.');}
+        if(in_array($kind,['organization_logo','organization_logo_dark'],true)){$s->requireRole('administrator');if($owner!==$s->org)throw new PortalDenied('Unbekannte Organisation.');}
         elseif(in_array($kind,['public_avatar','internal_avatar'],true)){
             if(!$s->actor()||!empty($s->user['mfa_setup_required'])||(!$s->role('administrator')&&$s->actor()!==$owner))throw new PortalDenied('Nur eigene Bilder oder Administration.');
             if(!($u=$s->one('SELECT id FROM users WHERE organization_id=? AND id=?'.($s->role('administrator')?'':' AND active=1'),[$s->org,$owner])))throw new PortalDenied('Benutzer nicht verfügbar.');
@@ -123,7 +123,7 @@ final class PortalImages {
     }
     public static function exists(PortalStore $s,string $kind,int $owner):bool {return (bool)$s->one('SELECT owner_id FROM portal_image_files WHERE organization_id=? AND kind=? AND owner_id=?',[$s->org,$kind,$owner]);}
     public static function read(PortalStore $s,string $kind,int $owner):?array {
-        if($kind==='organization_logo'){if($owner!==$s->org)throw new PortalDenied('Bild nicht verfügbar.');}
+        if(in_array($kind,['organization_logo','organization_logo_dark'],true)){if($owner!==$s->org)throw new PortalDenied('Bild nicht verfügbar.');}
         elseif($kind==='public_avatar'){
             if($s->role('administrator')||$s->actor()===$owner)self::permitted($s,$kind,$owner);
             else{
@@ -144,9 +144,10 @@ final class PortalImages {
     public static function form(PortalStore $s,string $kind,int $owner,string $label,string $return=''):string {
         self::permitted($s,$kind,$owner);
         $exists=self::exists($s,$kind,$owner);$h='<div class="image-control dn-upload-card" data-image-kind="'.PortalView::e($kind).'" data-image-upload-limit="'.self::uploadLimit().'"><h3>'.PortalView::e($label).'</h3>';
-        $detail=match($kind){'internal_avatar'=>'Nur im Portal und in der Benutzerverwaltung.','public_avatar'=>'Für die Landingpage. Freigestelltes PNG oder WebP empfohlen.',default=>'Original-Logo der Organisation.'};
-        $h.='<p class="muted">'.PortalView::e($detail).'</p><div class="image-preview-stage dn-editor-image'.($kind==='organization_logo'?' logo-stage':'').'">';
-        $h.=$exists?'<img class="preview-image" alt="'.PortalView::e($label).'" src="?image='.PortalView::e($kind).'&amp;owner='.$owner.'">':'<span class="muted">Kein Bild hinterlegt</span>';
+        $detail=match($kind){'internal_avatar'=>'Nur im Portal und in der Benutzerverwaltung.','public_avatar'=>'Für die Landingpage. Freigestelltes PNG oder WebP empfohlen.','organization_logo_dark'=>'Logo für die dunkle Darstellung. Ohne eigenes Bild wird das Standardlogo verwendet.',default=>'Original-Logo der Organisation.'};
+        $h.='<p class="muted">'.PortalView::e($detail).'</p><div class="image-preview-stage dn-editor-image'.(in_array($kind,['organization_logo','organization_logo_dark'],true)?' logo-stage':'').'">';
+        $previewKind=$exists?$kind:($kind==='organization_logo_dark'&&self::exists($s,'organization_logo',$owner)?'organization_logo':'');
+        $h.=$previewKind!==''?'<img class="preview-image" alt="'.PortalView::e($label).'" src="?image='.PortalView::e($previewKind).'&amp;owner='.$owner.'">':'<span class="muted">Kein Bild hinterlegt</span>';
         $h.='<canvas class="local-image-preview" width="1" height="1" hidden aria-label="Vorschau der ausgewählten Bilddatei"></canvas></div>';
         $hidden=['kind'=>$kind,'owner'=>$owner,'return_page'=>$return];
         if(extension_loaded('gd')){

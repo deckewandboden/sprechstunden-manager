@@ -432,3 +432,31 @@ html[data-portal-palette] .app-shell .workspace fieldset.organization-hours-grid
  }
  html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form input[type=time]{height:44px;min-height:44px}
 }
+
+/* Brand assets use one company editor and the same two-column upload card
+ * component as the approved original. Both variants are independent files. */
+html[data-portal-palette] .app-shell .workspace .organization-logo-grid{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:20px;min-width:0;scroll-margin-top:88px;
+}
+html[data-portal-palette] .app-shell .workspace .organization-logo-grid .dn-upload-card{min-width:0;margin:0}
+html[data-portal-palette] .app-shell .workspace .organization-logo-grid .logo-stage{height:110px;min-height:110px;background:var(--ref-nav,#0b1f38)}
+html[data-portal-palette] .app-shell .workspace .organization-logo-grid .logo-stage :is(img,canvas){max-height:100%;max-width:100%;object-fit:contain}
+html[data-portal-palette] .sidebar .brand-logo-dark{display:none!important}
+html[data-portal-palette][data-theme=dark] .sidebar .brand-logo-dark{display:block!important}
+html[data-portal-palette][data-theme=dark] .sidebar .brand-logo-standard{display:none!important}
+@media(prefers-color-scheme:dark){
+ html[data-portal-palette][data-theme=system] .sidebar .brand-logo-dark{display:block!important}
+ html[data-portal-palette][data-theme=system] .sidebar .brand-logo-standard{display:none!important}
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .organization-logo-grid{grid-template-columns:minmax(0,1fr);padding:12px}
+}
+/* Remaining shared measurements from R08.74bs. Keep numeric duration input
+ * (arbitrary valid values), but use the source's row geometry. */
+html[data-portal-palette] .app-shell .workspace .topic-editor-dialog .session-plan-body>.form label>input[name=name]{height:44px;min-height:44px}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control input.r52-date-display{height:100%!important;min-height:0!important}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control button.r52-date-toggle{border-radius:0}
+html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-availability button{border-radius:8px}
+@media(min-width:651px){
+ html[data-portal-palette] .workspace .booking-plan-dialog .booking-availability{margin-top:-14px}
+}

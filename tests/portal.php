@@ -177,6 +177,15 @@ check($rolled!==''&&!is_file(dirname(__DIR__).'/private/'.$rolled)&&is_file($sto
 check($s->one('SELECT file_path FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?',[$org,$org,'organization_logo'])['file_path']===$stored['file_path'],'rollback preserves original stored path');
 check($imgService::read($p,'organization_logo',$org)['mime']==='image/png','logo stored and public');
 rejects(fn()=>$imgService::save($a,'organization_logo',$org,$bytes),'advisor cannot change organization logo');
+$logoBefore=$imgService::read($p,'organization_logo',$org)['bytes'];
+$img=imagecreatetruecolor(5,9);imagefill($img,0,0,imagecolorallocate($img,240,240,240));ob_start();imagepng($img);$darkBytes=ob_get_clean();imagedestroy($img);
+$imgService::save($s,'organization_logo_dark',$org,$darkBytes);
+check($imgService::read($p,'organization_logo_dark',$org)['bytes']!==$logoBefore,'dark logo has independent public file');
+check($imgService::read($p,'organization_logo',$org)['bytes']===$logoBefore,'dark logo upload preserves original logo');
+rejects(fn()=>$imgService::save($a,'organization_logo_dark',$org,$darkBytes),'advisor cannot change organization dark logo');
+$imgService::remove($s,'organization_logo_dark',$org);
+check(!$imgService::exists($s,'organization_logo_dark',$org)&&$imgService::read($p,'organization_logo',$org)['bytes']===$logoBefore,'removing dark logo preserves standard fallback');
+
 $imgService::save($a,'internal_avatar',$advisor,$bytes);
 check($imgService::exists($a,'internal_avatar',$advisor),'internal avatar persisted');
 rejects(fn()=>$imgService::read($p,'internal_avatar',$advisor),'internal avatar anonymous access denied');

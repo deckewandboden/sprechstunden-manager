@@ -55,12 +55,12 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
-    ck(count(Migrator::pending($db))===19,'migration gate detects all nineteen pending migrations');
+    ck(count(Migrator::pending($db))===20,'migration gate detects all twenty pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db),'all 38 migrations valid and applied');
+ck(!Migrator::pending($db),'all 39 migrations valid and applied');
 ck((int)$db->query('SELECT COUNT(*) FROM consultation_type_defaults')->fetchColumn()===0,'new type defaults do not infer standards from existing scheduled records');
 ck((int)$db->query('SELECT COUNT(*) FROM absence_details')->fetchColumn()===0,'new absence metadata does not modify existing calendar blocks');
 ck((int)$db->query('SELECT COUNT(*) FROM topic_defaults')->fetchColumn()===0,'new topic defaults do not assign existing advisors or reminders');
@@ -73,6 +73,12 @@ $profile=$s->one('SELECT public_company,public_website,public_contact_visible FR
 ck(hash_file('sha256',$root.'/private/config.json')===$e['config'],'private DB/Graph configuration byte identical');
 ck(hash_file('sha256',$root.'/private/mfa.key')===$e['mfa'],'MFA key byte identical');
 ck(hash('sha256',PortalImages::read($s,'organization_logo',$org)['bytes'])===$e['logo'],'stored logo byte identical');
+$oldLogo=PortalImages::read($s,'organization_logo',$org)['bytes'];
+PortalImages::save($s,'organization_logo_dark',$org,$oldLogo);
+ck(PortalImages::exists($s,'organization_logo_dark',$org),'upgraded database accepts independent dark logo');
+PortalImages::remove($s,'organization_logo_dark',$org);
+ck(hash('sha256',PortalImages::read($s,'organization_logo',$org)['bytes'])===$e['logo'],'dark logo cleanup leaves existing standard logo intact');
+
 $page=$s->landingRecord($e['page']);$doc=$e['doc'];unset($doc['open']);
 ck(json_decode($page['published_json'],true)===$doc&&json_decode($page['draft_json'],true)===$doc,'published and draft landing content, ID and URL preserved');
 ck(json_decode($s->landingRecord($e['draft'])['draft_json'],true)['title']==='Independent draft','unassigned draft retained');
