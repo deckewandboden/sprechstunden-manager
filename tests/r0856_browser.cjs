@@ -164,6 +164,14 @@ for(const scheme of ['light','dark']){
 await page.setViewportSize({width:1920,height:1080});
 await page.emulateMedia({colorScheme:'light'});
 async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);failures.push(name+' '+e.stack+' URL: '+page.url());await page.screenshot({path:'/tmp/sm-r0856-browser/failure-'+slug+'.png',fullPage:true}).catch(()=>{});await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText().catch(()=>''));}}
+await check('Approved topbar activity shortcut opens the actual admin log',async()=>{
+ await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=dashboard');
+ const shortcut=page.locator('.topbar-audit-link');assert(await shortcut.isVisible());
+ const box=await shortcut.boundingBox();assert(Math.abs(box.width-32)<=1&&Math.abs(box.height-32)<=1);
+ await shortcut.click();await page.waitForURL(/page=audit/);assert(await page.getByRole('heading',{name:'Änderungsprotokoll',exact:true}).first().isVisible());
+ await page.setViewportSize({width:390,height:844});assert(!(await shortcut.isVisible()));
+ await page.setViewportSize({width:1920,height:1080});
+});
 await check('One organization logo workspace, independent dark logo and immutable asset versions',async()=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=organization');
  const cards=page.locator('#firm-logos .dn-upload-card');

@@ -817,3 +817,17 @@ html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields
 html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields>label>.sm-color-trigger{
  height:34px;min-height:34px;padding:4px 8px;border-radius:7px;font-size:13px;font-weight:400;
 }
+
+/* Approved topbar shortcut: administrators open the actual activity log. */
+html[data-portal-palette] .app-shell .workspace .topbar-account-actions{display:flex;align-items:center;justify-content:flex-end;gap:16px;margin-inline-start:auto;flex:0 0 auto;min-width:0;}
+html[data-portal-palette] .app-shell .workspace .topbar-account-actions .user-menu{margin:0;max-width:none;}
+html[data-portal-palette] .app-shell .workspace .topbar .topbar-audit-link{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--ref-line);border-radius:8px;color:var(--ref-muted);background:var(--ref-surface);font-size:16px;line-height:1;text-decoration:none;flex:none;}
+html[data-portal-palette] .app-shell .workspace .topbar .topbar-audit-link:hover,html[data-portal-palette] .app-shell .workspace .topbar .topbar-audit-link:focus-visible{border-color:var(--ref-primary);color:var(--ref-primary);}
+html[data-portal-palette] .app-shell .workspace .topbar .global-search button{height:32px;min-height:32px;padding:0 10px;gap:7px;border-radius:7px;font-size:12px;font-weight:750;line-height:1;}
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .topbar .global-search-icon{width:14px;height:14px;flex:0 0 14px;margin:0 8px 0 4px;border-width:2px;}
+ html[data-portal-palette] .app-shell .workspace .topbar .global-search-icon::after{width:6px;top:10px;left:10px;border-top-width:2px;}
+}
+@media(max-width:850px){html[data-portal-palette] .app-shell .workspace .topbar-account-actions{gap:8px;}
+ html[data-portal-palette] .app-shell .workspace .topbar .global-search button{padding-inline:7px;}}
+@media(max-width:600px){html[data-portal-palette] .app-shell .workspace .topbar .topbar-audit-link{display:none;}}
