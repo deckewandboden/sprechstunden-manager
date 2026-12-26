@@ -329,10 +329,33 @@ function pixelDifference(reference,actual){
  assert.equal(await actual.locator('input[name=days_contacts]').inputValue(),'30');
  await actual.locator('input[name=days_contacts]').fill('0');await actual.locator('form:has(input[name=action][value=privacy_save]) button').first().click();
  const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
+ // Strict independent geometry regression for the shared controls. The
+ // report continues to expose all pixel differences and unmatched screens.
+ // Later mandatory extension fields remain present and are not compared
+ // against nonexistent reference fields. Never count them as pixel matches.
+ const expectedShared={'booking-new':7,'booking-edit':7,'absence-new':5,'absence-edit':5,'topic-new':4,'plan-new':10,'plan-existing':9,'hours-profile-new':30};
+ const sharedGeometry={toleranceCssPixels:1,compared:0,failures:[],cases:[]};
+ for(const [route,n] of Object.entries(expectedShared)){
+   const d=dialogs.find(x=>x.route===route&&x.width===1920);
+   const a=d?.referenceLayout?.fields??[],b=d?.actualLayout?.fields??[];
+   if(a.length!==n||b.length<n){sharedGeometry.failures.push({route,expected:n,reference:a.length,actual:b.length});continue;}
+   let compared=0;
+   for(let i=0;i<n;i++){
+     const source=a[i],target=b[i];
+     const alias=(route.startsWith('plan-')&&source.label==='Beratungsthema (optional)')?'Beratungsthemen (optional)':(route==='plan-existing'&&source.label==='Datum / erster Termin')?'Datum':source.label;
+     const worktimeRow=route==='hours-profile-new'&&i>=2;
+     if(!worktimeRow&&alias!==target.label){sharedGeometry.failures.push({route,i,reference:source.label,actual:target.label});continue;}
+     const differences=Object.fromEntries(['x','y','w','h'].map(k=>[k,Math.abs(source.control[k]-target.control[k])]));
+     if(Object.values(differences).some(v=>!Number.isFinite(v)||v>1))sharedGeometry.failures.push({route,i,field:source.label,differences});
+     compared++;
+   }
+   sharedGeometry.compared+=compared;sharedGeometry.cases.push({route,compared,expected:n});
+ }
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
+ assert.equal(sharedGeometry.failures.length,0,'Shared reference control geometry: '+JSON.stringify(sharedGeometry));
 })().catch(err=>{console.error(err);process.exit(1)});

@@ -373,6 +373,20 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(await details.locator('form:has(input[name=action][value=slot_reschedule])').count(),0);
  assert.equal(await details.locator('.dn-workflow > div').count(),3,'separate Outlook, Teams and reminders cards');
  assert.equal(await details.locator('.dn-detail-grid > div').count(),2);
+ // Nested filter grids react to their actual width, not the viewport.
+ for(const [width,height] of sizes){
+  await page.setViewportSize({width,height});
+  const m=await details.locator('.dn-data-table').evaluate(t=>{
+   const tools=t.querySelector('.dn-data-toolbar'),advanced=t.querySelector('.dn-advanced-toolbar'),f=advanced.querySelector('.dn-toolbar-fields'),r=t.getBoundingClientRect();
+   const dates=[...f.querySelectorAll('.r52-date-display')].map(e=>{const b=e.getBoundingClientRect();return {width:b.width,left:b.left,right:b.right};});
+   return {width:r.width,tracks:getComputedStyle(f).gridTemplateColumns.split(' ').length,dates,contained:dates.every(x=>x.left>=r.left-1&&x.right<=r.right+1),toolbarInset:tools.querySelector('.enterprise-list-search').getBoundingClientRect().left-r.left};
+  });
+  assert.equal(m.tracks,m.width<=440?1:m.width<=1100?2:4,'nested toolbar tracks '+JSON.stringify(m));
+  assert.equal(m.dates.length,2);
+  assert(m.contained&&m.dates.every(d=>d.width>=92),'editable date value in nested toolbar '+JSON.stringify(m));
+  assert(Math.abs(m.toolbarInset-16)<=1,'reference toolbar inset '+JSON.stringify(m));
+ }
+ await page.setViewportSize({width:1920,height:1080});
  assert.equal(await details.locator('.booking-record-footer a').count(),3,'actual recipient-specific previews and close');
  assert.equal(await details.getByRole('button',{name:'Teams-Besprechung öffnen',exact:true}).isDisabled(),true,'no synthetic Teams link');
  const card=await details.locator('.booking-record-footer').boundingBox();
@@ -474,8 +488,12 @@ await check('Landingpage content/design reference tabs and copy control; calenda
  assert(monthFields.length===3&&Math.max(...monthFields)-Math.min(...monthFields)<=3,'month calendar filter alignment');
  await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
  const filter=page.locator('.calendar-week-filter');
- const fields=await filter.locator('select,.r52-date-display,button:has-text("Zeigen")').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().bottom));
- assert(fields.length>=2&&Math.max(...fields)-Math.min(...fields)<=3,'calendar filter baseline');
+ await filter.locator('.r52-date-control .r52-date-display').waitFor();
+ await page.evaluate(()=>document.fonts.ready);
+ const fields=await filter.locator('select,.r52-date-control,button:has-text("Zeigen")').evaluateAll(es=>es.map(e=>({bottom:e.getBoundingClientRect().bottom,height:e.getBoundingClientRect().height})));
+ assert(fields.length===3&&fields.every(f=>Math.abs(f.height-40)<=1)&&Math.max(...fields.map(f=>f.bottom))-Math.min(...fields.map(f=>f.bottom))<=1,'calendar filter baseline '+JSON.stringify(fields));
+ const dateBox=await filter.locator('.r52-date-control').boundingBox(),dateInput=await filter.locator('.r52-date-display').boundingBox();
+ assert(dateInput.x>=dateBox.x&&dateInput.y>=dateBox.y&&dateInput.y+dateInput.height<=dateBox.y+dateBox.height,'date input inside control');
 });
 await check('Personal settings reference layout and persisted choices, separate security profile',async()=>{
  await page.goto(base+'?page=account');

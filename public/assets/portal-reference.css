@@ -1,197 +1,598 @@
-/* R08.55: PHP-Portal uses the component geometry and hierarchy of R08.54.
- * Scoped to the authenticated shell. Corporate/personal colour tokens are retained.
- * Reference source: app-shell, page-heading, panel-header, kpi-grid, dashboard-main,
- * dn-stack, dn-data-table, dn-aligned-toolbar, dn-subnav-tree in design acceptance. */
-html[data-portal-palette] .app-shell{
-  --ref-heading:var(--tp-heading,var(--text));
-  --ref-muted:var(--tp-text-secondary,var(--muted));
-  --ref-line:var(--tp-border,var(--line));
-  --ref-surface:var(--tp-surface-card,var(--panel));
-  --ref-primary:var(--tp-button-primary-bg,var(--primary));
-  --ref-primary-text:var(--tp-button-primary-text,var(--primary-ink));
-  --ref-secondary:var(--tp-button-secondary-bg,var(--panel));
-  --ref-secondary-text:var(--tp-button-secondary-text,var(--link));
-  --ref-secondary-border:var(--tp-button-secondary-border,var(--line));
-  display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh;
-  font-family:var(--portal-font,Arial,sans-serif);
+/* R08.61 master component rules. Loaded after the legacy portal styles so
+ * real PHP tables use the original component geometry, not approximations.
+ * Scope to the original component classes; keep active corporate tokens.
+ * Source: R08.61 HTML, .dn-data-toolbar/.dn-aligned-toolbar/.r52-table/.r53-table
+ * Existing explicit netstyle requirement: destructive actions stay red. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .dn-data-table:last-child)>.panel-header{margin:0}
+html[data-portal-palette] .app-shell .workspace .panel>.dn-data-table>.dn-data-toolbar{
+ display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px!important;
+ margin:0!important;padding:12px 16px!important;box-sizing:border-box;
+ border-bottom:1px solid var(--ref-line);background:var(--ref-surface);
 }
-html[data-portal-palette] .app-shell .workspace{min-width:0;max-width:100%;width:100%}
-html[data-portal-palette] .app-shell .sidebar{position:sticky;top:0;width:224px;height:100dvh;padding:0;display:flex;flex-direction:column;overflow:hidden}
-html[data-portal-palette] .app-shell .sidebar .brand{height:80px;min-height:80px;flex-shrink:0;display:flex;align-items:center;padding:18px 23px;text-decoration:none}
-html[data-portal-palette] .app-shell .sidebar .brand-logo{width:100%;max-height:44px;object-fit:contain;object-position:center}
-html[data-portal-palette] .app-shell .sidebar .navigation{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:15px 12px;margin:0}
-html[data-portal-palette] .app-shell .sidebar .nav-item{min-height:40px;height:auto;display:flex;align-items:center;gap:12px;padding:7px 12px;font-weight:400;font-size:calc(var(--portal-base-size,13px) - .5px);border-radius:8px;line-height:1.35;color:var(--sidebar-ink);text-decoration:none}
-html[data-portal-palette] .app-shell .sidebar .nav-item.active{color:var(--tp-nav-active-text,var(--primary-ink));background:var(--tp-nav-active-bg,var(--primary));font-weight:500}
-html[data-portal-palette] .app-shell .nav-icon{display:inline-grid;place-items:center;flex:0 0 18px;font-size:15px}
-html[data-portal-palette] .app-shell .nav-divider{height:1px;background:#ffffff16;margin:10px 8px}
-html[data-portal-palette] .app-shell .dn-nav-parent{display:flex;align-items:center;gap:2px}
-html[data-portal-palette] .app-shell .dn-nav-parent>.nav-item{flex:1;min-width:0}
-html[data-portal-palette] .app-shell .dn-tree-toggle{flex:0 0 29px;min-height:32px;width:29px;height:32px;padding:0;background:transparent;color:inherit;border:0;border-radius:6px;cursor:pointer}
-html[data-portal-palette] .app-shell .dn-tree-toggle:hover{background:#ffffff20}
-html[data-portal-palette] .app-shell .dn-subnav-tree{margin:4px 0 6px 21px;padding-left:9px;border-left:1px solid #ffffff50;display:flex;flex-direction:column;gap:2px}
-html[data-portal-palette] .app-shell .dn-subnav-tree[hidden]{display:none!important}
-html[data-portal-palette] .app-shell .sidebar .dn-subnav-tree>.nav-item{position:relative;font-size:calc(var(--portal-base-size,13px) - 1px);min-height:34px;padding:8px;line-height:1.3}
-html[data-portal-palette] .app-shell .dn-subnav-tree>.nav-item::before{content:"";position:absolute;left:-10px;top:50%;width:9px;border-top:1px solid #ffffff50}
-html[data-portal-palette] .app-shell .dn-subnav-tree>.nav-item .nav-icon{display:none}
-html[data-portal-palette] .app-shell .sidebar-footer{flex-shrink:0;padding:16px 21px 18px;font-size:11px;gap:3px}
-html[data-portal-palette] .app-shell .topbar{height:68px;padding:0 28px;background:var(--ref-surface);border-bottom:1px solid var(--ref-line);gap:14px}
-html[data-portal-palette] .app-shell .global-search{width:min(720px,52vw);height:40px;background:var(--ref-surface);padding:3px 4px 3px 8px;gap:5px;border:1px solid var(--ref-line);border-radius:8px}
-html[data-portal-palette] .app-shell .global-search input{border:0;box-shadow:none;background:transparent;flex:1;width:100%;min-width:0}
-html[data-portal-palette] .app-shell .global-search button{min-height:32px;border-radius:7px;font-size:12px;background:var(--ref-primary);color:var(--ref-primary-text)}
-html[data-portal-palette] .app-shell #main{padding:28px;display:flex;flex-direction:column;gap:20px;min-width:0;max-width:none;min-height:calc(100vh - 68px);width:100%}
-html[data-portal-palette] .app-shell #main>.notice{margin:0}
-html[data-portal-palette] .app-shell .page-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 0 20px;min-width:0}
-html[data-portal-palette] .app-shell .page-heading h1{margin:0;font-size:var(--portal-heading-size,24px);line-height:normal;color:var(--ref-heading);letter-spacing:-.5px}
-html[data-portal-palette] .app-shell .page-heading p{margin:5px 0 0;font-size:var(--portal-base-size,13px);line-height:1.45;color:var(--ref-muted)}
-html[data-portal-palette] .app-shell .panel{min-width:0;max-width:100%;margin:0;padding:0 21px 18px;border:1px solid var(--ref-line);border-radius:11px;background:var(--ref-surface);box-shadow:0 9px 24px #172c450b}
-html[data-portal-palette] .app-shell .panel-header{min-height:70px;display:flex;align-items:center;justify-content:space-between;padding:18px 21px;margin:0 -21px 12px;gap:14px;border-bottom:1px solid var(--ref-line)}
-html[data-portal-palette] .app-shell .panel-header h2{margin:0;color:var(--ref-heading);font-size:15px;font-weight:700;line-height:1.25}
-html[data-portal-palette] .app-shell .panel-header p{margin:4px 0 0;font-size:11px;color:var(--ref-muted)}
-html[data-portal-palette] .app-shell .enterprise-list-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0}
-html[data-portal-palette] .app-shell .panel:has(>.dn-data-table:last-child){padding-bottom:0}
-html[data-portal-palette] .app-shell .panel>.dn-data-table{margin-inline:-21px;width:calc(100% + 42px);max-width:calc(100% + 42px)}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-tools{margin:0;padding:0 16px 12px;width:100%;max-width:100%}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll{margin:0;width:100%;max-width:100%;border:0;border-radius:0 0 10px 10px}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll table{border:0;border-collapse:collapse;min-width:0}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll th{height:auto;padding:13px 16px;font-size:10px;line-height:1.3;background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));border-top:0;border-bottom:1px solid var(--ref-line);vertical-align:middle}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll td{padding:15px 16px;font-size:12px;vertical-align:middle;line-height:1.4;border-bottom:1px solid var(--ref-line)}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll tr:last-child td{border-bottom:0}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll .sort{font-size:inherit;line-height:1.35;white-space:nowrap;display:inline-flex;align-items:center;justify-content:flex-start;gap:5px;padding:0;background:transparent;color:var(--ref-heading);border:0}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll th .sort span{color:var(--ref-muted);opacity:.75}
-html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-scroll .status-cell{min-width:max-content;white-space:nowrap;text-align:left}
-html[data-portal-palette] .app-shell .badge{border:0;border-radius:999px;padding:5px 9px;white-space:nowrap;font-size:10px;font-weight:600;line-height:1.2;background:color-mix(in srgb,var(--background) 78%,var(--ref-line));color:var(--ref-muted)}
-html[data-portal-palette] .app-shell :is(.table-reset,.table-filter-advanced>.table-apply,.enterprise-list-heading-actions .button:not(.primary-action),.secondary-button,.panel-actions a.button:not(.primary-action),.form .cancel){background:var(--ref-secondary);color:var(--ref-secondary-text);border:1px solid var(--ref-secondary-border);font-weight:600}
-html[data-portal-palette] .app-shell :is(.primary-action,.table-filter-row:not(.table-filter-advanced)>.table-apply,.form .save){background:var(--ref-primary);color:var(--ref-primary-text);border:1px solid var(--ref-primary);font-weight:600}
-html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions :is(a.button,button):not(dialog *){font-size:12px;min-height:32px;height:32px;padding:0 13px;border-radius:7px;min-width:0;border-color:var(--ref-secondary-border);background:var(--ref-secondary);color:var(--ref-secondary-text)}
-html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions button.danger:not(dialog *){min-width:82px;color:#b42318;border-color:#e4a6a0;background:var(--ref-surface)}
-html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions button.danger:hover:not(dialog *){color:#fff;background:#b42318;border-color:#b42318}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools{container-type:inline-size}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row{grid-template-columns:minmax(0,1fr) 112px 112px;gap:8px;align-items:center;margin:0 0 8px}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row:last-child{margin-bottom:0}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;min-width:0}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row .table-filter-fields>*{grid-column:auto;min-width:0;display:flex;align-items:center;gap:6px;margin:0;flex-direction:row;height:40px;font-weight:400}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .q0 .table-filter-fields>*:first-child{grid-column:span 4}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .q1 .table-filter-fields>*{grid-column:span 2}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .q2 .table-filter-fields>*:first-child{grid-column:span 2}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-advanced:not(.table-filter-dates) .table-filter-fields>*{grid-column:span 2}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-fields :is(input:not([type=hidden]),select){width:100%;height:40px;min-height:40px;max-width:none;min-width:0;margin:0;font-size:13px;font-weight:400;border-radius:7px}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .dn-date-filter{border:1px solid var(--ref-line);border-radius:7px;padding:0 7px;background:var(--ref-surface)}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .dn-date-filter>span{font-size:11px;color:var(--ref-muted);white-space:nowrap}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .dn-date-filter .r52-date-display{border:0;box-shadow:none;background:transparent;height:36px;min-height:36px;padding:0 26px 0 0!important;font-size:12px}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .r52-date-control{flex:1;min-width:0}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .dn-date-filter .r52-date-toggle{right:0;width:24px;padding:2px}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row>button{height:36px;min-height:36px;border-radius:7px;font-size:12px;align-self:center}
-html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-counter{font-size:11px;line-height:1.3;align-self:center;white-space:normal;color:var(--ref-muted)}
-/* Exact reference KPI and dashboard layout. Four cards; actual values only. */
-html[data-portal-palette] .app-shell .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;align-items:stretch;margin:0;min-width:0}
-html[data-portal-palette] .app-shell .dashboard-kpi-link{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:start;gap:12px;min-height:118px;height:100%;padding:21px;border:1px solid var(--ref-line);border-radius:11px;background:var(--ref-surface);color:var(--ref-heading);text-decoration:none;box-shadow:0 9px 24px #172c450b}
-html[data-portal-palette] .app-shell a.dashboard-kpi-link:hover{border-color:var(--ref-primary);box-shadow:0 7px 20px #1769d214}
-html[data-portal-palette] .app-shell .kpi-icon{width:42px;height:46px;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--primary) 10%,var(--ref-surface));color:var(--primary);font-size:22px}
-html[data-portal-palette] .app-shell .dashboard-kpi-link>div:last-child{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;gap:5px;min-width:0}
-html[data-portal-palette] .app-shell .kpi-label{font-size:12px;font-weight:600;color:var(--ref-muted)}
-html[data-portal-palette] .app-shell .dashboard-kpi-link strong{font-size:clamp(19px,1.45vw,27px);line-height:1.1;margin:0;color:var(--ref-heading)}
-html[data-portal-palette] .app-shell .dashboard-kpi-link small{font-size:11px;line-height:1.4;color:var(--ref-muted)}
-html[data-portal-palette] .app-shell .dashboard-main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start;min-width:0}
-html[data-portal-palette] .app-shell .dashboard-main .dn-stack{display:flex;flex-direction:column;gap:20px;min-width:0}
-html[data-portal-palette] .app-shell .dashboard-side{gap:20px}
-html[data-portal-palette] .app-shell .dn-pad{padding:6px 0 0;min-width:0}
-html[data-portal-palette] .app-shell .dn-muted{color:var(--ref-muted);font-size:13px;line-height:1.4}
-html[data-portal-palette] .app-shell .current-session h2{font-size:22px;margin:8px 0 10px}
-html[data-portal-palette] .app-shell .current-session p{font-size:13px;margin:0 0 12px;color:var(--ref-muted);line-height:1.4}
-html[data-portal-palette] .app-shell .current-session .badge{margin-bottom:10px}
-html[data-portal-palette] .app-shell .dn-system p{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0 13px;color:var(--ref-muted);font-size:13px}
-html[data-portal-palette] .app-shell .dn-system-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-html[data-portal-palette] .app-shell .workspace .theme-studio{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start;gap:18px}
-html[data-portal-palette] .app-shell .workspace .theme-preview-panel{padding:10px;min-width:0}
-html[data-portal-palette] .app-shell .workspace .theme-editor details>summary{padding:10px 12px;min-height:39px;box-sizing:border-box}
-html[data-portal-palette] .app-shell .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-@container(max-width:850px){
- html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
- html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row .table-filter-fields>*{grid-column:auto}
- html[data-portal-palette] .app-shell .workspace .r55-table-tools .q0 .table-filter-fields>*:first-child,html[data-portal-palette] .app-shell .workspace .r55-table-tools .q2 .table-filter-fields>*:first-child{grid-column:span 2}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolbar{
+ width:100%!important;padding:0!important;margin:0!important;box-sizing:border-box;
+ gap:8px!important;align-items:end!important;
 }
-@container(max-width:620px){
- html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row{grid-template-columns:repeat(2,minmax(0,1fr))}
- html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-fields{grid-column:1/-1}
- html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row>.table-apply{grid-column:1}
- html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row>:is(.table-reset,.table-counter){grid-column:2}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-toolbar-fields{gap:8px!important;align-items:end!important;min-width:0}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolbar>button{height:40px!important;min-height:40px!important;align-self:end}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .enterprise-list-search::before,
+html[data-portal-palette] .app-shell .workspace .dn-data-table .enterprise-list-search::after{content:none!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .enterprise-list-search>span{left:13px;top:50%;transform:translateY(-50%);color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td).dn-status-col{text-align:right!important;white-space:nowrap!important;width:1%;min-width:105px}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-person-col{min-width:112px}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td).dn-action-col{width:1%!important;white-space:nowrap!important;text-align:right!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-row-action-wrap{align-items:center!important;gap:6px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-row-action-wrap :is(button,a):not(dialog *){flex-shrink:0;white-space:nowrap;box-sizing:border-box;min-height:32px!important}
+
+/* Planning dialog: location occupies one column, meeting mode spans the row
+ * as in R08.61; extensions remain in the subsequent structured grid. */
+html[data-portal-palette] .app-shell #session-plan-dialog .plan-group .theme-field-grid>label:has(select[name=open_meeting_mode]),
+html[data-portal-palette] .app-shell #session-plan-dialog .plan-group .theme-field-grid>label:has(input[name=open_link]){grid-column:1/-1}
+
+/* Original R08.61 personal-profile composition: portrait at the left,
+ * identity form on the right, one column on narrow screens. Independent
+ * upload and identity forms retain their own POST actions. */
+html[data-portal-palette] .app-shell .workspace .master-profile-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start;min-width:0}
+html[data-portal-palette] .app-shell .workspace .master-profile-identity{min-width:0;display:grid;align-content:start;gap:12px}
+html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form>label{grid-column:1/-1}
+@media(max-width:850px){html[data-portal-palette] .app-shell .workspace .master-profile-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Original theme editor: actions are neutral outline actions; resetting a
+ * draft still requires the separate confirmation dialog. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.dn-theme-layout)>.theme-designer-bar{padding-top:18px}
+html[data-portal-palette] .app-shell .workspace .dn-element-section{display:grid;gap:6px;min-width:0}
+html[data-portal-palette] .app-shell .workspace .dn-element-section h3{margin:0 0 3px!important;font-size:12px!important;font-weight:650;color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .workspace .dn-element-accordion summary{min-height:39px!important;padding:10px 12px!important}
+html[data-portal-palette] .app-shell .workspace .dn-element-accordion{margin-bottom:7px!important}
+
+/* Checkbox rows must not inherit the fluid text field width or column layout.
+ * The old theme-field-grid selectors stretched checkbox controls to 100%. */
+html[data-portal-palette] .app-shell .workspace :is(.theme-field-grid,.form)>label.check{
+ display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;
 }
-@container(max-width:380px){
- html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row .table-filter-fields>*{grid-column:1/-1!important}
+html[data-portal-palette] .app-shell .workspace :is(.theme-field-grid,.form)>label.check>input[type=checkbox]{
+ width:18px;min-width:18px;max-width:18px;height:18px;min-height:18px;max-height:18px;flex:0 0 18px;margin:0;
 }
-@media(min-width:851px) and (max-width:1280px){
- html[data-portal-palette] .app-shell .dashboard-main{grid-template-columns:minmax(0,1fr)}
- html[data-portal-palette] .app-shell .dashboard-side{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
- html[data-portal-palette] .app-shell .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-portal-palette] .app-shell .workspace .profile-section input[readonly]{font-weight:400}
+
+/* Original R08.61 image upload card and fixed-size preview, with real
+ * independent multipart forms instead of the demo's temporary image store. */
+html[data-portal-palette] .app-shell .workspace .dn-upload-card{
+ border:1px solid var(--ref-line);padding:14px;border-radius:9px;min-width:0;display:flex;flex-direction:column;gap:12px;
 }
-@media(max-width:1150px){
- html[data-portal-palette] .app-shell .workspace .theme-studio{grid-template-columns:minmax(0,1fr)}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card>h3,
+html[data-portal-palette] .app-shell .workspace .dn-upload-card>p{margin:0}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card>h3{font-size:13px;font-weight:650}
+html[data-portal-palette] .app-shell .workspace .dn-editor-image:not(.logo-stage){
+ display:grid;place-items:center;overflow:hidden;height:150px;min-height:150px;padding:0;border:0;border-radius:8px;background:var(--background);
+}
+html[data-portal-palette] .app-shell .workspace .dn-editor-image :is(img,canvas){max-width:100%;max-height:150px;object-fit:contain}
+html[data-portal-palette] .app-shell .workspace .dn-editor-image>[hidden],
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .image-upload-status[hidden]{display:none!important}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card.is-dragover{outline:2px solid var(--primary);outline-offset:-2px}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card>.image-upload-form{margin:0;gap:12px}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .image-upload-status{margin:0;overflow-wrap:anywhere}
+
+/* R08.74as independent same-data measurements (1920/390 px).
+ * Restore the master button sizing and the original table's auto-layout;
+ * the old mobile max-content rule prevented normal column wrapping. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-toolbar-fields>select{
+ display:block;padding:9px 36px 9px 12px!important;border-radius:8px;box-sizing:border-box;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolbar>button{
+ display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1.15;
+ font-size:11px!important;font-weight:600;padding:0 14px!important;border-radius:8px;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolbar:not(.dn-advanced-toolbar)>button.table-apply{border:0}
+html[data-portal-palette] .app-shell .workspace .dn-data-table :is(.table-reset,.dn-advanced-toolbar>button,.dn-row-action-wrap a.button,.dn-row-action-wrap button:not(.danger)):not(dialog *){
+ border-color:color-mix(in srgb,var(--ref-secondary-text) 42%,var(--ref-secondary));
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-advanced-toolbar>.dn-toolbar-fields{padding-bottom:2px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-table-count{
+ justify-self:end;align-self:end;width:max-content;max-width:100%;height:40px;padding:4px;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .table-sort span{
+ color:color-mix(in srgb,var(--ref-muted) 65%,var(--ref-surface));font-size:13px;font-weight:600;line-height:1.3;opacity:1;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td{background:var(--ref-surface)}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table tr[data-empty]>td{padding:14px 16px}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(a.button,button):not(dialog *){
+ display:flex;justify-content:center;align-items:center;font-size:12px;line-height:1;padding:7px 14px;border-radius:8px;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap button.danger:not(dialog *){min-width:82px!important}
+@container(max-width:440px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields{grid-template-columns:minmax(0,1fr)!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields>*{grid-column:1/-1!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-table-count{width:100%}
 }
 @media(max-width:850px){
- html[data-portal-palette] .app-shell{display:block}
- html[data-portal-palette] .app-shell .sidebar{display:none;position:fixed;top:76px;height:calc(100dvh - 76px);width:min(85vw,300px);z-index:11}
- html[data-portal-palette] .app-shell .sidebar.open{display:flex}
- html[data-portal-palette] .app-shell .workspace #main{padding:12px;gap:16px;min-height:calc(100vh - 76px)}
- html[data-portal-palette] .app-shell .topbar{height:76px;padding:0 18px;gap:6px}
- html[data-portal-palette] .app-shell .global-search{width:auto;flex:1}
- html[data-portal-palette] .app-shell .dashboard-main{grid-template-columns:minmax(0,1fr)}
- html[data-portal-palette] .app-shell .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
- html[data-portal-palette] .app-shell .panel-header{flex-wrap:wrap;align-items:flex-start}
- html[data-portal-palette] .app-shell .dashboard-kpi-link{padding:14px}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .table-scroll>.workorder-table{
+  width:100%!important;min-width:0!important;table-layout:auto!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td){min-width:0!important;max-width:none!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td{padding:15px 17px 15px 16px!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table tr[data-empty]>td{padding:14px 16px!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolbar>button{border-radius:9px;line-height:1}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(a.button,button):not(dialog *){padding:0 16px;border-radius:9px}
 }
-@media(max-width:460px){
- html[data-portal-palette] .app-shell .kpi-grid{grid-template-columns:minmax(0,1fr)}
- html[data-portal-palette] .app-shell .panel{padding-inline:13px}
- html[data-portal-palette] .app-shell .panel-header{padding-inline:13px;margin-inline:-13px}
- html[data-portal-palette] .app-shell .panel>.dn-data-table{margin-inline:-13px;width:calc(100% + 26px);max-width:calc(100% + 26px)}
- html[data-portal-palette] .app-shell .panel>.dn-data-table>.table-tools{padding-inline:9px}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table tbody tr:is(:hover,:focus-within)>td{
+ background:color-mix(in srgb,var(--ref-primary) 5%,var(--ref-surface));
 }
-html[data-portal-palette] .app-shell .page-heading-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0}
-html[data-portal-palette] .app-shell .page-heading-actions :is(a,button){min-height:36px;border-radius:8px;padding:7px 12px;line-height:1.2;white-space:nowrap}
-@media(max-width:620px){html[data-portal-palette] .app-shell .page-heading{flex-direction:column;align-items:stretch}html[data-portal-palette] .app-shell .page-heading-actions{justify-content:flex-start}}
-/* Reference semantic status colours; monochrome mode deliberately stays monochrome. */
-html[data-portal-palette] .app-shell .badge:is([data-status="open"],[data-status="offen"],[data-status="link fehlt"],[data-status="pending"],[data-status="in_progress"]){background:#fff4d8;color:#8a5908}
-html[data-portal-palette] .app-shell .badge:is([data-status="aktiv"],[data-status="active"],[data-status="bestätigt"],[data-status="veröffentlicht"],[data-status="booked"]){background:#dff3e8;color:#126942}
-html[data-portal-palette] .app-shell .badge:is([data-status="cancelled"],[data-status="failed"],[data-status="gastgeber inaktiv"],[data-status="belegt"]){background:#fce5e7;color:#9e203c}
-html[data-personal-colors="monochrome"] .app-shell .workspace .badge{background:var(--panel);color:var(--text);border:1px solid var(--line)}
 
-/* Table-only panels use the original edge-to-edge master structure. Mixed
-   content panels retain their interior padding for descriptive text and forms. */
-html[data-portal-palette] .app-shell .panel:has(>.panel-header + .dn-data-table:last-child){
+/* Basic record dialogs use the original 660px dialog shell, rather than the
+ * 840px planning shell. Planning and booking keep their wider master layout. */
+html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog){
+ width:min(660px,calc(100vw - 32px));max-width:90vw;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{padding-inline:21px}
+}
+
+/* R08.61 record editor: the reference uses an unpadded panel and a padded
+ * body (.dn-pad), not a padded panel with a negatively offset heading.
+ * Retain direct form children for the PHP POST and existing event handlers. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:has(>fieldset.r52-section):last-child){
  padding:0;line-height:normal;
 }
-html[data-portal-palette] .app-shell .panel:has(>.panel-header + .dn-data-table:last-child)>.panel-header{
- margin:0 0 12px;
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:has(>fieldset.r52-section):last-child)>.panel-header{
+ margin:0;
 }
-html[data-portal-palette] .app-shell .panel:has(>.panel-header + .dn-data-table:last-child)>.dn-data-table{
- margin-inline:0;width:100%;max-width:100%;
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){
+ box-sizing:border-box;grid-template-columns:minmax(0,1fr);gap:16px;margin:0;padding:18px 21px;
 }
-html[data-portal-palette] .app-shell :is(.sidebar,.topbar){line-height:normal}
+html[data-portal-palette] .app-shell .workspace .form:has(>fieldset.r52-section)>.actions{
+ border-top:1px solid var(--ref-line);padding-top:16px;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace :is(.r52-section,.profile-section) .theme-field-grid>label:not(.check){
+ font-weight:600;line-height:1.3;
+}
+/* Text values must not inherit the bold label font. The master has plain
+ * 400-weight values, 8px corner radii and 12px horizontal input padding.
+ * Exclude native checkbox/radio, file, color, range and date-picker widgets. */
+html[data-portal-palette] .app-shell .workspace :is(.form,.theme-field-grid,.structured-form-grid) label>:is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=submit],[type=button],.r52-date-display),select,textarea){
+ font-weight:400;line-height:normal;border-radius:8px;box-sizing:border-box;
+}
+html[data-portal-palette] .app-shell .workspace :is(.r52-section,.profile-section) .theme-field-grid>label>:is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=submit],[type=button],.r52-date-display),select){
+ height:40px;min-height:40px;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace :is(.form,.theme-field-grid,.structured-form-grid) label>input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=submit],[type=button],.r52-date-display){
+ padding-inline:12px;padding-block:0;
+}
+html[data-portal-palette] .app-shell .workspace :is(.form,.theme-field-grid,.structured-form-grid) label>select{
+ padding:9px 36px 9px 12px;
+}
+html[data-portal-palette] .app-shell .workspace .dn-element-fields :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range]),select){height:34px!important;min-height:34px!important}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){padding:12px}
+}
+@media(max-width:720px){
+ html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid{grid-template-columns:minmax(0,1fr)}
+}
 
-/* Report detail summary matches the approved R08.61 .r60-info grid. */
-html[data-portal-palette] .app-shell .report-detail-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px}
-html[data-portal-palette] .app-shell .report-detail-info>div{display:grid;gap:6px;align-content:start;min-width:0;overflow-wrap:anywhere}
-html[data-portal-palette] .app-shell .report-detail-info small{color:var(--ref-muted)}
+/* R08.74aw same-data comparison: all four fixture table heights now
+ * match at 390px. Desktop bounding boxes also match (the remaining 1px
+ * screenshot-size difference is rounding at unequal page origins).
+ * Remove obsolete pre-master select padding and status width constraints. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .r55-table-tools .dn-toolbar-fields>select{
+ display:block!important;padding:9px 36px 9px 12px!important;gap:normal;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td).dn-status-col{
+ min-width:0!important;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table th.dn-status-col{width:auto!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-status-col{width:1%!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-action-col>.dn-row-action-wrap{
+ display:flex;justify-content:flex-end;width:max-content;max-width:100%;margin-inline-start:auto;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .r55-table-tools .dn-aligned-toolbar>button.secondary-button{
+ border-color:color-mix(in srgb,var(--ref-secondary-text) 42%,var(--ref-secondary))!important;
+}
 
-/* Reference palette strips stay visible in the newer table-first profile workflow. */
-.profile-list-name{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:100%}
-.profile-list-swatches{display:inline-grid;flex:0 1 124px;width:124px;max-width:100%;height:18px;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--ref-line);border-radius:5px;overflow:hidden}
-.profile-list-swatches i{display:block;min-width:0}
-html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
-html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-swatches{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;height:30px;border:1px solid var(--ref-line);border-radius:5px;overflow:hidden}
-html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-preset-swatches i{border:0;border-radius:0}
+/* Original weekday editor has a flat grid rather than a second enclosing
+ * frame. The inactive rows and inherited organization mode are visibly
+ * disabled, and only enabled inputs can be edited. */
+html[data-portal-palette] .app-shell .workspace .form>fieldset.organization-hours-grid{
+ border:0!important;padding:0!important;margin:0!important;min-width:0;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-grid>legend{margin-bottom:16px;padding:0;}
+html[data-portal-palette] .app-shell .workspace .organization-hours-grid .organization-hours-row{
+ border-radius:10px;padding:10px;background:color-mix(in srgb,var(--background) 48%,var(--ref-surface));
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-grid .organization-hours-header{
+ padding:0 10px 3px;font-weight:700;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-grid .organization-hours-row.is-disabled{
+ opacity:.48;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-grid .organization-hours-row input:not([type=checkbox]){
+ font-weight:400;padding-inline:12px;border-radius:8px;
+}
 
-/* R08.61 original data-table component search field, adapted only to portal colour tokens. */
-html[data-portal-palette] .app-shell .workspace .dn-data-table{min-width:0}
-html[data-portal-palette] .app-shell .workspace .dn-data-toolbar .enterprise-list-search{position:relative;min-width:0;max-width:none;height:40px}
-html[data-portal-palette] .app-shell .workspace .dn-data-toolbar .enterprise-list-search>span{position:absolute;top:50%;left:13px;transform:translateY(-50%);color:var(--ref-muted);pointer-events:none}
-html[data-portal-palette] .app-shell .workspace .dn-data-toolbar .enterprise-list-search input{box-sizing:border-box;width:100%;height:40px;min-height:40px;padding-left:37px!important}
-html[data-portal-palette] .app-shell .workspace .dn-data-toolbar .dn-table-count{align-self:end;min-height:40px;display:flex;align-items:center;justify-content:flex-end}
+/* Original R08.61 .dn-palettes/.dn-palette/.dn-swatches geometry. The
+ * saved-profile list stays separate, and the presets remain named,
+ * user-editable records rather than hardcoded preview-only buttons. */
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palettes{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px;
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palette{
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px;
+ min-height:0!important;height:auto;padding:12px;border:1px solid var(--ref-line);border-radius:8px;
+ font-size:var(--portal-base-size,13px);line-height:normal;text-align:left;
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-swatches{
+ display:flex;height:30px;flex-shrink:0;overflow:hidden;border:1px solid var(--ref-line);border-radius:5px;gap:0;
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-swatches i{flex:1}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palette[aria-pressed=true]{
+ outline:2px solid var(--ref-primary);outline-offset:1px;box-shadow:none;
+}
 
-/* Original two-column record section; independent of the dialog-only style. */
-html[data-portal-palette] .app-shell .workspace .form>.r52-section{min-width:0;width:100%;padding:16px;border-radius:8px;margin:0}
-html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
-html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid>label:has(textarea){grid-column:1/-1}
-html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid>label>:is(input,select,textarea){width:100%;min-width:0;max-width:none;box-sizing:border-box}
-html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid textarea{min-height:92px;resize:vertical}
-@media(max-width:620px){html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid{grid-template-columns:minmax(0,1fr)}}
+/* Exact reference worktime grid: a keyboard-accessible inner scroller
+ * preserves the 510px master grid and avoids document overflow on mobile.
+ * Measured original active/inactive row height is 74px at both viewports. */
+html[data-portal-palette] .app-shell .workspace .organization-hours-scroll{
+ width:100%;max-width:100%;min-width:0;overflow-x:auto;padding-bottom:5px;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table{
+ width:100%;min-width:510px;display:grid;gap:8px;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table :is(.organization-hours-header,.organization-hours-row){
+ display:grid!important;grid-template-columns:minmax(125px,1.3fr) repeat(3,minmax(95px,1fr))!important;gap:10px;align-items:center;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row{
+ min-height:73px;box-sizing:border-box;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day{grid-column:auto}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .sr-only{
+ position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;
+}
+
+/* Source R08.61 table alignment: header width auto; status data cells
+ * retain the intrinsic one-percent column rule. Exact master arrow and
+ * count colors derive from current palette text, so contrast modes survive. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td).dn-status-col{
+ text-align:left!important;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .table-sort span{
+ color:color-mix(in srgb,var(--ref-muted) 65%,var(--ref-surface))!important;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-table-count{
+ color:color-mix(in srgb,var(--ref-muted) 89%,var(--ref-surface));
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(a.button,button):not(dialog *){
+ min-width:80px!important;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(button.danger,a.danger):not(dialog *){min-width:82px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap form:has(input[name=action][value$="_toggle"])>button{min-width:112px!important}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-status-col{width:auto!important}
+}
+
+/* Contain the master weekday strip inside the fieldset. The implicit grid
+ * track otherwise inherits the 510px intrinsic size, extending the whole
+ * document at 320/390px even though the scroller is independently usable. */
+html[data-portal-palette] .app-shell .workspace fieldset.organization-hours-grid{
+ grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-scroll{
+ display:block;position:relative;contain:inline-size;box-sizing:border-box;overflow-y:hidden;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row{
+ position:relative;
+}
+
+/* Measured original worktime controls (R08.74bd component artifact):
+ * desktop field height 36px, mobile 44px, native 13px-wide checkboxes,
+ * disabled input opacity .6 within the faded row. Preserve accessible labels. */
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row{
+ line-height:normal;background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day{gap:5px}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day input[type=checkbox]{
+ appearance:auto;-webkit-appearance:auto;display:inline-block;width:13px;min-width:13px;max-width:13px;height:44px;min-height:44px;max-height:44px;flex:0 0 13px;
+ border:initial;border-radius:0;background:initial;box-shadow:none;accent-color:var(--primary);
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day input[type=checkbox]::after{content:none}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){padding-block:0;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row:has(.organization-hours-day input:not(:checked)) input:not([type=checkbox]){opacity:.6}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){height:44px;min-height:44px}
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palette{font-weight:400}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-swatches{display:flex!important;grid-template-columns:none;gap:normal}
+
+/* R08.74bk: original R08.61 booking detail composition. Actual statuses,
+   scoped data and available actions remain server-controlled. */
+html[data-portal-palette] .workspace .booking-record-dialog .dn-booking-detail{min-width:0}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-booking-detail h3{margin:20px 0 10px}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-question-summary{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:16px 21px;background:var(--ref-surface);border:1px solid var(--ref-line);border-radius:10px}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-question-summary>span:not(.badge){display:flex;flex-direction:column;gap:4px}
+html[data-portal-palette] .workspace .booking-record-dialog :is(.dn-question-summary,.dn-detail-grid,.dn-workflow) small{color:var(--ref-muted);font-size:12px}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-detail-grid>div{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--ref-line);border-radius:8px;overflow-wrap:anywhere;min-width:0}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-workflow{display:grid;gap:8px}
+html[data-portal-palette] .workspace .booking-record-dialog .dn-workflow>div{display:grid;gap:7px;justify-items:start;background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));border:1px solid var(--ref-line);border-radius:8px;padding:12px;min-width:0}
+html[data-portal-palette] .workspace .booking-record-dialog .booking-meta{overflow-wrap:anywhere;margin:12px 0}
+html[data-portal-palette] .workspace .booking-record-dialog .session-plan-body>.booking-record-footer{position:sticky;bottom:0;z-index:2;margin:18px 0 0;padding:12px 0 4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;background:var(--ref-surface);border-top:1px solid var(--ref-line)}
+@media(max-width:600px){
+ html[data-portal-palette] .workspace .booking-record-dialog .dn-detail-grid{grid-template-columns:minmax(0,1fr)}
+ html[data-portal-palette] .workspace .booking-record-dialog .dn-question-summary{gap:12px;padding:12px}
+ html[data-portal-palette] .workspace .booking-record-dialog .booking-record-footer>a{max-width:100%;white-space:normal;text-align:center}
+}
+
+/* Mobile keeps the real table and local horizontal scroll, but identity
+   columns must not collapse into one or two characters per line. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td:is([data-label="Name"],[data-label="Berater"],[data-label="Gastgeber"],[data-label="Kontakt"],[data-label="Zuständig"],[data-label="Teilnehmer"],[data-label="Eingeplant"],[data-label="Durchführung"]){min-width:132px!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td:is([data-label="E-Mail"],[data-label="Login-E-Mail"],[data-label="Login"],[data-label="E-Mail-Adresse"]){min-width:200px!important}
+}
+html[data-theme=dark][data-portal-palette] .workspace .booking-record-dialog .dn-workflow>div{background:color-mix(in srgb,var(--background) 50%,var(--ref-surface))}
+
+/* Exact source action rail: 6 px spacing, 16 px right cell inset.
+   Action forms remain real forms; do not shrink or overlay buttons. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.action-cell{padding-right:16px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.action-cell :is(.r52-inline-actions,.inline-actions,.enterprise-row-actions){gap:6px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(a.button,button):not(dialog *){text-align:center}
+/* The source detail dialog retains 19 px outer edge on narrow screens.
+   Keep the same inner edge and font on recently added workflow cards. */
+@media(max-width:600px){
+ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail){width:min(920px,calc(100vw - 38px));font-size:16px}
+ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail)>header{padding-inline:21px}
+ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail) .session-plan-body{padding-inline:20px}
+}
+
+/* R08.74bn – original R08.61 identity cells and upload component.
+ * Initials are generated content, keeping filter/sort text exactly the name.
+ * Native input remains available without JS; enhanced picker retains validation. */
+html[data-portal-palette] .app-shell .workspace .dn-usercell{display:flex;align-items:center;gap:9px;min-width:120px}
+html[data-portal-palette] .app-shell .workspace .dn-usercell strong{font-weight:650;min-width:0;overflow-wrap:anywhere}
+html[data-portal-palette] .app-shell .workspace .dn-mini-avatar{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:50%;overflow:hidden;background:var(--ref-secondary);border:1px solid var(--ref-line);font-size:11px;color:var(--ref-primary);font-weight:700}
+html[data-portal-palette] .app-shell .workspace .dn-mini-avatar:not(:has(img))::before{content:attr(data-initials)}
+html[data-portal-palette] .app-shell .workspace .dn-mini-avatar img{width:100%;height:100%;object-fit:cover}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card[data-image-kind=internal_avatar] .dn-editor-image{height:110px;min-height:110px;background:var(--ref-surface)}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card[data-image-kind=internal_avatar] .dn-editor-image :is(img,canvas){width:110px;height:110px;max-width:100%;max-height:110px;object-fit:contain;object-position:center top}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-zone{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:15px;min-height:0;min-width:0;overflow-wrap:anywhere;border:1px dashed var(--ref-line);border-radius:8px;background:var(--ref-secondary)}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-zone strong{font-size:13px;font-weight:650}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-zone :is(small,.image-upload-status){font-size:11px;color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-native-image-field{width:100%;min-width:0}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-enhanced-upload .dn-native-image-field{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-pick{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;width:100%}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-pick button{width:auto;min-width:0;max-width:100%;white-space:normal;height:auto;min-height:36px;padding:8px 12px}
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-image-browse[hidden]{display:none!important}
+
+/* Edit and detail are independent reference dialog states. Footer remains
+   reserved for preview/close; record actions align on a single baseline. */
+html[data-portal-palette] .workspace .booking-record-dialog .booking-detail-actions{
+ display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin:12px 0 0;
+}
+html[data-portal-palette] .workspace .booking-record-dialog .booking-detail-actions>a{
+ white-space:normal;max-width:100%;
+}
+
+/* R08.74br – reference form rhythm. R08.61 uses a 14px grid gap plus
+   17px field bottom margin, and 7px label margin plus a 6px inner gap.
+   The production label contains its control, so reproduce that geometry
+   with composite grid/label gaps rather than adding empty rows. */
+html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form{
+ row-gap:31px;column-gap:18px;
+}
+html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form>label,
+html[data-portal-palette] .workspace .absence-editor-dialog .absence-time-fields>label{
+ display:flex;flex-direction:column;gap:13px;margin:0;align-self:start;min-width:0;
+}
+html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form label :is(input:not([type=hidden],[type=checkbox],[type=radio]),select){
+ height:40px;min-height:40px;margin:0;font-weight:400;
+}
+html[data-portal-palette] .workspace .topic-editor-dialog .session-plan-body>.form input[name=name]{height:44px;min-height:44px}
+html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{row-gap:36px}
+@media(max-width:650px){
+ html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog) .session-plan-body>.form,
+ html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{row-gap:20px}
+}
+
+/* R08.74bs – original R08.61 date control and dialog form rhythm.  
+ * Preserve native hidden ISO date fields, the keyboard-editable German
+ * display input, accessible popup buttons and validation on the wrapper. */
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control{
+ display:flex;align-items:center;gap:4px;width:100%;max-width:none;min-width:0;height:40px;
+ padding:0 6px 0 10px;border:1px solid var(--ref-line);border-radius:8px;
+ box-sizing:border-box;background:var(--ref-surface);
+}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control:focus-within{
+ border-color:var(--ref-primary);box-shadow:0 0 0 1px var(--ref-primary);
+}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control:has(input[aria-invalid=true]){border-color:#b42318!important}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control input.r52-date-display{
+ flex:1 1 0;min-width:0;width:100%;height:100%;min-height:0;margin:0;
+ padding:0!important;line-height:normal;text-align:left;border:0!important;box-shadow:none!important;
+ background:transparent!important;outline:none;
+}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control button.r52-date-toggle{
+ position:static;transform:none;display:inline-flex;align-items:center;justify-content:center;
+ flex:0 0 26px;width:26px;height:26px;min-width:0;min-height:0;max-width:26px;
+ margin:0;padding:0;border:0;box-shadow:none;background:transparent;
+}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog :is(header,.form>.actions,.booking-record-footer) :is(button,a.button){
+ border-radius:8px;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day{
+ font-size:12px;font-weight:700;line-height:normal;
+}
+html[data-portal-palette] .app-shell .workspace fieldset.organization-hours-grid .organization-hours-table .organization-hours-row input:not([type=checkbox]){
+ padding:0 12px!important;
+}
+@media(min-width:651px){
+ html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.booking-plan-dialog)>header{min-height:73px}
+ html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.booking-plan-dialog) .session-plan-body>.form>label{
+  display:flex;flex-direction:column;gap:15px;font-weight:700;line-height:normal;align-self:start;
+ }
+ html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form{
+  row-gap:33px;margin:0;padding:0;
+ }
+ html[data-portal-palette] .workspace .booking-plan-dialog .session-plan-body>.form input[type=time]{height:44px;min-height:44px}
+}
+
+/* Brand assets use one company editor and the same two-column upload card
+ * component as the approved original. Both variants are independent files. */
+html[data-portal-palette] .app-shell .workspace .organization-logo-grid{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:20px;min-width:0;scroll-margin-top:88px;
+}
+html[data-portal-palette] .app-shell .workspace .organization-logo-grid .dn-upload-card{min-width:0;margin:0}
+html[data-portal-palette] .app-shell .workspace .organization-logo-grid .logo-stage{height:110px;min-height:110px;background:var(--ref-nav,#0b1f38)}
+html[data-portal-palette] .app-shell .workspace .organization-logo-grid .logo-stage :is(img,canvas){max-height:100%;max-width:100%;object-fit:contain}
+html[data-portal-palette] .sidebar .brand-logo-dark{display:none!important}
+html[data-portal-palette][data-theme=dark] .sidebar .brand-logo-dark{display:block!important}
+html[data-portal-palette][data-theme=dark] .sidebar .brand-logo-standard{display:none!important}
+@media(prefers-color-scheme:dark){
+ html[data-portal-palette][data-theme=system] .sidebar .brand-logo-dark{display:block!important}
+ html[data-portal-palette][data-theme=system] .sidebar .brand-logo-standard{display:none!important}
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .organization-logo-grid{grid-template-columns:minmax(0,1fr);padding:12px}
+}
+/* Remaining shared measurements from R08.74bs. Keep numeric duration input
+ * (arbitrary valid values), but use the source's row geometry. */
+html[data-portal-palette] .app-shell .workspace .topic-editor-dialog .session-plan-body>.form label>input[name=name]{height:44px;min-height:44px}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control input.r52-date-display{height:100%!important;min-height:0!important}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .r52-date-control button.r52-date-toggle{border-radius:0}
+html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-availability button{border-radius:8px}
+@media(min-width:651px){
+ html[data-portal-palette] .workspace .booking-plan-dialog .booking-availability{margin-top:-14px}
+}
+
+/* R08.74bv: reference working-hours editor uses a 40px first row, 31px
+ * inter-field rhythm and 44px weekday controls. Keep the compact standing
+ * organization-hours page unaffected. The weekday table retains local scroll. */
+@media(min-width:651px){
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog>header{min-height:73px}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .hours-profile-form{column-gap:18px;row-gap:31px}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .hours-profile-form>label{
+  display:flex;flex-direction:column;gap:15px;font-weight:700;line-height:normal;align-self:start;margin:0;
+ }
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .hours-profile-form>label>select{height:40px;min-height:40px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-grid>legend{font-weight:700;margin-bottom:28px}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-header{background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));border-radius:8px}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-grid .organization-hours-row{min-height:79px;border-radius:10px}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-grid .organization-hours-row :is(input[type=time],input[type=number]){height:44px;min-height:44px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-day{font-size:13px;padding-left:4px;}
+}
+/* Planning fields reproduce the master two-column rhythm. Topic selection
+ * is multi-select by requirement, so the closed state has the same
+ * geometry as a select and the open state expands without overlap. */
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group .theme-field-grid>label{
+ display:flex;flex-direction:column;gap:12px;line-height:normal;font-weight:700;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-topics-control{gap:12px;line-height:normal;}
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-topic-picker>summary{height:40px;box-sizing:border-box;}
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group .theme-field-grid>label>input[type=time]{height:44px;min-height:44px;}
+@media(min-width:651px){
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group{padding-top:5px}
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group .theme-field-grid{row-gap:12px;}
+}
+
+/* The selected palette uses the original outline, not another colored
+ * border. Cancellation is a neutral escape action, never destructive. */
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palettes{line-height:normal;}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palette[aria-pressed=true]{border-color:var(--ref-line);}
+html[data-portal-palette] .record-confirm-dialog footer button.cancel{
+ background:var(--panel);color:var(--link);
+ border-color:color-mix(in srgb,var(--link) 42%,var(--panel));
+}
+html[data-portal-palette] .record-confirm-dialog footer button.cancel:hover{
+ background:color-mix(in srgb,var(--link) 7%,var(--panel));color:var(--link);
+}
+
+/* Calendar uses the same select and action rail as every other reference
+ * toolbar. Direct month selection and weekly/working-time shortcuts stay
+ * available; controls align at their lower edge on all responsive widths. */
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>label{
+ font-weight:700;line-height:normal;gap:8px;
+}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>label>:is(select,input[type=month]){
+ padding:9px 12px;font-weight:400;line-height:normal;border-radius:8px;min-width:0;
+}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>label>select{padding-right:36px;}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter>button{
+ border-radius:8px;padding:0 14px;align-self:end;
+}
+html[data-portal-palette] .app-shell .workspace .unified-month-controls .inline-actions>a{
+ white-space:normal;text-align:center;max-width:100%;
+}
+
+/* The desktop report tabs carry the master section separation. The
+ * responsive collapse remains independent of the expanded demo navigation. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .report-tabs{margin-bottom:22px;}
+}
+
+/* Measurements R08.74bv: reference first planning group already matches
+ * exactly; successive groups need 7px more section separation. Reference
+ * weekday controls are 3px below the checkbox centre. */
+@media(min-width:651px){
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .session-plan-body>.form:has(>.plan-group){row-gap:19px;}
+ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-grid .organization-hours-row>label:not(.organization-hours-day){padding-top:6px;}
+}
+
+
+/* R08.74bz – size every data toolbar by its own available width, exactly
+ * as the master does. Embedded desktop tables are not full-width pages.
+ * Keep enough space for complete German date values and keyboard editing. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table{container-type:inline-size}
+html[data-portal-palette] .app-shell .workspace .dn-data-table>.dn-data-toolbar{
+ display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px!important;
+ margin:0!important;padding:12px 16px!important;box-sizing:border-box;
+ border-bottom:1px solid var(--ref-line);background:var(--ref-surface);
+}
+@container(max-width:1100px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-toolbar-fields>*{grid-column:auto!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table:is(.q0,.q2) .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>:first-child{grid-column:span 2!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table:not(.has-date) .dn-advanced-toolbar>.dn-toolbar-fields>*{grid-column:auto!important}
+}
+@container(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar{
+  grid-template-columns:minmax(0,1fr) 100px 100px!important;
+ }
+}
+@container(max-width:760px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields{grid-column:1/-1!important;grid-row:1!important;}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>button:nth-child(2){grid-column:1!important;grid-row:2!important;}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>button:nth-child(3),
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-table-count{grid-column:2!important;grid-row:2!important;}
+}
+@container(max-width:440px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields{grid-template-columns:minmax(0,1fr)!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar .dn-aligned-toolbar>.dn-toolbar-fields>*,
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table:is(.q0,.q2) .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>:first-child,
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table:not(.has-date) .dn-advanced-toolbar>.dn-toolbar-fields>*{grid-column:1/-1!important;}
+}
+@container(min-width:761px) and (max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .dn-data-table .dn-advanced-toolbar>button,
+ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .dn-data-table .dn-advanced-toolbar>.dn-table-count{align-self:center;}
+}
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog .dn-data-table .workorder-table th button.table-sort{
+ display:inline-flex!important;align-items:center;gap:5px;width:auto!important;min-width:0!important;
+ height:auto;min-height:0;padding:0!important;border:0;border-radius:0;font-size:10px;font-weight:700;
+ background:transparent!important;box-shadow:none;
+}
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog :is(.dn-workflow,.booking-detail-actions) :is(a.button,button){
+ border-radius:8px;
+}
+/* The week filter has a 40px outer date control with a 38px inset field.
+ * Align the outer control, not the native inner input border. */
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter>label{display:flex;flex-direction:column;gap:8px;align-self:end;min-width:0;}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter>label>.r52-date-control{
+ display:flex;align-items:center;gap:4px;width:100%;height:40px;min-height:40px;
+ padding:0 6px 0 10px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);box-sizing:border-box;
+}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-display{
+ flex:1 1 0;min-width:0;height:100%!important;min-height:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;
+}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-toggle{
+ position:static;transform:none;width:26px;height:26px;min-width:0;min-height:0;margin:0;padding:0;flex:0 0 26px;background:transparent;
+}
+html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-control:focus-within{border-color:var(--ref-primary);box-shadow:0 0 0 1px var(--ref-primary);}
