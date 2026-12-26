@@ -738,7 +738,7 @@ final class PortalStore {
         $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
         $this->requireRole('administrator','advisor');
         $r=$this->one("SELECT sl.*,b.id booking_id,b.contact_id,bd.reminder_minutes,bd.advisor_reminder FROM consultation_slots sl JOIN bookings b ON b.slot_id=sl.id LEFT JOIN booking_details bd ON bd.booking_id=b.id WHERE sl.organization_id=? AND sl.id=? AND sl.status='booked' AND sl.starts_at>UTC_TIMESTAMP()".($lock?' FOR UPDATE':''),[$this->org,$id])??throw new \InvalidArgumentException('Aktiver zukünftiger Beratungstermin nicht verfügbar.');
-        $this->advisorScope((int)$r['advisor_id']);
+        if(!$this->role('administrator'))$this->advisorScope((int)$r['advisor_id']);
         if(PrivacyRetention::placeholder($this,(int)$r['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
         return $r;
     }

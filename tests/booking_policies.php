@@ -145,9 +145,19 @@ $newstart=$s->one('SELECT starts_at FROM consultation_slots WHERE id=?',[$newslo
 $jobs=$s->rows("SELECT due_at FROM delivery_jobs WHERE booking_id=? AND kind IN ('reminder','advisor_reminder')",[$plan]);
 ck(count($jobs)===2&&$jobs[0]['due_at']===$jobs[1]['due_at']&&$jobs[0]['due_at']===gmdate('Y-m-d H:i:s',strtotime($newstart.' UTC')-1800),'reschedule retains explicit reminder for both');
 ck(str_contains((new CalendarWorkspace($s))->export($newslot),'Direct booking topic'),'calendar export uses selected topic');
-$detailHtml=$c->page('bookings','',false,['edit'=>(string)$newslot]);ck(str_contains($detailHtml,'id="booking-record-dialog"')&&str_contains($detailHtml,'Terminerinnerung (Berater)'),'record detail dialog has real reminder jobs');
+$detailHtml=$c->page('bookings','',false,['edit'=>(string)$newslot,'record'=>'details']);ck(str_contains($detailHtml,'id="booking-record-dialog"')&&str_contains($detailHtml,'Terminerinnerung (Berater)'),'record detail dialog has real reminder jobs');
 $calendarHtml=$c->page('calendar','',false,['week'=>$date,'advisor_filter'=>(string)$advisor,'slot_edit'=>(string)$newslot]);
-ck(str_contains($calendarHtml,'id="booking-record-dialog"')&&str_contains($calendarHtml,'return_booking_calendar'),'calendar opens scoped appointment dialog in same workspace');
+ck(str_contains($calendarHtml,'id="booking-record-dialog"')&&str_contains($calendarHtml,'record=edit'),'calendar opens scoped details with link to edit in same workspace');
+$editorHtml=$c->page('calendar','',false,['week'=>$date,'advisor_filter'=>(string)$advisor,'slot_edit'=>(string)$newslot,'record'=>'edit']);
+ck(str_contains($editorHtml,'id="booking-plan-dialog"')&&str_contains($editorHtml,'value="booking_update"')&&str_contains($editorHtml,'return_booking_calendar'),'calendar opens real booking editor and preserves return context');
+ck(in_array('15:15',$s->bookingAvailability($plain,$advisor,$date,null,0,$newslot)['times'],true),'existing appointment excluded only from own availability');
+denied(fn()=>$s->updateBooking($newslot,$advisor,$date.'T16:00',60),'conflicting edit rejected');
+ck((int)$s->one('SELECT reminder_minutes FROM booking_details WHERE booking_id=?',[$plan])['reminder_minutes']===30,'conflicting edit rolls back changed reminder');
+denied(fn()=>$make($other)->updateBooking($newslot,$other,$date.'T15:15',60),'foreign booking edit denied');
+$s->updateBooking($newslot,$advisor,$date.'T15:15',60);
+ck((int)$s->one('SELECT reminder_minutes FROM booking_details WHERE booking_id=?',[$plan])['reminder_minutes']===60,'single edit saves reminder');
+$updatedJobs=$s->rows("SELECT due_at FROM delivery_jobs WHERE booking_id=? AND kind IN ('reminder','advisor_reminder')",[$plan]);
+ck(count($updatedJobs)===2&&$updatedJobs[0]['due_at']===$updatedJobs[1]['due_at']&&$updatedJobs[0]['due_at']===gmdate('Y-m-d H:i:s',strtotime($newstart.' UTC')-3600),'edited reminder reschedules both recipients');
 denied(fn()=>(new PortalController($make($other)))->page('bookings','',false,['edit'=>(string)$newslot]),'foreign booking detail denied');
 
 $f=['from'=>$date,'until'=>$date,'topic_filter'=>(string)$topic];
