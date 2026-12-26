@@ -4,6 +4,8 @@
  * dn-stack, dn-data-table, dn-aligned-toolbar, dn-subnav-tree in design acceptance. */
 html[data-portal-palette]{
   --ref-ink:var(--tp-text,var(--text));
+  --ref-danger-outline:var(--tp-danger-outline,#b42318);
+  --ref-danger-border:#e4a6a0;
   --ref-heading:var(--tp-heading,var(--text));
   --ref-muted:var(--tp-text-secondary,var(--muted));
   --ref-line:var(--tp-border,var(--line));
@@ -66,7 +68,7 @@ html[data-portal-palette] .app-shell .badge{border:0;border-radius:999px;padding
 html[data-portal-palette] .app-shell :is(.table-reset,.table-filter-advanced>.table-apply,.enterprise-list-heading-actions .button:not(.primary-action),.secondary-button,.panel-actions a.button:not(.primary-action),.form .cancel){background:var(--ref-secondary);color:var(--ref-secondary-text);border:1px solid var(--ref-secondary-border);font-weight:600}
 html[data-portal-palette] .app-shell :is(.primary-action,.table-filter-row:not(.table-filter-advanced)>.table-apply,.form .save){background:var(--ref-primary);color:var(--ref-primary-text);border:1px solid var(--ref-primary);font-weight:600}
 html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions :is(a.button,button):not(dialog *){font-size:12px;min-height:32px;height:32px;padding:0 13px;border-radius:7px;min-width:0;border-color:var(--ref-secondary-border);background:var(--ref-secondary);color:var(--ref-secondary-text)}
-html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions button.danger:not(dialog *){min-width:82px;color:#b42318;border-color:#e4a6a0;background:var(--ref-surface)}
+html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions button.danger:not(dialog *){min-width:82px;color:var(--ref-danger-outline);border-color:var(--ref-danger-border);background:var(--ref-surface)}
 html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions button.danger:hover:not(dialog *){color:#fff;background:#b42318;border-color:#b42318}
 html[data-portal-palette] .app-shell .workspace .r55-table-tools{container-type:inline-size}
 html[data-portal-palette] .app-shell .workspace .r55-table-tools .table-filter-row{grid-template-columns:minmax(0,1fr) 112px 112px;gap:8px;align-items:center;margin:0 0 8px}
@@ -198,3 +200,6 @@ html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-gr
 html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid>label>:is(input,select,textarea){width:100%;min-width:0;max-width:none;box-sizing:border-box}
 html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid textarea{min-height:92px;resize:vertical}
 @media(max-width:620px){html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-grid{grid-template-columns:minmax(0,1fr)}}
+
+html[data-portal-palette][data-theme=dark]{--ref-danger-outline:var(--tp-danger-outline,#ffb4ad);--ref-danger-border:var(--ref-danger-outline);}
+@media(prefers-color-scheme:dark){html[data-portal-palette][data-theme=system]{--ref-danger-outline:var(--tp-danger-outline,#ffb4ad);--ref-danger-border:var(--ref-danger-outline);}}

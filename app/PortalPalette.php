@@ -29,6 +29,10 @@ final class PortalPalette {
                 $p['heading']=ThemeDesign::ink($p['surface_card'],$p['heading']);
                 $p['text_secondary']=ThemeDesign::ink($p['surface_card'],$p['text_secondary']);
                 $p['link']=ThemeDesign::ink($p['surface_card'],$p['link']);
+                // Destructive outlined actions remain red where possible, and never sacrifice legibility for a custom surface.
+                $dangerCandidates=$mode==='dark'?['#ffb4ad','#ffd5d2','#b42318','#7a1914']:['#b42318','#7a1914','#ffb4ad','#ffd5d2'];
+                $p['danger_outline']=ThemeDesign::ink($p['surface_card'],$dangerCandidates[0]);
+                foreach($dangerCandidates as $candidate)if(ThemeDesign::contrast($p['surface_card'],$candidate)>=4.5){$p['danger_outline']=$candidate;break;}
                 $attrs='html[data-personal-colors="'.($kind==='company'?'organization':$kind).'"]';
                 $vars='';foreach($p as $k=>$v)$vars.='--tp-'.str_replace('_','-',$k).':'.$v.';';
                 $map=['primary'=>'primary','sidebar'=>'nav_bg','sidebar-ink'=>'nav_text','background'=>'surface_page','panel'=>'surface_card','text'=>'text','muted'=>'text_secondary','line'=>'border','link'=>'link','primary-ink'=>'button_primary_text','button-color'=>'button_primary_bg','button-ink'=>'button_primary_text'];

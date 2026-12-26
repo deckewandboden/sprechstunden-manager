@@ -666,7 +666,7 @@ html[data-portal-palette] .workspace .booking-record-dialog .session-plan-body>.
 
 /* R08.61 dialog master: compact topic field and original actions override legacy form colors. */
 html[data-portal-palette] .app-shell .workspace .session-plan-dialog .form:not(.personal-settings-form)>.actions :is(button.save,a.save):not(.danger){background:var(--ref-primary);color:var(--ref-primary-text);border-color:var(--ref-primary)}
-html[data-portal-palette] .app-shell .workspace .session-plan-dialog .form:not(.personal-settings-form)>.actions :is(button.cancel,a.cancel){background:var(--ref-surface);color:var(--ref-primary);border-color:var(--ref-line)}
+html[data-portal-palette] .app-shell .workspace .session-plan-dialog .form:not(.personal-settings-form)>.actions :is(button.cancel,a.cancel){background:var(--ref-secondary);color:var(--ref-secondary-text);border-color:var(--ref-line)}
 html[data-portal-palette] .workspace .session-plan-dialog .plan-group .theme-field-grid{column-gap:16px;row-gap:12px;align-items:start}
 html[data-portal-palette] .workspace .session-plan-dialog .plan-group .theme-field-grid>label :is(select,input:not([type=hidden],[type=checkbox],[type=radio])){height:40px;font-weight:400}
 html[data-portal-palette] .workspace .plan-topics-control{min-width:0;display:grid;gap:6px;align-content:start}
@@ -736,7 +736,7 @@ html[data-portal-palette] .app-shell .workspace .unified-month-filter>button{hei
 html[data-portal-palette] .app-shell .workspace .unified-month-filter :is(input[type=month],select){box-sizing:border-box;margin:0}
 
 /* Destructive record links use the same outline/hover as the actual confirmation action. */
-html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions a.button.danger-outline{color:var(--danger,#a81c37);border-color:color-mix(in srgb,var(--danger,#a81c37) 50%,var(--ref-line));background:var(--ref-surface)}
+html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions a.button.danger-outline{color:var(--ref-danger-outline);border-color:var(--ref-danger-border);background:var(--ref-surface)}
 html[data-portal-palette] .app-shell .workspace .table-scroll .r52-inline-actions a.button.danger-outline:hover{color:#fff;background:#a81c37;border-color:#a81c37}
 
 /* Organization week: the exact reference hierarchy, with explicit responsive labels. */
