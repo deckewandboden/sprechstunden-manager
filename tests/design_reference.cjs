@@ -352,6 +352,17 @@ function pixelDifference(reference,actual){
  assert.deepEqual((await actual.locator('.question-detail-workspace .panel-header h2').allTextContents()).slice(0,4),['Fragestellung','Interne Notizen','Kontakt','Bearbeitung']);
  const qform=actual.locator('form:has(input[name=action][value=question])');
  const originalStatus=await qform.locator('[name=status]').inputValue();
+ const currentType=await qform.locator('[name=type]').inputValue();
+ const matchingOccurrence=qform.locator('select[name=occurrence] option[data-type="'+currentType+'"]:not([disabled])').first();
+ assert(await matchingOccurrence.count(),'existing type has a selectable actual session');
+ const actualOccurrence=await matchingOccurrence.getAttribute('value');
+ await qform.locator('[name=occurrence]').selectOption(actualOccurrence);
+ await qform.getByRole('button',{name:'Speichern',exact:true}).click();
+ await actual.locator('.dn-question-summary').waitFor();assert.equal(await qform.locator('[name=occurrence]').inputValue(),actualOccurrence,'persisted actual session association');
+ await qform.locator('[name=occurrence]').selectOption('0');
+ await qform.getByRole('button',{name:'Speichern',exact:true}).click();
+ await actual.locator('.dn-question-summary').waitFor();assert.equal(await qform.locator('[name=occurrence]').inputValue(),'0','explicitly removed association');
+
  await qform.locator('[name=status]').selectOption('in_progress');await qform.getByRole('button',{name:'Speichern',exact:true}).click();
  await actual.locator('.dn-question-summary').waitFor();assert.equal(await qform.locator('[name=status]').inputValue(),'in_progress');
  await qform.locator('[name=status]').selectOption(originalStatus);await qform.getByRole('button',{name:'Speichern',exact:true}).click();

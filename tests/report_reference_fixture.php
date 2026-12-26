@@ -13,6 +13,12 @@ if(($argv[1]??'')==='cleanup'){
     $x=json_decode(file_get_contents($state),true,512,JSON_THROW_ON_ERROR);
     $db->beginTransaction();
     try{
+        // Only the isolated question created by this fixture may be removed.
+        // The browser now exercises its notes and session association.
+        foreach(['question_notes','question_occurrences','question_assignments','question_topics','question_answers'] as $child){
+            $db->prepare('DELETE c FROM '.$child.' c JOIN questions q ON q.id=c.question_id WHERE q.id=? AND q.organization_id=? AND q.subject=?')->execute([$x['question'],$x['org'],'CI design reference question']);
+        }
+        $db->prepare('DELETE FROM questions WHERE id=? AND organization_id=? AND subject=?')->execute([$x['question'],$x['org'],'CI design reference question']);
         foreach($x['fixture_plans'] as $pid){
             // Real schema intentionally protects historical reports from accidental
             // parent deletion. Remove only this isolated fixture's child reports first.
@@ -31,7 +37,6 @@ if(($argv[1]??'')==='cleanup'){
             $db->prepare('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?')->execute([$b['absenceBlock'],$x['org']]);
         }
         foreach($x['fixture_topics'] as $tid)$db->prepare('DELETE FROM consultation_topics WHERE id=? AND organization_id=?')->execute([$tid,$x['org']]);
-        $db->prepare('DELETE FROM questions WHERE id=? AND subject=?')->execute([$x['question'],'CI design reference question']);
         $db->commit();unlink($state);
     }catch(Throwable $e){$db->rollBack();throw $e;}
     exit(0);
