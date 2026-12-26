@@ -695,3 +695,21 @@ html[data-portal-palette] .workspace .dn-create-upload .dn-create-image-fields s
 html[data-portal-palette] .workspace .dn-create-upload .dn-create-image-fields .image-upload-status{font-size:11px;color:var(--ref-muted);margin:0;overflow-wrap:anywhere}
 html[data-portal-palette] .workspace .dn-create-upload .dn-image-clear[hidden]{display:none!important}
 html[data-portal-palette] .workspace .dn-create-upload .dn-image-clear{color:var(--ref-danger,#b91c1c)}
+
+/* R08.74cg – R08.61 record field grid, measured independently of other
+   route content. The master has a separate label and field wrapper;
+   production uses a composite label. Restore the missing inner spacing
+   and the common fieldset inset, including the advisor creation form. */
+html[data-portal-palette] .app-shell .workspace .panel>.form>fieldset.r52-section{
+ padding:16px;
+}
+html[data-portal-palette] .app-shell .workspace #advisor-create .panel>.form>fieldset.r52-section{
+ padding:16px;
+}
+html[data-portal-palette] .app-shell .workspace .panel>.form>fieldset.r52-section>.structured-form-grid>label:not(.check){
+ display:flex;flex-direction:column;gap:12px;margin:0;align-self:start;min-width:0;
+}
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .page-heading:has(.record-back){margin-bottom:22px;}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){padding-block-start:17px;}
+}

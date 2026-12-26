@@ -42,7 +42,20 @@ function pixelDifference(reference,actual){
  const actual=await browser.newPage({viewport:{width:1920,height:1080}}),ref=await browser.newPage({viewport:{width:1920,height:1080}});
  const base='http://127.0.0.1:8765/';
  await actual.goto(base);await actual.locator('input[name=email]').fill('webadmin@example.invalid');await actual.locator('input[name=password]').fill('CI-web-only-password-123!');await actual.locator('form:has(input[name=action][value=login]) button.save').click();await actual.locator('.app-shell').waitFor();
- const results=[];
+ const results=[],recordLayouts=[];
+ const recordLayout=async(page,which)=>page.evaluate(which=>{
+   const form=document.querySelector(which===0?'.r53-record-form':'.panel>.form:has(>fieldset.r52-section)');
+   if(!form)return null;
+   const panel=form.closest('.panel'),origin=panel.getBoundingClientRect();
+   const rect=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:Math.round((r.x-origin.x)*100)/100,y:Math.round((r.y-origin.y)*100)/100,w:Math.round(r.width*100)/100,h:Math.round(r.height*100)/100,font:s.fontSize,weight:s.fontWeight,radius:s.borderRadius};};
+   return {panel:{x:origin.x,y:origin.y,w:origin.width,h:origin.height},sections:[...form.querySelectorAll(':scope>fieldset.r52-section')].map(section=>({
+     title:section.querySelector('legend')?.textContent.trim(),box:rect(section),
+     fields:[...section.querySelectorAll('input:not([type=hidden],[type=file],[type=checkbox],[type=radio]),select,textarea')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').map(e=>{
+       const label=e.closest('label')||e.closest('.form-field')?.querySelector('label');
+       return {name:e.name,label:label?[...label.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ').trim():'',control:rect(e),labelBox:label?rect(label):null};
+     })
+   }))};
+ },which);
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
    for(const [r,a] of Object.entries(pairs)){
@@ -62,6 +75,11 @@ function pixelDifference(reference,actual){
        const res=await actual.goto(base+(a.startsWith('?')?a:'?page='+a));assert.equal(res.status(),200);
        await actual.locator(standalone?'#headline':'.app-shell').waitFor({timeout:4000});
        const logicalViewports=standalone?{reference:await refContent.evaluate(()=>[innerWidth,innerHeight]),actual:await actualContent.evaluate(()=>[innerWidth,innerHeight])}:undefined;
+       if(['session-types/new','session-types/1','landingpages/new','landingpages/1','profiles/new'].includes(r)){
+         await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
+         const [referenceLayout,actualLayout]=await Promise.all([recordLayout(ref,0),recordLayout(actual,1)]);
+         recordLayouts.push({route:r,width:w,referenceLayout,actualLayout});
+       }
        const m=await measurements(refContent,0),n=await measurements(actualContent,1),diffs=[];
        for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
        const titleSelector=standalone?'#headline':'.page-heading h1';
@@ -357,7 +375,7 @@ function pixelDifference(reference,actual){
    }
    sharedGeometry.compared+=compared;sharedGeometry.cases.push({route,width,compared,expected:n});
  }
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordLayouts,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['question form','personal profile and password dialogs','color editor and date picker','other confirmations'],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);

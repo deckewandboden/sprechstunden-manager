@@ -806,6 +806,7 @@ await check('Every management entry is a table, dedicated editors and actual typ
   await form.locator('[name=name]').fill(name);
   if(route==='types'){
    assert.deepEqual(await form.locator('fieldset').first().locator('input:not([type=hidden]),select,textarea').evaluateAll(es=>es.map(e=>e.name)),['name','duration','active','description']);
+   assert.equal(await form.locator('[name=duration]').inputValue(),'60');
    assert.deepEqual(await form.locator(':scope > .actions > :is(button,a)').allTextContents(),['Abbrechen','Speichern']);
    await form.locator('[name=duration]').fill('45');await form.locator('[name=description]').fill('CI Standardbeschreibung');await form.locator('[name=weekday]').selectOption('1');await form.locator('[name=default_advisor]').selectOption(String(f.admin));await form.locator('[name=default_start]').fill('11:30');await form.locator('[name=default_end]').fill('12:15');
   }

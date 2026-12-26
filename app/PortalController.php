@@ -282,7 +282,7 @@ final class PortalController {
         $s=$this->s;$edit=$filters['edit']??'';
         if($edit!==''){
             $id=$edit==='new'?0:PortalStore::positive($edit);
-            $r=$id?$s->type($id):['name'=>'','duration_minutes'=>30,'active'=>1];
+            $r=$id?$s->type($id):['name'=>'','duration_minutes'=>60,'active'=>1];
             $d=$id?ConsultationTypes::defaults($s,$id):ConsultationTypes::DEFAULTS;
             $values=['name'=>$r['name'],'duration'=>(string)$r['duration_minutes'],'active'=>(string)$r['active'],'description'=>$d['description'],'weekday'=>$d['weekday']===null?'none':(string)$d['weekday'],'default_advisor'=>(string)($d['advisor_id']??0),'default_start'=>$d['start_time']??'','default_end'=>$d['end_time']??''];
             foreach($values as $key=>$v)if(is_string($filters['type_draft'][$key]??null))$values[$key]=$filters['type_draft'][$key];
@@ -356,6 +356,14 @@ final class PortalController {
         if($r&&!isset($types[$type]))$types[$type]=$r['type_name'].' (inaktiv)';
 
         $d=$r?json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR):[];
+        // The reference initializes new pages with company contact data and
+        // a generic participation caption, never with another offer's text.
+        // Existing drafts and the user's explicitly empty fields are untouched.
+        if(!$r){
+            $company=Organization::settings($s->db,$s->org);
+            $address=implode(' · ',array_filter([$s->organization()['name'],trim(($company['company_street']??'').' '.($company['company_house_number']??'')),trim(($company['company_postal_code']??'').' '.($company['company_city']??''))]));
+            $d=['lead'=>'','claim'=>'','join_label'=>'Zur Sprechstunde','header_phone'=>$company['company_phone']??'','header_email'=>$company['company_email']??'','header_site'=>$company['company_website']??'','footer_address'=>$address];
+        }
         $submitted=$filters['landing_draft']??null;
         if(is_array($submitted)){
             foreach(['internal_name','title','lead','intro','claim','privacy','imprint',...array_keys(LandingReference::FIELDS)] as $key)if(isset($submitted[$key])&&is_string($submitted[$key]))$d[$key]=$submitted[$key];
