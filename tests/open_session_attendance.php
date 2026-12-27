@@ -19,7 +19,7 @@ $link='https://teams.microsoft.com/l/meetup-join/mock-only';
 $base=['title'=>'Attendance page','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']];
 $fields=['enabled'=>'1','host'=>(string)$a,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>$link,'exceptions'=>''];
 $page=$s->saveLanding($type,$base+['open_settings'=>$fields],true,0);
-$page2=$s->saveLanding($type,$base+['open_settings'=>array_replace($fields,['first'=>$next,'last'=>$next])],true,0);
+$page2=$s->saveLanding($type,array_replace($base,['title'=>'Attendance page two','open_settings'=>array_replace($fields,['first'=>$next,'last'=>$next])]),true,0);
 $ids=$s->rows('SELECT o.id,o.starts_at,o.ends_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? ORDER BY o.starts_at',[$org]);
 $reportFor=fn($i)=>['id'=>'report-'.$i,'meetingStartDateTime'=>PortalStore::fromUtc($ids[$i]['starts_at'])->format(DATE_ATOM),'meetingEndDateTime'=>PortalStore::fromUtc($ids[$i]['ends_at'])->format(DATE_ATOM)];
 $reports=[$reportFor(0),$reportFor(1)];
@@ -37,6 +37,10 @@ $s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$reque
 });
 $r=new Reporting($s);$f=['from'=>$next,'until'=>$date];
 ck($r->data($f)['sessions']['total']['missing']===2,'missing reports not zero attendees');
+$missingRows=$r->data($f)['sessions']['meetings'];
+ck(array_column($missingRows,'page_name')===['Attendance page two','Attendance page'],'each report resolves its actual independently assigned landingpage');
+ck(array_column($missingRows,'report_status')===['Fehlt','Fehlt'],'missing attendance reports have separate report status');
+ck($missingRows[0]['starts_at']===$ids[0]['starts_at']&&$missingRows[0]['ends_at']===$ids[0]['ends_at'],'report retains exact UTC occurrence interval');
 // Missing automatically generated Teams links must count consistently in all breakdowns.
 $planRow=$s->one('SELECT p.id,p.config_json FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE o.id=?',[$ids[0]['id']]);
 $cfg=json_decode($planRow['config_json'],true,16,JSON_THROW_ON_ERROR);
@@ -77,9 +81,13 @@ ck($d['total']['repeat']===1&&$d['total']['unknown']===2,'repeat participants an
 ck(array_sum(array_column($d['groups']['month'],'sessions'))===2,'monthly session counts');
 $person=array_values(array_filter($d['participants'],fn($p)=>$p['email']==='person@example.invalid'))[0];
 ck(count($person['history'])===2&&$person['duration_lower_bound']&&$person['seconds']===2400,'individual participant history and conservative duration');
-ck(str_contains($r->render($f+['report_tab'=>'participants','report_person'=>$person['id']]),'Teilnahmeverlauf: CI Participant'),'participant detail accessible');
+$personDetail=$r->render($f+['report_tab'=>'participants','report_person'=>$person['id']]);
+ck($r->detailTitle==='CI Participant'&&str_contains($personDetail,'Teilnehmerhistorie')&&str_contains($personDetail,'Besuchte Sprechstunden'),'participant detail accessible with correct identity and approved heading');
+ck(array_column($d['meetings'],'report_status')===['Importiert','Importiert'],'imported report status independent of appointment status');
 $meetingDetail=$r->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]);
 ck(str_contains($meetingDetail,'Termin &amp; Anwesenheitsbericht')&&str_contains($meetingDetail,'person@example.invalid')&&str_contains($meetingDetail,'report_person='),'meeting report detail links to participant journey');
+ck(str_contains($meetingDetail,'Attendance page two')&&str_contains($meetingDetail,'Berichtsstatus')&&str_contains($meetingDetail,'Importiert')&&str_contains($meetingDetail,'Terminstatus'),'report detail shows actual landingpage and separate statuses');
+ck($r->detailDescription===(new DateTimeImmutable($next))->format('d.m.Y').' · 11:00 – 12:00 Uhr','report heading shows correct local appointment time');
 ck(str_contains($r->render($f+['report_tab'=>'participants','report_person'=>$person['id']]),'report_session='),'participant journey links back to corresponding meeting report');
 deny(fn()=>(new Reporting($make($v)))->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]),'viewer cannot access individual attendance report');
 deny(fn()=>$r->render($f+['report_tab'=>'sessions','report_session'=>'9999999']),'unknown or foreign meeting denied');
