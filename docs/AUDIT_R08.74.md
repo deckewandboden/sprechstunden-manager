@@ -363,3 +363,6 @@ Audit-Schreibvorgänge speichern ab Migration 041 die tatsächliche Organisation
 - Unveränderte Referenz: ausgewählte Monochrom-/Kontrastkarten verwenden eine deckende Primärfläche, Primärtext und 2px Rahmen; Unternehmensdarstellung verwendet den 2px/18%-Halo. Auf die tatsächliche gespeicherte/temporäre Auswahl angewendet, nicht nur auf die statische Ansicht.
 - Die Browserprüfung erfasst zusätzlich die tatsächlich angewendeten Theme-, Farb- und Dichteattribute, Gruppen-/Kartenmaße sowie berechnete Farben, Rahmen und Schatten in drei identischen Auswahlzuständen, jeweils Desktop und Mobil. Rohbilder bleiben unverändert; es erfolgt keine Freigabe allein anhand der Komponentenmaße.
 - Neue CI-Prüfung erforderlich; keine Produktivfreigabe.
+
+### R08.74ho – Dashboard-Komponentenvergleich
+Vier KPI-Karten (nächste Sprechstunde, Beratungstermine, offene Fragen, Kontakte) werden in der unveränderten R08.61-Ausgabe in derselben Reihenfolge mit den echten Testdaten der Anwendung verglichen. Nur Texte und Zahlen der isolierten Referenzfixture werden angeglichen. Es werden Originalbilder und die tatsächlichen Farben, Schriften, Karten- und Inhaltsmaße erfasst; keine Anpassung der Bilddatei, keine Freigabe bei Rasterabweichung. Testfixture muss alle vier Module bereitstellen.

@@ -742,6 +742,34 @@ function pixelDifference(reference,actual){
    const pixels=pixelDifference(refShot,actualShot);
    componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
  };
+ // The four dashboard metrics have the same renderer structure in R08.61.
+ // Compare actual fixture text in that unchanged component, rather than
+ // treating differing sample counts/dates as styling defects.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   const title='same-data-dashboard-kpis-'+w;
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await actual.goto(base+'?page=dashboard');
+     const production=actual.locator('.kpi-grid').first();await production.waitFor();
+     const data=await production.evaluate(e=>[...e.querySelectorAll('.kpi-card')].map(c=>({icon:c.querySelector('.kpi-icon').textContent,label:c.querySelector('.kpi-label').textContent,value:c.querySelector('strong').textContent,sub:c.querySelector('small').textContent,available:!c.classList.contains('metric-unavailable'),href:c.getAttribute('href')})));
+     assert.equal(data.length,4,'All four actual metrics are rendered');
+     assert(data.every(c=>c.available),'Fixture dashboard must enable all four metrics for an equivalent comparison');
+     await ref.goto('file://'+file+'#dashboard');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
+     const original=ref.locator('.kpi-grid').first();await original.waitFor();
+     const originalLabels=await original.locator('.kpi-label').allTextContents();
+     assert.deepEqual(originalLabels,data.map(c=>c.label),'Shared KPI order and labels');
+     await original.evaluate((e,data)=>[...e.querySelectorAll('.kpi-card')].forEach((c,i)=>{for(const [selector,key] of [['.kpi-icon','icon'],['.kpi-label','label'],['strong','value'],['small','sub']])c.querySelector(selector).textContent=data[i][key];}),data);
+     await Promise.all([ref.mouse.move(0,0),actual.mouse.move(0,0)]);
+     const sourceShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),targetShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
+     const pixels=pixelDifference(sourceShot,targetShot);
+     const measure=e=>{const root=e.getBoundingClientRect();return [e,...e.querySelectorAll('.kpi-card,.kpi-icon,.kpi-label,strong,small')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,text:n.textContent.trim().replace(/\s+/g,' ').slice(0,120),x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,font:s.fontSize,weight:s.fontWeight,line:s.lineHeight,background:s.backgroundColor,color:s.color,border:s.border,radius:s.borderRadius,padding:s.padding,gap:s.gap,shadow:s.boxShadow};});};
+     const source=await original.evaluate(measure),target=await production.evaluate(measure);
+     const problems=target.filter(c=>c.w<=0||c.h<=0);
+     if(problems.length)structuralGeometry.failures.push({route:title,width:w,problems});
+     console.log('SAME DATA DASHBOARD KPI '+JSON.stringify({width:w,pixels,source,target}));
+     componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,data});
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
+ }
  // Same-data calendar: the original source file remains unchanged, but
  // its isolated in-memory fixture receives the real rendered test-calendar
  // records. Raw full-page comparisons have already been recorded above.
