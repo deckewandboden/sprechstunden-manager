@@ -1281,3 +1281,18 @@ html[data-portal-palette] .app-shell .workspace .unified-month-day{line-height:n
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog>header{min-height:73px}
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog>.session-plan-body{padding-top:17px}
 }
+
+/* Match the measured footer frame independently of the selected appearance.
+   Desktop: remove the extra five pixels below the form; mobile: use the
+   source's larger gap above the full-width save action. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .personal-settings-card>.personal-settings-form{padding-bottom:14px}
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{padding-top:13px}
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{margin-top:22px}
+}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion input[type=checkbox]{width:13px;height:13px;min-width:13px;max-width:13px;min-height:13px;max-height:13px;flex:0 0 13px}
+@supports(-moz-appearance:none){
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion input[type=checkbox]{width:14px;height:14px;min-width:14px;max-width:14px;min-height:14px;max-height:14px;flex:0 0 14px}
+}

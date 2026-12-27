@@ -593,6 +593,13 @@ function pixelDifference(reference,actual){
      componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,source,target});
      const sourceSave=source.find(x=>x.tag==='BUTTON'),targetSave=target.find(x=>x.tag==='BUTTON'),sourceGroup=source.find(x=>x.tag==='FIELDSET'),targetGroup=target.find(x=>x.tag==='FIELDSET');
      const buttonFrame={source:sourceSave,target:targetSave,sourceGroup,targetGroup};
+     const sourceInputs=source.filter(x=>x.tag==='INPUT'),targetInputs=target.filter(x=>x.tag==='INPUT');
+     const sharedControls=[...sourceInputs.map((a,i)=>[a,targetInputs[i]]),[sourceSave,targetSave],[sourceGroup,targetGroup]];
+     const positionDifferences=sharedControls.flatMap(([a,b],i)=>!a||!b?[{control:i,missing:true}]:['x','y','w','h'].filter(k=>Math.abs(a[k]-b[k])>1).map(k=>({control:i,attribute:k,reference:a[k],actual:b[k]})));
+     if(sourceInputs.length!==targetInputs.length)positionDifferences.push({inputCount:[sourceInputs.length,targetInputs.length]});
+     structuralGeometry.cases.push({route:title+'-shared-control-positions',width:w,sourceInputs,targetInputs,buttonFrame});
+     if(positionDifferences.length)structuralGeometry.failures.push({route:title+'-shared-control-positions',width:w,positionDifferences});
+
      structuralGeometry.cases.push({route:title+'-save-action',width:w,...buttonFrame});
      if(!sourceSave||!targetSave||!targetGroup||Math.abs(sourceSave.h-targetSave.h)>1||Math.abs(targetSave.x+targetSave.w-(targetGroup.x+targetGroup.w))>1||(w<=650&&(Math.abs(targetSave.x-targetGroup.x)>1||Math.abs(targetSave.w-targetGroup.w)>1)))structuralGeometry.failures.push({route:title+'-save-action',width:w,...buttonFrame});
      console.log('PERSONAL SAVE BUTTON '+JSON.stringify({route:title,width:w,...buttonFrame}));
