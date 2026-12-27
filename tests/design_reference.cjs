@@ -311,7 +311,7 @@ function visualReview(label,reference,actual){
              const checks=[...source.filter(n=>['H1','P','A','BUTTON'].includes(n.tag)&&n.label)];
              for(const a of checks){
                const b=target.find(n=>n.tag===a.tag&&n.label===a.label);
-               const dimensions=['x','y','h',...(['A','BUTTON'].includes(a.tag)?['w']:[])];
+               const dimensions=['x','y','w','h'];
                const differences=b?Object.fromEntries(dimensions.map(k=>[k,Math.abs(a[k]-b[k])])):{missing:true};
                if(!b||a.font!==b.font||a.weight!==b.weight||Object.values(differences).some(v=>v>1))structuralGeometry.failures.push({route:r,width:w,component:'same-content-heading',label:a.label,differences,sourceFont:a.font,targetFont:b?.font,sourceWeight:a.weight,targetWeight:b?.weight});
                if(b&&['A','BUTTON'].includes(a.tag)&&(a.color!==b.color||a.bg!==b.bg||a.padding!==b.padding||a.radius!==b.radius))structuralGeometry.failures.push({route:r,width:w,component:'same-content-heading-action-style',label:a.label,reference:{color:a.color,bg:a.bg,padding:a.padding,radius:a.radius},actual:{color:b.color,bg:b.bg,padding:b.padding,radius:b.radius}});
@@ -480,6 +480,17 @@ function visualReview(label,reference,actual){
          }
          if(c.id==='date-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.r52-date-picker[open] button[data-date="2027-01-02"]').isVisible(),'same calendar month rendered');}
          if(c.id==='color-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.sm-picker[open] .cp-code').isVisible(),'color editor is open');}
+         if(/^(booking|absence|plan)-(new|edit|existing)$/.test(c.id)){
+           const dateButtons=layout=>layout.buttons.filter(b=>b.label===''&&b.w===26&&b.h===26);
+           const source=dateButtons(referenceLayout),target=dateButtons(actualLayout),issues=[];
+           if(!source.length||source.length!==target.length)issues.push({reason:'Date controls missing',source:source.length,target:target.length});
+           for(let i=0;i<source.length&&i<target.length;i++){
+             const a=source[i],b=target[i];
+             if(['font','weight','padding','border'].some(k=>a[k]!==b[k])||['x','y','w','h'].some(k=>Math.abs(a[k]-b[k])>1))issues.push({reason:'Shared date trigger',source:a,target:b});
+           }
+           structuralGeometry.cases.push({route:c.id,width:w,component:'date-trigger',source,target,issues});
+           if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'date-trigger',issues});
+         }
          if(['booking-new','booking-edit'].includes(c.id)){
            const inspect=(page,selector)=>page.locator('dialog[open] '+selector).evaluate(grid=>{
              const r=grid.getBoundingClientRect(),css=getComputedStyle(grid);
@@ -501,8 +512,6 @@ function visualReview(label,reference,actual){
              if(keys.some(k=>a[k]!==b[k])||Math.abs(a.h-b.h)>1||(source.items.length===target.items.length&&Math.abs(a.w-b.w)>1))issues.push({reason:'shared time button style',source:a,target:b});
            }
            for(const b of target.items)if(b.clipped)issues.push({reason:'time button clipped',button:b});
-           const dateSource=referenceLayout.buttons.find(b=>b.label===''&&b.w===26),dateTarget=actualLayout.buttons.find(b=>b.label===''&&b.w===26);
-           if(!dateSource||!dateTarget||['font','weight','padding','border'].some(k=>dateSource[k]!==dateTarget[k]))issues.push({reason:'date picker trigger',source:dateSource,target:dateTarget});
            structuralGeometry.cases.push({route:c.id,width:w,component:'booking-slot-grid',source,target,issues});
            console.log('BOOKING SLOT GRID '+JSON.stringify({route:c.id,width:w,matched:matched.length,source:source.items[0],target:target.items[0],issues}));
            if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'booking-slot-grid',issues});

@@ -1647,14 +1647,23 @@ html[data-portal-palette] .app-shell .workspace :is(.report-tabs,.record-tabs[ar
 html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-time-grid>button{
  height:36px;min-height:36px;min-width:0;width:100%;margin:0;padding:7px 14px;font-size:13px;font-weight:600;
 }
-html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .r52-date-control button.r52-date-toggle{
+html[data-portal-palette] .app-shell .workspace .r52-date-control button.r52-date-toggle{
  font-size:13px;font-weight:400;
 }
 @media(max-width:900px){
  html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-time-grid>button{
   padding:0 16px;font-size:16px;border-radius:9px;
  }
- html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .r52-date-control button.r52-date-toggle{
+ html[data-portal-palette] .app-shell .workspace .r52-date-control button.r52-date-toggle{
   font-size:16px;font-weight:400;
+ }
+}
+
+/* Preserve the reference heading's desktop text rail even on read-only
+   pages. The original renderer reserves a 14px flex gap for an empty
+   action rail; no inert button or empty focus target is needed. */
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace .page-heading:not(:has(>.page-heading-actions))>div:first-child{
+  max-width:calc(100% - 14px);
  }
 }
