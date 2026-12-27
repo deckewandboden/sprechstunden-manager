@@ -398,12 +398,15 @@ await check('Absence modal: inclusive dates, substitute assignment, validation, 
  const form=dialog.locator('form');
  assert.equal(await form.locator('[name=absence_mode]').inputValue(),'days');
  assert(await form.locator('[name=start_time]').isHidden());
+ const more=form.locator('.absence-options');assert.equal(await more.getAttribute('open'),null);assert(await form.locator('[name=label]').isHidden());
+ const closedHeight=(await dialog.boundingBox()).height;
+ await more.locator('summary').click();assert(await form.locator('[name=label]').isVisible());assert((await dialog.boundingBox()).height>closedHeight);
  const replacement=await form.locator('[name=replacement] option').evaluateAll(os=>os.filter(o=>!o.disabled&&o.value!=='0').map(o=>({id:o.value,name:o.textContent}))[0]);assert(replacement);
  await form.locator('label:has(input[name=start_day]) .r52-date-display').fill('21.01.2099');await form.locator('label:has(input[name=end_day]) .r52-date-display').fill('20.01.2099');
  await form.locator('[name=replacement]').selectOption(replacement.id);
  await form.locator('[name=label]').fill('CI browser Urlaub');
  await form.locator('button.save').click();
- await dialog.waitFor();assert(await dialog.locator('.plan-errors .error').isVisible());
+ await dialog.waitFor();assert(await dialog.locator('.plan-errors .error').isVisible());assert(await more.getAttribute('open')!==null);
  assert.equal(await form.locator('[name=label]').inputValue(),'CI browser Urlaub');
  assert.equal(await form.locator('[name=replacement]').inputValue(),replacement.id);
  await form.locator('label:has(input[name=end_day]) .r52-date-display').fill('23.01.2099');
@@ -411,7 +414,7 @@ await check('Absence modal: inclusive dates, substitute assignment, validation, 
  const row=page.locator('main tbody tr').filter({hasText:'CI browser Urlaub'});await row.waitFor();
  assert.match(await row.innerText(),/21\.01\.2099/);assert.match(await row.innerText(),/23\.01\.2099/);assert((await row.innerText()).includes(replacement.name));
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();await dialog.waitFor();
- await form.locator('[name=absence_mode]').selectOption('time');
+ assert(await more.getAttribute('open')!==null);await form.locator('[name=absence_mode]').selectOption('time');
  await form.locator('[name=start_time]').fill('09:00');await form.locator('[name=end_time]').fill('13:00');
  await form.locator('button.save').click();await page.waitForURL(/page=my_absences$/);
  assert.match(await row.innerText(),/09:00/);assert.match(await row.innerText(),/13:00/);

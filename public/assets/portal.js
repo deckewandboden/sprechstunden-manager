@@ -639,6 +639,9 @@ document.querySelectorAll('.plan-topic-picker').forEach(picker=>{
 (()=>{
  const form=document.querySelector('#absence-editor-dialog form');if(!form)return;
  const time=form.querySelector('.absence-time-fields'),replacement=form.elements.replacement;
+ const more=form.querySelector('.absence-options');
+ // An invalid timed field must be reachable even if the user closed details.
+ form.addEventListener('invalid',event=>{if(more?.contains(event.target))more.open=true;},true);
  const update=()=>{
   const timed=form.elements.absence_mode.value==='time';
   time.hidden=!timed;for(const e of time.querySelectorAll('input'))e.disabled=!timed;

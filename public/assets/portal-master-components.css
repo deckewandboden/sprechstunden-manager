@@ -1214,3 +1214,15 @@ html[data-portal-palette] .table-pagination button:disabled{opacity:.55;cursor:d
 /* Keep the server-backed activity filter visually identical to the normal
    table toolbar; it is a native GET form for keyboard and no-JS operation. */
 html[data-portal-palette] .app-shell .workspace form.table-tools[data-server-table]{margin:0}
+
+/* Abwesenheit: the five approved fields are the default; extended, optional
+   metadata is attached to the sixth grid cell, in the same form. */
+html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options{min-width:0;max-width:100%;align-self:end;margin:0;padding:0;border:0;background:transparent}
+html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options[open]{grid-column:1/-1}
+html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options>summary{box-sizing:border-box;min-height:40px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ref-primary);font-size:13px;font-weight:600;cursor:pointer;overflow-wrap:anywhere;line-height:1.35}
+html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options>summary span{font-weight:400;color:var(--text)}
+html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:18px}
+html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options-grid>.absence-time-fields{grid-column:1/-1;margin:0}
+html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options-grid>label{display:flex;flex-direction:column;gap:13px;margin:0;min-width:0;font-weight:700;font-size:13px}
+html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options-grid>.record-context{grid-column:1/-1;margin:0}
+@media(max-width:650px){html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options-grid{grid-template-columns:minmax(0,1fr)}}

@@ -306,3 +306,6 @@ CI 52014876268: alle sieben technischen Jobs bestanden; Freigabegate nicht besta
 
 ### R08.74gr – Browser-Testkontext
 - CI 52046124310: beide Browser scheiterten im neuen Paginierungstest beim Öffnen einer zweiten Seite aus einem impliziten Playwright-Kontext (`browser.newPage`). Separater expliziter Kontext mit authentifiziertem Storage-State, Fehlerlistener und garantiertem Schließen. Prüfung der realen 55 Themen und der serverseitigen Audit-Historie unverändert; kein Umgehen der funktionalen Assertions. Fünf übrige technische Jobs bestanden. Freigabe bleibt gesperrt.
+
+### R08.74gs – Abwesenheitsdialog der Referenz annähern
+- Gemessen vor Änderung: Referenz 475px, Anwendung 637px bei 1920px; die Zusatzangaben machten selbst einen ganztägigen Termin unnötig hoch. Die fünf Referenzfelder stehen direkt im ursprünglichen Raster; Uhrzeiten und optionale Bezeichnung befinden sich in einer aufklappbaren Erweiterung im freien Rasterfeld. Bestehende individuelle Inhalte, zeitgebundene Abwesenheiten und entsprechende Fehlerentwürfe öffnen die Erweiterung automatisch, die Eingaben verbleiben im selben Formular. Browser prüft Öffnen, Fehlererhalt, Bearbeitung, zeitliche Umstellung und Löschung. Pixelvergleich noch offen.
