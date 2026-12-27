@@ -562,7 +562,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
    await row.getByRole('link',{name:'Details',exact:true}).click();await details.waitFor();
    const geometry=await details.locator('.booking-record-footer').evaluate(rail=>{
     const r=rail.getBoundingClientRect(),buttons=[...rail.querySelectorAll('a.button')];
-    return {width:r.width,actions:buttons.map(b=>{const x=b.getBoundingClientRect(),s=getComputedStyle(b);return {name:b.textContent.trim(),x:x.left-r.left,y:x.top-r.top,w:x.width,h:x.height,radius:s.borderRadius,font:s.fontSize,clipped:b.scrollWidth>b.clientWidth+2};})};
+    return {width:r.width,actions:buttons.map(b=>{const x=b.getBoundingClientRect(),s=getComputedStyle(b);return {name:b.textContent.trim(),x:x.left-r.left,y:x.top-r.top,w:x.width,h:x.height,radius:s.borderRadius,font:s.fontSize,clipped:b.scrollWidth>b.clientWidth+2||b.scrollHeight>b.clientHeight+2};})};
    });
    assert.equal(geometry.actions.length,3,'real participant/organizer previews and close');
    assert.ok(geometry.actions.every(b=>Math.abs(b.x)<1&&Math.abs(b.w-geometry.width)<1&&b.h>=36&&b.radius==='9px'&&b.font==='16px'&&!b.clipped),'mobile booking footer '+JSON.stringify(geometry));

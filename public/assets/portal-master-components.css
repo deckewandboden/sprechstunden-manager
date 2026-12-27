@@ -1506,7 +1506,7 @@ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-deta
 }
 @media(max-width:600px){
  html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail) .booking-record-footer>a.button{
-  flex:1 1 auto;font-size:16px;padding:0 16px;border-radius:9px!important
+  flex:1 1 auto;height:auto;min-height:36px;font-size:16px;padding:0 16px;border-radius:9px!important
  }
 }
 
