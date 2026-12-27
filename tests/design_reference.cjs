@@ -1494,6 +1494,42 @@ function visualReview(label,reference,actual){
    }
    recordGeometry.compared+=compared;recordGeometry.cases.push({route,width,compared});
  }
+ // Independently map the actual authentication and setup controls to the
+ // original combined system view. Preserve the complete source and screenshots;
+ // its demonstrative wide panels are not the user's explicitly requested split login.
+ const systemSource=new Map();
+ const systemFieldMap={
+   login:{login_email:'email',login_password:'password'},
+   installation:{database_host:'db_host',database_name:'db_name',database_user:'db_user',database_password:'db_password',install_key:'setup_key',admin_email:'admin_email'}
+ };
+ const measureSystemPanel=e=>{
+   const b=e.getBoundingClientRect();
+   return {width:b.width,height:b.height,fields:[...e.querySelectorAll('input:not([type=hidden]),button')].filter(n=>n.getClientRects().length).map(n=>{
+     const r=n.getBoundingClientRect(),s=getComputedStyle(n),label=n.closest('label')??n.parentElement?.querySelector('label');
+     return {name:n.name||n.textContent.trim(),label:label?.textContent.trim()??'',type:n.type,required:n.required??false,x:r.x-b.x,y:r.y-b.y,w:r.width,h:r.height,font:s.fontSize,weight:s.fontWeight,padding:s.padding,radius:s.borderRadius,border:s.borderColor,color:s.color,clipped:r.left<b.left-1||r.right>b.right+1||(n.tagName==='BUTTON'&&n.scrollWidth>n.clientWidth+2)};
+   })};
+ };
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   await ref.setViewportSize({width:w,height:h});await ref.goto('file://'+file+'#system-views');await ref.reload();await ref.evaluate(()=>{readRoute();render();});await ref.evaluate(()=>document.fonts.ready);
+   for(const [kind,map] of Object.entries(systemFieldMap)){
+     const panel=ref.locator('.panel').filter({has:ref.locator('input[name="'+Object.keys(map)[0]+'"]')}).first();
+     await panel.waitFor();
+     const source=await panel.evaluate(measureSystemPanel);
+     assert(Object.keys(map).every(name=>source.fields.some(e=>e.name===name)),'original system fields: '+kind);
+     systemSource.set(kind+'-'+w,{source,raw:await panel.screenshot({path:out+'/system-'+kind+'-'+w+'-reference.png',animations:'disabled'})});
+   }
+ }
+ const compareSystemPanel=async(p,kind,w)=>{
+   const original=systemSource.get(kind+'-'+w);if(!original)return;
+   const panel=p.locator('.auth-card'),actualLayout=await panel.evaluate(measureSystemPanel),route='system-'+kind+'-'+w;
+   const fields=Object.entries(systemFieldMap[kind]).map(([sourceName,name])=>({reference:original.source.fields.find(e=>e.name===sourceName),actual:actualLayout.fields.find(e=>e.name===name)}));
+   const problems=fields.filter(({reference,actual})=>!actual||actual.type!==reference.type||actual.clipped||!actual.required);
+   if(problems.length)structuralGeometry.failures.push({route,width:w,problems});
+   const pixels=pixelDifference(original.raw,await panel.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'}));
+   const sourceNames=new Set(Object.values(systemFieldMap[kind]));
+   componentResults.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,fields,source:original.source,actualLayout,additionalActual:actualLayout.fields.filter(e=>!sourceNames.has(e.name)),notes:'Original combined system view and real separate branded authentication panels; no normalization or suppression of pixel differences.'});
+   console.log('SYSTEM FIELD COMPARISON '+JSON.stringify({route,width:w,pixels,fields,additionalActual:actualLayout.fields.filter(e=>!sourceNames.has(e.name))}));
+ };
  const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
@@ -1574,6 +1610,7 @@ function visualReview(label,reference,actual){
        const {card,brand,logo,inputs,button}=measured;
        if(measured.overflow||!logo?.loaded||measured.headline!=='rgb(255, 255, 255)'||!button||inputs.some(r=>r.width<200||Math.abs(r.x-button.x)>1||Math.abs(r.width-button.width)>1)||card.right>w+1||(w===1920?brand.right>card.x:brand.bottom>card.y))structuralGeometry.failures.push({route,width:w,production:measured});
        console.log('AUTH LAYOUT '+JSON.stringify({route,width:w,production:measured}));
+       if(kind==='login'&&theme==='light')await compareSystemPanel(guest,'login',w);
        const label=kind+(theme==='dark'?'-dark':'');
        const raw=await guest.screenshot({path:out+'/review-auth-'+label+'-'+w+'-actual.png',animations:'disabled'});
        if(process.env.QA_EMIT_REVIEW_SHEETS==='1'&&process.env.QA_BROWSER!=='firefox'&&(w===1920||w===390)){
@@ -1642,6 +1679,7 @@ function visualReview(label,reference,actual){
        structuralGeometry.cases.push({route,width:w,production:m});
        if(m.overflow||m.headline!=='rgb(255, 255, 255)'||m.card.right>w+1||m.inputs.map(x=>x.name).join(',')!==expected.join(',')||m.inputs.some(x=>!x.required||x.rect.height!==44||x.rect.width<100||x.rect.x<m.card.x||x.rect.right>m.card.right)||m.button.right>m.card.right||(w>850?m.brand.right>m.card.x:m.brand.bottom>m.card.y))structuralGeometry.failures.push({route,width:w,production:m});
        console.log('INSTALLATION LAYOUT '+JSON.stringify({route,width:w,production:m}));
+       if(theme==='light')await compareSystemPanel(installerGuest,'installation',w);
        await installerGuest.screenshot({path:out+'/review-installation-'+theme+'-'+w+'-actual.png',animations:'disabled',fullPage:true});
      }
    }
@@ -1662,6 +1700,8 @@ function visualReview(label,reference,actual){
    await fs.rm(installRoot,{recursive:true,force:true});
  }
  // Persist the authentication geometry checks in the same evidence report.
+ const completedVisualCases=[...results,...dialogs,...componentResults];
+ report.exactPixelEquivalence=completedVisualCases.length>0&&completedVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));
  // Aggregate genuine per-route computed-style deltas so remote CI logs remain actionable.
  const routeDeltas=new Map();
