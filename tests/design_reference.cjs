@@ -103,6 +103,24 @@ function visualReview(label,reference,actual){
          const [referenceLayout,actualLayout]=await Promise.all([recordLayout(ref,0),recordLayout(actual,1)]);
          recordLayouts.push({route:r,width:w,referenceLayout,actualLayout});
        }
+       if(r==='organization'){
+         const measure=async(page,source)=>page.evaluate(source=>{
+           const form=document.querySelector(source?'#organization-form':'.panel>.form:has(>input[name=action][value=organization])');
+           const metric=(e,origin)=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return {x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,gap:c.gap,display:c.display};};
+           return [...form.querySelectorAll(':scope>fieldset')].map(fieldset=>{
+             const origin=fieldset.getBoundingClientRect();
+             return {section:fieldset.querySelector('legend').textContent,box:metric(fieldset,origin),legend:metric(fieldset.querySelector('legend'),origin),fields:[...fieldset.querySelectorAll('input:not([type=hidden]),select')].map(e=>({name:e.name,tag:e.tagName,control:metric(e,origin),label:metric(e.closest('label')||e.closest('.form-field').querySelector('label'),origin)}))};
+           });
+         },source);
+         const [source,target]=await Promise.all([measure(ref,true),measure(actual,false)]);
+         const issues=[];
+         for(const [section,sourceName,targetName] of [[0,'region','company_region'],[1,'timezone','timezone']]){
+           const a=source[section].fields.find(f=>f.name===sourceName),b=target[section].fields.find(f=>f.name===targetName);
+           if(a?.tag!=='SELECT'||b?.tag!=='SELECT')issues.push({reason:'Missing original organization select',source:a,target:b});
+         }
+         structuralGeometry.cases.push({route:r,width:w,component:'organization-fields',source,target,issues});
+         if(issues.length)structuralGeometry.failures.push({route:r,width:w,component:'organization-fields',issues});
+       }
        if(r==='landingpages/1'){
          // Inspect equivalent controls in the unchanged publication component.
          // The live page legitimately exposes additional publication operations.

@@ -635,3 +635,6 @@ Der Screenshot der Kontaktverwaltung mit realen GET-Formularen zeigte einen wei�
 
 ### R08.74me — Server-Tabellensortierung
 Archivierte Kontakte besitzen eine zusätzliche Datumsspalte. Die frühere Prüfung erlaubte nur die fünf aktiven Spalten und ignorierte den Klick auf „Archiviert (UTC)“. Die sortierbare Spalte wird nun gegen die tatsächlich erlaubten SQL-Ausdrücke geprüft. Umgekehrt akzeptierte das Änderungsprotokoll einen ungültigen Index 5 und griff außerhalb seines Spaltenarrays zu. Korrigiert; Browsertest prüft beide Sortierrichtungen nach Archivierung mit anschließender Reaktivierung sowie den sicheren Rückfall bei ungültigem Protokollindex.
+
+### R08.74mf — Unternehmensdaten
+In der Referenz sind Bundesland und Zeitzone echte Auswahlfelder, in der PHP-Oberfläche waren es Freitextfelder. Auswahlfelder wiederhergestellt; alle gültigen IANA-Zeitzonen bleiben verfügbar, bestehende fremde/importierte Regionen werden nicht gelöscht. Die gemessene horizontale Differenz von 2 bzw. 4 px und der zu kleine mobile Abschnittstitel wurden im spezifischen Organisationsformular korrigiert. Der zusätzliche Portal-Design-Verweis bleibt erhalten. Browservergleich protokolliert alle Feld-, Label- und Fieldset-Maße und verlangt die originalen Auswahlfeldtypen; der vollständige Pixelvergleich bleibt unverändert.
