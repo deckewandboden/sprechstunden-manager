@@ -605,3 +605,6 @@ Die Tabelle verwendet die Originalspalte Kalender und genau Bearbeiten/Löschen.
 
 ### R08.74lr – Übersicht Sprechstundentypen
 Die Spalten und Aktionsgruppe entsprechen dem Original (Sprechstundentyp, Dauer in Minuten, Status, Bearbeiten/Status/Löschen). Individuelle Standardwerte und Duplizieren bleiben im Detail, verknüpfte Sprechstunden sind dort als eigene Tabelle mit echten Plan-IDs verfügbar. Der Browser prüft Dauer, die Aktionsreihenfolge und echte Kopie/Löschung zusätzlich zur bisherigen Typ-/Planungsregression.
+
+### R08.74ls – Terminkonflikte auch nach Altimport
+Neuplanung und sichtbare Bestandsprüfung benutzen dieselbe lokale Konfliktlogik. Bei bestehenden, nicht abgesagten zukünftigen/laufenden Terminen werden Beratungsfenster, andere Sprechstunden, Landingpage-Doppelbelegung, Sperren und konfigurierte Arbeitszeiten berücksichtigt. Übernommene alternative Entwurfs-/Veröffentlichungsstände desselben alten Datensatzes gelten nicht als zwei Buchungen. Konflikte werden in Tabelle/Kalender und Bearbeitungsdialog angezeigt, die öffentliche Seite überspringt sie und Anmeldungen/Beitritt sind gesperrt. Daten, Anmeldungen, IDs und externe Kalenderobjekte werden nicht automatisch gelöscht; Umbuchung aus einem Konflikt bleibt möglich. CI-Fixtures prüfen importierte Sperren, Anzeige, öffentliches Nachrücken, Ablehnung/Beitritt und Wiederfreigabe.

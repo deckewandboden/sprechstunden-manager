@@ -46,6 +46,10 @@ try {
  $plan=$plans->save(0,$type,$page,$fields,'planned');$oid=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];
  $html=(new PortalController($guest))->publicPage($page);ck(str_contains($html,'group_request')&&str_contains($html,'1 von 1')&&!str_contains($html,'group-private'),'public form without private meeting link');
  deny(fn()=>$groups->request($page+1000,$oid,'a@example.invalid','A'),'wrong landingpage rejected');
+ $s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) SELECT ?,?,starts_at,ends_at,'absence','CI legacy conflict' FROM open_session_occurrences WHERE id=?",[$org,$admin,$oid]);$block=$s->id();
+ deny(fn()=>$groups->request($page,$oid,'blocked@example.invalid','Blocked'),'legacy conflict rejects new group registrations');
+ ck(!$s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND email='blocked@example.invalid'",[$oid]),'blocked registration leaves no phantom seat');
+ $s->run('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?',[$block,$org]);
  $groups->request($page,$oid,'a@example.invalid','A');$groups->request($page,$oid,'a@example.invalid','A');$groups->request($page,$oid,'b@example.invalid','B');
  ck($groups->occupied($oid)===1,'one temporary seat only');ck(!$s->one('SELECT id FROM contacts WHERE organization_id=?',[$org]),'unverified identities not in contact directory');
  $channels=[];$connector=function()use(&$channels){$ch=new GroupFixtureChannel();$channels[]=$ch;return $ch;};
@@ -67,6 +71,10 @@ try {
  ck($out->dispatch($cfg,$connector)===2,'cancellation and promotion mails dispatched');
  $s->run("UPDATE open_session_occurrences SET starts_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE),ends_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) WHERE id=?",[$oid]);
  ck(str_contains($groups->manage($mb)['join'],'group-private'),'confirmed guest obtains link only during meeting');
+ $s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) SELECT ?,?,starts_at,ends_at,'absence','CI imported live conflict' FROM open_session_occurrences WHERE id=?",[$org,$admin,$oid]);$block=$s->id();
+ ck($groups->manage($mb)['status']==='confirmed'&&$groups->manage($mb)['join']==='','conflicting live occurrence suppresses join without deleting registration');
+ $s->run('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?',[$block,$org]);
+ ck(str_contains($groups->manage($mb)['join'],'group-private'),'removing conflict restores join without issuing a new token');
  ck(!str_contains((new PortalController($guest))->publicPage($page),'group-private'),'meeting link withheld even during meeting');
  $s->run("UPDATE open_session_occurrences SET starts_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 2 HOUR),ends_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 HOUR) WHERE id=?",[$oid]);
  $bid=(int)$s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND email='b@example.invalid'",[$oid])['id'];

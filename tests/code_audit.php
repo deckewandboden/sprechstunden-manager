@@ -75,7 +75,9 @@ $c->act('type_delete',['id'=>(string)$unusedType]);
 ck(!$s->one('SELECT id FROM consultation_types WHERE id=?',[$unusedType]),'unused type deleted');
 denied(fn()=>$c->act('type_delete',['id'=>(string)$unusedType]),'missing type rejected');
 ck(str_contains($c->page('types'),'Wirklich löschen?'),'destructive action confirmation');
-ck(str_contains($c->page('types'),'type="reset" class="cancel"'),'cancel button available');
+ck(!str_contains($c->page('types'),'value="offer_duplicate"'),'overview contains no duplicate editor');
+$typeEditor=$c->page('types','',false,['edit'=>(string)$type]);
+ck(str_contains($typeEditor,'value="offer_duplicate"')&&str_contains($typeEditor,'type="reset" class="cancel"')&&str_contains($typeEditor,'href="?page=types">Abbrechen'),'duplicate and record editor cancel controls available in detail');
 foreach([true,false,1.0,[],null,'999999999999999999999999'] as $bad)denied(fn()=>PortalStore::positive($bad),'ambiguous or overflow identifier rejected');
 ck(PortalStore::positive('1')===1&&PortalStore::positive(1)===1,'valid identifiers accepted');
 foreach(["bad\xff","\xc3\x28","bad\0"] as $bad){

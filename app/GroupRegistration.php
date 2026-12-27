@@ -11,8 +11,8 @@ final class GroupRegistration {
         $s=$this->s;
         return $s->one('SELECT p.*,o.id occurrence_id,o.starts_at,o.ends_at,o.cancelled,t.name,t.active,l.published_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id JOIN landing_page_records l ON l.id=p.page_id WHERE p.organization_id=? AND o.id=?',[$s->org,$occurrence])??throw new PortalDenied('Sprechstunde nicht verfügbar.');
     }
-    private function available(array $e):bool {
-        return $this->s->enabled('consultations')&&$this->s->enabled('contacts')&&self::capacity(OpenSessionPlans::config($e))>0&&$e['status']==='planned'&&!$e['cancelled']&&$e['active']&&$e['published_json']&&in_array('appointment',LandingSections::get(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)),true)&&OpenConsultation::host($this->s,(int)$e['advisor_id'])&&$e['starts_at']>gmdate('Y-m-d H:i:s');
+    private function available(array $e,bool $checkConflict=true):bool {
+        return $this->s->enabled('consultations')&&$this->s->enabled('contacts')&&self::capacity(OpenSessionPlans::config($e))>0&&$e['status']==='planned'&&!$e['cancelled']&&$e['active']&&$e['published_json']&&in_array('appointment',LandingSections::get(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)),true)&&OpenConsultation::host($this->s,(int)$e['advisor_id'])&&$e['starts_at']>gmdate('Y-m-d H:i:s')&&(!$checkConflict||OpenConsultation::occurrenceConflict($this->s,$e)===null);
     }
     public function occupied(int $oid):int {
         return (int)$this->s->one("SELECT COUNT(*) n FROM group_registrations WHERE occurrence_id=? AND (status='confirmed' OR (status='pending' AND hold_seat=1 AND verify_until>UTC_TIMESTAMP()))",[$oid])['n'];
@@ -70,7 +70,7 @@ final class GroupRegistration {
         $r=$this->token($token,'manage_hash');$e=$this->event((int)$r['occurrence_id']);
         if($e['ends_at']<gmdate('Y-m-d H:i:s',time()-30*86400))throw new PortalDenied('Verwaltungslink abgelaufen.');
         $r['event']=$e;$r['join']='';
-        if($r['status']==='confirmed'&&$this->s->enabled('consultations')&&$e['status']==='planned'&&!$e['cancelled']&&$e['active']&&$e['published_json']&&OpenConsultation::host($this->s,(int)$e['advisor_id'])&&in_array('appointment',LandingSections::get(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)),true)&&$e['starts_at']<=gmdate('Y-m-d H:i:s')&&$e['ends_at']>gmdate('Y-m-d H:i:s'))$r['join']=OpenSessionGraphSync::link($this->s,(int)$e['occurrence_id'],OpenSessionPlans::config($e));
+        if($r['status']==='confirmed'&&$this->s->enabled('consultations')&&$e['status']==='planned'&&!$e['cancelled']&&$e['active']&&$e['published_json']&&OpenConsultation::host($this->s,(int)$e['advisor_id'])&&in_array('appointment',LandingSections::get(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)),true)&&$e['starts_at']<=gmdate('Y-m-d H:i:s')&&$e['ends_at']>gmdate('Y-m-d H:i:s')&&OpenConsultation::occurrenceConflict($this->s,$e)===null)$r['join']=OpenSessionGraphSync::link($this->s,(int)$e['occurrence_id'],OpenSessionPlans::config($e));
         return $r;
     }
     public function cancel(string $token):void {
@@ -80,7 +80,7 @@ final class GroupRegistration {
      * Moving a registration never releases its old seat until the new seat is secured.
      * The old record remains as cancelled history and the new record receives a new token. */
     private function moveOptions(array $r,array $e):array {
-        $s=$this->s;if(!in_array($r['status'],['confirmed','waiting'],true)||!$this->available($e)||!$this->base()||!$r['contact_id']||!$r['verified_at'])return [];
+        $s=$this->s;if(!in_array($r['status'],['confirmed','waiting'],true)||!$this->available($e,false)||!$this->base()||!$r['contact_id']||!$r['verified_at'])return [];
         $out=[];
         foreach($s->rows("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.type_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at>UTC_TIMESTAMP() AND NOT EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id AND g.active_email=?) ORDER BY o.starts_at,o.id LIMIT 100",[$s->org,$e['type_id'],$e['page_id'],$e['occurrence_id'],$r['email']]) as $candidate){
             $target=$this->event((int)$candidate['id']);
@@ -95,7 +95,7 @@ final class GroupRegistration {
     public function move(string $token,int $targetId):string {
         $s=$this->s;return $s->transaction(function()use($s,$token,$targetId){
             $r=$this->token($token,'manage_hash');$old=$this->event((int)$r['occurrence_id']);$target=$this->event($targetId);$base=$this->base();
-            if(!$base||!$this->available($old)||!$this->available($target)||!in_array($r['status'],['confirmed','waiting'],true)||$targetId===(int)$old['occurrence_id']||(int)$old['type_id']!==(int)$target['type_id']||(int)$old['page_id']!==(int)$target['page_id']||!$r['contact_id']||!$r['verified_at'])throw new PortalDenied('Umbuchung nicht verfügbar.');
+            if(!$base||!$this->available($old,false)||!$this->available($target)||!in_array($r['status'],['confirmed','waiting'],true)||$targetId===(int)$old['occurrence_id']||(int)$old['type_id']!==(int)$target['type_id']||(int)$old['page_id']!==(int)$target['page_id']||!$r['contact_id']||!$r['verified_at'])throw new PortalDenied('Umbuchung nicht verfügbar.');
             $smtp=SmtpProbe::deliverySettings($s->privateConfig());if($smtp['staging']&&strcasecmp($smtp['test_recipient'],$r['email'])!==0)throw new PortalDenied('In dieser Testinstallation sind nur freigegebene Testadressen möglich.');
             if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND active_email=?',[$targetId,$r['email']]))throw new \InvalidArgumentException('Zu diesem Termin besteht bereits ein Anmeldungsvorgang. Bitte wählen Sie einen anderen Termin.');
             $this->promote($target);

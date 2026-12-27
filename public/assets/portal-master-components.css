@@ -1941,3 +1941,6 @@ html[data-portal-palette] .app-shell .workspace #profile-actions>form,
 html[data-portal-palette] .app-shell .workspace .panel>.profile-section-actions>form{display:flex;margin:0;padding:0;min-width:0}
 html[data-portal-palette] .app-shell .workspace #profile-actions>form>.actions,
 html[data-portal-palette] .app-shell .workspace .panel>.profile-section-actions>form>.actions{display:flex;align-items:center;justify-content:flex-start;margin:0;padding:0;border:0}
+
+html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge[data-status="terminkonflikt"]{background:#fce8e8;color:#8f2029}
+html[data-portal-palette][data-theme=dark][data-personal-colors=organization] .app-shell .workspace .badge[data-status="terminkonflikt"]{background:#57252a;color:#ffd4d9}

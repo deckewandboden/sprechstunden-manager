@@ -44,6 +44,18 @@ ck(count((new SessionWorkspace($make($b)))->events())===1,'own calendar scoped')
 $base=['title'=>'Independent landing','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']];
 $s->saveLanding($type,$base,true,$page);$guest->publicPageId=$page;
 ck($guest->publicLanding($type)['open']['first']===$date,'public page resolves next planned occurrence');
+// A raw import can predate conflict guards. Preserve it, identify it and
+// never advertise that occurrence as available to visitors.
+$legacyId=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id'];
+$s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,'absence','CI imported absence')",[$org,$a,PortalStore::utc($s->local($date.'T10:30')),PortalStore::utc($s->local($date.'T11:30'))]);$legacyBlock=$s->id();
+$blocked=array_values(array_filter((new SessionWorkspace($s))->events(),fn($e)=>$e['occurrence_id']===$legacyId))[0];
+ck($blocked['status']==='Geplant'&&$blocked['display_status']==='Terminkonflikt'&&!$blocked['host_available']&&!$blocked['published'],'existing conflict explicit without rewriting planning state');
+ck($guest->publicLanding($type)['open']['first']===$next,'public page skips conflicting legacy occurrence');
+ck(str_contains($c->page('sessions','',false,['edit'=>(string)$id,'occurrence'=>(string)$legacyId]),'Die öffentliche Teilnahme ist bis dahin gesperrt'),'conflicting event retains actionable editor');
+$s->run('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?',[$legacyBlock,$org]);
+ck($guest->publicLanding($type)['open']['first']===$date,'removing imported conflict restores availability immediately');
+ck((int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id']===$legacyId,'conflict readiness never rewrites the occurrence');
+
 ck($plans->find($id)['status']==='planned','publishing content does not change planning status');
 $c->act('landing_unpublish',['id'=>(string)$page]);
 ck(count((new SessionWorkspace($s))->events())===2,'unpublishing never deletes plan');

@@ -79,6 +79,31 @@ final class OpenConsultation {
         if($legacyPage){$sql.=' AND NOT (p.page_id=? AND p.legacy_kind IS NOT NULL)';$args[]=$legacyPage;}
         return (bool)$s->one($sql.' LIMIT 1',$args);
     }
+    /** The same local reservation rules apply to migrated and newly planned records. */
+    public static function localConflict(PortalStore $s,int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b,int $excludePlan=0,int $legacyPage=0,int $excludeOccurrence=0):?string{
+        if(self::reserved($s,$advisor,$a,$b,$excludePlan,$legacyPage,$excludeOccurrence))return 'Berater bereits für eine andere Sprechstunde eingeplant';
+        if($s->blockConflict($advisor,$a,$b))return 'Sprechstunde kollidiert mit einer Sperrzeit';
+        if($s->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))return 'Berater hat bereits ein reserviertes Beratungszeitfenster';
+        return null;
+    }
+    /** Nonmutating readiness check for an existing occurrence, including imported records.
+     * Legacy published/draft alternatives for the same landingpage are not independent bookings.
+     * No Graph network request, rescheduling, cancellation or historical mutation is performed here. */
+    public static function occurrenceConflict(PortalStore $s,array $r):?string{
+        if(!empty($r['cancelled'])||$r['status']==='cancelled')return null;
+        $a=PortalStore::fromUtc($r['starts_at']);$b=PortalStore::fromUtc($r['ends_at']);
+        if($b->getTimestamp()<=time())return null;
+        if($a>=$b)return 'Ungültiges Zeitfenster';
+        $advisor=(int)$r['advisor_id'];$oid=(int)$r['occurrence_id'];$page=(int)$r['page_id'];
+        $legacyPage=!empty($r['legacy_kind'])?$page:0;
+        $reason=self::localConflict($s,$advisor,$a,$b,0,$legacyPage,$oid);
+        if($reason!==null)return $reason;
+        $sql="SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.page_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?";
+        if($legacyPage)$sql.=' AND p.legacy_kind IS NULL';
+        if($s->one($sql.' LIMIT 1',[$s->org,$page,$oid,PortalStore::utc($b),PortalStore::utc($a)]))return 'Landingpage ist bereits für eine andere Sprechstunde eingeplant';
+        if($s->enabled('calendar')&&$s->hasWorkingHours($advisor)&&!$s->withinWorkingHours($advisor,$a,$b))return 'Sprechstunde liegt außerhalb der Arbeitszeiten';
+        return null;
+    }
     /** Called under PortalStore's organization lock before save/publish/restore.
      * No partial series write; cancelled slots do not reserve time. */
     public static function assertUnoccupied(PortalStore $s,array $cfg,int $planId,int $legacyPage=0,int $excludeOccurrence=0):void {
@@ -86,9 +111,8 @@ final class OpenConsultation {
         $zone=$s->organization()['timezone'];$advisor=(int)$cfg['host'];$now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
         foreach(self::occurrences($cfg,$zone) as [$a,$b]){
             if($b<=$now)continue;
-            if(self::reserved($s,$advisor,$a,$b,$planId,$legacyPage,$excludeOccurrence))throw new \InvalidArgumentException('Berater bereits für eine andere Sprechstunde eingeplant: '.$a->format('d.m.Y H:i'));
-            if($s->blockConflict($advisor,$a,$b))throw new \InvalidArgumentException('Sprechstunde kollidiert mit einer Sperrzeit: '.$a->format('d.m.Y H:i'));
-            if($s->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))throw new \InvalidArgumentException('Berater hat bereits ein reserviertes Beratungszeitfenster: '.$a->format('d.m.Y H:i'));
+            $reason=self::localConflict($s,$advisor,$a,$b,$planId,$legacyPage,$excludeOccurrence);
+            if($reason!==null)throw new \InvalidArgumentException($reason.': '.$a->format('d.m.Y H:i'));
         }
     }
     /** Returns the next non-excluded event, including an event already in progress. */
