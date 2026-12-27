@@ -1461,6 +1461,20 @@ function visualReview(label,reference,actual){
  // Publish complete counts before per-table diagnostics, so a failing
  // geometry gate cannot hide its decision behind megabytes of row data.
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));
+ // Full, untouched route comparisons are retained in the artifact. Expose
+ // the actual pixel metrics per route rather than only aggregate counts.
+ // This allows selecting the worst remaining desktop screen from measured
+ // results, not assumptions about which component still differs.
+ const rawRanking=results.map(({route,width,status,pixels,error,differences})=>({route,width,status,pixels,error,geometryDifferences:differences?.length??null}));
+ for(const entry of rawRanking)console.log('ROUTE PIXELS '+JSON.stringify(entry));
+ if(process.env.QA_BROWSER!=='firefox'){
+   const worst=rawRanking.filter(x=>x.width===1920&&!x.route.endsWith('/original')&&!x.route.endsWith('/public')&&Number.isFinite(x.pixels?.meanAbsoluteChannelDifference)).sort((a,b)=>b.pixels.meanAbsoluteChannelDifference-a.pixels.meanAbsoluteChannelDifference)[0];
+   if(worst){
+     const id=worst.width+'-'+worst.route.replaceAll('/','-');
+     console.log('RAW REVIEW TARGET '+JSON.stringify(worst));
+     visualReview('raw-worst-desktop-'+id,await fs.readFile(out+'/'+id+'-reference.png'),await fs.readFile(out+'/'+id+'-actual.png'));
+   }
+ }
  console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));
  console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));
  console.log('REFERENCE GEOMETRY FAILURES '+JSON.stringify({structural:structuralGeometry.failures.length,record:recordGeometry.failures.length,shared:sharedGeometry.failures.length}));
