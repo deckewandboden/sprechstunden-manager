@@ -42,7 +42,7 @@ function pixelDifference(reference,actual){
  const actual=await browser.newPage({viewport:{width:1920,height:1080}}),ref=await browser.newPage({viewport:{width:1920,height:1080}});
  const base='http://127.0.0.1:8765/';
  await actual.goto(base);await actual.locator('input[name=email]').fill('webadmin@example.invalid');await actual.locator('input[name=password]').fill('CI-web-only-password-123!');await actual.locator('form:has(input[name=action][value=login]) button.save').click();await actual.locator('.app-shell').waitFor();
- const results=[],recordLayouts=[],semanticActions=[],structuralGeometry={cases:[],failures:[]};
+ const results=[],recordLayouts=[],semanticActions=[],headerComponents=[],structuralGeometry={cases:[],failures:[]};
  const recordLayout=async(page,which)=>page.evaluate(which=>{
    const form=document.querySelector(which===0?'.r53-record-form':'.panel>.form:has(>fieldset.r52-section)');
    if(!form)return null;
@@ -152,6 +152,28 @@ function pixelDifference(reference,actual){
          }
        }
        results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,logicalViewports,logoPixels,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
+       // Exercise the original generic heading renderer with the exact
+       // title, description and action labels of the real PHP header.
+       // The untouched full route screenshots above remain primary evidence.
+       if(!standalone&&['dashboard','sessions','profiles','reports','organization-calendar','landingpages/new'].includes(r)){
+         const route='same-data-header-'+w+'-'+r.replaceAll('/','-');
+         try{
+           const live=actualContent.locator('.page-heading').first();
+           const data=await live.evaluate(e=>({title:e.querySelector('h1')?.textContent??'',description:e.querySelector('p')?.textContent??'',actions:[...e.querySelectorAll('.page-heading-actions :is(a,button)')].filter(b=>b.getClientRects().length).map(b=>({label:b.textContent.trim(),tag:b.tagName,primary:b.matches('.primary-action,.primary-button,.save'),danger:b.matches('.danger,.dn-danger'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'}))}));
+           assert.ok(data.title,'real heading title');
+           await refContent.evaluate(data=>{
+             const source=document.querySelector('.page-heading');
+             const controls=data.actions.map((a,i)=>a.tag==='A'?'<a class="'+(a.primary?'primary-button':'secondary-button')+(a.danger?' dn-danger':'')+'" href="#dashboard">'+e(a.label)+'</a>':button(a.label,a.danger?'delete-header-fixture':'header-fixture',i,a.primary,a.disabled)).join('');
+             source.outerHTML=head(data.title,data.description,controls);
+           },data);
+           const original=refContent.locator('.page-heading').first();
+           const inspect=el=>{const root=el.getBoundingClientRect();return [el,...el.querySelectorAll('h1,p,.page-heading-actions,.dashboard-page-heading-actions,button,a')].map(n=>{const r=n.getBoundingClientRect(),css=getComputedStyle(n);return{tag:n.tagName,label:n.textContent.trim().replace(/\\s+/g,' '),x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,font:css.fontSize,weight:css.fontWeight,padding:css.padding,radius:css.borderRadius,color:css.color,bg:css.backgroundColor};});};
+           const [source,target]=await Promise.all([original.evaluate(inspect),live.evaluate(inspect)]);
+           const refImg=await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),actualImg=await live.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'});
+           const pixels=pixelDifference(refImg,actualImg);
+           headerComponents.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
+         }catch(e){headerComponents.push({route,width:w,status:'NOT_COMPARABLE',error:e.message});}
+       }
      }catch(e){results.push({route:r,actual:a,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
@@ -311,7 +333,7 @@ function pixelDifference(reference,actual){
  }
  // Independent same-data component comparison. It is additional evidence,
  // never a replacement for the real, unmodified full-page comparisons above.
- const componentResults=[...dialogComponents];
+ const componentResults=[...dialogComponents,...headerComponents];
  const fixtures=JSON.parse(await fs.readFile('/tmp/sm-r0874-table-components.json','utf8'));
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
@@ -656,6 +678,7 @@ function pixelDifference(reference,actual){
  }
  const ranked=[...routeDeltas.entries()].map(([key,routes])=>({delta:JSON.parse(key),count:routes.length,routes})).sort((a,b)=>b.count-a.count);
  for(const item of ranked)console.log('ROUTE DELTA '+JSON.stringify(item));
+ for(const c of headerComponents)console.log('SAME DATA HEADER '+JSON.stringify(c));
  for(const r of semanticActions)console.log('MATCHED HEADER ACTIONS '+JSON.stringify(r));
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
