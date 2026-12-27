@@ -809,6 +809,12 @@ function visualReview(label,reference,actual){
            };
            const [refRegions,liveRegions]=await Promise.all([refMain.evaluate(regions),liveMain.evaluate(regions)]);
            const issues=[];
+           for(const region of ['heading','headingActions']){
+             const a=refRegions[region],b=liveRegions[region];
+             if(a&&b&&a.lineHeight!==b.lineHeight)issues.push({reason:'Original heading line metrics',region,reference:a.lineHeight,actual:b.lineHeight});
+           }
+           if(content.heading.description&&refRegions.headingTitle&&liveRegions.headingTitle&&refRegions.headingTitle.margin!==liveRegions.headingTitle.margin)
+             issues.push({reason:'Original title margin',reference:refRegions.headingTitle.margin,actual:liveRegions.headingTitle.margin});
            const a=refRegions.panelTitle,b=liveRegions.panelTitle,ah=refRegions.panelHeader,bh=liveRegions.panelHeader;
            if(!a||!b||!ah||!bh)issues.push({reason:'Shared list panel header missing',a,b,ah,bh});
            else{
