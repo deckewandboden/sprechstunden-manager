@@ -619,11 +619,21 @@ function visualReview(label,reference,actual){
              root.innerHTML=head(content.heading.title,content.heading.description,controls(content.heading.actions))+panel(content.panel.title,originalTable.outerHTML,controls(content.panel.actions),content.panel.description);
            },content);
            const regions=main=>{
-             const origin=main.getBoundingClientRect(),measure=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,background:s.backgroundColor,radius:s.borderRadius};};
+             const origin=main.getBoundingClientRect(),measure=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,background:s.backgroundColor,radius:s.borderRadius,fontSize:s.fontSize,fontWeight:s.fontWeight,lineHeight:s.lineHeight};};
              const parts={heading:'.page-heading',headingTitle:'.page-heading h1',headingActions:'.page-heading-actions,.dashboard-page-heading-actions',panel:'.panel',panelHeader:'.panel-header',panelTitle:'.panel-header h2',toolbar:'.dn-data-toolbar,.table-tools',table:'.dn-data-table table',columns:'.dn-data-table thead',firstRow:'.dn-data-table tbody tr'};
              return Object.fromEntries(Object.entries(parts).flatMap(([name,selector])=>{const e=main.querySelector(selector);return e&&e.getClientRects().length?[[name,measure(e)]]:[];}));
            };
            const [refRegions,liveRegions]=await Promise.all([refMain.evaluate(regions),liveMain.evaluate(regions)]);
+           const issues=[];
+           const a=refRegions.panelTitle,b=liveRegions.panelTitle,ah=refRegions.panelHeader,bh=liveRegions.panelHeader;
+           if(!a||!b||!ah||!bh)issues.push({reason:'Shared list panel header missing',a,b,ah,bh});
+           else{
+             for(const property of ['fontSize','fontWeight','lineHeight'])if(a[property]!==b[property])issues.push({reason:'Original list panel title typography',property,reference:a[property],actual:b[property]});
+             if(Math.abs((a.x-ah.x)-(b.x-bh.x))>1)issues.push({reason:'Original list panel title inset',reference:a.x-ah.x,actual:b.x-bh.x});
+             if(a.h<=1.5*parseFloat(a.fontSize)&&b.h<=1.5*parseFloat(b.fontSize)&&Math.abs(a.h-b.h)>1)issues.push({reason:'Original single-line title height',reference:a.h,actual:b.h});
+           }
+           structuralGeometry.cases.push({route:composition+'-panel-title',width:w,issues});
+           if(issues.length)structuralGeometry.failures.push({route:composition+'-panel-title',width:w,issues});
            const [refImage,liveImage]=await Promise.all([refMain.screenshot({path:out+'/'+composition+'-reference.png',animations:'disabled'}),liveMain.screenshot({path:out+'/'+composition+'-actual.png',animations:'disabled'})]);
            const comparison=pixelDifference(refImage,liveImage);
            const differences=Object.entries(refRegions).flatMap(([region,a])=>{const b=liveRegions[region];if(!b)return [{region,missing:true}];return Object.entries(a).filter(([k,v])=>typeof v==='number'?Math.abs(v-b[k])>1:v!==b[k]).map(([property,reference])=>({region,property,reference,actual:b[property]}));});

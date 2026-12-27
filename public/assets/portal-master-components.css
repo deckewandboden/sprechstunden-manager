@@ -1555,3 +1555,15 @@ html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspa
   position:static;
  }
 }
+
+/* R08.74jd: headings of actual table panels use the original native line
+   metrics and the original 21px inline header inset. Other form/identity/
+   calendar components keep their separately verified spacing. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.dn-data-table)>.panel-header h2{
+ line-height:normal;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.dn-data-table)>.panel-header{
+  padding-inline:21px;
+ }
+}
