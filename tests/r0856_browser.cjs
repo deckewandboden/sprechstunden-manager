@@ -848,6 +848,26 @@ await check('Personal settings reference layout and persisted choices, separate 
 await check('Sprechstundentyp reminder templates: edit, persistence, preview, simulation and safe reset',async()=>{
  await page.goto(base+'?page=mail&announcement='+f.type);
  const form=page.locator('form:has(input[name=action][value=mail_announcement_save])');
+ assert(await form.locator('input[readonly]').isVisible(),'selected session type displayed');
+ const initialViewport=page.viewportSize();
+ try{
+  for(const [w,h] of [[1920,1080],[390,844],[320,760]]){
+   await page.setViewportSize({width:w,height:h});
+   const g=await form.evaluate(el=>{
+    const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
+    const q=s=>rect(el.querySelector(s)), grid=q('.mail-editor-grid');
+    return {grid,type:q('input[readonly]'),subject:q('input[name=subject]'),send:q('input[name=send_at]'),body:q('textarea[name=body]'),actions:q('.actions'),buttons:[...el.querySelectorAll('.actions>a,.actions>button')].map(rect)};
+   });
+   assert.equal(g.buttons.length,4,'all editor actions available at '+w);
+   for(const a of g.buttons){
+    assert(a.w>0&&a.h>=35&&a.x>=g.actions.x-1&&a.right<=g.actions.right+1,'unclipped editor action '+w+' '+JSON.stringify(a));
+   }
+   assert(g.body.x>=g.grid.x-1&&g.body.right<=g.grid.right+1,'message bounds '+w);
+   if(w>1100){assert(Math.abs(g.type.y-g.subject.y)<=1&&Math.abs(g.type.w-g.subject.w)<=1,'aligned type/subject at '+w);assert(Math.abs(g.send.x-g.type.x)<=1&&g.send.y>g.type.bottom,'send time second row');}
+   else{assert(g.subject.y>=g.type.bottom&&g.send.y>=g.subject.bottom&&g.body.y>=g.send.bottom,'mobile order '+w);}
+  }
+ }finally{await page.setViewportSize(initialViewport);}
+
  await form.locator('input[name=subject]').fill('CI individuelle Erinnerung');
  await form.locator('input[name=send_at]').fill('08:15');
  await form.locator('textarea[name=body]').fill('CI Typtext');
@@ -859,7 +879,9 @@ await check('Sprechstundentyp reminder templates: edit, persistence, preview, si
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),row.getByRole('link',{name:'Bearbeiten',exact:true}).click()]);
  assert.equal(await form.locator('input[name=send_at]').inputValue(),'08:15');
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),form.getByRole('link',{name:'HTML-Vorschau',exact:true}).click()]);
- assert(await page.getByText('CI individuelle Erinnerung',{exact:true}).isVisible());
+ assert(await page.locator('.sm-mail-html').getByRole('heading',{name:'CI individuelle Erinnerung',exact:true}).isVisible());
+ assert.equal(await page.locator('.sm-mail-html a').count(),0,'preview links cannot navigate');
+ assert.match(await page.locator('.sm-mail-html .sm-mail-text').innerText(),/CI Typtext/);
  assert(await page.getByText(/Einwilligung widerrufen:/).isVisible());
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.getByRole('link',{name:'Zurück zur Vorlage',exact:true}).click()]);
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),form.getByRole('link',{name:'Testversand simulieren',exact:true}).click()]);

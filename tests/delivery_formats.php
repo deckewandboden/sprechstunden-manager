@@ -31,6 +31,14 @@ denied(fn()=>I::graphPlan($uid,'bad','visitor@example.invalid','Other',$a,$b,fal
 $m=new MailMessage('visitor@example.invalid','Terminbestätigung','Nur Test',$ics);
 $mime=$m->mime('stage@example.invalid',str_repeat('b',32));
 ck(str_contains($mime,'multipart/mixed'),'calendar MIME attachment');
+ck(str_contains($mime,'multipart/alternative')&&str_contains($mime,'Content-Type: text/plain; charset=UTF-8')&&str_contains($mime,'Content-Type: text/html; charset=UTF-8'),'calendar MIME contains nested plain and HTML alternatives');
+ck(preg_match('~Content-Type: text/html; charset=UTF-8\\r\\nContent-Transfer-Encoding: base64\\r\\n\\r\\n([A-Za-z0-9+/=\\r\\n]+)\\r\\n--sma_~',$mime,$encoded)===1&&base64_decode($encoded[1],true)===$m->html(),'HTML MIME payload equals the preview renderer');
+$unsafe=new MailMessage('visitor@example.invalid','<img src=x onerror=alert(1)>',"<script>alert(1)</script>\nhttps://example.invalid/join?x=1&y=2.\nhttps://u:pass@example.invalid/private");
+$html=$unsafe->html();
+ck(!str_contains($html,'<script>')&&!str_contains($html,'<img')&&str_contains($html,'&lt;script&gt;')&&str_contains($html,'&lt;img'),'HTML subject and body escape active markup');
+ck(str_contains($html,'href="https://example.invalid/join?x=1&amp;y=2"')&&!str_contains($html,'href="https://u:pass@'),'only validated HTTPS links are made clickable');
+ck(!str_contains($unsafe->htmlBody(false),' href=')&&str_contains($unsafe->htmlBody(false),'https://example.invalid/join?x=1&amp;y=2'),'HTML preview renders links without navigation');
+ck(str_contains($unsafe->mime('stage@example.invalid',str_repeat('c',64)),'multipart/alternative; boundary="sma_'.str_repeat('c',64).'"'),'plain/HTML mail is a standards-bounded alternative MIME');
 ck(str_contains($mime,'filename="termin.ics"'),'named calendar attachment');
 ck(str_contains($mime,'=?UTF-8?B?'),'UTF-8 MIME subject encoded');
 ck(str_contains($mime,base64_encode('Nur Test')),'plain message content encoded');
