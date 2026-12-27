@@ -1014,3 +1014,10 @@ html[data-portal-palette][data-personal-colors=organization] .app-shell .workspa
 @media(max-width:900px){
  html[data-portal-palette] .app-shell :is(.topbar,.workspace .panel){font-size:16px;}
 }
+
+/* Match the master mobile inner control gutter for calendar, statistics
+ * and question detail panels (their source fields are 340px at 390px). */
+@media(max-width:620px){
+ html[data-portal-palette] .app-shell .workspace :is(.panel:has(>.unified-month-filter,>.calendar-week-filter,>.report-filter),.question-detail-workspace>.panel:has(.question-edit-fields)){padding-inline:12px;}
+ html[data-portal-palette] .app-shell .workspace :is(.panel:has(>.unified-month-filter,>.calendar-week-filter,>.report-filter),.question-detail-workspace>.panel:has(.question-edit-fields))>.panel-header{margin-inline:-12px;padding-inline:12px;}
+}
