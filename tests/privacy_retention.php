@@ -162,7 +162,7 @@ ck(!Contacts::find($db,$org,$noticeContact)&&str_ends_with($s->one('SELECT recip
 // The outbox field occurrence_id is overloaded for self-service changes.
 // Reproduce a collision between real rows in the two different ID domains.
 $collision=(int)$db->query("SELECT GREATEST(COALESCE((SELECT MAX(id) FROM open_session_occurrences),0),COALESCE((SELECT MAX(id) FROM booking_self_changes),0))+1")->fetchColumn();
-$s->run('INSERT INTO open_session_occurrences(id,plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?,?)',[$collision,$plan,'2020-01-03','2020-01-03 10:00:00','2020-01-03 11:00:00']);
+$s->run('INSERT INTO open_session_occurrences(id,plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?,?)',[$collision,(int)$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$oid])['plan_id'],'2020-01-03','2020-01-03 10:00:00','2020-01-03 11:00:00']);
 $collisionContact=Contacts::createOrFind($db,$org,'privacy-colliding-booking@example.invalid','Independent booking');
 $s->run('INSERT INTO contact_archives(contact_id,actor_id,archived_at) VALUES(?,?,?)',[$collisionContact,$admin,$old]);
 $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'cancelled')",[$org,$type,$advisor,'2020-01-04 10:00:00','2020-01-04 11:00:00']);$collisionSlot=$s->id();
