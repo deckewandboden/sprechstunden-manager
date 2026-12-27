@@ -546,7 +546,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const hint=meetingMode.form?.querySelector('.plan-meeting-hint');
    if(hint){
     const host=meetingMode.form.elements.open_host?.value||'',mapped=JSON.parse(hint.dataset.graphHosts||'[]');
-    if(meetingMode.value!=='graph')hint.textContent=onsite?'Keine automatische Outlook-Terminanlage.':'Ein vorhandener Teams-Link gilt für alle Termine der Serie. Ohne Link ist keine Online-Teilnahme möglich.';
+    if(meetingMode.value!=='graph')hint.textContent=onsite?'Keine automatische Outlook-Terminanlage.':((meetingMode.form.elements.open_repeat?.value||'once')==='once'?'Der Teams-Link wird nur für diesen Termin gespeichert. Ohne Link ist keine Online-Teilnahme möglich.':'Ein vorhandener Teams-Link gilt für alle Termine der Serie. Ohne Link ist keine Online-Teilnahme möglich.');
     else if(hint.dataset.graphModule!=='1')hint.textContent='Das Integrationsmodul ist nicht aktiv. Microsoft Graph kann noch nicht verwendet werden.';
     else if(!host)hint.textContent='Bitte zuerst einen Berater auswählen.';
     else if(!mapped.includes(host))hint.textContent='Zuerst Microsoft Graph für diesen Berater einrichten.';

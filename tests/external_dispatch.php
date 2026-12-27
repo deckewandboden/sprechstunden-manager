@@ -27,6 +27,14 @@ ck($sync->run()['synced']===1,'Graph event created');ck(count($calls)===2&&$call
 $body=json_decode($calls[1][3],true);ck($body['isOnlineMeeting']&&$body['onlineMeetingProvider']==='teamsForBusiness'&&isset($body['transactionId']),'real Teams event payload');
 ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='https://teams.microsoft.com/l/meetup-join/fixture-only','confirmed provider link persisted');
 ck($sync->run()['synced']===0&&count($calls)===2,'second worker does not recreate event');
+$changed=$entry;$changed['mailboxes'][$admin]='other-organizer@example.invalid';
+$remapped=new PortalStore($db,$org,null,new GraphAvailability($changed));
+ck(OpenSessionGraphSync::link($remapped,$oid,$cfg)==='','remapped organizer never publishes previous Teams URL before worker');
+ck(OpenSessionGraphSync::link($worker,$oid,$cfg)==='','missing current mapping cannot publish future Graph link');
+$db->prepare("UPDATE open_session_graph_events SET mapping_key=? WHERE organization_id=? AND occurrence_id=?")->execute([$remapped->graph->calendarIdentity($admin),$org,$oid]);
+ck($sync->run()['failed']===1&&count($calls)===2,'mapping mismatch counted exactly once without an external write');
+ck($sync->run()['failed']===0&&count($calls)===2,'mapping failure held for review');
+$db->prepare("UPDATE open_session_graph_events SET state='synced',error_code=NULL,mapping_key=? WHERE organization_id=? AND occurrence_id=?")->execute([$read->calendarIdentity($admin),$org,$oid]);
 $plans->move($plan,$oid,$date,'13:00','14:00');ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='','old link withheld during change');
 ck($sync->run()['synced']===1&&$calls[2][0]==='PATCH','same event updated');ck(!isset(json_decode($calls[2][3],true)['isOnlineMeeting']),'meeting provider preserved on PATCH');
 $plans->remove($plan,'cancel_occurrence',$oid);ck($sync->run()['deleted']===1&&$calls[3][0]==='DELETE','cancel only owned event');ck($sync->run()['deleted']===0,'cancel idempotent');

@@ -8,9 +8,12 @@ final class OpenSessionGraphSync {
     public function __construct(private PortalStore $s,private GraphCalendarWriter $writer){}
     public static function link(PortalStore $s,int $occurrence,array $config):string {
         if(($config['meeting_mode']??'manual')!=='graph')return (string)($config['link']??'');
-        $r=$s->one("SELECT g.join_url,g.payload_hash,g.advisor_id graph_advisor,p.advisor_id,o.starts_at,o.ends_at,t.name FROM open_session_graph_events g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id WHERE g.organization_id=? AND g.occurrence_id=? AND g.state='synced' AND p.status='planned' AND o.cancelled=0",[$s->org,$occurrence]);
+        $r=$s->one("SELECT g.join_url,g.mapping_key,g.payload_hash,g.advisor_id graph_advisor,p.advisor_id,o.starts_at,o.ends_at,t.name FROM open_session_graph_events g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id WHERE g.organization_id=? AND g.occurrence_id=? AND g.state='synced' AND p.status='planned' AND o.cancelled=0",[$s->org,$occurrence]);
         if(!$r||(int)$r['graph_advisor']!==(int)$r['advisor_id'])return '';
         if($r['ends_at']<=gmdate('Y-m-d H:i:s'))return (string)$r['join_url'];
+        // A confirmed URL belongs to the organizer mailbox used for creation.
+        // Never publish it after remapping while the next worker is pending.
+        if(!$s->enabled('integrations')||$s->graph?->calendarIdentity((int)$r['advisor_id'])!==$r['mapping_key'])return '';
         $body=GraphCalendarWriter::payload($r['name'],$r['starts_at'],$r['ends_at'],$config['place'],$config['format']!=='onsite');
         return hash_equals($r['payload_hash'],hash('sha256',json_encode($body,JSON_THROW_ON_ERROR)))?(string)$r['join_url']:'';
     }
@@ -37,7 +40,7 @@ final class OpenSessionGraphSync {
                 if(!$d&&(!$row||$row['state']==='deleted'))return null;
                 if($d&&$row&&$row['state']==='synced'&&$row['payload_hash']===$d['hash']&&$row['mapping_key']===$d['mapping']&&(int)$row['advisor_id']===$d['advisor'])return null;
                 if($row&&$row['state']==='synced'){
-                    if($row['mapping_key']!==$this->writer->identity((int)$row['advisor_id'])){$this->setState($id,'failed','mapping_changed');return null;}
+                    if($row['mapping_key']!==$this->writer->identity((int)$row['advisor_id'])){$this->setState($id,'failed','mapping_changed');return ['mapping_failed'];}
                     // If organizer or online/offline mode changes, remove the old object before creating its successor.
                     $replace=$d&&((int)$row['advisor_id']!==$d['advisor']||$row['mapping_key']!==$d['mapping']||((''!==($row['join_url']??''))!==$d['body']['isOnlineMeeting']));
                     $operation=(!$d||$replace)?'deleting':'updating';$this->setState($id,$operation);return [$operation,$d,$row];
@@ -48,6 +51,7 @@ final class OpenSessionGraphSync {
                 return ['creating',$d,$this->row($id)];
             });
             if(!$claim)continue;$processed++;
+            if($claim[0]==='mapping_failed'){$counts['failed']++;continue;}
             [$operation,$desired,$row]=$claim;
             $out=$s->transaction(function()use($s,$id,$operation,$desired,$row){
                 if(!$s->enabled('integrations')||!$s->enabled('consultations')||!$this->writer->stillApproved($s->privateConfig())||$this->desired($id)!==$desired){$this->setState($id,$operation==='creating'?'deleted':'synced');return null;}
