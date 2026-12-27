@@ -565,13 +565,28 @@ function visualReview(label,reference,actual){
            const person=td.querySelector('.dn-usercell'),name=person?.querySelector('strong')?.textContent?.trim(),img=person?.querySelector('img');
            let photo=null;
            if(img?.complete&&img.naturalWidth){try{const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;canvas.getContext('2d').drawImage(img,0,0);photo=canvas.toDataURL('image/png');}catch{}}
-           return {text:read(td),badge:badge?read(badge):null,person:name?{name,photo}:null,controls};
+           // Preserve the semantic text layout when replaying live rows.
+           // Flattening a contact's name + email or a topic's secondary
+           // label into one line inflated the reference column widths.
+           // Reconstruct only inert text tags; never copy app-specific
+           // classes, styles, URLs, IDs, forms or event handlers.
+           const escapeText=v=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+           const richNode=n=>{
+             if(n.nodeType===Node.TEXT_NODE)return escapeText(n.textContent);
+             if(n.nodeType!==Node.ELEMENT_NODE)return '';
+             const tag=n.tagName.toLowerCase(),body=[...n.childNodes].map(richNode).join('');
+             if(tag==='br')return '<br>';
+             if(['strong','b','small','em','i','div','p'].includes(tag))return '<'+tag+'>'+body+'</'+tag+'>';
+             return body;
+           };
+           const rich=!controls.length&&!person&&!badge&&td.querySelector('br,strong,b,small,em,i,div,p')?[...td.childNodes].map(richNode).join(''):null;
+           return {text:read(td),rich,badge:badge?read(badge):null,person:name?{name,photo}:null,controls};
          }));
          return {headers,rows};
        });
        assert.ok(data.headers.length,'real production table, populated or empty');
        await ref.evaluate(({data,name,key})=>{
-         readRoute();pages[selectedPage]=()=>{const body=panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,a.toggle?'toggle-fixture':'delete-fixture',index):button(a.label,a.toggle?'toggle-fixture':'fixture',index,a.primary,a.disabled))):cell.person?r52UserCell(cell.person):cell.badge===cell.text?badge(cell.text,cell.text==='Entwurf'||cell.text==='Änderungen offen'?'offen':cell.text==='Veröffentlicht'||cell.text==='Zugeordnet'?'abgeschlossen':cell.text==='Nicht zugeordnet'?'archiviert':undefined):e(cell.text))),{id:name}));return head('Komponentenvergleich','')+(key==='dashboard'?'<div class="dashboard-main"><div class="dn-stack">'+body+'</div><div class="dashboard-side dn-stack"></div></div>':body);};render();
+         readRoute();pages[selectedPage]=()=>{const body=panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,a.toggle?'toggle-fixture':'delete-fixture',index):button(a.label,a.toggle?'toggle-fixture':'fixture',index,a.primary,a.disabled))):cell.person?r52UserCell(cell.person):cell.badge===cell.text?badge(cell.text,cell.text==='Entwurf'||cell.text==='Änderungen offen'?'offen':cell.text==='Veröffentlicht'||cell.text==='Zugeordnet'?'abgeschlossen':cell.text==='Nicht zugeordnet'?'archiviert':undefined):(cell.rich??e(cell.text)))),{id:name}));return head('Komponentenvergleich','')+(key==='dashboard'?'<div class="dashboard-main"><div class="dn-stack">'+body+'</div><div class="dashboard-side dn-stack"></div></div>':body);};render();
          document.querySelectorAll('.dn-demo').forEach(n=>n.style.display='none');
        },{data,name,key});
        const original=ref.locator('.dn-data-table').first();await original.waitFor();
