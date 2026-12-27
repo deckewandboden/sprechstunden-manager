@@ -1326,7 +1326,7 @@ function visualReview(label,reference,actual){
      const raw=PNG.sync.write(sheet);
      await fs.writeFile(out+'/review-'+group.name+'.png',raw);
      // Bounded output, chromium only; the saved images exist for both engines.
-     if(process.env.QA_BROWSER!=='firefox'&&!['core-desktop','core-mobile','plan-desktop'].includes(group.name)){
+     if(process.env.QA_EMIT_REVIEW_SHEETS==='1'&&process.env.QA_BROWSER!=='firefox'&&!['core-desktop','core-mobile','plan-desktop'].includes(group.name)){
        const b64=raw.toString('base64'),chunks=b64.match(/.{1,7000}/g);
        for(let n=0;n<chunks.length;n++)console.log('VISUAL_REVIEW '+group.name+' '+n+'/'+chunks.length+' '+chunks[n]);
      }
@@ -1356,7 +1356,7 @@ function visualReview(label,reference,actual){
        console.log('AUTH LAYOUT '+JSON.stringify({route,width:w,production:measured}));
        const label=kind+(theme==='dark'?'-dark':'');
        const raw=await guest.screenshot({path:out+'/review-auth-'+label+'-'+w+'-actual.png',animations:'disabled'});
-       if(process.env.QA_BROWSER!=='firefox'&&(w===1920||w===390)){
+       if(process.env.QA_EMIT_REVIEW_SHEETS==='1'&&process.env.QA_BROWSER!=='firefox'&&(w===1920||w===390)){
          const src=PNG.sync.read(raw),factor=w===1920?3:1,scaled=new PNG({width:Math.floor(src.width/factor),height:Math.floor(src.height/factor)});
          for(let y=0;y<scaled.height;y++)for(let x=0;x<scaled.width;x++){
            const sum=[0,0,0,0];for(let dy=0;dy<factor;dy++)for(let dx=0;dx<factor;dx++){const i=((y*factor+dy)*src.width+x*factor+dx)*4;for(let c=0;c<4;c++)sum[c]+=src.data[i+c];}
