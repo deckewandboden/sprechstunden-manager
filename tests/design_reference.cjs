@@ -1357,6 +1357,40 @@ function reviewPublicTiles(label,reference,actual){
      }catch(e){componentResults.push({route:'same-data-table-'+w+'-'+key,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
+ // The original section stack uses 16px between groups, not the
+ // outer form's 12px gap. Verify the headings' actual computed color
+ // and spacing against the unchanged R08.61 HTML in both viewports.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   const title='designer-element-sections-'+w;
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await ref.goto('file://'+file+'#theme-designer/offer/1');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
+     await actual.goto(base+'?page=theme&theme_type='+f.published);
+     const original=ref.locator('.dn-element-list').first(),production=actual.locator('#theme-editor .dn-element-list');
+     await Promise.all([original.waitFor(),production.waitFor()]);
+     const geometry=e=>{
+       const groups=[...e.querySelectorAll(':scope > .dn-element-section')];
+       return {gap:getComputedStyle(e).rowGap,groups:groups.map((g,i)=>{
+         const r=g.getBoundingClientRect(),h=g.querySelector('h3'),s=getComputedStyle(h);
+         return {label:h.textContent.trim(),color:s.color,font:s.fontSize,weight:s.fontWeight,after:i? r.top-groups[i-1].getBoundingClientRect().bottom:null};
+       })};
+     };
+     const [source,target]=await Promise.all([original.evaluate(geometry),production.evaluate(geometry)]);
+     const raw=pixelDifference(await original.locator('.dn-element-section').nth(1).screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),await production.locator('.dn-element-section').nth(1).screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'}));
+     const issues=[];
+     if(source.gap!==target.gap)issues.push({attribute:'section-grid-gap',reference:source.gap,actual:target.gap});
+     if(source.groups.length!==target.groups.length)issues.push({attribute:'group-count',reference:source.groups.length,actual:target.groups.length});
+     for(let i=0;i<Math.min(source.groups.length,target.groups.length);i++){
+       const a=source.groups[i],b=target.groups[i];
+       for(const k of ['label','color','font','weight'])if(a[k]!==b[k])issues.push({group:i,attribute:k,reference:a[k],actual:b[k]});
+       if(i&&Math.abs(a.after-b.after)>1)issues.push({group:i,attribute:'gap',reference:a.after,actual:b.after});
+     }
+     componentResults.push({route:title,width:w,status:raw.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:raw,source,target});
+     structuralGeometry.cases.push({route:title,width:w,source,target,issues});
+     if(issues.length)structuralGeometry.failures.push({route:title,width:w,issues});
+     console.log('DESIGNER ELEMENT SECTIONS '+JSON.stringify({width:w,raw,source,target,issues}));
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
+ }
  // The work-profile link card is shared by the independent account profile
  // and the original settings screen. Compare its original unmasked geometry.
  for(const [w,h] of [[1920,1080],[390,844]]){

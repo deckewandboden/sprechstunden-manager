@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74pc
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74pd
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -78,3 +78,6 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 
 
 - R08.74pc: Betriebsmonitor → vollständiger Zugriff auf die innerhalb der bestehenden 90-Tage-Frist gespeicherten Verarbeitungsläufe statt der bisherigen letzten 50. Bestehende Übersicht, Statusbezeichnungen, lokale Zeitdarstellung, Rollen- und Mandantengrenze bleiben unverändert. Serverseitige Tabelle mit 50er-Seiten, Quell-/Statusfilter, lokaler Datumssuche und Sortierung; Filter und Seitenwechsel halten den Betriebsmonitor geöffnet. Regression mit 61 neueren Läufen, älterer Zeile, kombiniertem Filter, Reset und Controller-Seitenaufruf. Kein Eingriff in Aufbewahrung oder Versand. CI ausstehend.
+
+
+- R08.74pd: direkter unverkleinerter R08.74ov-Chromium-Vergleich des Landingpage-Designers zeigt zwei tatsächliche Layoutfehler: Gruppenüberschriften erscheinen #667085 statt Original #101828; die Abstände der Gruppen sind 12 statt 16 px (der Header 4 px, der nächste Abschnitt 8 px zu früh). Originale `.dn-element-list`-Struktur mit 16-px-Raster wieder eingesetzt und Überschriften auf den Corporate-Heading-Token gesetzt. Alle Eingaben, Aktionen und zusätzlichen Funktionen bleiben erhalten. Direkter Vergleich der Gruppenzahl, Namen, Schriftmetriken, Farben und Abstände mit unverändertem R08.61 bei 1920 und 390 px, zusätzlicher unmaskierter Bildvergleich des Header-Abschnitts. CI ausstehend; keine Freigabe.
