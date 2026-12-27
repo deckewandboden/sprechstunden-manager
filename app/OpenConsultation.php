@@ -48,6 +48,11 @@ final class OpenConsultation {
         // Inactive fields must not leak a stale venue or join URL into the plan.
         $place=$format==='online'?'':PortalStore::text($f['place'],300,true);$link=$format==='onsite'?'':self::url(trim($f['link']));
         $mode=$f['meeting_mode']??'manual';if($mode==='')$mode='manual';
+        // Existing URLs keep the historical storage format for workers and exports.
+        if($mode==='existing'){
+            if($format==='onsite'||$link==='')throw new \InvalidArgumentException('Bitte einen vorhandenen Teams-Link eingeben.');
+            $mode='manual';
+        }
         if(!in_array($mode,['manual','graph'],true))throw new \InvalidArgumentException('Ungültige Microsoft-Verbindungsart.');
         if($mode==='graph'){if(!$s->enabled('integrations')||!$s->graph||$s->graph->configurationError()||!$s->graph->mapped($host))throw new \InvalidArgumentException('Zuerst Microsoft Graph für diesen Berater einrichten.');if($link!=='')throw new \InvalidArgumentException('Automatische Anlage oder eigener Teams-Link: bitte nur eine Option wählen.');}
         if(strlen($f['exceptions'])>2048)throw new \InvalidArgumentException('Zu viele Ausnahmen.');

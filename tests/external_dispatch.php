@@ -17,6 +17,12 @@ $type=ConsultationTypes::create($db,$org,'Dispatch Type',30);
 $page=$s->saveLanding(0,['title'=>'Dispatch page','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true,0);
 $date=(new DateTimeImmutable('next monday',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
 $fields=['host'=>(string)$admin,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>'','meeting_mode'=>'graph'];
+$existing=['enabled'=>'1','meeting_mode'=>'existing']+$fields;
+try{\SprechstundenManager\OpenConsultation::validated($s,$existing);throw new RuntimeException('missing Teams link accepted');}catch(InvalidArgumentException $e){ck(str_contains($e->getMessage(),'Teams-Link'),'explicit existing link required');}
+$existing['link']='https://teams.microsoft.com/l/meetup-join/shared-test';
+$existing['repeat']='weekly';$existing['last']=$s->local($date.'T11:00')->modify('+7 days')->format('Y-m-d');
+$shared=\SprechstundenManager\OpenConsultation::validated($s,$existing);
+ck($shared['meeting_mode']==='manual'&&$shared['link']===$existing['link'],'existing series link preserves worker-compatible storage');
 $plans=new OpenSessionPlans($s);$plan=$plans->save(0,$type,$page,$fields,'planned');$oid=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];
 $cfg=OpenSessionPlans::config($plans->find($plan));ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='','no fake Teams link before synchronization');
 $config=['mode'=>'staging','graph'=>$entry,'graph_write'=>['enabled'=>true,'live_approved'=>true,'advisor_ids'=>[$admin]]];

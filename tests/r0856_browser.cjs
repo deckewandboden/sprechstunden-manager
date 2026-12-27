@@ -1862,7 +1862,7 @@ await check('Independent session planning: conflict, input retention, single occ
  await page.waitForURL(/page=sessions&edit=new/);
  assert.equal(await page.locator('.page-heading-actions a[href="?page=calendar"]').count(),1,'one calendar action, unchanged behind planning dialog');
  assert.equal(await page.locator('.page-heading-actions a[href="?page=sessions&edit=new"]').count(),1,'planning action remains on the underlying list');
- {const mode=form.locator('select[name=open_meeting_mode]'),link=form.locator('input[name=open_link]');assert.equal(await mode.locator('option[value=graph]').textContent(),'Neues Teams-Meeting je Termin');await mode.selectOption('graph');assert.equal(await link.isVisible(),false);assert.equal(await link.isDisabled(),true);await form.locator('.plan-meeting-hint').waitFor();assert.match(await form.locator('.plan-meeting-hint').innerText(),/Integrationsmodul|Berater auswählen|Microsoft Graph|Separates Teams/);await mode.selectOption('manual');assert.equal(await link.isVisible(),true);assert.equal(await link.isDisabled(),false);assert.match(await form.locator('.plan-meeting-hint').innerText(),/nur für diesen Termin/);}
+ {const mode=form.locator('select[name=open_meeting_mode]'),link=form.locator('input[name=open_link]');assert.equal(await mode.locator('option[value=graph]').textContent(),'Neues Teams-Meeting je Termin');await mode.selectOption('graph');assert.equal(await link.isVisible(),false);assert.equal(await link.isDisabled(),true);await form.locator('.plan-meeting-hint').waitFor();assert.match(await form.locator('.plan-meeting-hint').innerText(),/Integrationsmodul|Berater auswählen|Microsoft Graph|Separates Teams/);await mode.selectOption('manual');assert.equal(await link.isVisible(),false);assert(await link.isDisabled());await mode.selectOption('existing');assert(await link.evaluate(e=>e.required&&!e.checkValidity()));await link.fill('https://teams.microsoft.com/l/meetup-join/test');await mode.selectOption('graph');assert(await link.isDisabled());await mode.selectOption('existing');assert.equal(await link.inputValue(),'https://teams.microsoft.com/l/meetup-join/test');await link.fill('');assert.equal(await link.isVisible(),true);assert.equal(await link.isDisabled(),false);assert.match(await form.locator('.plan-meeting-hint').innerText(),/nur für diesen Termin/);}
  await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
  assert(await page.locator('#session-plan-dialog').evaluate(x=>x.open));
  await form.locator('select[name=type]').selectOption(String(f.type));await form.locator('select[name=landing_id]').selectOption(String(f.published));
@@ -1874,6 +1874,7 @@ await check('Independent session planning: conflict, input retention, single occ
  assert.equal(await form.locator('select[name=open_repeat]').inputValue(),'once');
  const startDate=f.date.split('-').reverse().join('.');
  await form.locator('label:has(input[name=open_first]) .r52-date-display').fill(startDate);
+ await form.locator('select[name=open_meeting_mode]').selectOption('existing');
  await form.locator('select[name=open_repeat]').selectOption('biweekly');
  assert.match(await form.locator('.plan-meeting-hint').innerText(),/Teams-Link gilt für alle Termine der Serie/);
  const endDate=new Date(f.date+'T00:00:00Z');endDate.setUTCDate(endDate.getUTCDate()+28);
@@ -1883,6 +1884,7 @@ await check('Independent session planning: conflict, input retention, single occ
  assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),endDate.toISOString().slice(0,10));
  await form.locator('select[name=open_repeat]').selectOption('once');
  assert.match(await form.locator('.plan-meeting-hint').innerText(),/nur für diesen Termin/);
+ await form.locator('select[name=open_meeting_mode]').selectOption('manual');
  assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),'');
 
  const date=f.date.split('-').reverse().join('.');
@@ -1893,13 +1895,13 @@ await check('Independent session planning: conflict, input retention, single occ
  await page.getByText(/bereits für eine andere Sprechstunde eingeplant/).waitFor();
  assert.equal(await form.locator('select[name=landing_id]').inputValue(),String(f.published));
  assert.equal(await form.locator('input[name=open_first]').inputValue(),f.date);
- await form.locator('input[name=open_start]').fill('12:00');await form.locator('input[name=open_end]').fill('13:00');await page.waitForFunction(()=>{const e=document.querySelector('.session-plan-preview');return e?.dataset.preflight==='complete'&&e.hidden;});await form.locator('input[name=open_capacity]').fill('5');await form.locator('input[name=open_link]').fill('');await form.locator('select[name=status]').selectOption('planned');await form.getByRole('button',{name:'Speichern',exact:true}).click();
+ await form.locator('input[name=open_start]').fill('12:00');await form.locator('input[name=open_end]').fill('13:00');await page.waitForFunction(()=>{const e=document.querySelector('.session-plan-preview');return e?.dataset.preflight==='complete'&&e.hidden;});await form.locator('input[name=open_capacity]').fill('5');await form.locator('select[name=open_meeting_mode]').selectOption('manual');assert(await form.locator('input[name=open_link]').isDisabled());await form.locator('select[name=status]').selectOption('planned');await form.getByRole('button',{name:'Speichern',exact:true}).click();
  const row=page.locator('tbody tr').filter({hasText:'12:00 – 13:00 Uhr'});await row.waitFor();assert(await row.getByText('Link fehlt',{exact:true}).isVisible());await row.getByRole('link',{name:'Bearbeiten'}).click();
  await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
  const edit=page.locator('form:has(input[name=action][value=session_edit_occurrence])');assert.equal(await edit.locator('input[name=open_capacity]').inputValue(),'5');
  assert.equal(await edit.evaluate(e=>e.parentElement.classList.contains('session-plan-body')),true,'direct reference editor, not a nested panel');
  const format=edit.locator('select[name=open_format]'),previousFormat=await format.inputValue();
- assert.match(await edit.locator('.plan-meeting-hint').innerText(),/nur für diesen Termin/);
+ assert.match(await edit.locator('.plan-meeting-hint').innerText(),/Noch kein Teams-Link für diesen Termin/);
  await format.selectOption('onsite');assert(await edit.locator('input[name=open_place]').isVisible());assert(!(await edit.locator('input[name=open_link]').isVisible()));assert(await edit.locator('input[name=open_place]').evaluate(e=>e.required));
  assert.equal(await edit.locator('select[name=open_meeting_mode]').evaluate(e=>e.labels[0].firstChild.textContent),'Outlook-Termin erstellen');
  assert.equal(await edit.locator('select[name=open_meeting_mode] option[value=graph]').textContent(),'Outlook-Termin automatisch anlegen');
