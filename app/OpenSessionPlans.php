@@ -182,7 +182,6 @@ final class OpenSessionPlans {
             }elseif($action==='cancel'){
                 foreach($s->rows('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0',[$id]) as $o)(new GroupRegistration($s))->cancelEvent((int)$o['id']);
                 $s->run('UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE plan_id=? AND starts_at>UTC_TIMESTAMP()',[$id]);
-                if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND cancelled=0 LIMIT 1',[$id]))$s->run("UPDATE open_session_plans SET status='cancelled' WHERE id=?",[$id]);
             }elseif($action==='delete_occurrence'){
                 $this->assertNoRegistrations($id,$occurrence);
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id=? AND starts_at>UTC_TIMESTAMP()',[$id,$occurrence]))throw new \InvalidArgumentException('Nur einen zukünftigen Einzeltermin löschen.');
@@ -194,6 +193,10 @@ final class OpenSessionPlans {
                 (new GroupRegistration($s))->cancelEvent($occurrence);
                 $s->run('UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE id=?',[$occurrence]);
             }else throw new \InvalidArgumentException('Unbekannte Aktion.');
+            // Keep a series with past or remaining live occurrences intact for reporting.
+            if($action!=='delete'){
+                $s->run("UPDATE open_session_plans SET status='cancelled' WHERE organization_id=? AND id=? AND NOT EXISTS (SELECT 1 FROM open_session_occurrences WHERE plan_id=? AND cancelled=0)",[$s->org,$id,$id]);
+            }
             $s->audit('open_session.'.$action,'open_session',$id);
         });
     }

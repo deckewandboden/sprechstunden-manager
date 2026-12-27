@@ -44,6 +44,15 @@ $db->prepare("UPDATE open_session_graph_events SET state='synced',error_code=NUL
 $plans->move($plan,$oid,$date,'13:00','14:00');ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='','old link withheld during change');
 ck($sync->run()['synced']===1&&$calls[2][0]==='PATCH','same event updated');ck(!isset(json_decode($calls[2][3],true)['isOnlineMeeting']),'meeting provider preserved on PATCH');
 $plans->remove($plan,'cancel_occurrence',$oid);ck($sync->run()['deleted']===1&&$calls[3][0]==='DELETE','cancel only owned event');ck($sync->run()['deleted']===0,'cancel idempotent');
+ck($plans->find($plan)['status']==='cancelled','last individual cancellation closes the plan');
+$series=$plans->save(0,$type,$page,array_replace($fields,['repeat'=>'weekly','last'=>(new DateTimeImmutable($date))->modify('+7 days')->format('Y-m-d'),'meeting_mode'=>'manual']),'planned');
+$pair=$s->rows('SELECT id FROM open_session_occurrences WHERE plan_id=? ORDER BY starts_at',[$series]);
+ck(count($pair)===2,'two dates for status transition');
+$plans->remove($series,'cancel_occurrence',(int)$pair[0]['id']);
+ck($plans->find($series)['status']==='planned','one remaining date keeps the series open');
+$plans->remove($series,'delete_occurrence',(int)$pair[1]['id']);
+ck($plans->find($series)['status']==='cancelled','deleting last active date closes remaining cancelled series');
+$plans->remove($series,'delete');
 $plan=$plans->save(0,$type,$page,array_replace($fields,['start'=>'15:00','end'=>'16:00']),'planned');$oid=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];
 $failedCalls=0;$fail=new OpenSessionGraphSync($worker,new GraphCalendarWriter($config,static function($method,$url)use(&$failedCalls){if(str_contains($url,'oauth2'))return [200,['access_token'=>'fixture-token']];$failedCalls++;throw new GraphConnectionError('unknown');}));
 ck($fail->run()['failed']===1,'ambiguous Graph write recorded');ck($fail->run()['failed']===0&&$failedCalls===1,'ambiguous creation not blindly repeated');
