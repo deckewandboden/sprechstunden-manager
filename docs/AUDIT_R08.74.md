@@ -623,3 +623,6 @@ The Wednesday-only isolated availability fixture became invalid once the importe
 
 ### R08.74ly – calendar record dialog layout
 Compared the actual isolated holiday and school-period dialogs to R08.61: the desktop fields were incorrectly stacked, labels and dates too bold or misaligned. Restore the original 2-column grid, 18px column gap, 31px row rhythm, 44px text / 40px select / 78px note controls; mobile remains a single column. Add browser assertion for both layouts. Retain real focus and accessible color contrast unlike the original dark picker.
+
+### R08.74lz – linked topic deletion
+The reference shows an informational modal when a topic is already used by a session. Production previously offered a red delete confirmation and returned an error only after accepting. Now the existing row action opens a branded read-only explanation if the record is linked. The server-side transactional delete guard stays unchanged to cover stale views and concurrent edits. Unlinked topic deletion retains the real confirmation. The reference test opens the unchanged original information state rather than fabricating a destructive state.

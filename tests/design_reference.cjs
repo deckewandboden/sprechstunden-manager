@@ -609,7 +609,9 @@ function visualReview(label,reference,actual){
              if(c.id==='publish-profile'&&await actualConfirm.evaluate(e=>e.classList.contains('is-destructive')))issues.push({reason:'Publishing is not a destructive action'});
              if(c.id!=='publish-profile'&&!await actualConfirm.evaluate(e=>e.classList.contains('is-destructive')))issues.push({reason:'Destructive action not marked'});
            }
-           if(!cancel||!danger||cancel.background===danger.background&&cancel.color===danger.color)issues.push({reason:'Confirmation requires distinct safe and destructive actions'});
+           if(c.id==='delete-topic'){
+             if(!controls.buttons.some(b=>b.label==='Schließen')||danger||!await actualConfirm.evaluate(e=>e.classList.contains('is-blocked')))issues.push({reason:'Linked topic requires a read-only explanation, not a destructive action'});
+           }else if(!cancel||!danger||cancel.background===danger.background&&cancel.color===danger.color)issues.push({reason:'Confirmation requires distinct safe and destructive actions'});
            if(controls.x< -1||controls.x+controls.width>controls.viewport+1||controls.buttons.some(b=>b.clipped||b.h<32))issues.push({reason:'Confirmation control clipped or outside viewport'});
            if(cancel&&danger&&Math.min(cancel.x+cancel.w,danger.x+danger.w)-Math.max(cancel.x,danger.x)>1&&Math.min(cancel.y+cancel.h,danger.y+danger.h)-Math.max(cancel.y,danger.y)>1)issues.push({reason:'Confirmation actions overlap'});
            structuralGeometry.cases.push({route:c.id,width:w,component:'branded-delete-confirmation',controls,issues});
@@ -1728,6 +1730,18 @@ function visualReview(label,reference,actual){
      try{
        await actual.goto(base+'?page='+c.actual);await actual.locator(c.actualTrigger).first().click();
        const production=actual.locator('.record-confirm-dialog');await production.waitFor();
+       if(c.id==='delete-topic'){
+         assert.equal(await production.locator('.danger').count(),0,'the linked topic cannot be deleted');
+         await ref.goto('file://'+file+'#'+c.reference);await ref.reload();
+         await ref.evaluate(()=>{readRoute();render();});
+         await ref.locator(c.trigger).first().click();
+         const original=ref.locator('dialog[open]').first();await original.waitFor();
+         await compareComponent(title,w,original,production);
+         await production.getByRole('button',{name:'Schließen',exact:true}).last().click();
+         await original.locator('[data-action="close"]').last().click();
+         assert.equal(await production.count(),0,'no deletion performed');
+         continue;
+       }
        const data=await production.evaluate(d=>({title:d.querySelector('h2').textContent,name:d.querySelector('.record-confirm-name').textContent,message:d.querySelector('#record-confirm-message').textContent,action:d.querySelector('.danger').textContent}));
        assert.ok(data.name&&data.message&&data.action==='Löschen','actual deletion confirmation with record and message');
        await ref.goto('file://'+file+'#'+c.reference);await ref.reload();

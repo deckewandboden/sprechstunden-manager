@@ -1978,3 +1978,8 @@ html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.peri
 @media(max-width:650px){
  html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form{grid-template-columns:minmax(0,1fr)}
 }
+
+/* A linked master record uses the original information-only dialog state. */
+html[data-portal-palette] .record-confirm-dialog.is-blocked .record-confirm-name[hidden]{display:none!important}
+html[data-portal-palette] .record-confirm-dialog.is-blocked footer{justify-content:flex-end}
+html[data-portal-palette] .record-confirm-dialog.is-blocked footer .cancel{flex:0 1 auto;width:auto;min-width:0}

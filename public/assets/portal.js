@@ -84,7 +84,7 @@ document.getElementById('nav-toggle')?.addEventListener('click',e=>{const open=d
 const confirmedForms=new WeakSet();
 // One confirmation component for all record operations. Names and messages are plain text.
 const confirmationRecords={type_delete:['Sprechstundentyp löschen','Verknüpfte Landingpages und bestehende Vorgänge verhindern das Löschen.'],topic_delete:['Beratungsthema löschen','Verknüpfte Vorgänge können das Löschen verhindern.'],landing_delete:['Landingpage löschen','Die Landingpage darf nicht veröffentlicht oder mit Sprechstunden verknüpft sein.'],landing_unpublish:['Veröffentlichung zurückziehen',''],profile_state:['Beraterprofil veröffentlichen',''],graph_remove:['Microsoft-Graph-Verbindung löschen',''],graph_unassign:['Postfachzuordnung entfernen',''],session_cancel_occurrence:['Einzeltermin absagen',''],session_cancel:['Sprechstundenserie absagen',''],hours_profile_delete:['Arbeitszeitprofil löschen',''],calendar_period_delete:['Kalendereintrag löschen',''],image_remove:['Bild entfernen',''],module_delete:['Modul löschen',''],user_delete:['Benutzer löschen','Verknüpfte Vorgänge und Administratorrechte werden berücksichtigt.'],advisor_delete:['Berater löschen','Verknüpfte Vorgänge und Administratorrechte werden berücksichtigt.'],session_delete:['Sprechstunde löschen','Bestehende Historie bleibt geschützt.'],session_occurrence_delete:['Einzeltermin löschen','Bestehende Historie bleibt geschützt.'],session_attendance_delete:['Anwesenheitsbericht löschen','Vorhandene Löschsperren werden berücksichtigt.'],profile_delete:['Profil löschen',''],contact_delete:['Kontakt löschen','Verknüpfte Vorgänge und Löschsperren werden berücksichtigt.'],question_delete:['Frage löschen','Bestehende Zustellungshistorie wird berücksichtigt.'],hours_remove:['Arbeitszeit löschen',''],block_remove:['Kalendereintrag löschen',''],portal_design_save_delete:['Farbprofil löschen','']};
-function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',action=''){
+function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',action='',blockedReason=''){
  const dialog=document.createElement('dialog');dialog.className='record-confirm-dialog';dialog.setAttribute('aria-labelledby','record-confirm-title');dialog.setAttribute('aria-describedby','record-confirm-message');
  const info=confirmationRecords[action];
  dialog.innerHTML='<header><h2 id="record-confirm-title"></h2><button class="confirm-close" type="button" aria-label="Schließen">×</button></header><div class="record-confirm-body"><div class="record-confirm-copy"><p class="record-confirm-name"></p><p id="record-confirm-message"></p></div><footer><button type="button" class="cancel">Abbrechen</button><button type="button" class="danger"></button></footer></div>';
@@ -96,7 +96,12 @@ function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',actio
  dialog.classList.toggle('is-destructive',/^(Löschen|Absagen|Entfernen|Zurückziehen|Bild entfernen|Zuordnung entfernen|Schrift entfernen)$/i.test(accept.textContent)||/_(?:delete|remove|cancel)$/.test(action));
  const finish=()=>{dialog.close();dialog.remove();if(restoreFocus?.isConnected)restoreFocus.focus();};
  cancel.onclick=finish;dialog.querySelector('.confirm-close').onclick=finish;dialog.oncancel=e=>{e.preventDefault();finish();};
- accept.onclick=()=>{finish();onAccept();};document.body.append(dialog);dialog.showModal();cancel.focus();
+ if(blockedReason){
+  dialog.classList.add('is-blocked');dialog.classList.remove('is-destructive');
+  name.hidden=true;dialog.querySelector('#record-confirm-message').textContent=blockedReason;
+  accept.remove();cancel.textContent='Schließen';
+ }else accept.onclick=()=>{finish();onAccept();};
+ document.body.append(dialog);dialog.showModal();cancel.focus();
 }
 document.addEventListener('submit',e=>{
  const form=e.target;if(!(form instanceof HTMLFormElement))return;
@@ -108,7 +113,7 @@ document.addEventListener('submit',e=>{
  // A named submitter can override the form's default action (e.g. image_remove vs image_upload).
  const formValue=name=>button.name===name?button.value:(form.querySelector('input[name="'+name+'"]')?.value||'');
  const action=formValue('action'),operation=formValue('operation');
- portalConfirm(button.dataset.confirm,button.textContent.trim(),()=>{confirmedForms.add(form);try{form.requestSubmit(button);}finally{confirmedForms.delete(form);}},button,record||'',action+(operation==='delete'&&!action.endsWith('_delete')?'_delete':''));
+ portalConfirm(button.dataset.confirm,button.textContent.trim(),()=>{confirmedForms.add(form);try{form.requestSubmit(button);}finally{confirmedForms.delete(form);}},button,record||'',action+(operation==='delete'&&!action.endsWith('_delete')?'_delete':''),button.dataset.confirmBlocked||'');
 });
 document.querySelectorAll('.table-tools').forEach(tools=>{
   // Server-paginated tables submit the same toolbar to the server: search,
