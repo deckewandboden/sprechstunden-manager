@@ -2197,11 +2197,13 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
  border-color:var(--tp-worktime-field-border,var(--ref-line));
 }
 
-/* R08.74no: retain the original desktop planning-action footprint even
-   with the real '+' glyph (not the missing fullwidth glyph of R08.61).
-   Narrow/mobile layouts keep their original responsive sizing. */
+/* Keep the intrinsic width of the exact R08.61 label in each browser.
+   Its fullwidth plus glyph may not be installed; show the ordinary plus
+   without imposing a fixed width that would differ between browsers. */
 @media(min-width:1100px){
- html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.primary-action[href="?page=sessions&edit=new"]{min-width:170px!important;}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.primary-action.dn-plan-action{display:inline-grid!important;align-items:center;justify-items:center;}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.dn-plan-action::before{content:"＋ Sprechstunde planen";visibility:hidden;grid-area:1/1;white-space:nowrap;pointer-events:none;}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.dn-plan-action>span{grid-area:1/1;white-space:nowrap;}
 }
 
 /* R08.74nv: readable complete dates/times in narrow management tables.

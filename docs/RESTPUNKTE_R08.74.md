@@ -1,10 +1,10 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74nw
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74nx
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
 | Nr. | Offener Punkt / Fehler | Status / nächste verbindliche Prüfung |
 | --- | --- | --- |
-| 01 | Planungsaktion Desktop: 2,15 px Breiten-/Positionsdifferenz nach Ersatz des nicht darstellbaren Vollbreiten-Plus. | Korrektur R08.74nq im Branch; erneuter exakter Vergleich beider Browser ausstehend. |
+| 01 | Planungsaktion Desktop: 2,15 px Breiten-/Positionsdifferenz nach Ersatz des nicht darstellbaren Vollbreiten-Plus. | R08.74ns zeigte die feste Breite als browserabhängig falsch. R08.74nx verwendet nun die intrinsische Breite des Originalzeichens pro Browser, während ein lesbares Plus angezeigt wird. Erneuter exakter Vergleich ausstehend. |
 | 02 | Arbeitszeiten System-Dunkelmodus: vier falsche Eingabeflächen. | Korrektur R08.74np: gleicher Token wie Originalzeile; 24 Farbzustände in beiden Browsern erneut prüfen. |
 | 03 | Arbeitszeiten dunkles Corporate-Profil: Feldrahmen im Übergang falsch gemessen; äußere Kontur bestätigt. | Referenzrahmen implementiert R08.74nn, natürliche CSS-Transition-Abnahme R08.74nt; exakte Farbe nach Übergang ausstehend. |
 | 04 | Mobile Tabellen: Datum/Jahreszahl unzulässig umgebrochen (auch in der Vorlage). | Korrektur R08.74nv im zentralen Tabellenbaustein; echte Datensätze in vier Bereichen und drei schmalen Breiten prüfen. |
