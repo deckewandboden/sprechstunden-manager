@@ -602,3 +602,6 @@ R08.74lm: Die acht technischen Jobs in Lauf 52082886865 sind erfolgreich, einsch
 
 ### R08.74lq – Beraterübersicht nach Referenz
 Die Tabelle verwendet die Originalspalte Kalender und genau Bearbeiten/Löschen. Eigene Konten sind sichtbar gegen Löschen geschützt. Profilveröffentlichung, Aktivierung, Beraterrolle und Graph/Design bleiben in der jeweiligen Detailansicht erreichbar; inaktive Konten lassen sich über Benutzerdetails aktivieren. Der Regressionstest durchläuft beide Veröffentlichungszustände, Bestätigen/Abbrechen, Deaktivieren, erneutes Aktivieren und Löschen am neuen Ort. Keine Änderung an der Berechtigungsprüfung.
+
+### R08.74lr – Übersicht Sprechstundentypen
+Die Spalten und Aktionsgruppe entsprechen dem Original (Sprechstundentyp, Dauer in Minuten, Status, Bearbeiten/Status/Löschen). Individuelle Standardwerte und Duplizieren bleiben im Detail, verknüpfte Sprechstunden sind dort als eigene Tabelle mit echten Plan-IDs verfügbar. Der Browser prüft Dauer, die Aktionsreihenfolge und echte Kopie/Löschung zusätzlich zur bisherigen Typ-/Planungsregression.

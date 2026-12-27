@@ -357,16 +357,18 @@ final class PortalController {
                 }
                 $choices=[];foreach($s->rows('SELECT id,draft_json FROM landing_page_records WHERE organization_id=? AND type_id IS NULL ORDER BY id',[$s->org]) as $candidate){$doc=json_decode($candidate['draft_json'],true,16,JSON_THROW_ON_ERROR);$choices[$candidate['id']]=$doc['title'];}
                 $h.=V::panel('Verknüpfte Landingpages',V::table(['Landingpage','Gastgeber','Status','Aktionen'],$rows).($choices&&$r['active']?V::form('landing_assign',V::select('landing_id','Vorhandene Landingpage zuordnen',$choices),'Zuordnen',['id'=>$id]):'').'<div class="panel-actions"><a class="button" href="?page=landing&amp;edit=new&amp;type='.$id.'">+ Landingpage anlegen</a></div>');
+                $plans=$s->rows("SELECT p.id,p.status,COALESCE(a.public_name,u.email) advisor_name,(SELECT COUNT(*) FROM open_session_occurrences o WHERE o.plan_id=p.id) dates FROM open_session_plans p JOIN users u ON u.id=p.advisor_id LEFT JOIN advisor_profiles a ON a.user_id=u.id WHERE p.organization_id=? AND p.type_id=? ORDER BY p.id",[$s->org,$id]);
+                $related=[];foreach($plans as $plan)$related[]=[V::e($plan['advisor_name']),V::e($plan['dates']),V::badge(match($plan['status']){'planned'=>'Geplant','cancelled'=>'Abgesagt',default=>'Entwurf'}),$this->allowed('sessions')?'<a class="button" href="?page=sessions&amp;edit='.$plan['id'].'">Bearbeiten</a>':'–'];
+                $h.=V::panel('Verknüpfte Sprechstunden',V::table(['Berater','Termine','Status','Aktionen'],$related));
+                if($s->role('administrator'))$h.=V::panel('Sprechstundentyp duplizieren',V::form('offer_duplicate',V::field('name','Name der Kopie',$r['name'].' – Kopie'),'Duplizieren',['id'=>$id]));
             }
             return $h;
         }
         $rows=[];foreach(ConsultationTypes::list($s->db,$s->org) as $r){
-            $id=(int)$r['id'];$d=ConsultationTypes::defaults($s,$id);$hosts=OpenConsultation::hosts($s);
-            $n=$s->one('SELECT COUNT(*) n FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.type_id=? AND p.organization_id=?',[$id,$s->org])['n'];
-            $l=$s->one('SELECT COUNT(*) n FROM landing_page_records WHERE type_id=? AND organization_id=?',[$id,$s->org])['n'];
-            $rows[]=[V::e($r['name']),V::e($d['weekday']===null?'–':ConsultationTypes::DAYS[$d['weekday']]),V::e($d['start_time']===null?'–':$d['start_time'].' – '.$d['end_time'].' Uhr'),V::e($hosts[$d['advisor_id']??0]??($d['advisor_id']?'Nicht verfügbar':'–')),V::e($n),V::e($l),V::badge($r['active']?'Aktiv':'Inaktiv'),'<a class="button" href="?page=types&amp;edit='.$id.'">Bearbeiten</a>'.($s->role('administrator')?V::form('offer_duplicate',V::field('name','Name der Kopie',$r['name'].' – Kopie'),'Duplizieren',['id'=>$id]):'').V::form('type_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']).V::form('type_delete','','Löschen',['id'=>$id],true)];
+            $id=(int)$r['id'];
+            $rows[]=[V::e($r['name']),V::e($r['duration_minutes']),V::badge($r['active']?'Aktiv':'Inaktiv'),'<a class="button" href="?page=types&amp;edit='.$id.'">Bearbeiten</a>'.V::form('type_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active'],confirmationRecord:$r['name']).V::form('type_delete','','Löschen',['id'=>$id],true,confirmationRecord:$r['name'])];
         }
-        return V::panel('Sprechstundentypen',V::table(['Sprechstundentyp','Wochentag','Uhrzeit','Berater','Termine','Landingpages','Status','Aktionen'],$rows));
+        return V::panel('Sprechstundentypen',V::table(['Sprechstundentyp','Dauer (Min.)','Status','Aktionen'],$rows));
     }
     private function topicsPage(array $filters=[]):string {
         $s=$this->s;$edit=$filters['edit']??'';

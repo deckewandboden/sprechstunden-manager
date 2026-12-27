@@ -1262,7 +1262,16 @@ await check('Every management entry is a table, dedicated editors and actual typ
   await form.getByRole('button',{name:'Speichern',exact:true}).click();
   const row=page.locator('tbody tr').filter({hasText:name});await row.waitFor();
   if(route==='types'){
-   assert.match(await row.innerText(),/Montag/);assert.match(await row.innerText(),/11:30 – 12:15/);assert.match(await row.innerText(),/Markus Wacker/);
+   assert.deepEqual(await page.locator('thead th').allTextContents().then(xs=>xs.map(x=>x.replace(/[↕↑↓]/g,'').trim())),['Sprechstundentyp','Dauer (Min.)','Status','Aktionen']);
+   assert.equal((await row.locator('td').nth(1).innerText()).trim(),'45');
+   assert.deepEqual(await row.locator('td.action-cell :is(a,button)').allTextContents(),['Bearbeiten','Deaktivieren','Löschen']);
+   await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+   const duplicate=page.locator('form:has(input[name=action][value=offer_duplicate])');
+   await duplicate.locator('[name=name]').fill('CI Typkopie R0857');await duplicate.getByRole('button',{name:'Duplizieren',exact:true}).click();
+   await page.goto(base+'?page=types');
+   const copied=page.locator('tbody tr').filter({hasText:'CI Typkopie R0857'});
+   assert.equal((await copied.locator('td').nth(1).innerText()).trim(),'45');
+   await copied.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await copied.waitFor({state:'detached'});
    await page.goto(base+'?page=sessions&edit=new');const plan=page.locator('#session-plan-dialog[open]');await plan.waitFor();
    const type=plan.locator('[name=type]'),value=await type.locator('option').filter({hasText:name}).getAttribute('value');
    await type.selectOption(value);
