@@ -15,6 +15,15 @@ def evaluate(reports,evidence=None):
             if unmatched: problems.append(f'{path}: {len(unmatched)}/{len(cases)} {key} not matched')
             pixel_unmatched=[case for case in cases if case.get('pixels',{}).get('status')!='IDENTICAL']
             if pixel_unmatched: problems.append(f'{path}: {len(pixel_unmatched)}/{len(cases)} {key} pixel mismatches or missing pixel evidence')
+        for key in ('structuralGeometry','recordGeometry','sharedGeometry'):
+            section=data.get(key)
+            if not isinstance(section,dict) or 'failures' not in section:
+                problems.append(f'{path}: {key} evidence missing')
+                continue
+            failures=section['failures']
+            if failures:
+                routes=sorted({str(f.get('route','unknown'))+'@'+str(f.get('width','?')) for f in failures})
+                problems.append(f'{path}: {len(failures)} {key} failures: '+', '.join(routes))
         for key in ('unmappedReference','unmappedDialogs','newActual'):
             if data.get(key): problems.append(f'{path}: {key}: '+', '.join(data[key]))
         if data.get('exactPixelEquivalence')!='CERTIFIED':

@@ -326,12 +326,20 @@ jobs:
       - name: Require visual and functional evidence before release
         run: |
           mapfile -t reports < <(find /tmp/release-evidence -path '*/design-reference/comparison.json' -type f | sort)
-          test '${{ needs.integrated-browser.result }}' = success
-          test '${{ needs.php-regression.result }}' = success
-          test '${{ needs.graph-proxy.result }}' = success
-          test '${{ needs.upgrade-preservation.result }}' = success
-          test '${{ needs.smtp-native.result }}' = success
-          test '${{ needs.apache-webspace.result }}' = success
+          failed=0
+          check_job() {
+            printf '%s: %s\n' "$1" "$2"
+            if test "$2" != success; then failed=1; fi
+          }
+          check_job integrated-browser '${{ needs.integrated-browser.result }}'
+          check_job php-regression '${{ needs.php-regression.result }}'
+          check_job graph-proxy '${{ needs.graph-proxy.result }}'
+          check_job upgrade-preservation '${{ needs.upgrade-preservation.result }}'
+          check_job smtp-native '${{ needs.smtp-native.result }}'
+          check_job apache-webspace '${{ needs.apache-webspace.result }}'
           evidence=()
           if test -f qa/release-evidence.json; then evidence=(--evidence qa/release-evidence.json); fi
-          python3 bin/release_gate.py "${reports[@]}" "${evidence[@]}"
+          # Evaluate every available visual report even when a previous job fails.
+          # The gate remains failed if any technical job or evidence check failed.
+          python3 bin/release_gate.py "${reports[@]}" "${evidence[@]}" || failed=1
+          exit "$failed"
