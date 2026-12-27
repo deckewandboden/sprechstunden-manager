@@ -36,7 +36,30 @@ for(const [w,h] of sizes){
 }
 await page.setViewportSize({width:1920,height:1080});
 const initial=await page.locator('html').getAttribute('data-theme');await page.locator('.auth-theme-toggle').click();assert.notEqual(await page.locator('html').getAttribute('data-theme'),initial);
-await page.goto(base+'?recover=1');assert(await page.locator('.auth-card input[name=reset_token]').isVisible());await page.getByText('Zur Anmeldung',{exact:true}).click();
+// Authentication views are separate from the portal shell, and the approved
+// system-views mock is not the requested split-screen login itself. Exercise
+// both real views, both appearances and every supported viewport independently.
+for(const authView of ['login','recovery']){
+ await page.goto(base+(authView==='recovery'?'?recover=1':''));
+ for(const mode of ['light','dark']){
+  if(await page.locator('html').getAttribute('data-theme')!==mode)await page.locator('.auth-theme-toggle').click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),mode);
+  for(const [w,h] of sizes){
+   await page.setViewportSize({width:w,height:h});
+   const report=await page.locator('.auth-card').evaluate(card=>{
+    const root=document.documentElement,rect=e=>e.getBoundingClientRect(),c=rect(card);
+    const controls=[...card.querySelectorAll('input:not([type=hidden]),select,textarea,button,a.button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
+    const overflow=controls.filter(e=>{const b=rect(e);return b.left<c.left-1||b.right>c.right+1||((e.tagName==='BUTTON'||e.tagName==='A')&&e.scrollWidth>e.clientWidth+2);}).map(e=>e.name||e.textContent.trim());
+    const overlaps=[];for(let i=0;i<controls.length;i++)for(let j=i+1;j<controls.length;j++){const a=rect(controls[i]),b=rect(controls[j]);if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)overlaps.push([controls[i].name,controls[j].name]);}
+    return {bounds:c.left>=-1&&c.right<=innerWidth+1,scroll:root.scrollWidth,viewport:innerWidth,overflow,overlaps,headline:getComputedStyle(document.querySelector('.auth-headline')).color};
+   });
+   assert(report.bounds&&report.scroll<=report.viewport+2&&!report.overflow.length&&!report.overlaps.length&&report.headline==='rgb(255, 255, 255)',authView+' '+mode+' '+w+' '+JSON.stringify(report));
+   if(w===1920||w===390||w===320)await page.screenshot({path:'/tmp/sm-r0856-browser/auth-'+authView+'-'+mode+'-'+w+'.png',fullPage:true,animations:'disabled'});
+  }
+ }
+}
+await page.setViewportSize({width:1920,height:1080});
+assert(await page.locator('.auth-card input[name=reset_token]').isVisible());await page.getByText('Zur Anmeldung',{exact:true}).click();
 await page.locator('input[name=email]').fill('webadmin@example.invalid');
 await page.locator('input[name=password]').fill('definitely-invalid-123');
 await page.locator('.auth-card button.save').click();assert.equal(await page.getByRole('alert').innerText(),'Anmeldung fehlgeschlagen.');
