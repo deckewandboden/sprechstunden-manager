@@ -586,6 +586,12 @@ function visualReview(label,reference,actual){
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
        const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor,letterSpacing:c.letterSpacing};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
+       // Real PHP submit controls may be direct children or wrapped in
+       // div.actions. Check every visible semantic status action, not
+       // only the synthetic wide table fixture.
+       const toggles=await production.evaluate(root=>[...root.querySelectorAll('.dn-row-action-wrap form:has(>input[name=action])')].filter(form=>/_(?:toggle|active)$/.test(form.querySelector('input[name=action]').value)&&!form.closest('dialog')).flatMap(form=>[...form.querySelectorAll(':scope>button,:scope>.actions>button')].filter(n=>n.getClientRects().length).map(n=>({label:n.textContent.trim(),action:form.querySelector('input[name=action]').value,width:n.getBoundingClientRect().width,minWidth:getComputedStyle(n).minWidth}))));
+       for(const toggle of toggles)if(toggle.width<111||parseFloat(toggle.minWidth)<112)structuralGeometry.failures.push({route:name,component:'live-status-toggle',toggle});
+       if(toggles.length)console.log('LIVE STATUS ACTIONS '+JSON.stringify({route:name,actions:toggles}));
        const referenceHeaders=source.filter(e=>e.tag==='TH'),actualHeaders=target.filter(e=>e.tag==='TH');
        if(referenceHeaders.length===actualHeaders.length){
          for(let i=0;i<referenceHeaders.length;i++)if(referenceHeaders[i].letterSpacing!==actualHeaders[i].letterSpacing)structuralGeometry.failures.push({route:name,component:'table-header-tracking',label:referenceHeaders[i].label,expected:referenceHeaders[i].letterSpacing,actual:actualHeaders[i].letterSpacing});
@@ -1610,6 +1616,11 @@ function visualReview(label,reference,actual){
  console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));
  console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));
  console.log('REFERENCE GEOMETRY FAILURES '+JSON.stringify({structural:structuralGeometry.failures.length,record:recordGeometry.failures.length,shared:sharedGeometry.failures.length}));
+ // Expose all failures in remote logs as well as the unabridged artifact.
+ for(const [kind,geometry] of Object.entries({structural:structuralGeometry,record:recordGeometry,shared:sharedGeometry})){
+   for(const failure of geometry.failures)console.log('REFERENCE GEOMETRY FAILURE '+kind+' '+JSON.stringify(failure));
+ }
+
  for(const c of headerComponents){
    // Complete paired measurements and raw PNGs are always persisted in
    // comparison.json/the artifact. Expose a bounded actionable sample of

@@ -264,7 +264,11 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
  min-width:80px!important;
 }
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(button.danger,a.danger):not(dialog *){min-width:82px!important}
-html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap form:has(input[name=action]:is([value$="_toggle"],[value$="_active"]))>button{min-width:112px!important}
+/* R08.74jh: V::form wraps the submit button in div.actions; the older
+   direct-child selector missed the real status buttons. Cover both actual
+   single-action DOM shapes, not controls inside a separate row dialog. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap form:has(>input[name=action]:is([value$="_toggle"],[value$="_active"]))>button:not(dialog *),
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap form:has(>input[name=action]:is([value$="_toggle"],[value$="_active"]))>.actions>button:not(dialog *){min-width:112px!important}
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-status-col{width:auto!important}
 }
