@@ -1130,3 +1130,11 @@ html[data-portal-palette][data-personal-colors=organization] .app-shell .workspa
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .workspace .page-heading:has(>.page-heading-actions)>div:first-child:not(:has(p)){padding-bottom:5px}
 }
+
+/* R08.74fz: R08.61 defines 112px as the minimum desktop header-action
+   width. The calendar policy panel already supplies the content gutter;
+   do not apply it a second time to its form. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>:is(a,button){min-width:112px!important}
+}
+html[data-portal-palette] .app-shell .workspace .calendar-policy-form{padding-inline:0!important}

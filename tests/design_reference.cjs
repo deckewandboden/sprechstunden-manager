@@ -97,7 +97,7 @@ function pixelDifference(reference,actual){
            return {width:g.width,formContentWidth:fr.width-parseFloat(fs.paddingLeft)-parseFloat(fs.paddingRight)-parseFloat(fs.borderLeftWidth)-parseFloat(fs.borderRightWidth),cards:[...e.querySelectorAll('.calendar-toggle-card')].map(c=>{const r=c.getBoundingClientRect();return {x:r.x-g.x,y:r.y-g.y,width:r.width,height:r.height};})};
          });
          const [referenceCards,productionCards]=await Promise.all([cards(ref),cards(actual)]);
-         const fullWidth=Math.abs(productionCards.width-productionCards.formContentWidth)<=2;
+         const fullWidth=Math.abs(productionCards.width-productionCards.formContentWidth)<=2&&Math.abs(referenceCards.width-productionCards.width)<=2;
          const sameDesktop=w!==1920||referenceCards.cards.every((c,i)=>Math.abs(c.width/referenceCards.width-productionCards.cards[i].width/productionCards.width)<.025&&Math.abs(c.height-productionCards.cards[i].height)<=2);
          const mobileFull=w>520||productionCards.cards.every(c=>Math.abs(c.width-productionCards.width)<=2);
          structuralGeometry.cases.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
@@ -852,6 +852,8 @@ function pixelDifference(reference,actual){
      }
    }
  }finally{await guest.close();}
+ // Persist the authentication geometry checks in the same evidence report.
+ await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));
  // Aggregate genuine per-route computed-style deltas so remote CI logs remain actionable.
  const routeDeltas=new Map();
  for(const result of results)for(const d of result.differences??[]){
