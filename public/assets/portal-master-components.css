@@ -1332,3 +1332,9 @@ html[data-portal-palette][data-density="compact"] .app-shell .workspace .panel.p
 @media(min-width:851px){
  html[data-portal-palette][data-density="compact"] .app-shell .workspace .personal-settings-form .personal-save>button{min-height:36px}
 }
+
+/* Measured in both browser fixtures: normal settings card uses the softer
+   reference panel shadow. In high contrast the original has no shadow;
+   keep the higher-contrast field borders required for legibility. */
+html[data-portal-palette][data-personal-colors="organization"] .app-shell .workspace .panel.personal-settings-card{box-shadow:0 8px 26px rgba(18,35,61,.08)}
+html[data-portal-palette][data-personal-colors="contrast"] .app-shell .workspace .panel.personal-settings-card{box-shadow:none}

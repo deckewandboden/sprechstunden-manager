@@ -665,6 +665,37 @@ function pixelDifference(reference,actual){
        componentResults[componentResults.length-1].sourceDetail=sourceDetail;
        componentResults[componentResults.length-1].targetDetail=targetDetail;
        console.log('SAME STATE PERSONAL '+JSON.stringify({route:name,pixels}));
+       // When the mobile panel is taller than the viewport, a sticky chrome
+       // overlap or a one-pixel raster origin shift can dominate the full
+       // comparison. Retain its result above; inspect each actual subgroup
+       // in its own viewport as additional evidence, never replacing it.
+       if(w===390){
+         const parts=[
+           ['heading','.panel-header','.panel-header',0],
+           ['mode','.settings-choice-grid','.personal-choice-grid',0],
+           ['colors','.settings-choice-grid','.personal-choice-grid',1],
+           ['density','.settings-choice-grid','.personal-choice-grid',2],
+           ['motion','.calendar-toggle-card','.personal-motion',0],
+           ['save','.form-actions','.personal-save',0]
+         ];
+         for(const [part,aSelector,bSelector,index] of parts){
+           const a=original.locator(aSelector).nth(index),b=production.locator(bSelector).nth(index),route=name+'-'+part;
+           await Promise.all([a.waitFor(),b.waitFor()]);
+           for(const element of [a,b])await element.evaluate(n=>n.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+           const captureA=await a.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),captureB=await b.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'});
+           const subPixels=pixelDifference(captureA,captureB);
+           const pa=PNG.sync.read(captureA),pb=PNG.sync.read(captureB),delta=new Map();
+           for(let y=0;y<Math.min(pa.height,pb.height);y++)for(let x=0;x<Math.min(pa.width,pb.width);x++){
+             const av=pa.data.readUInt32BE((y*pa.width+x)*4),bv=pb.data.readUInt32BE((y*pb.width+x)*4);
+             if(av!==bv){const k=av.toString(16)+'→'+bv.toString(16);delta.set(k,(delta.get(k)||0)+1);}
+           }
+           const details=async(root)=>root.evaluate(n=>{const r=n.getBoundingClientRect();return [n,...n.querySelectorAll('h2,legend,strong,small,input,span,i,b')].filter(e=>e.getClientRects().length).map(e=>{const a=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:e.className,text:(e.tagName==='STRONG'||e.tagName==='SMALL'||e.tagName==='H2')?e.textContent.trim():undefined,x:a.x-r.x,y:a.y-r.y,w:a.width,h:a.height,font:s.fontSize,weight:s.fontWeight,color:s.color,background:s.background,border:s.border,radius:s.borderRadius,padding:s.padding,shadow:s.boxShadow};});});
+           const source=await details(a),target=await details(b),colors=[...delta].sort((a,b)=>b[1]-a[1]).slice(0,12);
+           componentResults.push({route,width:w,status:subPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:subPixels,source,target,colors});
+           console.log('PERSONAL MOBILE PART '+JSON.stringify({route,pixels:subPixels,colors,source,target}));
+         }
+       }
+
      }
      await choose(original,0,sv);await choose(production,1,av);
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
