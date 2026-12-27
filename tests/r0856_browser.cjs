@@ -511,7 +511,10 @@ await check('Organization calendar policy, annual filtering, school holiday CRUD
  const coords=await yearForm.locator('input[type=number],button').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().bottom));assert(Math.abs(coords[0]-coords[1])<=3,'year control baseline');
  await page.setViewportSize({width:390,height:844});assert((await policy.boundingBox()).width<=390);
  await page.setViewportSize({width:1920,height:1080});await page.getByRole('link',{name:'+ Schulferien',exact:true}).click();
- const form=page.locator('form:has(input[name=action][value=calendar_period_save])');
+ const periodDialog=page.locator('#period-editor-dialog[open]');await periodDialog.waitFor();
+ assert.match(await periodDialog.locator('h2').innerText(),/Schulferien/);
+ assert.equal(await periodDialog.getByRole('link',{name:'Abbrechen',exact:true}).getAttribute('href'),'?page=organization_calendar&year='+year);
+ const form=periodDialog.locator('form:has(input[name=action][value=calendar_period_save])');
  await form.locator('[name=label]').fill('Browser Ferien Test');await form.locator('[name=region]').fill('Browser Region');
  for(const name of ['start','end'])await form.locator('label:has(input[name='+name+']) .r52-date-display').fill(f.date.split('-').reverse().join('.'));
  await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);

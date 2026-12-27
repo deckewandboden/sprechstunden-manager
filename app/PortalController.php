@@ -741,10 +741,14 @@ final class PortalController {
             $kind=in_array($field('kind',$kind),['school','special','company'],true)?$field('kind',$kind):$kind;
             $region=Organization::settings($s->db,$s->org)['company_region']??'';
             $choices=$kind==='school'?['school'=>'Schulferien']:['special'=>'Sondertag','company'=>'Betriebsferien'];
-            $fields=V::select('kind','Art',$choices,$kind).V::field('label','Bezeichnung',$field('label',$r['label']??'')).V::field('start','Von',$field('start',$r?$local($r['starts_at'])->format('Y-m-d'):$year.'-01-01'),'date').V::field('end','Bis (einschließlich)',$field('end',$r?$local($r['ends_at'])->modify('-1 day')->format('Y-m-d'):$year.'-01-01'),'date');
+            $fields=V::field('label','Bezeichnung',$field('label',$r['label']??'')).V::select('kind','Art',$choices,$kind).V::field('start','Von',$field('start',$r?$local($r['starts_at'])->format('Y-m-d'):$year.'-01-01'),'date').V::field('end','Bis (einschließlich)',$field('end',$r?$local($r['ends_at'])->modify('-1 day')->format('Y-m-d'):$year.'-01-01'),'date');
             if($kind==='school')$fields.=V::field('region','Region',$field('region',$r['region']??$region));
             else $fields.=V::select('closed','Status',[0=>'Planungshinweis',1=>'Arbeitsfrei / Sperre'],$field('closed',(string)($r['closed']??'0')));
-            return V::panel($r?'Zeitraum bearbeiten':($kind==='school'?'Schulferien anlegen':'Sondertag / Betriebsferien anlegen'),V::editorForm('organization_calendar','calendar_period_save',$fields,'Speichern',$return+['id'=>$r['id']??0]));
+            $title=$kind==='school'?'Schulferien bearbeiten / anlegen':'Sondertag / Betriebsferien bearbeiten';
+            if($kind==='school')$fields.='<p class="record-context">Schulferien sind nur ein Planungshinweis.</p>';
+            $form=V::dialogForm('organization_calendar&year='.$year,'calendar_period_save',$fields,'Speichern',$return+['id'=>$r['id']??0]);
+            $back='?page=organization_calendar&amp;year='.V::e($year);
+            return $this->organizationCalendar(['year'=>$year],'').'<dialog class="r52-row-dialog session-plan-dialog period-editor-dialog" id="period-editor-dialog" aria-labelledby="period-editor-title" data-return="'.$back.'"><header><h2 id="period-editor-title">'.V::e($title).'</h2><a class="button cancel" href="'.$back.'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.'</div></dialog>';
         }
         $policy=$s->calendarPolicy();
         $cards='<div class="calendar-policy-grid">';

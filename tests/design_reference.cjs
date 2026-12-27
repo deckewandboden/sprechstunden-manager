@@ -471,6 +471,8 @@ function visualReview(label,reference,actual){
    {id:'absence-edit',reference:'absences',trigger:'[data-action="absence"][data-id]:not([data-id=""])',actual:'absences&edit='+history.booking.absenceBlock},
    {id:'plan-new',reference:'sessions',trigger:'[data-action="r59-plan"][data-id=""]',actual:'sessions&edit=new'},
    {id:'holiday-new',reference:'organization-calendar',trigger:'[data-action="holiday"][data-id=""]',actual:'organization_calendar&year=2027&edit=new'},
+   {id:'special-period-new',reference:'organization-calendar',trigger:'[data-action="period"][data-id=""]',actual:'organization_calendar&year=2027&edit=period-new'},
+   {id:'school-period-new',reference:'organization-calendar',trigger:'[data-action="school"][data-id=""]',actual:'organization_calendar&year=2027&edit=period-school'},
    {id:'absence-new',reference:'absences',trigger:'[data-action="absence"][data-id=""]',actual:'absences&edit=new'},
    {id:'topic-new',reference:'topics',trigger:'[data-action="topic"][data-id=""]',actual:'topics&edit=new'},
    {id:'hours-profile-new',reference:'hours',trigger:'[data-action="hours"][data-id=""]',actual:'hours&edit=profile-new'},

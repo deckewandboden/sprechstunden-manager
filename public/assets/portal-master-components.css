@@ -125,11 +125,11 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 
 /* Basic record dialogs use the original 660px dialog shell, rather than the
  * 840px planning shell. Planning and booking keep their wider master layout. */
-html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog){
+html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog){
  width:min(660px,calc(100vw - 32px));max-width:90vw;
 }
 @media(max-width:850px){
- html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog)>header{padding-inline:21px}
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header{padding-inline:21px}
 }
 
 /* R08.61 record editor: the reference uses an unpadded panel and a padded
@@ -611,28 +611,28 @@ html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-
  * mobile header wraps to its own line; the form retains 20px insets and
  * the same 13px controls and vertical field rhythm as on desktop. */
 @media(max-width:520px){
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog){
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog){
   font-size:16px;
  }
- html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog){
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog){
   max-width:calc(90vw + 1px);
  }
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header{
   display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:flex-start;align-content:start;
   padding:18px 20px;gap:11px 8px;min-height:102px;height:auto;
  }
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>h2{
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header>h2{
   flex:0 0 100%;width:100%;margin:0;line-height:18px;
  }
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>a.button.cancel{
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header>a.button.cancel{
   width:43px;min-width:43px;min-height:36px;height:36px;border-radius:9px;font-size:16px;
  }
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body{padding:20px;}
- html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.booking-plan-dialog) .session-plan-body>.form>label,
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .session-plan-body{padding:20px;}
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog,.booking-plan-dialog) .session-plan-body>.form>label,
  html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-time-fields>label{
   display:flex;flex-direction:column;gap:15px;line-height:normal;font-size:13px;font-weight:700;align-self:start;margin:0;
  }
- html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog) .session-plan-body>.form{row-gap:31px;}
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form{row-gap:31px;}
  html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .session-plan-body>.form{row-gap:33px;}
  html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-time-fields{row-gap:31px;}
  html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .session-plan-body>.form input[type=time]{height:44px;min-height:44px;}
@@ -650,32 +650,32 @@ html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-
  html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-day{font-size:13px;padding-left:4px;}
  /* Buttons retain the original mobile 16px action typography, while
   * longest labels wrap instead of escaping the narrow modal viewport. */
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions :is(button,a.button){
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .form>.actions :is(button,a.button){
   font-size:16px;line-height:1.2;border-radius:9px;min-height:36px;height:auto;white-space:normal;
  }
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions button.save{min-height:42px;}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .form>.actions button.save{min-height:42px;}
 }
 
 /* R08.74cd: independent 390px reference measurements in Chromium/Firefox.
  * Remove the inherited form margin, reproduce the fieldset rhythm and
  * match the auto-sized action pair without changing the editable values. */
 @media(max-width:520px){
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{padding-inline:21px;}
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>a.button.cancel{
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header{padding-inline:21px;}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header>a.button.cancel{
   color:var(--ref-primary);border-color:color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));font-weight:600;
  }
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog) .session-plan-body>.form{margin:0;padding:0;}
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group{padding-top:12px;}
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog .session-plan-body>.form:has(>.plan-group){row-gap:12px;}
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog :is(.plan-topics-label,.plan-topic-picker>summary){font-size:13px;line-height:normal;}
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions{
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>.actions{
   display:flex;align-items:center;justify-content:flex-end;gap:8px;
  }
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions :is(button,a.button){
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .form>.actions :is(button,a.button){
   flex:1 1 auto;width:auto;min-width:0;padding:0 14px;min-height:36px;height:36px;white-space:normal;
  }
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions button.save{height:42px;min-height:42px;}
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .form>.actions .cancel{border-color:color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .form>.actions button.save{height:42px;min-height:42px;}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .form>.actions .cancel{border-color:color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));}
 }
 
 /* Native CSS forbids nested :has(). The valid relational selector above
@@ -1096,12 +1096,12 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
    existing shared form control positions; the close action retains its size.
    Additional workflow fields can make a real dialog taller than the demo. */
 @media(min-width:851px){
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{column-gap:12px}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header{column-gap:12px}
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog>header{column-gap:14px}
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog>header{min-height:73px}
 }
 @media(max-width:520px){
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>h2{line-height:normal}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header>h2{line-height:normal}
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog>header{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:flex-start;align-content:start;padding:18px 21px;gap:11px 8px;min-height:102px;height:auto}
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog>header>h2{flex:0 0 100%;width:100%;margin:0;line-height:normal}
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog>header>a.button.cancel{width:43px;min-width:43px;min-height:36px;height:36px;border-radius:9px;font-size:16px}
@@ -1252,9 +1252,9 @@ html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-
 /* R08.61 desktop dialog footer uses 14px inline padding; its primary
    action has no border. Retain the approved larger mobile tap targets. */
 @media(min-width:651px){
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions>.button.cancel{padding-inline:14px!important}
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions>button.save{padding-inline:14px!important;border:0!important}
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>a.button.cancel{width:auto;min-width:0;padding:7px 14px!important}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>.actions>.button.cancel{padding-inline:14px!important}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>.actions>button.save{padding-inline:14px!important;border:0!important}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header>a.button.cancel{width:auto;min-width:0;padding:7px 14px!important}
 }
 
 /* R08.61 month-grid entries: one flowing text block; time in bold.
@@ -1917,9 +1917,9 @@ html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-up
 /* Shared R08.61 mobile editor footer: secondary and primary buttons have
    different intrinsic padding; the primary has no border in the master. */
 @media(max-width:520px){
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>a.button.cancel{
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog)>header>a.button.cancel{
   width:auto;min-width:0;padding:0 16px!important
  }
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions>.button.cancel{padding:0 16px!important}
- html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions>button.save{padding:0 17px!important;border:0!important}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>.actions>.button.cancel{padding:0 16px!important}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>.actions>button.save{padding:0 17px!important;border:0!important}
 }
