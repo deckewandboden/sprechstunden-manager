@@ -109,6 +109,14 @@ for(const colors of ['organization','monochrome','contrast']){
     if(await page.locator('.app-shell').count())await page.locator('html').evaluate((e,mode)=>e.setAttribute('data-theme',mode),scheme);
     if(url.searchParams.get('page')==='sessions'&&url.searchParams.get('edit')) await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
     if(url.searchParams.get('page')==='bookings'&&url.searchParams.get('edit')==='plan') await page.locator('#booking-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
+    // Deterministically exercise the real hover that exposed unreadable
+    // monochrome dark column headings, not only accidental pointer position.
+    if(colors==='monochrome'&&scheme==='dark'&&w===1920&&!url.searchParams.has('edit')&&['topics','organization_calendar'].includes(url.searchParams.get('page'))){
+      const name=url.searchParams.get('page')==='topics'?'Thema':'Herkunft';
+      const sorter=page.locator('th button.sort').filter({hasText:name}).first();
+      await sorter.hover();
+      assert(await sorter.evaluate(e=>e.matches(':hover')),'real sort hover');
+    }
     const issues=await page.evaluate(()=>{
      const out=[],t=3,r=e=>e.getBoundingClientRect(),visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
      if(document.documentElement.scrollWidth>innerWidth+t)out.push('document horizontal overflow');

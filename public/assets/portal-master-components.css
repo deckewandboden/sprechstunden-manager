@@ -1296,3 +1296,10 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .persona
 @supports(-moz-appearance:none){
  html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion input[type=checkbox]{width:14px;height:14px;min-width:14px;max-width:14px;min-height:14px;max-height:14px;flex:0 0 14px}
 }
+
+/* A Firefox real-hover regression exposed 2.99:1 monochrome-dark sort
+   text contrast. On monochrome tables the interaction must retain the
+   readable heading ink instead of using the primary button fill as text. */
+html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .table-scroll .sort:is(:hover,:focus-visible,.is-active){color:var(--ref-heading)!important}
+html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .table-scroll .sort:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}
+html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .dn-data-table .workorder-table .table-sort span{color:var(--ref-heading)!important}
