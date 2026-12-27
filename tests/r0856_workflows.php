@@ -59,3 +59,24 @@ try{
     $html=$c->page('contacts','',false,['edit'=>(string)$target,'q'=>'nicht-passender-suchbegriff']);
     ck(str_contains($html,'Kontakt bearbeiten')&&str_contains($html,'contact-boundary-target@example.invalid')&&str_contains($html,'ZZZ CI Kontakt außerhalb der Liste'),'Direct contact editor independent from list limit and search');
 }finally{$db->rollBack();}
+
+/* Direct server-side history regression, before the browser. All records are
+ * isolated and rolled back. This identifies SQL/filter problems independently
+ * of browser navigation. */
+$db->beginTransaction();
+try{
+    for($i=1;$i<=55;$i++)$s->audit('ci.audit.pagination','ci_pagination',$i);
+    $other=(int)$s->one('SELECT id FROM users WHERE organization_id=? AND id<>? ORDER BY id LIMIT 1',[$org,$admin])['id'];
+    $s->run('INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(?,?,?,?)',[$other,'ci.audit.pagination','ci_pagination',9999]);
+    $filter=['scope'=>'mine','q'=>'ci.audit.pagination'];
+    $html=$c->page('audit','',false,$filter);
+    ck(str_contains($html,'1–50 von 55 Einträgen')&&substr_count($html,'data-label="Ereignis">ci.audit.pagination')===50,'Audit server search returns 50 of all 55 matching own events');
+    $html=$c->page('audit','',false,$filter+['p'=>'2']);
+    ck(str_contains($html,'51–55 von 55 Einträgen')&&substr_count($html,'data-label="Ereignis">ci.audit.pagination')===5,'Audit second page returns remaining five, not truncated');
+    $html=$c->page('audit','',false,['scope'=>'all','q'=>'ci.audit.pagination']);
+    ck(str_contains($html,'1–50 von 56 Einträgen'),'All activities mode includes another authorized organization user');
+    $html=$c->page('audit','',false,$filter+['column'=>'2','contains'=>'nonmatching']);
+    ck(str_contains($html,'Keine Einträge entsprechen den Filtern.')&&!str_contains($html,'server-pagination'),'Audit advanced filter applies to the entire query');
+    $html=$c->page('audit','',false,$filter+['order'=>'4.asc']);
+    ck(str_contains($html,'aria-sort="ascending"')&&str_contains($html,'1–50 von 55 Einträgen'),'Audit server sort retains scoped search');
+}finally{$db->rollBack();}

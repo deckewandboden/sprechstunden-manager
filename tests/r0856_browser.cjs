@@ -1548,7 +1548,15 @@ await check('Management table pagination, filtering, sorting and responsive cont
   await testPage.goto(base+'?page=audit&scope=mine');
   const audit=testPage.locator('.dn-data-table').first(),auditForm=audit.locator('form[data-server-table]'),auditPager=audit.locator('.server-pagination');
   await auditForm.locator('input[name=q]').fill('topic.created');await auditForm.getByRole('button',{name:'Filtern',exact:true}).click();
-  await testPage.waitForURL(/q=topic.created/);
+  await testPage.waitForURL(/q=topic.created/);await testPage.waitForLoadState('domcontentloaded');
+  // Report the actual page and response if a server-side filter fails.
+  // The previous timeout did not distinguish a query error, wrong scope, or
+  // navigation to an unintended route.
+  const auditDiagnostics=await testPage.evaluate(()=>({url:location.href,title:document.title,heading:document.querySelector('h1')?.textContent,counter:document.querySelector('main .table-counter')?.textContent,notices:[...document.querySelectorAll('main .notice,main .error,main h2')].map(e=>e.textContent?.trim()).slice(0,6),body:document.querySelector('main')?.innerText.slice(0,450),events:[...document.querySelectorAll('main tbody td[data-label=Ereignis]')].map(e=>e.textContent).slice(0,8),pagination:!!document.querySelector('main .server-pagination')}));
+  console.log('AUDIT FILTER DIAGNOSTICS '+JSON.stringify(auditDiagnostics));
+  assert.equal(new URL(testPage.url()).searchParams.get('page'),'audit');
+  assert.equal(new URL(testPage.url()).searchParams.get('scope'),'mine');
+  assert.equal(await auditPager.count(),1,JSON.stringify(auditDiagnostics));
   assert.match(await auditPager.locator('.table-page-range').innerText(),/^1–50 von /);
   assert.equal(await audit.locator('tbody tr:not([data-empty])').count(),50);
   assert(await audit.locator('tbody tr:not([data-empty]) td[data-label=Ereignis]').evaluateAll(es=>es.every(e=>e.textContent==='topic.created')));
