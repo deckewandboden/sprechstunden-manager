@@ -886,20 +886,23 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  await page.goto(base+'?page=contacts');
  await page.getByRole('link',{name:/Kontakt anlegen/}).click();
  const create=page.locator('form:has(input[name=action][value=contact_create])');
- await create.locator('input[name=name]').fill('CI Firmenkontakt');
+ await page.locator('#contact-editor-dialog[open]').waitFor();
+ await create.locator('input[name=first_name]').fill('CI');await create.locator('input[name=last_name]').fill('Firmenkontakt');
+ await create.locator('select[name=source]').selectOption('manual');await create.locator('select[name=owner_user_id]').selectOption(String(f.admin));await create.locator('textarea[name=notes]').fill('CI Kontaktvermerk');
  await create.locator('input[name=company]').fill('CI Firmenname A');
  await create.locator('input[name=email]').fill('company-browser@example.invalid');
  await create.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=contacts$/);
  const table=page.locator('.dn-data-table:has(#server-table-contacts-active)');
  const row=table.locator('tbody tr').filter({hasText:'company-browser@example.invalid'});
- await row.waitFor();assert.match(await row.innerText(),/CI Firmenname A/);
+ await row.waitFor();assert.match(await row.innerText(),/CI Firmenname A/);assert.match(await row.innerText(),/Manuell/);
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  const edit=page.locator('form:has(input[name=action][value=contact_rename])');
- assert.equal(await edit.locator('input[name=company]').inputValue(),'CI Firmenname A');
+ await page.locator('#contact-editor-dialog[open]').waitFor();
+ assert.equal(await edit.locator('input[name=company]').inputValue(),'CI Firmenname A');assert.equal(await edit.locator('input[name=first_name]').inputValue(),'CI');assert.equal(await edit.locator('input[name=last_name]').inputValue(),'Firmenkontakt');assert.equal(await edit.locator('textarea[name=notes]').inputValue(),'CI Kontaktvermerk');assert.equal(await edit.locator('select[name=owner_user_id]').inputValue(),String(f.admin));
  for(const [w,h] of sizes){
   await page.setViewportSize({width:w,height:h});
-  const metrics=await edit.evaluate(root=>{const r=root.getBoundingClientRect(),controls=[...root.querySelectorAll('input:not([type=hidden]),button,a.button')].filter(e=>e.getClientRects().length);return {overflow:document.documentElement.scrollWidth>innerWidth+2,clipped:controls.filter(e=>{const b=e.getBoundingClientRect();return b.left<r.left-1||b.right>r.right+1||b.right>innerWidth+1}).length};});
+  const metrics=await edit.evaluate(root=>{const r=root.getBoundingClientRect(),controls=[...root.querySelectorAll('input:not([type=hidden]),select,textarea,button,a.button')].filter(e=>e.getClientRects().length);return {overflow:document.documentElement.scrollWidth>innerWidth+2,clipped:controls.filter(e=>{const b=e.getBoundingClientRect();return b.left<r.left-1||b.right>r.right+1||b.right>innerWidth+1}).length};});
   assert(!metrics.overflow&&!metrics.clipped,w+' '+JSON.stringify(metrics));
  }
  await page.setViewportSize({width:1366,height:900});
@@ -912,8 +915,7 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  assert(await row.isVisible());
  await table.getByRole('button',{name:/^Firma/}).click();
  assert.equal(await table.locator('thead th').filter({hasText:'Firma'}).getAttribute('aria-sort'),'ascending');
- // Archived timestamp is the sixth data column; the formerly fixed
- // 0–4 range ignored its visible sort button.
+ // Archived timestamp remains sortable after adding the reference metadata columns.
  await row.getByRole('button',{name:'Archivieren',exact:true}).click();
  await page.locator('dialog[open]').getByRole('button',{name:'Archivieren',exact:true}).click();
  const archive=page.locator('.dn-data-table:has(#server-table-contacts-archived)');
@@ -969,12 +971,13 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  const dataPromise=page.waitForEvent('download');
  await exp.getByRole('button',{name:'Datenauszug (JSON)',exact:true}).click();
  const file=await dataPromise,data=JSON.parse(await fs.readFile(await file.path(),'utf8'));
- assert.equal(data.contact.company,'CI Firmenname C');assert.equal(data.contact.email,'company-browser@example.invalid');
+ assert.equal(data.contact.company,'CI Firmenname C');assert.equal(data.contact.email,'company-browser@example.invalid');assert.equal(data.contact.first_name,'CI');assert.equal(data.contact.last_name,'Firmenkontakt');assert.equal(data.contact.source,'Manuell');assert.equal(data.contact.notes,'CI Kontaktvermerk');assert.equal(Number(data.contact.owner_user_id),Number(f.admin));
  // Verify server validation independently of required/checkbox constraints.
  const csrf=await exp.locator('input[name=csrf]').inputValue();
  const bad=await page.request.post(contactUrl,{form:{csrf,action:'privacy_export_contact',id:contactId,return_contact:1,verified:0}});
  assert.equal(bad.status(),422);assert.match(await bad.text(),/Identität der betroffenen Person bestätigen/);
  const good=await page.request.get(base+'?page=contacts&contact='+contactId);assert(good.ok());
+ await page.goto(base+'?page=contacts&edit=new');await page.locator('#contact-editor-dialog[open]').waitFor();await create.locator('input[name=first_name]').fill('Duplicate');await create.locator('input[name=last_name]').fill('CI');await create.locator('input[name=email]').fill('company-browser@example.invalid');await create.getByRole('button',{name:'Speichern',exact:true}).click();await page.locator('#contact-editor-dialog[open] .notice.error').waitFor();assert.match(await page.locator('#contact-editor-dialog .notice.error').innerText(),/bereits im Kontaktbuch/);assert.equal(await create.locator('input[name=first_name]').inputValue(),'Duplicate');await create.getByRole('link',{name:'Abbrechen',exact:true}).click();await row.waitFor();assert.equal(await row.count(),1);
 });
 await check('Privacy rules: persisted manual policy, preview and no implicit erasure',async()=>{
  await page.goto(base+'?page=privacy');

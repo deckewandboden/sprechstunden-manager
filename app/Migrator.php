@@ -57,6 +57,22 @@ final class Migrator {
         }
     }
 
+    /** Add the original contact fields without interpreting historic display names.
+     * Each column and foreign key is safe to retry if the DDL committed before
+     * the migration ledger write. */
+    private static function extendContactDetails(\PDO $db):void {
+        $columns=$db->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='contacts'")->fetchAll(\PDO::FETCH_COLUMN);
+        foreach([
+            'first_name'=>"VARCHAR(190) NOT NULL DEFAULT ''",
+            'last_name'=>"VARCHAR(190) NOT NULL DEFAULT ''",
+            'source'=>"VARCHAR(24) NOT NULL DEFAULT 'unknown'",
+            'owner_user_id'=>"BIGINT UNSIGNED NULL",
+            'notes'=>"TEXT NULL"
+        ] as $column=>$definition)if(!in_array($column,$columns,true))$db->exec('ALTER TABLE contacts ADD COLUMN '.$column.' '.$definition);
+        $fk=$db->query("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='contacts' AND CONSTRAINT_NAME='sm_contact_owner'")->fetchColumn();
+        if(!(int)$fk)$db->exec('ALTER TABLE contacts ADD CONSTRAINT sm_contact_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL');
+    }
+
     /** Validate all shipped and applied checksums without mutating the database. */
     public static function pending(\PDO $db): array {
         $files = glob(dirname(__DIR__) . '/database/migrations/*.sql');
@@ -108,6 +124,7 @@ final class Migrator {
                 if($version==='020_open_session_plans.sql'){require_once __DIR__.'/OpenSessionPlans.php';OpenSessionPlans::migrateLegacy($db);}
                 if($version==='039_organization_logo_variants.sql')self::extendOrganizationLogoKinds($db);
                 if($version==='043_calendar_period_details.sql')self::extendCalendarPeriodDetails($db);
+                if($version==='044_contact_details.sql')self::extendContactDetails($db);
                 $db->prepare('INSERT INTO schema_migrations (version,checksum) VALUES (?,?)')
                     ->execute([$version,hash('sha256',$sql)]);
             }

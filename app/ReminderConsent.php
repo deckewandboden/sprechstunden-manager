@@ -8,7 +8,7 @@ final class ReminderConsent {
     public function request(int $type,string $email,string $name):?string {
         $s=$this->s;return $s->transaction(function()use($s,$type,$email,$name){
             $s->requireModule('reminders');$s->publicSection($type,'reminders');
-            $contact=ContactLifecycle::findOrReactivate($s,$email,$name);
+            $contact=ContactLifecycle::findOrReactivate($s,$email,$name,'','reminder');
             $r=$s->one('SELECT id,status FROM reminder_subscriptions WHERE contact_id=? AND type_id=?',[$contact,$type]);
             // Repeated anonymous opt-in cannot cancel or alter an existing verified subscription.
             if($r&&in_array($r['status'],['active','paused'],true))return null;

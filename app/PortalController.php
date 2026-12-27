@@ -998,8 +998,26 @@ final class PortalController {
         $s=$this->s;
         $edit=$filters['edit']??'';
         if(isset($filters['contact']))return $this->contactHistory(PortalStore::positive($filters['contact']),is_array($filters['privacy_draft']??null)?$filters['privacy_draft']:[]);
-        if($edit==='new')return V::panel('Kontakt anlegen',V::editorForm('contacts','contact_create',V::field('name','Name').V::field('company','Firma','','text',false).V::field('email','E-Mail','','email')));
-        if($edit!==''){$id=PortalStore::positive($edit);$r=$s->one('SELECT c.id,c.display_name,c.company,c.email,a.archived_at FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts)',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');if($r['archived_at']!==null)throw new \InvalidArgumentException('Archivierten Kontakt zuerst reaktivieren.');return V::panel('Kontakt bearbeiten',V::editorForm('contacts','contact_rename',V::field('name','Name',$r['display_name']).V::field('company','Firma',$r['company'],'text',false).'<label>E-Mail<input readonly value="'.V::e($r['email']).'"></label>','Speichern',['id'=>$id]));}
+        if($edit!==''){
+            $new=$edit==='new';$id=$new?0:PortalStore::positive($edit);
+            $r=$new?['first_name'=>'','last_name'=>'','display_name'=>'','company'=>'','email'=>'','source'=>'manual','owner_user_id'=>$s->actor(),'notes'=>'']:Contacts::find($s->db,$s->org,$id);
+            if(!$r||(!$new&&(PrivacyRetention::placeholder($s,$id)||$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))))throw new \InvalidArgumentException('Aktiver Kontakt fehlt.');
+            $draft=is_array($filters['contact_draft']??null)?$filters['contact_draft']:[];
+            $value=static fn(string $key):string=>is_string($draft[$key]??null)?$draft[$key]:(string)($r[$key]??'');
+            $owners=[0=>'Nicht zugewiesen']+V::options($s->rows("SELECT u.id,COALESCE(NULLIF(p.public_name,''),u.email) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? ORDER BY name,u.id",[$s->org]));
+            $legacy=!$new&&$r['first_name']===''&&$r['last_name']==='';
+            $fields=$legacy?'<p class="record-context form-field-full">Bisheriger Name: <strong>'.V::e($r['display_name']).'</strong>. Die Einteilung in Vor- und Nachname kann ergänzt werden, ohne den bisherigen Namen automatisch zu verändern.</p>':'';
+            $fields.=V::field('first_name','Vorname',$value('first_name'),'text',false).V::field('last_name','Nachname',$value('last_name'),'text',false)
+                .V::field('company','Firma',$value('company'),'text',false)
+                .($new?V::field('email','E-Mail',$value('email'),'email'):'<label>E-Mail<input name="email_readonly" type="email" readonly value="'.V::e($r['email']).'" aria-describedby="contact-email-note"></label>')
+                .V::select('owner_user_id','Zuständig',$owners,$value('owner_user_id')?:'0')
+                .V::select('source','Quelle',Contacts::SOURCES,$value('source'))
+                .str_replace(['<label>','rows="4"'],['<label class="form-field-full">','rows="3"'],V::area('notes','Notizen',$value('notes'),false));
+            if(!$new)$fields.='<p class="record-context form-field-full" id="contact-email-note">E-Mail-Änderungen sind nach Identitätsprüfung in der <a href="?page=contacts&amp;contact='.$id.'">Kontaktakte</a> möglich.</p>';
+            $title=$new?'Kontakt anlegen':'Kontakt bearbeiten';
+            $form=V::dialogForm('contacts',$new?'contact_create':'contact_rename',$fields,'Speichern',$new?[]:['id'=>$id]);
+            return $this->contacts([]).'<dialog class="r52-row-dialog session-plan-dialog contact-editor-dialog" id="contact-editor-dialog" aria-labelledby="contact-editor-title" data-return="?page=contacts"><header><h2 id="contact-editor-title">'.V::e($title).'</h2><a class="button cancel" href="?page=contacts" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.'</div></dialog>';
+        }
         // A top-bar search spans both lists; each table can filter and page
         // through its complete own scope without loading unlimited rows.
         $scope=is_string($filters['scope']??null)?$filters['scope']:'';
@@ -1007,12 +1025,12 @@ final class PortalController {
         $reset=($filters['reset']??'')==='1';
         $get=static fn(string $key):string=>!$reset&&is_string($filters[$key]??null)?trim($filters[$key]):'';
         $q=PortalStore::text($get('q'),190,false);
-        $base='SELECT c.id,c.display_name,c.company,c.email,a.archived_at,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts)';
+        $base="SELECT c.id,c.display_name,c.company,c.email,a.archived_at,CASE c.source WHEN 'question' THEN 'Frage' WHEN 'booking' THEN 'Beratungstermin' WHEN 'group' THEN 'Sprechstunde' WHEN 'reminder' THEN 'Erinnerung' WHEN 'manual' THEN 'Manuell' ELSE 'Nicht erfasst' END source_label,COALESCE(NULLIF(p.public_name,''),u.email,'Nicht zugewiesen') owner_label,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id LEFT JOIN users u ON u.id=c.owner_user_id AND u.organization_id=c.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE c.organization_id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts)";
         $panels='';$totalMatched=0;
         foreach(['active'=>'Aktive Kontakte','archived'=>'Archivierte Kontakte'] as $key=>$caption){
             $archived=$key==='archived';
             $route=' FROM ('.$base.' AND a.archived_at IS '.($archived?'NOT ':'').'NULL) x';
-            $columns=['x.display_name','x.company','x.email','x.bookings','x.questions'];if($archived)$columns[]='x.archived_at';
+            $columns=['x.display_name','x.company','x.email','x.source_label','x.owner_label','x.bookings','x.questions'];if($archived)$columns[]='x.archived_at';
             $total=(int)$s->one('SELECT COUNT(*) n'.$route,[$s->org])['n'];
             $inScope=$scope===''||$scope===$key;
             $query=$inScope?$q:'';
@@ -1034,13 +1052,13 @@ final class PortalController {
             $size=50;$pages=max(1,(int)ceil($matched/$size));$current=$inScope?max(1,min($pages,(int)$get('p'))):1;
             $rows=$s->rows('SELECT x.*'.$route.$where.' ORDER BY '.$columns[(int)$sort].' '.strtoupper($direction).',x.id ASC LIMIT '.$size.' OFFSET '.(($current-1)*$size),$args);
             $view=[];foreach($rows as $r){
-                $row=[V::e($r['display_name']),V::e($r['company']!==''?$r['company']:'–'),V::e($r['email']),V::e($r['bookings']),V::e($r['questions'])];
+                $row=[V::e($r['display_name']),V::e($r['company']!==''?$r['company']:'–'),V::e($r['email']),V::e($r['source_label']),V::e($r['owner_label']),V::e($r['bookings']),V::e($r['questions'])];
                 $actions='<a class="button" href="?page=contacts&amp;contact='.$r['id'].'">Verlauf</a>';
                 if($archived){$row[]=V::e($r['archived_at']);$actions.=V::form('contact_restore','','Reaktivieren',['id'=>$r['id']]);}
                 else $actions.='<a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true);
                 $row[]=$actions.V::form('contact_delete','','Löschen',['id'=>$r['id']],true);$view[]=$row;
             }
-            $headers=['Name','Firma','E-Mail','Buchungen','Fragen'];if($archived)$headers[]='Archiviert (UTC)';$headers[]='Aktionen';
+            $headers=['Name','Firma','E-Mail','Quelle','Zuständig','Buchungen','Fragen'];if($archived)$headers[]='Archiviert (UTC)';$headers[]='Aktionen';
             $server=['id'=>'contacts-'.$key,'query'=>['page'=>'contacts','scope'=>$key,'q'=>$query,'column'=>$column,'contains'=>$contains,'sort'=>$sort,'direction'=>$direction],'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
             $panels.=V::panel($caption,V::table($headers,$view,$server));
         }
@@ -1049,8 +1067,8 @@ final class PortalController {
     private function contactHistory(int $id,array $draft=[]):string {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
         if(PrivacyRetention::placeholder($s,$id))throw new PortalDenied('Anonymisierte Statistikdaten.');
-        $c=$s->one('SELECT c.display_name,c.company,c.email,a.archived_at FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');
-        $h=V::panel('Kontaktakte','<p><strong>'.V::e($c['display_name']).'</strong></p>'.($c['company']!==''?'<p>'.V::e($c['company']).'</p>':'').'<p>'.V::e($c['email']).' · '.V::badge($c['archived_at']?'Archiviert':'active').'</p>');
+        $c=$s->one('SELECT c.display_name,c.company,c.email,c.source,c.notes,a.archived_at,COALESCE(NULLIF(p.public_name,\'\'),u.email,\'Nicht zugewiesen\') owner_label FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id LEFT JOIN users u ON u.id=c.owner_user_id AND u.organization_id=c.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE c.organization_id=? AND c.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');
+        $h=V::panel('Kontaktakte','<p><strong>'.V::e($c['display_name']).'</strong></p>'.($c['company']!==''?'<p>'.V::e($c['company']).'</p>':'').'<p>'.V::e($c['email']).' · '.V::badge($c['archived_at']?'Archiviert':'active').'</p><p>Quelle: '.V::e(Contacts::SOURCES[$c['source']]??Contacts::SOURCES['unknown']).' · Zuständig: '.V::e($c['owner_label']).'</p>'.(!empty($c['notes'])?'<p class="prewrap">'.V::e($c['notes']).'</p>':''));
         $back=['id'=>$id,'return_contact'=>1];$hold=$back+['kind'=>'contact'];
         $value=static fn(string $key,string $original):string=>is_string($draft[$key]??null)?$draft[$key]:$original;
         $h.=V::panel('Datenschutz',V::form('privacy_export_contact','<label class="check"><input type="checkbox" name="verified" value="1" required> Identität und Auskunftsberechtigung geprüft; Auszug vor Weitergabe auf Daten Dritter prüfen.</label>','Datenauszug (JSON)',$back).
@@ -1417,8 +1435,25 @@ final class PortalController {
             case 'contact_delete':(new ContactLifecycle($s))->delete($i('id'));break;
             case 'contact_restore':(new ContactLifecycle($s))->restore($i('id'));break;
             case 'question':$s->question($i('id'),$str('status'),in_array($str('advisor'),['','0'],true)?null:$i('advisor'),isset($f['type'])?$i('type'):null,isset($f['occurrence'])?($str('occurrence')==='0'?0:$i('occurrence')):null);break;
-            case 'contact_create':$s->transaction(function()use($s,$org,$str){$id=ContactLifecycle::findOrReactivate($s,$str('email'),$str('name'),$str('company'));$s->audit('contact.saved','contact',$id);});break;
-            case 'contact_rename':$s->transaction(function()use($s,$org,$i,$str,$f){$id=$i('id');if(PrivacyRetention::placeholder($s,$id)||!Contacts::find($s->db,$org,$id)||$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Aktiver Kontakt fehlt.');Contacts::rename($s->db,$org,$id,$str('name'),array_key_exists('company',$f)?$str('company'):null);$s->audit('contact.updated','contact',$id);});break;
+            case 'contact_create':$s->transaction(function()use($s,$org,$str,$f){
+                $email=ContactInput::email($str('email'));
+                if($s->one('SELECT id FROM contacts WHERE organization_id=? AND email=?',[$org,$email]))throw new \InvalidArgumentException('Diese E-Mail-Adresse ist bereits im Kontaktbuch vorhanden. Bitte den bestehenden Kontakt öffnen oder reaktivieren.');
+                $structured=array_key_exists('first_name',$f)||array_key_exists('last_name',$f);
+                $name=$structured?Contacts::structuredName($str('first_name'),$str('last_name')):$str('name');
+                $owner=$structured?($str('owner_user_id')==='0'?null:PortalStore::positive($str('owner_user_id'))):$s->actor();
+                $source=$structured?$str('source'):'manual';
+                $id=Contacts::createOrFind($s->db,$org,$email,$name,$str('company'),$source,$owner);
+                if($structured)Contacts::details($s->db,$org,$id,$str('first_name'),$str('last_name'),$str('company'),$source,$owner,$str('notes'));
+                $s->audit('contact.saved','contact',$id);
+            });break;
+            case 'contact_rename':$s->transaction(function()use($s,$org,$i,$str,$f){
+                $id=$i('id');if(PrivacyRetention::placeholder($s,$id)||!Contacts::find($s->db,$org,$id)||$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Aktiver Kontakt fehlt.');
+                if(array_key_exists('first_name',$f)||array_key_exists('last_name',$f)){
+                    $owner=$str('owner_user_id')==='0'?null:PortalStore::positive($str('owner_user_id'));
+                    Contacts::details($s->db,$org,$id,$str('first_name'),$str('last_name'),$str('company'),$str('source'),$owner,$str('notes'));
+                }else Contacts::rename($s->db,$org,$id,$str('name'),array_key_exists('company',$f)?$str('company'):null);
+                $s->audit('contact.updated','contact',$id);
+            });break;
             case 'subscription_revoke':(new ReminderConsent($s))->adminRevoke($i('id'));break;
             case 'job_retry':(new DeliveryQueue($s))->retry($i('id'));break;
             case 'subscription_pause':(new ReminderConsent($s))->setPaused($i('id'),$bool('paused'));break;

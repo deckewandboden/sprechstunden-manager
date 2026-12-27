@@ -508,6 +508,7 @@ function visualReview(label,reference,actual){
    {id:'publish-profile',reference:'profiles',referenceProfileAction:true,actual:'profiles',actualProfileStatus:'Entwurf',actualTrigger:'form:has(input[name=action][value=profile_state]):has(input[name=published][value="1"]) button[data-confirm]'},
    {id:'retract-profile',reference:'profiles',referenceProfileAction:false,actual:'profiles',actualProfileStatus:'Veröffentlicht',actualTrigger:'form:has(input[name=action][value=profile_state]):has(input[name=published][value="0"]) button[data-confirm]'},
    {id:'delete-topic',reference:'topics',trigger:'[data-action="delete-topic"]',actual:'topics',actualTrigger:'form:has(input[name=action][value=topic_delete]) button[data-confirm]'},
+   {id:'contact-new',reference:'contacts',trigger:'[data-action="contact"][data-id=""]',actual:'contacts&edit=new'},
    {id:'delete-contact',reference:'contacts',trigger:'[data-action="delete-contact"]',actual:'contacts',actualTrigger:'form:has(input[name=action][value=contact_delete]) button[data-confirm]'},
    {id:'delete-question',reference:'questions',trigger:'[data-action="delete-question"]',actual:'questions',actualTrigger:'form:has(input[name=action][value=question_delete]) button[data-confirm]'},
    {id:'plan-existing',reference:'sessions',trigger:'[data-action="r59-plan"][data-id]:not([data-id=""])',actual:'sessions',actualTrigger:'tr:has(form input[name=action][value=session_occurrence_delete]) a[href*="page=sessions&edit="][href*="occurrence="]'}
@@ -1809,7 +1810,7 @@ function visualReview(label,reference,actual){
  // report continues to expose all pixel differences and unmatched screens.
  // Later mandatory extension fields remain present and are not compared
  // against nonexistent reference fields. Never count them as pixel matches.
- const expectedShared={'booking-new':7,'booking-edit':7,'absence-new':5,'absence-edit':5,'topic-new':4,'plan-new':10,'plan-existing':9,'hours-profile-new':30,'holiday-new':2,'special-period-new':7,'school-period-new':6};
+ const expectedShared={'booking-new':7,'booking-edit':7,'absence-new':5,'absence-edit':5,'topic-new':4,'plan-new':10,'plan-existing':9,'hours-profile-new':30,'holiday-new':2,'special-period-new':7,'school-period-new':6,'contact-new':7};
  const sharedGeometry={toleranceCssPixels:1,compared:0,failures:[],cases:[]};
  for(const width of [1920,390])for(const [route,n] of Object.entries(expectedShared)){
    const d=dialogs.find(x=>x.route===route&&x.width===width);

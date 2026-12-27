@@ -913,7 +913,7 @@ final class PortalStore {
     }
     public function bookLocked(int $type,int $slot,string $email,string $name,bool $public=true,int $request=0,?array $details=null):int {
         [$s,$p,$start,$end]=$this->bookingSlotLocked($type,$slot,$public,$request);
-            $contact=ContactLifecycle::findOrReactivate($this,$email,$name);
+            $contact=ContactLifecycle::findOrReactivate($this,$email,$name,'','booking',(int)$s['advisor_id']);
             $this->assertContactAvailable($contact,$start,$end,$slot);
             $this->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$id=$this->id();
             $this->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,?,1)',[$id,$details['topic_id']??null,$details['topic_name']??null,$details['reminder_minutes']??null]);
@@ -929,7 +929,7 @@ final class PortalStore {
         return $this->transaction(function()use($type,$email,$name,$subject,$body,$topic){
             $this->requireModule('questions');$this->publicSection($type,'questions');
             if($topic!==null&&!$this->one('SELECT c.id FROM consultation_topics c JOIN type_topics x ON x.topic_id=c.id WHERE c.organization_id=? AND c.active=1 AND x.type_id=? AND c.id=?',[$this->org,$type,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');
-            $contact=ContactLifecycle::findOrReactivate($this,$email,$name);
+            $contact=ContactLifecycle::findOrReactivate($this,$email,$name,'','question');
             $id=Questions::create($this->db,$this->org,$contact,$type,ContactInput::subject($subject),ContactInput::body($body));if($topic!==null)$this->run('INSERT INTO question_topics(question_id,topic_id) VALUES(?,?)',[$id,$topic]);$this->audit('question.created','question',$id);return $id;
         });
     }

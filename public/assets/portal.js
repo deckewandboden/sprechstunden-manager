@@ -648,7 +648,7 @@ document.querySelectorAll('.plan-topic-picker').forEach(picker=>{
 
 /* Weekly work-profile modal: same navigation and focus semantics as booking dialogs. */
 (()=>{
- const dialog=document.querySelector('#hours-profile-dialog,#topic-editor-dialog,#absence-editor-dialog,#holiday-editor-dialog,#period-editor-dialog');if(!dialog)return;
+ const dialog=document.querySelector('#hours-profile-dialog,#topic-editor-dialog,#absence-editor-dialog,#holiday-editor-dialog,#period-editor-dialog,#contact-editor-dialog');if(!dialog)return;
  const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);
  dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href=dialog.dataset.return;});
 })();
