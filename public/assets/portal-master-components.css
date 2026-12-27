@@ -2174,7 +2174,7 @@ html[data-portal-palette] .app-shell .workspace .r55-table-tools .dn-date-filter
    The immutable desktop reference uses the same 42% primary-color outline
    as its mobile dialog style and the separate safety confirmation dialog. */
 html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog,.contact-editor-dialog) :is(header>a.button.cancel,.session-plan-body>.form>.actions>.button.cancel){
- color:var(--ref-primary);border-color:color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));font-weight:600;
+ color:var(--ref-secondary-text);border-color:color-mix(in srgb,var(--ref-secondary-text) 42%,var(--ref-surface));font-weight:600;
 }
 
 
