@@ -270,7 +270,7 @@ final class PortalController {
             [$scope,$args]=$admin?['',[]]:[' AND (b.advisor_id=? OR b.advisor_id IS NULL)',[$s->actor()]];
             $blocks=$s->rows("SELECT b.starts_at,b.ends_at,b.label,COALESCE(p.public_name,u.email,'Alle') name,COALESCE(rp.public_name,ru.email) replacement_name,(ru.active=1 AND EXISTS(SELECT 1 FROM user_roles rr JOIN roles ro ON ro.id=rr.role_id WHERE rr.user_id=ru.id AND ro.code='advisor')) replacement_active FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN absence_details ad ON ad.block_id=b.id LEFT JOIN users ru ON ru.id=ad.replacement_id AND ru.organization_id=b.organization_id LEFT JOIN advisor_profiles rp ON rp.user_id=ru.id WHERE b.organization_id=? AND b.kind='absence' AND b.ends_at>UTC_TIMESTAMP()".$scope.' ORDER BY b.starts_at LIMIT 3',[$s->org,...$args]);
             if(!$blocks)$absence.='<p class="dn-muted">Keine bevorstehenden Abwesenheiten.</p>';
-            foreach($blocks as $block)$absence.='<p><strong>'.V::e($block['name']).'</strong><br>'.V::e($s->display($block['starts_at']).' – '.$s->display($block['ends_at'])).'<br>'.V::e($block['label']).($block['replacement_name']?'<br>Vertretung: '.V::e($block['replacement_name'].($block['replacement_active']?'':' (inaktiv)')):'').'</p>';
+            foreach($blocks as $block)$absence.='<p><strong>'.V::e($block['name']).'</strong><br>'.V::e(implode(' – ',$this->absenceDisplayDates($block))).'<br>'.V::e($block['label']).($block['replacement_name']?'<br>Vertretung: '.V::e($block['replacement_name'].($block['replacement_active']?'':' (inaktiv)')):'').'</p>';
             $absence.=$link($admin?'absences':'my_absences','Abwesenheiten anzeigen');
         }else $absence.='<p class="dn-muted">Kalendermodul nicht verfügbar.</p>'.($admin?$link('modules','Module verwalten'):'');
         $side.=V::panel('Kalender & Vertretung',$absence.'</div>');
@@ -601,6 +601,14 @@ final class PortalController {
         }
         return $view;
     }
+    /** Date-only absences use an exclusive local end in storage. Display the inclusive last day on every surface. */
+    private function absenceDisplayDates(array $row):array {
+        $zone=CalendarRules::timezone($this->s->organization()['timezone']);
+        $start=PortalStore::fromUtc($row['starts_at'])->setTimezone($zone);
+        $end=PortalStore::fromUtc($row['ends_at'])->setTimezone($zone);
+        $whole=$start->format('H:i:s')==='00:00:00'&&$end->format('H:i:s')==='00:00:00';
+        return $whole?[$start->format('d.m.Y'),$end->modify('-1 day')->format('d.m.Y')]:[$start->format('d.m.Y H:i'),$end->format('d.m.Y H:i')];
+    }
     /** Existing generic absence records sometimes carry the exact canonical
      * reason in their label rather than the newer absence_details row.
      * Resolve only exact known labels; never rewrite stored legacy data. */
@@ -751,14 +759,12 @@ final class PortalController {
             if($calendarOrigin!==null)$form=str_replace('href="?page='.$page.'">Abbrechen','href="'.V::e($back).'">Abbrechen',$form);
             return ($calendarOrigin===null?$this->calendarRecords($page,[]):'').'<dialog class="r52-row-dialog session-plan-dialog absence-editor-dialog" id="absence-editor-dialog" aria-labelledby="absence-editor-title" data-return="'.V::e($back).'"><header><h2 id="absence-editor-title">'.($r?'Abwesenheit bearbeiten':'Abwesenheit anlegen').'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.'</div></dialog>';
         }
-        $zone=CalendarRules::timezone($s->organization()['timezone']);
-        return $this->list('Abwesenheiten',['Berater','Von','Bis','Art','Vertretung','Aktionen'],array_map(function($r)use($s,$zone,$kinds,$return,$page){
-            $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
-            $whole=$a->format('H:i:s')==='00:00:00'&&$b->format('H:i:s')==='00:00:00';
+        return $this->list('Abwesenheiten',['Berater','Von','Bis','Art','Vertretung','Aktionen'],array_map(function($r)use($kinds,$return,$page){
+            [$displayStart,$displayEnd]=$this->absenceDisplayDates($r);
             $reason=self::absenceKind($r);$kind=PortalStore::ABSENCE_REASONS[$reason]??($kinds[$reason]??$reason);
             $note=$r['label']!==''&&$r['label']!==$kind?'<small> · '.V::e($r['label']).'</small>':'';
             $replacement=$r['replacement_name']??'–';if($r['replacement_name']&&!$r['replacement_active'])$replacement.=' (inaktiv)';
-            return [V::e($r['name']),V::e($whole?$a->format('d.m.Y'):$s->display($r['starts_at'])),V::e($whole?$b->modify('-1 day')->format('d.m.Y'):$s->display($r['ends_at'])),V::e($kind).$note,V::e($replacement),V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true,'Diese Abwesenheit wirklich löschen?',confirmationRecord:$r['name'].' · '.$kind.' · '.($whole?$a->format('d.m.Y'):$s->display($r['starts_at'])).' – '.($whole?$b->modify('-1 day')->format('d.m.Y'):$s->display($r['ends_at']))).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'];
+            return [V::e($r['name']),V::e($displayStart),V::e($displayEnd),V::e($kind).$note,V::e($replacement),V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true,'Diese Abwesenheit wirklich löschen?',confirmationRecord:$r['name'].' · '.$kind.' · '.$displayStart.' – '.$displayEnd).'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'];
         },$rows));
     }
     private function hoursProfileDialog(string $page,string $title,string $body):string {

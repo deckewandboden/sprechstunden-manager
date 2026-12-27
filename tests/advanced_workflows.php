@@ -15,6 +15,20 @@ $other=Users::create($db,$org,'workflow-other@example.invalid','CI-only-password
 $make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'test@example.invalid','roles'=>PortalAuth::roles($db,$id)]);
 $s=$make($admin);$a=$make($advisor);$o=$make($other);$v=$make($viewer);$p=new PortalStore($db,$org);
 $s->setModules(PortalStore::MODULES);
+// Dashboard, table and confirmation must agree on inclusive local dates; keep timed absences precise.
+$absenceStart=(new DateTimeImmutable('today',CalendarRules::timezone($s->organization()['timezone'])))->modify('+2 days');
+$absenceLast=$absenceStart->modify('+2 days');$timedDay=$absenceLast->modify('+1 day');
+$absenceId=$s->saveAbsence($advisor,'vacation','days',$absenceStart->format('Y-m-d'),$absenceLast->format('Y-m-d'),'00:00','00:00','CI date-only dashboard absence',0,$other);
+$timedId=$s->saveAbsence($advisor,'other','time',$timedDay->format('Y-m-d'),$timedDay->format('Y-m-d'),'09:15','11:30','CI timed dashboard absence',0,null);
+$myController=new PortalController($a);
+$myDashboard=$myController->page('dashboard');
+$inclusiveRange=$absenceStart->format('d.m.Y').' – '.$absenceLast->format('d.m.Y');
+$timedRange=$timedDay->format('d.m.Y').' 09:15 – '.$timedDay->format('d.m.Y').' 11:30';
+ck(str_contains($myDashboard,$inclusiveRange)&&str_contains($myDashboard,'CI date-only dashboard absence')&&str_contains($myDashboard,'Vertretung:'),'dashboard displays inclusive day-only absence and replacement');
+ck(str_contains($myDashboard,$timedRange)&&str_contains($myDashboard,'CI timed dashboard absence'),'dashboard keeps exact timed absence range');
+$myAbsenceTable=$myController->page('my_absences');
+ck(str_contains($myAbsenceTable,$inclusiveRange)&&str_contains($myAbsenceTable,$timedRange),'absence deletion confirmations use the same local dates as dashboard');
+$s->removeBlock($absenceId);$s->removeBlock($timedId);
 $type=ConsultationTypes::create($db,$org,'Workflow CI consultation',30);
 $s->saveLanding($type,['title'=>'Workflow CI','intro'=>'Test','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true);
 $d=(new DateTimeImmutable('today',CalendarRules::timezone($s->organization()['timezone'])))->modify('+28 days');$date=$d->format('Y-m-d');$day=(int)$d->format('N');
