@@ -846,6 +846,14 @@ function reviewPublicTiles(label,reference,actual){
              const top=e=>e.getBoundingClientRect().top-d.getBoundingClientRect().top;
              return {grid:top(grid),save:top(save),feedback:fb.getBoundingClientRect().bottom<=grid.getBoundingClientRect().top+1,visible:r.querySelector('summary').getClientRects().length>0};
            });
+           if(w===1920){
+             const original=await ref.locator('dialog[open] #dn-slots .dn-slot-grid').evaluate(grid=>{
+               const d=grid.closest('dialog'),save=[...d.querySelectorAll('button')].find(e=>e.textContent.trim()==='Speichern'&&e.getClientRects().length);
+               const top=e=>e.getBoundingClientRect().top-d.getBoundingClientRect().top;
+               return {grid:top(grid),save:top(save)};
+             });
+             if(Math.abs(original.grid-state.grid)>1||Math.abs(original.save-state.save)>1)issues.push({reason:'Desktop slot and save alignment',original,state});
+           }
            if(!state.feedback||!state.visible)issues.push({reason:'Missing rules or availability feedback above slots',state});
            console.log('BOOKING CONTROL POSITION '+JSON.stringify({route:c.id,width:w,state}));
            structuralGeometry.cases.push({route:c.id,width:w,component:'booking-slot-grid',source,target,issues});

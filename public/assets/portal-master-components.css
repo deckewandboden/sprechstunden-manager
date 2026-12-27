@@ -2327,3 +2327,7 @@ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-ru
 html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-rules>p{margin-top:8px}
 html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-availability-detail:not(:empty){margin-inline-start:8px}
 html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-time-feedback{overflow-wrap:anywhere;min-width:0}
+
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-availability{padding-bottom:2px}
+}

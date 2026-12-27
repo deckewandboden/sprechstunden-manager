@@ -699,6 +699,12 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  }
  await page.setViewportSize(originalViewport);
  console.log("STAGE booking: select available slot");
+ const bookingRules=d.locator('.booking-rules');
+ await bookingRules.locator('summary').click();
+ assert(await bookingRules.locator('.booking-policy-note').isVisible());
+ await bookingRules.locator('summary').click();
+ assert(!(await bookingRules.locator('.booking-policy-note').isVisible()));
+ assert(await bookingRules.locator('.booking-availability-detail').isVisible());
  await d.locator('.booking-time-grid button[value="15:00"]').click();
  assert.equal(await d.locator('[name=time]').inputValue(),'15:00');assert.equal(await d.locator('.booking-time-grid button[value="15:00"]').getAttribute('aria-pressed'),'true');
  console.log("STAGE booking: first persisted appointment");
