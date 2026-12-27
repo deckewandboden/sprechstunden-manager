@@ -249,7 +249,13 @@ final class PortalController {
             $main.=V::panel('Beratungstermine',V::table(['Datum','Uhrzeit','Thema','Berater','Status','Aktionen'],array_map(fn($r)=>[V::e(substr($s->display($r['starts_at']),0,10)),V::e(substr($s->display($r['starts_at']),11,5)),V::e($r['name']),V::e($r['advisor']),V::badge($r['status']),'<a class="button" href="?page=bookings&amp;edit='.(int)$r['id'].'">Details</a>'],$rows)),$link('bookings','Alle Termine'));
         }else $main.=$disabled('Beratungstermine');
         $format=$next?match($next['format']){'onsite'=>'Vor Ort','hybrid'=>'Hybrid',default=>'Online'}:'';
-        $note=$next?(!$next['published']?'Dieser Termin ist noch nicht öffentlich.':($next['format']==='onsite'?$next['place']:($next['link_missing']?'Teilnahme-Button bleibt deaktiviert.':'Link hinterlegt. Freischaltung im Zeitfenster.')):'';
+        $note='';
+        if($next){
+            if(!$next['published'])$note='Dieser Termin ist noch nicht öffentlich.';
+            elseif($next['format']==='onsite')$note=$next['place'];
+            elseif($next['link_missing'])$note='Teilnahme-Button bleibt deaktiviert.';
+            else $note='Link hinterlegt. Freischaltung im Zeitfenster.';
+        }
         $side=V::panel('Aktueller Termin','<div class="dn-pad current-session">'.($next?'<span class="dn-muted">'.V::e($next['name'].' · '.$format).'</span><h2>'.V::e(SessionWorkspace::displayDate($next['date'])).'</h2><p>'.V::e($next['start'].' – '.$next['end'].' Uhr').'<br>'.V::e($next['host']).'</p>'.V::badge($next['display_status']).'<p class="dn-muted">'.V::e($note).'</p><a class="button primary-action" href="'.SessionWorkspace::link($next,$s).'">'.($admin?'Termin bearbeiten':'Termin öffnen').'</a>':'<p class="dn-muted">Kein verfügbarer Termin.</p>').'</div>');
         $absence='<div class="dn-pad">';
         if($s->enabled('calendar')&&$this->allowed('calendar')){
