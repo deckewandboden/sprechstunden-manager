@@ -1359,11 +1359,32 @@ function pixelDifference(reference,actual){
  }
  const ranked=[...routeDeltas.entries()].map(([key,routes])=>({delta:JSON.parse(key),count:routes.length,routes})).sort((a,b)=>b.count-a.count);
  for(const item of ranked)console.log('ROUTE DELTA '+JSON.stringify(item));
- for(const c of headerComponents)console.log('SAME DATA HEADER '+JSON.stringify(c));
+ // Publish complete counts before per-table diagnostics, so a failing
+ // geometry gate cannot hide its decision behind megabytes of row data.
+ console.log('REFERENCE COMPARISON '+JSON.stringify(counts));
+ console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));
+ console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));
+ console.log('REFERENCE GEOMETRY FAILURES '+JSON.stringify({structural:structuralGeometry.failures.length,record:recordGeometry.failures.length,shared:sharedGeometry.failures.length}));
+ for(const c of headerComponents){
+   // Complete paired measurements and raw PNGs are always persisted in
+   // comparison.json/the artifact. Expose a bounded actionable sample of
+   // distinct geometry/style deltas in the default CI log as well.
+   if(process.env.QA_VERBOSE_REFERENCE==='1'||!Array.isArray(c.source)||!Array.isArray(c.target)){
+     console.log('SAME DATA HEADER '+JSON.stringify(c));continue;
+   }
+   const diffs=[],geometryKeys=['x','y','w','h'],styleKeys=['tag','label','font','weight','padding','radius','color','bg'];
+   for(let i=0;i<Math.min(c.source.length,c.target.length);i++){
+     const a=c.source[i],b=c.target[i],delta={};
+     for(const key of geometryKeys)if(typeof a[key]==='number'&&typeof b[key]==='number'&&Math.abs(a[key]-b[key])>0.25)delta[key]=[a[key],b[key]];
+     for(const key of styleKeys)if(a[key]!==b[key])delta[key]=[a[key],b[key]];
+     if(Object.keys(delta).length)diffs.push({index:i,label:a.label,delta});
+   }
+   console.log('SAME DATA DELTAS '+JSON.stringify({route:c.route,width:c.width,status:c.status,pixels:c.pixels,sourceCount:c.source.length,targetCount:c.target.length,deltaCount:diffs.length,first:diffs.slice(0,12),evidence:'comparison.json contains all coordinates and computed styles'}));
+ }
  for(const r of semanticActions)console.log('MATCHED HEADER ACTIONS '+JSON.stringify(r));
- console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
+ console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
- assert.equal(structuralGeometry.failures.length,0,'Reference structural geometry: '+JSON.stringify(structuralGeometry));
- assert.equal(recordGeometry.failures.length,0,'Record reference control geometry: '+JSON.stringify(recordGeometry));
- assert.equal(sharedGeometry.failures.length,0,'Shared reference control geometry: '+JSON.stringify(sharedGeometry));
+ assert.equal(structuralGeometry.failures.length,0,'Reference structural geometry: '+JSON.stringify({count:structuralGeometry.failures.length,first:structuralGeometry.failures.slice(0,5),evidence:'comparison.json'}));
+ assert.equal(recordGeometry.failures.length,0,'Record reference control geometry: '+JSON.stringify({count:recordGeometry.failures.length,first:recordGeometry.failures.slice(0,5),evidence:'comparison.json'}));
+ assert.equal(sharedGeometry.failures.length,0,'Shared reference control geometry: '+JSON.stringify({count:sharedGeometry.failures.length,first:sharedGeometry.failures.slice(0,5),evidence:'comparison.json'}));
 })().catch(err=>{console.error(err);process.exit(1)});
