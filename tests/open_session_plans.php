@@ -115,9 +115,18 @@ ck($s->landingType($page)===$type,'same landing reused across types without rewr
 $plans->remove($id2,'delete');
 ck($guest->landingType($page,true)===$other&&$guest->publicLanding($other)['open']['type_id']===$other,'public page resolves reusable next appointment from another type');
 $plans->remove($new,'delete');
+$s->run("UPDATE open_session_plans SET status='planned' WHERE id=?",[$id3]);
+$legacyView=explode('Verknüpfte Sprechstunden',$c->page('types','',false,['edit'=>(string)$type]),2)[1]??'';
+ck(str_contains($legacyView,'Abgesagt')&&!str_contains($legacyView,'Geplant'),'type overview recognizes cancelled pre-fix series');
+ck($plans->find($id3)['status']==='planned','view leaves historical plan untouched');
+ck(!str_contains($c->page('sessions','',false,['edit'=>(string)$id3]),'Zukünftige Termine absagen'),'no cancellation action when no date remains');
 $plans->remove($id3,'cancel');
 deny(fn()=>$plans->save($id3,$type,$page,array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]),'planned'),'cancelled series cannot be silently reactivated');
 $plans->remove($id3,'delete');
+$draftPlan=$plans->save(0,$type,$page,$f,'draft');
+$draftPanel=explode('Einzeltermine',$c->page('sessions','',false,['edit'=>(string)$draftPlan]),2)[1]??'';
+ck(str_contains($draftPanel,'Entwurf')&&str_contains($draftPanel,'Zukünftige Termine absagen'),'draft occurrence status and available cancellation');
+$plans->remove($draftPlan,'delete');
 // Test restart-safe migration of an existing document without altering historical records.
 $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$f);
 $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($base+['open'=>$cfg]),$page]);
