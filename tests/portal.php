@@ -226,4 +226,22 @@ $first=$spawn('race-first@example.invalid');$secondProc=$spawn('race-second@exam
 $results=[proc_close($first),proc_close($secondProc)];sort($results);
 check($results===[0,2],'two independent processes: exactly one succeeds');
 check(count($s->rows('SELECT id FROM bookings WHERE slot_id=?',[$race]))===1,'parallel booking persisted exactly once');
+// Audit paging/search operates on the complete authorized data, not the
+// first page of a client table. Roll back the temporary audit entries.
+$db->beginTransaction();
+try{
+    for($i=1;$i<=55;$i++)$s->audit('ci.audit.server','ci_pagination',$i);
+    $a->audit('ci.audit.server','ci_pagination',9999);
+    $filters=['scope'=>'mine','q'=>'ci.audit.server'];
+    $html=$c->page('audit','',false,$filters);
+    check(str_contains($html,'1–50 von 55 Einträgen')&&substr_count($html,'data-label="Ereignis">ci.audit.server')===50,'server audit first page contains all 50 own matches');
+    $html=$c->page('audit','',false,$filters+['p'=>'2']);
+    check(str_contains($html,'51–55 von 55 Einträgen')&&substr_count($html,'data-label="Ereignis">ci.audit.server')===5,'server audit second page contains five remaining own matches');
+    $html=$c->page('audit','',false,['scope'=>'all','q'=>'ci.audit.server']);
+    check(str_contains($html,'1–50 von 56 Einträgen'),'server audit all activities includes other organization user');
+    $html=$c->page('audit','',false,$filters+['column'=>'2','contains'=>'never-found']);
+    check(str_contains($html,'Keine Einträge entsprechen den Filtern.')&&!str_contains($html,'server-pagination'),'server audit advanced search covers full matching scope');
+    $html=$c->page('audit','',false,$filters+['order'=>'4.asc']);
+    check(str_contains($html,'aria-sort="ascending"')&&str_contains($html,'1–50 von 55 Einträgen'),'server audit sort keeps search and resets page');
+}finally{$db->rollBack();}
 echo "Portal integration $n checks PASS\n";

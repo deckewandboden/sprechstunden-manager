@@ -319,3 +319,6 @@ CI 52014876268: alle sieben technischen Jobs bestanden; Freigabegate nicht besta
 
 ### R08.74gv – Desktop-Dialogaktionen
 - Der Vergleich der gemeinsamen Grundfelder ist positiv (siehe gt). Die gemessenen relativen Breiten der Abbrechen-/Speichern-Aktionen lagen noch bei 99,91 statt 97,91 und 94,86 statt 90,86 CSS-Pixeln. Die ursprüngliche Referenz nutzt 14px horizontale Polsterung und keine Umrandung für die Primäraktion; zentral für die Dialogeditoren übernommen, mobile 42px-Ziele bleiben unangetastet. Die nächste CI protokolliert auch Schriftstärke, Padding und Rahmenbreite jedes Dialogbuttons. Noch kein bestandener Gesamtabgleich.
+
+### R08.74gw – Auditprüfung auch in der schnellen PHP-Suite
+- Dasselbe serverseitige Szenario unabhängig vom Web- und visuellen Browserlauf in `tests/portal.php`: 55 eigene Ereignisse, ein zusätzliches Ereignis eines anderen Benutzers der Organisation, vollständige Suche, Folgeseite, Spaltenfilter und Sortierung. Keine Änderung der Produktivdaten. Neue Tests noch auszuwerten.
