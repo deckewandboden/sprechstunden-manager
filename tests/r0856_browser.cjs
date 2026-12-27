@@ -193,6 +193,19 @@ for(const colors of ['organization','monochrome','contrast']){
          if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>t&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>t)out.push('overlapping actions: '+buttons[i].textContent.trim()+' / '+buttons[j].textContent.trim());
        }
      }
+     // All persisted image cards use a shared secondary-before-primary footer.
+     // At small sizes wrapping is permitted, but never a clipped or detached action.
+     for(const footer of document.querySelectorAll('.workspace .image-upload-form>.dn-upload-actions')){
+       if(!visible(footer))continue;
+       const buttons=[...footer.querySelectorAll(':scope>button')],box=r(footer),card=r(footer.closest('.dn-upload-card'));
+       if(buttons.length!==2||buttons[0]?.type!=='reset'||!buttons[0]?.classList.contains('cancel')||buttons[1]?.type!=='submit'||!buttons[1]?.classList.contains('save')){
+         out.push('image upload action order or semantics');continue;
+       }
+       const a=r(buttons[0]),b=r(buttons[1]),height=innerWidth<=850?42:36,radius=innerWidth<=850?'9px':'8px';
+       if(Math.abs(a.height-height)>t||Math.abs(b.height-height)>t||getComputedStyle(buttons[0]).borderRadius!==radius||getComputedStyle(buttons[1]).borderRadius!==radius)out.push('image upload footer metrics');
+       if(Math.abs(a.top-b.top)<=t&&(b.left-a.right<8-t||Math.abs(a.bottom-b.bottom)>t))out.push('image upload actions misaligned');
+       if(a.top>b.top+t||Math.abs(b.right-box.right)>t||box.left<card.left-t||box.right>card.right+t)out.push('image upload action placement');
+     }
      for(const cell of document.querySelectorAll('td.action-cell')){
        const buttons=[...cell.querySelectorAll('a.button,button')].filter(e=>visible(e)&&!e.closest('dialog'));
        const c=r(cell);

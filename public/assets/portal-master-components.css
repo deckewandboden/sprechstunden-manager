@@ -2006,3 +2006,27 @@ html[data-portal-palette] .app-shell .workspace .form:has(>input[name=action][va
 @supports (-moz-appearance: none){
  html[data-portal-palette] .app-shell .workspace :is(.period-editor-dialog,.contact-editor-dialog) .session-plan-body>.form>label>textarea{height:86px;min-height:86px}
 }
+
+/* R08.74mk — Image persistence adds a real server-save footer to the
+   immutable master upload card. Apply the same ordered action group to
+   user, account and branding images; do not stretch buttons across the card. */
+html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos .dn-upload-card) .image-upload-form>.dn-upload-actions{
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;justify-self:stretch;
+ gap:8px;margin:0;padding:0;width:100%;min-width:0;border:0;
+}
+html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos .dn-upload-card) .image-upload-form>.dn-upload-actions>button{
+ flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+ width:auto;min-width:0;max-width:100%;min-height:36px;height:36px;margin:0;padding:0 14px;
+ border-radius:8px;font-size:13px;line-height:normal;white-space:normal;
+}
+html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos .dn-upload-card) .image-upload-form>.dn-upload-actions>button.save{
+ border:0;background:var(--ref-primary);color:var(--ref-primary-ink,var(--on-primary,#fff));
+}
+html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos .dn-upload-card) .image-upload-form>.dn-upload-actions>button.cancel{
+ background:var(--ref-surface);color:var(--ref-primary);border:1px solid color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos .dn-upload-card) .image-upload-form>.dn-upload-actions>button{
+  min-height:42px;height:42px;padding:0 16px;border-radius:9px;
+ }
+}
