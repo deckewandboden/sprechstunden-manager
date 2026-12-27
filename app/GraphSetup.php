@@ -217,13 +217,16 @@ final class GraphSetup {
                     $fields=['revision'=>$revision,'connection_id'=>$id,'confirm'=>'1'];
                     $rows[]=[V::e($entry['name']??'Microsoft Graph'),V::e($entry['tenant_id']??''),V::e($entry['client_id']??''),V::badge(!empty($entry['readonly_enabled'])?'Aktiv':'Inaktiv'),V::e($entry['verified_at']??'–'),'<a class="button" href="'.$url(['graph_connection'=>$id],'graph-edit').'">Bearbeiten</a>'.(!empty($entry['readonly_enabled'])?str_replace('>Testen<',' aria-label="Gespeicherte Verbindung prüfen">Testen<',V::form('graph_test','','Testen',$fields)).V::form('graph_disable','','Deaktivieren',$fields,true):'').V::form('graph_remove','','Löschen',$fields,true)];
                 }
-                $h=V::panel('Microsoft Graph · Mandanten',V::table(['Verbindung','Tenant-ID','Client-ID','Status','Letzte erfolgreiche Prüfung','Aktionen'],$rows),count($entries)<20?$newLink:'');
+                $registrations='<div id="graph-registrations">'.V::panel('Microsoft Graph · Mandanten',V::table(['Verbindung','Tenant-ID','Client-ID','Status','Letzte erfolgreiche Prüfung','Aktionen'],$rows),count($entries)<20?$newLink:'').'</div>';
                 $mapping=[];foreach($advisors as $a){
-                    $id=(int)$a['id'];$name='';$mail='';$state='Nicht zugeordnet';
-                    foreach($entries as $entry)if(isset($entry['mailboxes'][$id])){$name=$entry['name']??'Microsoft Graph';$mail=$entry['mailboxes'][$id];$state=!empty($entry['readonly_enabled'])?'Zugeordnet':'Inaktiv';break;}
-                    $mapping[]=[V::e($a['name']),V::e($name?:'–'),V::e($mail?:'–'),V::badge($state),'<a class="button" href="?page=profiles&amp;advisor='.$id.'#graph-assignment">Zuordnung verwalten</a>'];
+                    $id=(int)$a['id'];$name='';$mail='';$tenant='';$state='Nicht zugeordnet';
+                    foreach($entries as $entry)if(isset($entry['mailboxes'][$id])){$name=$entry['name']??'Microsoft Graph';$mail=$entry['mailboxes'][$id];$tenant=$entry['tenant_id']??'';$state=!empty($entry['readonly_enabled'])?'Zugeordnet':'Inaktiv';break;}
+                    $mapping[]=[V::e($a['name']),V::e($mail?:'–'),V::e($tenant?:'–'),V::e($name?:'–'),V::badge($state),'<a class="button" href="?page=profiles&amp;advisor='.$id.'#graph-assignment">Bearbeiten</a>'];
                 }
-                return $h.V::panel('Kalenderzuordnung',V::table(['Berater','Graph-Verbindung','Outlook-Postfach','Status','Aktionen'],$mapping)).$status;
+                // Personal mapping is the main workspace, shared registrations are
+                // a separate administration table. No credentials or mappings are changed.
+                $overview='<div id="graph-overview">'.V::panel('Microsoft Graph · Übersicht',V::table(['Berater','Outlook-Postfach','Tenant-ID','Graph-Verbindung','Status','Aktionen'],$mapping),'','Integrationsmodul: '.($this->s->enabled('integrations')?'Aktiv':'Inaktiv').'. Postfachzuordnungen werden im jeweiligen Beraterprofil bearbeitet.').'</div>';
+                return $overview.$registrations.$status;
             }
             if($selected!=='new'&&!isset($entries[$selected]))return V::panel('Verbindung nicht vorhanden','<p>Die Verbindung existiert nicht mehr.</p><p><a class="button" href="?page=integrations">Zur Übersicht</a></p>').$status;
         }

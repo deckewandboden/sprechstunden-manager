@@ -113,6 +113,7 @@ final class PortalController {
             'account'=>$accountProfile?AccountSecurityView::account($s).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
         };
         $headingActions='';
+        if($p==='integrations'&&empty($filters['graph_connection'])&&!isset($filters['sync_id']))$headingActions='<a class="button primary-action" href="?page=profiles">Beraterprofile</a>';
         if(($p==='sessions'&&($s->role('administrator')||empty($filters['edit'])))||($p==='my_sessions'&&empty($filters['edit']))){
             $headingActions=$this->allowed('calendar')?'<a class="button secondary-button" href="?page=calendar">Kalender</a>':'';
             if($p==='sessions'&&$s->role('administrator'))$headingActions.='<a class="button primary-action" href="?page=sessions&amp;edit=new">+ Sprechstunde planen</a>';

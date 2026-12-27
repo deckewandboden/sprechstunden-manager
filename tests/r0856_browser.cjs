@@ -1398,7 +1398,15 @@ await check('Graph navigation: empty state, new, cancel, existing connection, in
    assert.equal(await editor.count(),0);
  }
  await page.goto(base+'?page=integrations');
- await page.getByRole('link',{name:'+ Verbindung anlegen'}).click();
+ const overview=page.locator('#graph-overview'),registrations=page.locator('#graph-registrations');
+ assert(await overview.isVisible()&&await registrations.isVisible());
+ const overviewBox=await overview.boundingBox(),registrationsBox=await registrations.boundingBox();
+ assert(overviewBox.y<registrationsBox.y,'individual advisor overview precedes shared registrations');
+ await page.locator('.page-heading').getByRole('link',{name:'Beraterprofile'}).click();assert(page.url().includes('page=profiles'));
+ await page.goto(base+'?page=integrations');
+ await overview.locator('a[href*="advisor='+f.admin+'"]').click();assert(await panel.isVisible());
+ await page.goto(base+'?page=integrations');
+ await registrations.getByRole('link',{name:'+ Verbindung anlegen'}).click();
  assert.match(await editor.innerText(),/Neue Microsoft-Graph-Verbindung anlegen/);
  await editor.getByRole('link',{name:'Abbrechen'}).click();
  assert.equal(await editor.count(),0);
@@ -1420,13 +1428,18 @@ await check('Graph navigation: empty state, new, cancel, existing connection, in
      assert.equal(await editor.count(),0);
    }
    await page.goto(base+'?page=integrations');
-   await page.locator('tr').filter({hasText:'Test-Mandant B'}).getByRole('link',{name:'Bearbeiten'}).click();
+   await registrations.locator('tr').filter({hasText:'Test-Mandant B'}).getByRole('link',{name:'Bearbeiten'}).click();
    assert.equal(await editor.locator('input[name=connection_name]').inputValue(),'Test-Mandant B');
    assert.equal(await editor.locator('input[name=client_secret]').inputValue(),'');
    await editor.getByRole('link',{name:'Abbrechen'}).click();
    cfg.graph.connections[a].mailboxes={[f.admin]:'admin-calendar@example.invalid'};
    await fs.writeFile(configPath,JSON.stringify(cfg));
-   await page.goto(base+'?page=profiles&advisor='+f.admin);
+   await page.goto(base+'?page=integrations');
+   const personalRow=overview.locator('tr').filter({hasText:'admin-calendar@example.invalid'});
+   assert.equal(await personalRow.count(),1);
+   assert.match(await personalRow.innerText(),/Test-Mandant A/);
+   assert.match(await personalRow.innerText(),/00000000-0000-0000-0000-000000000001/);
+   await personalRow.getByRole('link',{name:'Bearbeiten'}).click();
    assert.match(await panel.innerText(),/admin-calendar@example.invalid/);
    assert.equal(await panel.getByRole('link',{name:'+ Verbindung anlegen'}).count(),0);
    assert.equal(await panel.getByText('Test-Mandant B',{exact:true}).count(),0);
