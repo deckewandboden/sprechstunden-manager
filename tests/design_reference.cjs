@@ -195,7 +195,9 @@ function visualReview(label,reference,actual){
            const nav=document.querySelector('.r59-tabs,.report-tabs,.record-tabs[aria-label="Landingpage bearbeiten"]');
            if(!nav)return null;
            const origin=nav.getBoundingClientRect(),style=getComputedStyle(nav);
-           return {gap:style.gap,width:origin.width,height:origin.height,overflow:document.documentElement.scrollWidth>innerWidth+2,links:[...nav.querySelectorAll('a')].map(a=>{
+           const panel=nav.nextElementSibling,back=document.querySelector('.page-heading a.record-back,.page-heading a[href*="landingpages"],.page-heading a[href*="page=landing"]');
+           const rect=panel?.getBoundingClientRect();
+           return {gap:style.gap,x:origin.x,y:origin.y,panelGap:rect?rect.y-origin.bottom:null,back:back?.getAttribute('href')??null,width:origin.width,height:origin.height,overflow:document.documentElement.scrollWidth>innerWidth+2,links:[...nav.querySelectorAll('a')].map(a=>{
              const r=a.getBoundingClientRect(),s=getComputedStyle(a);
              return {label:a.textContent.trim(),x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,font:s.fontSize,weight:s.fontWeight,padding:s.padding,color:s.color,border:s.borderBottomColor,active:a.matches('.is-active,[aria-current=page]'),target:a.target};
            })};
@@ -206,6 +208,11 @@ function visualReview(label,reference,actual){
          if(!source||!target||source.links.length!==target.links.length)issues.push({source,target});
          else{
            if(source.gap!==target.gap||Math.abs(source.height-target.height)>1||target.overflow)issues.push({component:'tab-row',source,target});
+           if(['landingpages/1','theme-designer/offer/1'].includes(r)){
+             if(w===1920&&Math.abs(source.y-target.y)>1)issues.push({component:'landing-tab-page-position',reference:source.y,actual:target.y});
+             if(source.panelGap===null||target.panelGap===null||Math.abs(source.panelGap-target.panelGap)>1)issues.push({component:'landing-tab-panel-gap',reference:source.panelGap,actual:target.panelGap});
+             if(r==='theme-designer/offer/1'&&target.back!=='?page=landing')issues.push({component:'landing-designer-back-route',actual:target.back});
+           }
            for(let i=0;i<source.links.length;i++){
              const a=source.links[i],b=target.links[i],delta={};
              for(const k of ['x','y','w','h','label','font','weight','padding','color','border','active','target'])if(typeof a[k]==='number'?Math.abs(a[k]-b[k])>1:a[k]!==b[k])delta[k]=[a[k],b[k]];

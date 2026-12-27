@@ -172,6 +172,9 @@ final class PortalController {
         if($p==='theme'&&!empty($filters['theme_type'])){
             $doc=json_decode($s->landingRecord(PortalStore::positive($filters['theme_type']))['draft_json'],true,16,JSON_THROW_ON_ERROR);
             $description=LandingReference::internalName($doc);
+            // The unchanged master returns both tabs of a landing record to
+            // the same landingpage overview. Use the same heading component.
+            $headingActions='<a class="button secondary-button record-back" href="?page=landing">‹ Zur Übersicht</a>';
         }
         if($p==='organization_calendar'&&empty($filters['edit']))$description='Zentraler Arbeitskalender · '.(Organization::settings($s->db,$s->org)['company_region']??'Region nicht eingerichtet');
         if($reporter&&$reporter->detailTitle!==null){$title=$reporter->detailTitle;$description=$reporter->detailDescription;$headingActions=$reporter->detailActions;}
