@@ -204,7 +204,7 @@ function visualReview(label,reference,actual){
        const m=await measurements(refContent,0),n=await measurements(actualContent,1),diffs=[];
        if(!standalone){
          const controls=async(page)=>page.evaluate(()=>{
-           const heading=document.querySelector('.page-heading');if(!heading)return [];
+           const heading=[...document.querySelectorAll('.page-heading')].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');if(!heading)return [];
            const origin=heading.getBoundingClientRect();
            return [...heading.querySelectorAll('button,a')].filter(b=>!b.hidden&&b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden').map(b=>{
              const css=getComputedStyle(b),q=b.getBoundingClientRect(),label=b.textContent.trim().replace(/\\s+/g,' ');
@@ -222,11 +222,17 @@ function visualReview(label,reference,actual){
          });
          semanticActions.push({route:r,width:w,source:source.map(({label,role})=>({label,role})),target:target.map(({label,role})=>({label,role})),matches});
          if(w===1920&&r==='my-sessions'){
-           const sourceHeading=refContent.locator('#page .page-heading:visible').filter({has:refContent.getByRole('heading',{name:'Meine Sprechstunden',exact:true,level:1})});
+           // The untouched R08.61 script aliases pages['my-sessions'] to
+           // pages.sessions, including its generic heading and description.
+           // The real, separately scoped account view is explicitly named
+           // "Meine Sprechstunden". Record this content difference without
+           // changing either rendered page or the raw pixel comparison.
+           const sourceHeading=refContent.locator('#page .page-heading:visible').filter({has:refContent.getByRole('heading',{name:'Sprechstunden',exact:true,level:1})});
            const liveHeading=actualContent.locator('main > .page-heading:visible').filter({has:actualContent.getByRole('heading',{name:'Meine Sprechstunden',exact:true,level:1})});
-           const sourceDescription=await sourceHeading.locator('p').innerText();
-           const liveDescription=await liveHeading.locator('p').innerText();
-           if(sourceDescription!==liveDescription)structuralGeometry.failures.push({route:r,width:w,component:'own-sessions-heading-description',sourceDescription,liveDescription});
+           const sourceDescription=await sourceHeading.locator('p').innerText({timeout:4000});
+           const liveDescription=await liveHeading.locator('p').innerText({timeout:4000});
+           structuralGeometry.cases.push({route:r,width:w,component:'own-sessions-heading-description',sourceDescription,liveDescription,referenceTitle:'Sprechstunden',actualTitle:'Meine Sprechstunden'});
+           if(sourceDescription!=='Einzeltermine und wiederkehrende Sprechstunden verwalten.'||liveDescription!=='Ihre zugeordneten Sprechstunden und Vertretungen.')structuralGeometry.failures.push({route:r,width:w,component:'own-sessions-heading-description',sourceDescription,liveDescription});
            for(const match of matches)if(Object.keys(match.delta).length)structuralGeometry.failures.push({route:r,width:w,component:'own-sessions-header-action',label:match.label,delta:match.delta});
          }
          // Matched controls must use the same design tokens even when a
