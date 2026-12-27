@@ -318,6 +318,7 @@ final class PortalController {
                 if($this->graphPath!==null&&$r['active'])$h.=(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$id,true,'users');
                 elseif(!$r['active'])$h.=V::panel('Microsoft Graph','<p>Zur Postfachzuordnung das Benutzerkonto zuerst aktivieren.</p>');
             }else $h.=V::panel('Beraterprofil und Microsoft Graph','<p>Für öffentliche Profile und Kalenderzuordnungen muss das Konto aktiv sein und die Beraterrolle besitzen (öffentliches Profil auch für Administratoren).</p>');
+            if(!$self)$h.=V::panel('Kontostatus','<div class="profile-section-actions">'.V::badge($r['active']?'Aktiv':'Inaktiv').V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active'],$r['active']?'Das Benutzerkonto deaktivieren? Bestehende Daten bleiben erhalten.':'',confirmationRecord:$name).'</div>');
             $h.=V::panel('Kontosicherheit','<p>Mehrfaktor-Anmeldung: '.V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet').'</p>'.($self?'<a class="button" href="?page=account&amp;section=profile">Passwort und Mehrfaktor-Anmeldung verwalten</a>':($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'')));
             return $h;
         }
@@ -501,12 +502,14 @@ final class PortalController {
             $people=$s->rows("SELECT u.id,u.email,u.active,p.public_name,p.published,EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='advisor') is_advisor FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code IN ('administrator','advisor')) ORDER BY COALESCE(p.public_name,u.email)",[$s->org]);
             $rows=[];foreach($people as $person){
                 $id=(int)$person['id'];$fun=$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??($person['is_advisor']?'Berater':'Administrator / Gastgeber');
-                $actions=$person['active']?'<a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-edit">Bearbeiten</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#graph-assignment">Graph</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Design</a>'.V::form('profile_state','',$person['published']?'Zurückziehen':'Veröffentlichen',['id'=>$id,'published'=>$person['published']?0:1],(bool)$person['published'],$person['published']?'Das öffentliche Beraterprofil wird zurückgezogen.':'Dieses Beraterprofil öffentlich anzeigen?',confirmationRecord:$person['public_name']?:$person['email']):'<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
-                if($id!==$s->actor())$actions.=V::form('advisor_active','',$person['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$person['active']?0:1],(bool)$person['active']).V::form('advisor_delete','','Löschen',['id'=>$id],true,'Beraterkonto einschließlich Profilbild und Landingpage-Avatar löschen? Verknüpfte Vorgänge und vorhandene Historie werden geschützt.');
-                if(!$person['is_advisor']&&$person['active'])$actions.=V::form('advisor_grant','','Beraterrolle ergänzen',['id'=>$id]);
-                $rows[]=[$this->personCell($id,$person['public_name']?:$person['email']),V::e($person['email']),V::e($fun),V::badge($person['active']?'Aktiv':'Inaktiv'),V::badge($person['published']?'Veröffentlicht':'Entwurf'),V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($id)?'Zugeordnet':'Nicht zugeordnet'),$actions];
+                // R08.61 overview: a compact, predictable edit/delete action pair.
+                $actions=$person['active']?'<a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-edit">Bearbeiten</a>':'<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
+                if($id!==$s->actor())$actions.=V::form('advisor_delete','','Löschen',['id'=>$id],true,'Beraterkonto einschließlich Profilbild und Landingpage-Avatar löschen? Verknüpfte Vorgänge und vorhandene Historie werden geschützt.',confirmationRecord:$person['public_name']?:$person['email']);
+                else $actions.='<button class="button" type="button" disabled title="Das eigene Konto kann nicht gelöscht werden." aria-label="Löschen (eigenes Konto geschützt)">Löschen</button>';
+                $calendar=!$s->enabled('integrations')?'Modul inaktiv':($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($id)?'Zugeordnet':'Nicht zugeordnet');
+                $rows[]=[$this->personCell($id,$person['public_name']?:$person['email']),V::e($person['email']),V::e($fun),V::badge($person['active']?'Aktiv':'Inaktiv'),V::badge($person['published']?'Veröffentlicht':'Entwurf'),V::badge($calendar),$actions];
             }
-            if(($filters['edit']??'')!=='new'&&!isset($filters['advisor_draft']))return V::panel('Berater, Trainer und Gastgeber',V::table(['Name','Login-E-Mail','Funktion','Status','Profilstatus','Graph','Aktionen'],$rows),'<a class="button" href="?page=users">Benutzer &amp; Rollen</a>');
+            if(($filters['edit']??'')!=='new'&&!isset($filters['advisor_draft']))return V::panel('Berater, Trainer und Gastgeber',V::table(['Name','Login-E-Mail','Funktion','Status','Profilstatus','Kalender','Aktionen'],$rows),'<a class="button" href="?page=users">Benutzer &amp; Rollen</a>');
             $draft=is_array($filters['advisor_draft']??null)?$filters['advisor_draft']:[];
             $val=static fn($k)=>is_string($draft[$k]??null)?$draft[$k]:'';
             $choice=static fn(string $k,string $default)=>in_array($val($k),['0','1'],true)?$val($k):$default;
@@ -528,8 +531,17 @@ final class PortalController {
         }elseif(!$admin) $selected=$s->actor();
         if(!$selected)return $h;
         self::profilePermit($s,$selected);
-        $name=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$selected])['public_name']??'Profil';
-        return $h.'<div id="profile-edit">'.V::panel('Beraterprofil',self::profileFields($s,$selected).'<fieldset class="profile-section"><legend>Profilbild &amp; Landingpage-Avatar</legend><div class="image-grid">'.PortalImages::form($s,'internal_avatar',$selected,'Profilbild','profiles').PortalImages::form($s,'public_avatar',$selected,'Landingpage-Avatar','profiles').'</div></fieldset><div id="profile-design">'.LandingLayout::forms($s,$selected,'profiles').'</div>').'</div>'.($admin&&$this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$selected,true):'');
+        $profile=$s->one('SELECT public_name,published FROM advisor_profiles WHERE user_id=?',[$selected])??[];
+        $name=$profile['public_name']??'Profil';$published=!empty($profile['published']);
+        $links='<a class="button" href="#profile-design">Persönliches Landingpage-Design</a>';
+        if($admin&&$this->graphPath!==null)$links.='<a class="button" href="#graph-assignment">Microsoft Graph &amp; Outlook</a>';
+        if($admin){
+            $links.=V::form('profile_state','',$published?'Zurückziehen':'Veröffentlichen',['id'=>$selected,'published'=>$published?0:1],$published,$published?'Das öffentliche Beraterprofil wird zurückgezogen.':'Dieses Beraterprofil öffentlich anzeigen?',confirmationRecord:$name);
+            if($selected!==$s->actor())$links.=V::form('advisor_active','','Deaktivieren',['id'=>$selected,'active'=>0],true,'Das Beraterkonto deaktivieren? Bestehende Daten bleiben erhalten.',confirmationRecord:$name);
+            if(!in_array('advisor',PortalAuth::roles($s->db,$selected),true))$links.=V::form('advisor_grant','','Beraterrolle ergänzen',['id'=>$selected]);
+        }
+        $details=V::panel('Weitere Einstellungen','<div id="profile-actions" class="profile-section-actions">'.$links.'</div>');
+        return $h.'<div id="profile-edit">'.V::panel('Beraterprofil',self::profileFields($s,$selected).'<fieldset class="profile-section"><legend>Profilbild &amp; Landingpage-Avatar</legend><div class="image-grid">'.PortalImages::form($s,'internal_avatar',$selected,'Profilbild','profiles').PortalImages::form($s,'public_avatar',$selected,'Landingpage-Avatar','profiles').'</div></fieldset>').'</div>'.$details.'<div id="profile-design">'.LandingLayout::forms($s,$selected,'profiles').'</div>'.($admin&&$this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$selected,true):'');
     }
     private function calendar(array $filters=[]):string{
         $s=$this->s;

@@ -1210,25 +1210,29 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  await page.goto(base+'?page=profiles');
  assert(await row.getByText('Coach',{exact:true}).isVisible());
  assert(await row.getByText('Veröffentlicht',{exact:true}).isVisible());
+ assert.deepEqual(await row.locator('td.action-cell :is(a,button)').allTextContents(),['Bearbeiten','Löschen'],'master overview has only edit and delete');
+ const actionPanel=page.locator('#profile-actions');
  for(const [action,title,start,end,destructive] of [['Zurückziehen','Beraterprofil zurückziehen','Veröffentlicht','Entwurf',true],['Veröffentlichen','Beraterprofil veröffentlichen','Entwurf','Veröffentlicht',false]]){
-  const trigger=row.getByRole('button',{name:action,exact:true});await trigger.click();
+  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+  const trigger=actionPanel.getByRole('button',{name:action,exact:true});await trigger.click();
   const confirmation=page.locator('dialog.record-confirm-dialog[open]');
   assert.equal(await confirmation.locator('h2').innerText(),title);
   assert.equal(await confirmation.locator('.record-confirm-name').innerText(),'CI Browser Trainer');
   assert.equal(await confirmation.evaluate(e=>e.classList.contains('is-destructive')),destructive);
   await confirmation.getByRole('button',{name:'Abbrechen',exact:true}).click();
-  assert(await row.getByText(start,{exact:true}).isVisible());
+  assert.equal(await page.locator('form:has(input[name=action][value=profile]) select[name=published]').inputValue(),start==='Veröffentlicht'?'1':'0');
   assert(await trigger.evaluate(e=>e===document.activeElement));
   await trigger.click();await confirmation.locator('button.danger').click();await row.getByText(end,{exact:true}).waitFor();
  }
- await row.getByRole('button',{name:'Deaktivieren',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
+ await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ await actionPanel.getByRole('button',{name:'Deaktivieren',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
  await row.getByText('Inaktiv',{exact:true}).waitFor();
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  await page.locator('form:has(input[name=action][value=profile_user])').waitFor();
  assert.equal(await page.locator('form:has(input[name=action][value=user_identity]) input[name=name]').inputValue(),'CI Browser Trainer');
  assert.equal(await page.locator('form:has(input[name=action][value=profile_user]) input[name=company]').inputValue(),'CI Testunternehmen');
+ await page.locator('form:has(input[name=action][value=user_active])').getByRole('button',{name:'Aktivieren',exact:true}).click();
  await page.goto(base+'?page=profiles');
- await row.getByRole('button',{name:'Aktivieren',exact:true}).click();
  await row.getByText('Aktiv',{exact:true}).waitFor();
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
  await row.waitFor({state:'detached'});
