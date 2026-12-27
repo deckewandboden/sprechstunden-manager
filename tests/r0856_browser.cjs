@@ -310,6 +310,22 @@ await check('Mobile identity columns remain readable and role filter available',
  assert.ok(await table.evaluate(e=>e.scrollWidth>e.clientWidth&&document.documentElement.scrollWidth<=innerWidth+2),'scroll local, not document');
  await page.setViewportSize({width:1920,height:1080});
 });
+await check('Mobile landing titles remain readable and profile shortcut opens user administration',async()=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto(base+'?page=landing');
+ for(const label of ['Landingpage','Überschrift','Standardtyp (Formulare)']){
+  const cell=page.locator('.workorder-table tbody td[data-label="'+label+'"]').first();
+  assert(await cell.count(),label+' column exists');
+  const metric=await cell.evaluate(e=>({width:e.getBoundingClientRect().width,wordBreak:getComputedStyle(e).wordBreak,overflowWrap:getComputedStyle(e).overflowWrap}));
+  assert(metric.width>=174&&metric.wordBreak==='normal'&&metric.overflowWrap==='break-word',label+' '+JSON.stringify(metric));
+ }
+ assert(await page.locator('.table-scroll').first().evaluate(e=>e.scrollWidth>e.clientWidth&&document.documentElement.scrollWidth<=innerWidth+2),'table scrolls locally');
+ await page.goto(base+'?page=profiles');
+ const shortcut=page.locator('.panel-header').getByRole('link',{name:'Benutzer & Rollen',exact:true});
+ assert(await shortcut.isVisible(),'approved direct link to user administration');
+ await shortcut.click();await page.waitForURL('**/?page=users');assert(await page.locator('.workspace .workorder-table').first().isVisible());
+ await page.setViewportSize({width:1920,height:1080});
+});
 await check('Reference controls and mobile table actions remain visible and keyboard reachable',async()=>{
  await page.goto(base+'?page=sessions');
  const scroll=page.locator('.workspace .table-scroll').first();

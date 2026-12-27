@@ -446,7 +446,7 @@ final class PortalController {
                 if(!$person['is_advisor']&&$person['active'])$actions.=V::form('advisor_grant','','Beraterrolle ergänzen',['id'=>$id]);
                 $rows[]=[$this->personCell($id,$person['public_name']?:$person['email']),V::e($person['email']),V::e($fun),V::badge($person['active']?'Aktiv':'Inaktiv'),V::badge($person['published']?'Veröffentlicht':'Entwurf'),V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($id)?'Zugeordnet':'Nicht zugeordnet'),$actions];
             }
-            if(($filters['edit']??'')!=='new'&&!isset($filters['advisor_draft']))return V::panel('Berater, Trainer und Gastgeber',V::table(['Name','Login-E-Mail','Funktion','Status','Profilstatus','Graph','Aktionen'],$rows));
+            if(($filters['edit']??'')!=='new'&&!isset($filters['advisor_draft']))return V::panel('Berater, Trainer und Gastgeber',V::table(['Name','Login-E-Mail','Funktion','Status','Profilstatus','Graph','Aktionen'],$rows),'<a class="button" href="?page=users">Benutzer &amp; Rollen</a>');
             $draft=is_array($filters['advisor_draft']??null)?$filters['advisor_draft']:[];
             $val=static fn($k)=>is_string($draft[$k]??null)?$draft[$k]:'';
             $choice=static fn(string $k,string $default)=>in_array($val($k),['0','1'],true)?$val($k):$default;
