@@ -265,12 +265,12 @@ final class PortalController {
             else $note='Link hinterlegt. Freischaltung im Zeitfenster.';
         }
         $side=V::panel('Aktueller Termin','<div class="dn-pad current-session">'.($next?'<span class="dn-muted">'.V::e($next['name'].' · '.$format).'</span><h2>'.V::e(SessionWorkspace::displayDate($next['date'])).'</h2><p>'.V::e($next['start'].' – '.$next['end'].' Uhr').'<br>'.V::e($next['host']).'</p>'.V::badge($next['display_status']).'<p class="dn-muted">'.V::e($note).'</p><a class="button primary-action" href="'.SessionWorkspace::link($next,$s).'">'.($admin?'Termin bearbeiten':'Termin öffnen').'</a>':'<p class="dn-muted">Kein verfügbarer Termin.</p>').'</div>');
-        $absence='<div class="dn-pad">';
+        $absence='<div class="dn-pad dashboard-absences">';
         if($s->enabled('calendar')&&$this->allowed('calendar')){
             [$scope,$args]=$admin?['',[]]:[' AND (b.advisor_id=? OR b.advisor_id IS NULL)',[$s->actor()]];
             $blocks=$s->rows("SELECT b.starts_at,b.ends_at,b.label,COALESCE(p.public_name,u.email,'Alle') name,COALESCE(rp.public_name,ru.email) replacement_name,(ru.active=1 AND EXISTS(SELECT 1 FROM user_roles rr JOIN roles ro ON ro.id=rr.role_id WHERE rr.user_id=ru.id AND ro.code='advisor')) replacement_active FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN absence_details ad ON ad.block_id=b.id LEFT JOIN users ru ON ru.id=ad.replacement_id AND ru.organization_id=b.organization_id LEFT JOIN advisor_profiles rp ON rp.user_id=ru.id WHERE b.organization_id=? AND b.kind='absence' AND b.ends_at>UTC_TIMESTAMP()".$scope.' ORDER BY b.starts_at LIMIT 3',[$s->org,...$args]);
             if(!$blocks)$absence.='<p class="dn-muted">Keine bevorstehenden Abwesenheiten.</p>';
-            foreach($blocks as $block)$absence.='<p><strong>'.V::e($block['name']).'</strong><br>'.V::e(implode(' – ',$this->absenceDisplayDates($block))).'<br>'.V::e($block['label']).($block['replacement_name']?'<br>Vertretung: '.V::e($block['replacement_name'].($block['replacement_active']?'':' (inaktiv)')):'').'</p>';
+            foreach($blocks as $block)$absence.='<p><strong>'.V::e($block['name']).'</strong><br>'.V::e(implode(' – ',$this->absenceDisplayDates($block))).'<br>'.V::e($block['label']).($block['replacement_name']?' · Vertretung: '.V::e($block['replacement_name'].($block['replacement_active']?'':' (inaktiv)')):'').'</p>';
             $absence.=$link($admin?'absences':'my_absences','Abwesenheiten anzeigen');
         }else $absence.='<p class="dn-muted">Kalendermodul nicht verfügbar.</p>'.($admin?$link('modules','Module verwalten'):'');
         $side.=V::panel('Kalender & Vertretung',$absence.'</div>');

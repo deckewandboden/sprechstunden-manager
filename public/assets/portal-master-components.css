@@ -1949,9 +1949,13 @@ html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-up
 
 /* Dashboard: original desktop heading-to-KPI spacing and current appointment rhythm. */
 @media(min-width:1100px){html[data-portal-palette] .app-shell .workspace .page-heading:has(+.kpi-grid){margin-bottom:22px}}
-html[data-portal-palette] .app-shell .workspace .current-session h2{margin:8px 0 12px}
-html[data-portal-palette] .app-shell .workspace .current-session .badge{margin-bottom:0}
-html[data-portal-palette] .app-shell .workspace .current-session p.dn-muted{margin:12px 0 10px}
+/* R08.61 .dn-pad typography: use the master body flow, not enlarged card text or 1.4 metadata line-height. */
+html[data-portal-palette] .app-shell .workspace .dashboard-side :is(.current-session,.dashboard-absences){line-height:normal;font-size:13px}
+html[data-portal-palette] .app-shell .workspace .dashboard-side .current-session h2{font-size:1.5em;line-height:normal;margin:8px 0 12px;font-weight:700}
+html[data-portal-palette] .app-shell .workspace .dashboard-side .current-session .badge{margin-bottom:0}
+html[data-portal-palette] .app-shell .workspace .dashboard-side .current-session>.dn-muted{line-height:normal}
+html[data-portal-palette] .app-shell .workspace .dashboard-side :is(.current-session,.dashboard-absences)>p{font-size:13px;line-height:normal;margin:1em 0;color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .workspace .dashboard-side .dashboard-absences>p strong{color:var(--ref-ink)}
 
 /* R08.61 calendar-period optional note and school notice span the full form. */
 html[data-portal-palette] .app-shell .workspace :is(.period-editor-dialog,.contact-editor-dialog) .session-plan-body>.form>.form-field-full{grid-column:1/-1;min-width:0}

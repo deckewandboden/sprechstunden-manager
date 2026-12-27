@@ -191,6 +191,24 @@ function reviewPublicTiles(label,reference,actual){
            if(differences.length)structuralGeometry.failures.push({route:r,width:w,component:'calendar-entry',differences,reference,production});
          }
        }
+       if(r==='dashboard'){
+         // Same component semantics, not fabricated identical appointment data:
+         // measure the date heading and metadata in the two real sidebar cards.
+         const get=page=>page.evaluate(()=>{
+           const cards=document.querySelectorAll('.dashboard-side > .panel');
+           const date=cards[0]?.querySelector('.dn-pad h2'),time=cards[0]?.querySelector('.dn-pad p'),note=cards[0]?.querySelector('.dn-pad p.dn-muted'),absence=cards[1]?.querySelector('.dn-pad p');
+           const style=e=>{if(!e)return null;const c=getComputedStyle(e);return {fontSize:c.fontSize,fontWeight:c.fontWeight,lineHeight:c.lineHeight,marginTop:c.marginTop,marginBottom:c.marginBottom,color:c.color};};
+           return {date:style(date),time:style(time),note:style(note),absence:style(absence)};
+         });
+         const [reference,production]=await Promise.all([get(ref),get(actual)]);
+         structuralGeometry.cases.push({route:r,width:w,component:'dashboard-side-typography',reference,production});
+         const differences=[];
+         for(const key of Object.keys(reference)){
+           if(!reference[key]||!production[key]){differences.push(key+' missing');continue;}
+           for(const prop of Object.keys(reference[key]))if(reference[key][prop]!==production[key][prop])differences.push(key+'.'+prop);
+         }
+         if(differences.length)structuralGeometry.failures.push({route:r,width:w,component:'dashboard-side-typography',differences,reference,production});
+       }
        if(r==='questions/1'){
          const get=async(page,source)=>page.evaluate(source=>{
            const root=document.querySelector(source?'.dn-question-grid':'.question-detail-workspace');
