@@ -1732,6 +1732,28 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  assert(await page.locator('.report-kpis').evaluate(e=>[...e.parentElement.children].findIndex(x=>x.innerText.includes('Automatische Teams-Archivierung'))>[...e.parentElement.children].indexOf(e)));
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('.report-tabs').getByRole('link',{name:'Sprechstunden',exact:true}).click()]);
  assert.equal(await page.locator('.report-tabs [aria-current=page]').innerText(),'Sprechstunden');
+ const sessionTable=page.locator('.dn-data-table:has(th:has-text("Berichtsstatus"))');
+ await sessionTable.waitFor();
+ const headers=await sessionTable.locator('thead th').allTextContents();
+ const reportColumn=headers.findIndex(x=>x.startsWith('Berichtsstatus')),termColumn=headers.findIndex(x=>x.startsWith('Status'));
+ assert(reportColumn>=0&&termColumn>=0&&reportColumn!==termColumn,'independent report and appointment status columns');
+ const reportRows=sessionTable.locator('tbody tr:not([data-empty])');
+ assert(await reportRows.count()>0,'actual report data available');
+ const reportState=(await reportRows.first().locator('td').nth(reportColumn).innerText()).trim();
+ assert(['Importiert','Bericht fehlt','Ausstehend','Nicht vorgesehen'].includes(reportState),'valid actual report status '+reportState);
+ await sessionTable.locator('.table-column').selectOption({label:'Berichtsstatus'});
+ await sessionTable.locator('.table-column-value').fill(reportState);
+ await sessionTable.getByRole('button',{name:'Anwenden',exact:true}).click();
+ const filtered=await sessionTable.locator('tbody tr:not([data-empty]):visible').evaluateAll((rs,i)=>rs.map(r=>r.cells[i].textContent.trim()),reportColumn);
+ assert(filtered.length&&filtered.every(x=>x===reportState),'column filter applies to actual report status');
+ await sessionTable.getByRole('button',{name:'Zurücksetzen',exact:true}).click();
+ const sessionExport=page.locator('.page-heading-actions a[href*="export=report_sessions"]');
+ assert.equal(await page.locator('a[href*="export=report_sessions"]').count(),1,'one report CSV action');
+ assert.equal(await sessionExport.count(),1,'export in the approved page heading');
+ const [sessionDownload]=await Promise.all([page.waitForEvent('download',{timeout:15000}),sessionExport.click()]);
+ assert.equal(sessionDownload.suggestedFilename(),'auswertung-sessions.csv');
+ assert.match(await fs.readFile(await sessionDownload.path(),'utf8'),/Berichtsstatus/);
+
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('.report-tabs').getByRole('link',{name:'Teilnehmer',exact:true}).click()]);
  assert.equal(await page.locator('.report-tabs [aria-current=page]').innerText(),'Teilnehmer');
  const form=page.locator('.report-filter');await form.locator('select[name=year]').selectOption('2027');

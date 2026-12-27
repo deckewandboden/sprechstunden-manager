@@ -40,10 +40,24 @@ ck($r->data($f)['sessions']['total']['missing']===2,'missing reports not zero at
 $missingRows=$r->data($f)['sessions']['meetings'];
 ck(array_column($missingRows,'page_name')===['Attendance page two','Attendance page'],'each report resolves its actual independently assigned landingpage');
 ck(array_column($missingRows,'report_status')===['Fehlt','Fehlt'],'missing attendance reports have separate report status');
+$missingHtml=$r->render($f+['report_tab'=>'sessions']);
+ck(str_contains($missingHtml,'Berichtsstatus')&&substr_count($missingHtml,'data-status="bericht fehlt"')===2&&!str_contains($missingHtml,'data-status="importiert"'),'sessions list has independent missing report badges');
+ck(substr_count($missingHtml,'href="?export=report_sessions')===0&&str_contains($r->detailActions,'export=report_sessions'),'single accessible sessions export in page heading');
+$missingCsv=$r->csv('sessions',$f);
+ck(str_contains($missingCsv,'Berichtsstatus')&&substr_count($missingCsv,'Bericht fehlt')===2,'aggregate CSV explicitly preserves missing report status');
+$missingViewer=new Reporting($make($v));$viewerHtml=$missingViewer->render($f+['report_tab'=>'sessions']);
+ck(substr_count($viewerHtml,'data-status="bericht fehlt"')===2&&!str_contains($viewerHtml,'report_session='),'viewer can read aggregate status without individual attendance access');
+
 ck($missingRows[0]['starts_at']===$ids[0]['starts_at']&&$missingRows[0]['ends_at']===$ids[0]['ends_at'],'report retains exact UTC occurrence interval');
 // Missing automatically generated Teams links must count consistently in all breakdowns.
 $planRow=$s->one('SELECT p.id,p.config_json FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE o.id=?',[$ids[0]['id']]);
 $cfg=json_decode($planRow['config_json'],true,16,JSON_THROW_ON_ERROR);
+$previousStatus=$s->one('SELECT status FROM open_session_plans WHERE id=?',[$planRow['id']])['status'];
+try{
+    $s->run("UPDATE open_session_plans SET status='draft' WHERE id=?",[$planRow['id']]);
+    $draftRow=$r->data($f)['sessions']['meetings'][0];
+    ck($draftRow['status']==='Entwurf'&&$draftRow['report_status']==='Nicht vorgesehen','draft appointment is not a missing attendance report');
+}finally{$s->run('UPDATE open_session_plans SET status=? WHERE id=?',[$previousStatus,$planRow['id']]);}
 $s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[json_encode(array_replace($cfg,['meeting_mode'=>'graph','link'=>'']),JSON_THROW_ON_ERROR),$planRow['id']]);
 $missing=$r->data($f)['sessions'];
 ck($missing['total']['missing']===2&&array_sum(array_column($missing['groups']['type'],'missing'))===2&&array_sum(array_column($missing['groups']['advisor'],'missing'))===2,'missing not-yet-generated Graph links counted consistently');
@@ -84,6 +98,11 @@ ck(count($person['history'])===2&&$person['duration_lower_bound']&&$person['seco
 $personDetail=$r->render($f+['report_tab'=>'participants','report_person'=>$person['id']]);
 ck($r->detailTitle==='CI Participant'&&str_contains($personDetail,'Teilnehmerhistorie')&&str_contains($personDetail,'Besuchte Sprechstunden'),'participant detail accessible with correct identity and approved heading');
 ck(array_column($d['meetings'],'report_status')===['Importiert','Importiert'],'imported report status independent of appointment status');
+$importList=$r->render($f+['report_tab'=>'sessions']);
+ck(str_contains($importList,'Berichtsstatus')&&substr_count($importList,'data-status="importiert"')===2&&!str_contains($importList,'data-status="bericht fehlt"'),'successful imports appear in the same list without stale missing badges');
+$importCsv=$r->csv('sessions',$f);
+ck(substr_count($importCsv,'Importiert')===2&&!str_contains($importCsv,'Bericht fehlt'),'same CSV switches from missing to imported after actual local archive');
+
 $meetingDetail=$r->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]);
 ck(str_contains($meetingDetail,'Termin &amp; Anwesenheitsbericht')&&str_contains($meetingDetail,'person@example.invalid')&&str_contains($meetingDetail,'report_person='),'meeting report detail links to participant journey');
 ck(str_contains($meetingDetail,'Attendance page two')&&str_contains($meetingDetail,'Berichtsstatus')&&str_contains($meetingDetail,'Importiert')&&str_contains($meetingDetail,'Terminstatus'),'report detail shows actual landingpage and separate statuses');

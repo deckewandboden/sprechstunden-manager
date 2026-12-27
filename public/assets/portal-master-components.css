@@ -1032,8 +1032,8 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .persona
    the master; foreground variants remain readable (master green/amber
    text failed the 4.5:1 contrast requirement on those light surfaces). */
 html[data-portal-palette] .app-shell .workspace .badge{font-weight:700;}
-html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="aktiv"],[data-status="active"],[data-status="bestätigt"],[data-status="veröffentlicht"],[data-status="booked"],[data-status="closed"]){background:#e6f6ef;color:#126942;}
-html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="open"],[data-status="offen"],[data-status="link fehlt"]){background:#fff4df;color:#8a5908;}
+html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="aktiv"],[data-status="active"],[data-status="bestätigt"],[data-status="veröffentlicht"],[data-status="booked"],[data-status="closed"],[data-status="importiert"]){background:#e6f6ef;color:#126942;}
+html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="open"],[data-status="offen"],[data-status="link fehlt"],[data-status="bericht fehlt"]){background:#fff4df;color:#8a5908;}
 /* Original progress tint follows the configured corporate accent rather
    than the legacy fixed blue. Foreground is contrast-checked in PHP. */
 html[data-portal-palette]{--ref-progress-tint:12%}
@@ -1041,7 +1041,7 @@ html[data-portal-palette][data-theme=dark]{--ref-progress-tint:15%}
 @media(prefers-color-scheme:dark){
  html[data-portal-palette][data-theme=system]{--ref-progress-tint:15%}
 }
-html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="in_progress"],[data-status="queued"],[data-status="sending"],[data-status="geplant"],[data-status="planned"],[data-status="scheduled"],[data-status="vorgemerkt"]){
+html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="in_progress"],[data-status="queued"],[data-status="sending"],[data-status="geplant"],[data-status="planned"],[data-status="scheduled"],[data-status="vorgemerkt"],[data-status="ausstehend"]){
  background:color-mix(in srgb,var(--tp-accent,#4f8fdb) var(--ref-progress-tint),var(--ref-surface));color:var(--tp-progress-badge-text,#2465bd)
 }
 
