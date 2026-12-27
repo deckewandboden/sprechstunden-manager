@@ -885,6 +885,15 @@ await check('Mail templates and contact history: edit, save, reset, modal, retur
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  await page.waitForURL(/edit=confirmation/);
  assert.equal(await form.locator('input[name=subject]').inputValue(),'CI {{betreff}}');
+ await form.getByRole('link',{name:'HTML-Vorschau',exact:true}).click();
+ assert(await page.getByText('CI Terminbestätigung',{exact:true}).isVisible());
+ assert(await page.getByText(/Microsoft Teams: https:\/\/example.invalid/).isVisible());
+ await page.getByRole('link',{name:'Ohne Teams-Link / Kalenderanhang',exact:true}).click();
+ assert(await page.getByText('termin.ics (Kalendereintrag)',{exact:true}).isVisible());
+ await page.getByRole('link',{name:'Zurück zur Vorlage',exact:true}).click();
+ await form.getByRole('link',{name:'Testversand simulieren',exact:true}).click();
+ assert(await page.getByText(/MIME-Aufbereitung erfolgreich/).isVisible());
+ await page.getByRole('link',{name:'Zurück zur Vorlage',exact:true}).click();
  await form.locator('input[name=subject]').fill('Fehler');
  await form.getByRole('button',{name:'Speichern',exact:true}).click();
  await form.locator('input[name=subject]').waitFor();

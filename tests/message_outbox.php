@@ -79,7 +79,17 @@ if($sameDay){$mime=implode('', $annChannel->writes);ck(str_contains($mime,substr
 $ann->reset($type);
 ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'announcement deduplicated');
 $consent->revoke($revoke);
-$templates=new MailTemplates($s);$templates->save('question_reply','CI {{betreff}}',"Hallo,\n{{inhalt}}\nCI Organisation");
+$templates=new MailTemplates($s);
+$templates->save('reminder','CI {{betreff}}',"Hallo,\n{{inhalt}}\nCI Gruß");
+$queue=new \SprechstundenManager\DeliveryQueue($s);
+$preview=$queue->previewTemplate('reminder');
+ck($preview->to==='teilnehmer@example.invalid'&&$preview->subject==='CI Terminerinnerung'&&str_contains($preview->text,'CI Gruß')&&str_contains($preview->text,'Beispiel-Beratungsthema')&&str_contains($preview->text,'Microsoft Teams: https://example.invalid/')&&$preview->calendar===null,'booking template uses actual formatter and example link');
+ck($queue->previewTemplate('reminder',false)->calendar!==null,'non-Teams preview contains calendar attachment');
+ck($queue->previewTemplate('advisor_reminder')->to==='berater@example.invalid'&&str_contains($queue->previewTemplate('advisor_reminder')->text,'Beispiel-Teilnehmer'),'advisor template preview isolation');
+$before=$s->one('SELECT COUNT(*) n FROM delivery_jobs WHERE organization_id=?',[$org])['n'];
+ck(str_contains((new PortalController($s))->page('mail','',false,['edit'=>'reminder','mail_preview_mode'=>'test']),'MIME-Aufbereitung erfolgreich'),'booking MIME simulation available');
+ck($s->one('SELECT COUNT(*) n FROM delivery_jobs WHERE organization_id=?',[$org])['n']===$before,'booking simulation does not create jobs');
+$templates->reset('reminder');$templates->save('question_reply','CI {{betreff}}',"Hallo,\n{{inhalt}}\nCI Organisation");
 $custom=$templates->apply('question_reply',new MailMessage($email,'Test','Text'));
 ck($custom->subject==='CI Test'&&str_contains($custom->text,'Text'),'template preserves operation content');
 try{$templates->save('question_reply','No mandatory placeholder','{{inhalt}}');throw new RuntimeException('invalid template accepted');}catch(InvalidArgumentException){ck(true,'required template placeholder enforced');}

@@ -49,22 +49,36 @@ final class DeliveryQueue {
     }
     private function render(array $r):MailMessage {
         $s=$this->s;$kind=$r['kind'];if(!in_array($kind,self::KINDS,true))throw new \InvalidArgumentException('Jobart fehlt.');
+        $uid=self::identity($s,(int)$r['booking_id']);
+        $link=$kind==='cancellation'?'':BookingGraphSync::link($s,(int)$r['booking_id']);
+        $graphCancellation=$kind==='cancellation'&&(bool)$s->one('SELECT booking_id FROM booking_graph_events WHERE organization_id=? AND booking_id=? AND event_id IS NOT NULL',[$s->org,$r['booking_id']]);
+        return $this->renderMessage($r,$uid,$link,$graphCancellation);
+    }
+    /** The same message composition is used for actual jobs and synthetic template previews. */
+    private function renderMessage(array $r,string $uid,string $link,bool $graphCancellation=false):MailMessage {
+        $s=$this->s;$kind=$r['kind'];if(!in_array($kind,self::KINDS,true))throw new \InvalidArgumentException('Jobart fehlt.');
         $org=$s->organization();$tz=$org['timezone'];$when=$s->display($r['starts_at']).' – '.$s->display($r['ends_at']).' ('.$tz.')';
         $subject=match($kind){'confirmation'=>'Terminbestätigung','reminder','advisor_reminder'=>'Terminerinnerung','reschedule'=>'Terminänderung','cancellation'=>'Terminabsage'};
         $text=$subject."\n\nTermin: ".$r['type_name']."\nZeit: ".$when."\nBeratung: ".$r['advisor_name']."\nOrganisation: ".$org['name']."\n";
         // Never include private cancellation notes or private advisor email addresses.
-        $uid=self::identity($s,(int)$r['booking_id']);
-        $link=$kind==='cancellation'?'':BookingGraphSync::link($s,(int)$r['booking_id']);
         if($kind==='advisor_reminder'){
             if(!$r['advisor_active'])throw new \InvalidArgumentException('Berater nicht verfügbar.');
             $text.="Kontakt: ".$r['display_name']."\n";
             if($link!=='')$text.="Microsoft Teams: ".$link."\n";
             return (new MailTemplates($s))->apply($kind,new MailMessage($r['advisor_email'],$subject,$text));
         }
-        if($kind==='cancellation'&&$s->one('SELECT booking_id FROM booking_graph_events WHERE organization_id=? AND booking_id=? AND event_id IS NOT NULL',[$s->org,$r['booking_id']]))return (new MailTemplates($s))->apply($kind,new MailMessage($r['email'],$subject,$text));
+        if($graphCancellation)return (new MailTemplates($s))->apply($kind,new MailMessage($r['email'],$subject,$text));
         if($link!=='')return (new MailTemplates($s))->apply($kind,new MailMessage($r['email'],$subject,$text."\nMicrosoft Teams: ".$link."\n"));
         $ics=CalendarInvitation::ics($uid,(int)$r['revision'],$r['type_name'],PortalStore::fromUtc($r['starts_at']),PortalStore::fromUtc($r['ends_at']),$kind==='cancellation');
         return (new MailTemplates($s))->apply($kind,new MailMessage($r['email'],$subject,$text,$ics));
+    }
+    public function previewTemplate(string $kind,bool $teams=true):MailMessage {
+        $this->s->requireRole('administrator');
+        if(!in_array($kind,self::KINDS,true))throw new \InvalidArgumentException('Unerlaubte Vorschau.');
+        $zone=new \DateTimeZone($this->s->organization()['timezone']);
+        $start=new \DateTimeImmutable('2030-01-07 11:00',$zone);
+        $fixture=['kind'=>$kind,'starts_at'=>PortalStore::utc($start),'ends_at'=>PortalStore::utc($start->modify('+30 minutes')),'type_name'=>'Beispiel-Beratungsthema','advisor_name'=>'Beispiel-Berater','advisor_active'=>true,'display_name'=>'Beispiel-Teilnehmer','email'=>'teilnehmer@example.invalid','advisor_email'=>'berater@example.invalid','revision'=>0];
+        return $this->renderMessage($fixture,str_repeat('a',64),$teams&&$kind!=='cancellation'?'https://example.invalid/teams-beispiel/':'');
     }
     public function preview(int $id):MailMessage {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');

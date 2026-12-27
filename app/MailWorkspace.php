@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/MailTemplates.php';
+require_once __DIR__.'/DeliveryQueue.php';
 use SprechstundenManager\PortalView as V;
 final class MailWorkspace {
     public function __construct(private PortalStore $s){}
@@ -18,9 +19,7 @@ final class MailWorkspace {
         $id=PortalStore::positive($filters['announcement']);$templates=new AnnouncementTemplates($this->s);$t=$templates->get($id);
         $back='<a class="button" href="?page=mail&amp;announcement='.$id.'">Zurück zur Vorlage</a>';
         if(in_array($filters['mail_preview_mode']??'', ['1','test'],true)){
-            $mail=$templates->preview($id);$test=$filters['mail_preview_mode']==='test';
-            $simulation=$test?'<p class="notice">MIME-Aufbereitung erfolgreich · '.strlen($mail->mime('simulation@example.invalid',str_repeat('a',64))).' Byte · Keine SMTP-Verbindung.</p>':'';
-            return V::panel($test?'Testversand simulieren':'HTML-Vorschau','<p class="notice">Beispieldaten · Es wird keine Nachricht versendet, kein Versandauftrag erzeugt und kein echter Empfänger verwendet.</p>'.$simulation.'<dl><dt>Empfänger</dt><dd>'.V::e($mail->to).'</dd><dt>Betreff</dt><dd>'.V::e($mail->subject).'</dd><dt>Nachricht</dt><dd style="white-space:pre-wrap;overflow-wrap:anywhere">'.V::e($mail->text).'</dd></dl><div class="actions">'.$back.'</div>');
+            return $this->previewPanel($templates->preview($id),$filters['mail_preview_mode']==='test',$back);
         }
         if(is_array($filters['announcement_draft']??null))foreach(['subject','body','send_at'] as $k)if(is_string($filters['announcement_draft'][$k]??null))$t[$k]=$filters['announcement_draft'][$k];
         $fields='<div class="structured-form-grid theme-field-grid">'.V::field('subject','Betreff',$t['subject']).V::field('send_at','Versandzeit',$t['send_at'],'time').'</div>'.V::area('body','Nachricht',$t['body'],false).'<p class="muted">Versand am Termintag in der Organisationszeitzone, nur an bestätigte Empfänger und vor Terminbeginn. Liegt der Beginn vor oder auf der eingestellten Versandzeit, wird keine verspätete Erinnerung versendet. Termin, Landingpage und Widerrufslink werden automatisch ergänzt. Bereits vorgemerkte Nachrichten bleiben unverändert.</p>';
@@ -29,6 +28,10 @@ final class MailWorkspace {
         $form=str_replace('<div class="actions">','<div class="actions">'.$preview,$form);
         return V::panel('Sprechstunden · Terminerinnerung: '.$t['name'],$form,'','Vorschau und Simulation verwenden die gespeicherte Vorlage.');
     }
+    private function previewPanel(MailMessage $mail,bool $test,string $back):string {
+        $simulation=$test?'<p class="notice">MIME-Aufbereitung erfolgreich · '.strlen($mail->mime('simulation@example.invalid',str_repeat('a',64))).' Byte · Keine SMTP-Verbindung.</p>':'';
+        return V::panel($test?'Testversand simulieren':'HTML-Vorschau','<p class="notice">Beispieldaten · Es wird keine Nachricht versendet, kein Versandauftrag erzeugt und kein echter Empfänger verwendet.</p>'.$simulation.'<dl><dt>Empfänger</dt><dd>'.V::e($mail->to).'</dd><dt>Betreff</dt><dd>'.V::e($mail->subject).'</dd><dt>Nachricht</dt><dd style="white-space:pre-wrap;overflow-wrap:anywhere">'.V::e($mail->text).'</dd>'.($mail->calendar!==null?'<dt>Anhang</dt><dd>termin.ics (Kalendereintrag)</dd>':'').'</dl><div class="actions">'.$back.'</div>');
+    }
     public function render(array $filters):string {
         $s=$this->s;$s->requireRole('administrator');$templates=new MailTemplates($s);
         if(isset($filters['announcement']))return $this->announcement($filters);
@@ -36,7 +39,19 @@ final class MailWorkspace {
         if($edit!==''){
             if(!is_string($edit))throw new \InvalidArgumentException('Ungültige Vorlage.');
             $t=$templates->get($edit);if(is_array($filters['mail_draft']??null))foreach(['subject','body'] as $k)if(is_string($filters['mail_draft'][$k]??null))$t[$k]=$filters['mail_draft'][$k];
-            return V::panel(MailTemplates::NAMES[$edit],V::editorForm('mail','mail_template_save','<p>Die Platzhalter <code>{{betreff}}</code> und <code>{{inhalt}}</code> werden beim Versand durch den fachlichen Betreff und Inhalt ersetzt. Termine und Sicherheitslinks bleiben erhalten.</p>'.V::field('subject','Betreff',$t['subject']).V::area('body','Nachricht',$t['body']),'Speichern',['kind'=>$edit]));
+            $bookingTemplate=in_array($edit,DeliveryQueue::KINDS,true);
+            if($bookingTemplate&&in_array($filters['mail_preview_mode']??'', ['1','test'],true)){
+                $test=$filters['mail_preview_mode']==='test';$teams=($filters['calendar_attachment']??'')!=='1';
+                $url='?page=mail&amp;edit='.V::e($edit).'&amp;mail_preview_mode='.($test?'test':'1');
+                $back='<a class="button" href="'.$url.($teams?'&amp;calendar_attachment=1':'').'">'.($teams?'Ohne Teams-Link / Kalenderanhang':'Mit Teams-Link').'</a><a class="button" href="?page=mail&amp;edit='.V::e($edit).'">Zurück zur Vorlage</a>';
+                // Cancellations always use an ICS example. Do not offer a
+                // misleading Teams switch for those or for recipient-less advisor attachments.
+                if($edit==='cancellation'||$edit==='advisor_reminder')$back='<a class="button" href="?page=mail&amp;edit='.V::e($edit).'">Zurück zur Vorlage</a>';
+                return $this->previewPanel((new DeliveryQueue($s))->previewTemplate($edit,$teams),$test,$back);
+            }
+            $form=V::editorForm('mail','mail_template_save','<p>Die Platzhalter <code>{{betreff}}</code> und <code>{{inhalt}}</code> werden beim Versand durch den fachlichen Betreff und Inhalt ersetzt. Termine und Sicherheitslinks bleiben erhalten.</p>'.V::field('subject','Betreff',$t['subject']).V::area('body','Nachricht',$t['body']),'Speichern',['kind'=>$edit]);
+            if($bookingTemplate){$url='?page=mail&amp;edit='.V::e($edit).'&amp;mail_preview_mode=';$form=str_replace('<div class="actions">','<div class="actions"><a class="button" href="'.$url.'1">HTML-Vorschau</a><a class="button" href="'.$url.'test">Testversand simulieren</a>',$form);}
+            return V::panel($edit==='reminder'?'Beratungstermin · Erinnerungs-E-Mail':MailTemplates::NAMES[$edit],$form,'',$bookingTemplate?'Vorschau und Simulation verwenden die gespeicherte Vorlage.':'');
         }
         $cfg=$s->privateConfig();$dispatch=false;try{$dispatch=(bool)SmtpProbe::deliverySettings($cfg??[]);}catch(\Throwable){}
         $h=V::panel('Versandkonfiguration','<div class="record-context"><p>SMTP '.V::badge($dispatch?'active':'not_configured').'</p><p>Öffentliche Basisadresse '.V::badge(MessageOutbox::base($cfg)?'active':'not_configured').'</p></div><p>Der Versanddienst verarbeitet ausschließlich freigegebene Nachrichten. Die SMTP-Zugangsdaten und externe Freigabe werden in der privaten Betreiberkonfiguration eingerichtet.</p>');
