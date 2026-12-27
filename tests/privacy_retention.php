@@ -168,6 +168,10 @@ $pB=new PrivacyRetention($sB);$sB->setModules(PortalStore::MODULES);
 $sharedEmail='privacy-shared-across-tenants@example.invalid';
 $contactA=Contacts::createOrFind($db,$org,$sharedEmail,'Tenant A person');
 $contactB=Contacts::createOrFind($db,$orgB,$sharedEmail,'Tenant B person');
+deny(fn()=>Contacts::details($db,$org,$contactA,'Foreign','owner','','manual',$adminB,'Forbidden'),'contact assignment rejects a user from another tenant');
+deny(fn()=>Contacts::details($db,$org,$contactB,'Foreign','contact','','manual',$admin,'Forbidden'),'contact details reject a foreign contact');
+Contacts::details($db,$org,$contactA,'Tenant A','person','','manual',$admin,'Tenant A note');
+Contacts::details($db,$orgB,$contactB,'Tenant B','person','','manual',$adminB,'Tenant B note');
 foreach([[$s,$contactA,$admin],[$sB,$contactB,$adminB]] as [$store,$contactId,$actor]){
     $store->run('INSERT INTO contact_archives(contact_id,actor_id,archived_at) VALUES(?,?,?)',[$contactId,$actor,$old]);
 }
@@ -181,7 +185,7 @@ deny(fn()=>$p->correct($contactB,'Forbidden change',$sharedEmail,true),'other te
 deny(fn()=>$p->hold('contact',$contactB,true,'Forbidden hold'),'other tenant hold denied');
 $pB->hold('contact',$contactB,true,'Tenant B hold');
 $exportA=$p->exportContact($contactA,true);
-ck($exportA['contact']['name']==='Tenant A person'&&$exportA['messages']===[]&&$exportA['questions']===[],'identity export scopes equal email to own tenant');
+ck($exportA['contact']['name']==='Tenant A person'&&$exportA['contact']['notes']==='Tenant A note'&&(int)$exportA['contact']['owner_user_id']===$admin&&$exportA['messages']===[]&&$exportA['questions']===[],'identity export scopes equal email to own tenant');
 $previewA=$p->preview();$previewB=$pB->preview();
 ck(isset($previewA['plan']['contacts'][$contactA])&&!isset($previewA['plan']['contacts'][$contactB])&&!isset($previewA['plan']['questions'][$questionB])&&!isset($previewA['plan']['messages'][$mailB]),'retention preview only own tenant');
 deny(fn()=>$pB->apply($previewA['digest'],true),'foreign tenant preview token denied');

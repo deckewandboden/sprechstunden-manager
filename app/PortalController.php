@@ -1056,7 +1056,7 @@ final class PortalController {
                 $actions='<a class="button" href="?page=contacts&amp;contact='.$r['id'].'">Verlauf</a>';
                 if($archived){$row[]=V::e($r['archived_at']);$actions.=V::form('contact_restore','','Reaktivieren',['id'=>$r['id']]);}
                 else $actions.='<a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true);
-                $row[]=$actions.V::form('contact_delete','','Löschen',['id'=>$r['id']],true);$view[]=$row;
+                $row[]=$actions.V::form('contact_delete','','Löschen',['id'=>$r['id']],true,'',null,$r['display_name']);$view[]=$row;
             }
             $headers=['Name','Firma','E-Mail','Quelle','Zuständig','Buchungen','Fragen'];if($archived)$headers[]='Archiviert (UTC)';$headers[]='Aktionen';
             $server=['id'=>'contacts-'.$key,'query'=>['page'=>'contacts','scope'=>$key,'q'=>$query,'column'=>$column,'contains'=>$contains,'sort'=>$sort,'direction'=>$direction],'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
@@ -1520,8 +1520,8 @@ final class PortalController {
     public function export():void{
         $this->guard('contacts');$s=$this->s;
         header('Content-Type: text/csv; charset=UTF-8');header('Content-Disposition: attachment; filename="kontakte.csv"');
-        $out=fopen('php://output','wb');fwrite($out,"\xEF\xBB\xBF");fputcsv($out,['Name','Firma','E-Mail'],';','"','');
-        foreach($s->rows('SELECT c.display_name,c.company,c.email FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts) AND a.contact_id IS NULL ORDER BY c.display_name',[$s->org]) as $r)fputcsv($out,array_map(fn($v)=>preg_match('/^[\s]*[=+@-]|^[\t\r\n]/u',$v)?"'".$v:$v,$r),';','"','');
+        $out=fopen('php://output','wb');fwrite($out,"\xEF\xBB\xBF");fputcsv($out,['Name','Firma','E-Mail','Quelle','Zuständig','Vorname','Nachname'],';','"','');
+        foreach($s->rows("SELECT c.display_name,c.company,c.email,c.source,COALESCE(NULLIF(p.public_name,''),u.email,'Nicht zugewiesen') owner_label,c.first_name,c.last_name FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id LEFT JOIN users u ON u.id=c.owner_user_id AND u.organization_id=c.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE c.organization_id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts) AND a.contact_id IS NULL ORDER BY c.display_name",[$s->org]) as $r){$r['source']=Contacts::SOURCES[$r['source']]??Contacts::SOURCES['unknown'];fputcsv($out,array_map(fn($v)=>preg_match('/^[\s]*[=+@-]|^[\t\r\n]/u',$v)?"'".$v:$v,$r),';','"','');}
         fclose($out);
     }
 }

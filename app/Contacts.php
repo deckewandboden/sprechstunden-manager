@@ -19,18 +19,20 @@ final class Contacts {
   if($owner!==null){$q=$db->prepare('SELECT id FROM users WHERE organization_id=? AND id=?');$q->execute([$org,$owner]);if(!$q->fetchColumn())throw new \InvalidArgumentException('Ungültige Zuständigkeit.');}
  }
  public static function structuredName(string $first,string $last):string{
-  $first=ContactInput::company($first);$last=ContactInput::company($last);
+  foreach([$first,$last] as $part)if(!mb_check_encoding($part,'UTF-8')||preg_match('/[\x00-\x1F\x7F]/u',$part))throw new \InvalidArgumentException('Ungültiger Vor- oder Nachname.');
+  $first=trim($first);$last=trim($last);
   $name=trim($first.' '.$last);
   if($name===''||mb_strlen($name)>190)throw new \InvalidArgumentException('Vor- und Nachname dürfen zusammen höchstens 190 Zeichen enthalten und nicht beide leer sein.');
   return ContactInput::name($name);
  }
  public static function details(\PDO $db,int $org,int $id,string $first,string $last,string $company,string $source,?int $owner,string $notes):void{
+  $old=self::find($db,$org,$id);
+  if(!$old)throw new \InvalidArgumentException('Kontakt nicht gefunden.');
   $first=trim($first);$last=trim($last);
   // Legacy full names are kept as recorded unless the administrator explicitly
   // enters structured fields. Do not guess how a person's name is divided.
   if($first===''&&$last===''){
-   $old=self::find($db,$org,$id);
-   if(!$old||$old['first_name']!==''||$old['last_name']!=='')throw new \InvalidArgumentException('Bitte einen Namen eingeben.');
+   if($old['first_name']!==''||$old['last_name']!=='')throw new \InvalidArgumentException('Bitte einen Namen eingeben.');
    $name=$old['display_name'];
   }else $name=self::structuredName($first,$last);
   $company=ContactInput::company($company);self::checkAssignment($db,$org,$source,$owner);
