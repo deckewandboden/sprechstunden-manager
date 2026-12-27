@@ -211,6 +211,14 @@ function reviewPublicTiles(label,reference,actual){
          const [referenceContact,productionContact]=await Promise.all([contactTable(ref),contactTable(actual)]);
          structuralGeometry.cases.push({route:r,width:w,component:'question-contact-table',reference:referenceContact,production:productionContact});
          if(!referenceContact||!productionContact||Object.keys(referenceContact).some(k=>referenceContact[k]!==productionContact[k]))structuralGeometry.failures.push({route:r,width:w,component:'question-contact-table',reference:referenceContact,production:productionContact});
+         const questionSelect=page=>page.evaluate(()=>{
+           const el=document.querySelector('#question-form select,.question-edit-fields select');
+           if(!el)return null;const s=getComputedStyle(el),b=el.getBoundingClientRect();
+           return {height:b.height,paddingTop:s.paddingTop,paddingRight:s.paddingRight,paddingBottom:s.paddingBottom,paddingLeft:s.paddingLeft};
+         });
+         const [referenceSelect,productionSelect]=await Promise.all([questionSelect(ref),questionSelect(actual)]);
+         structuralGeometry.cases.push({route:r,width:w,component:'question-edit-select',reference:referenceSelect,production:productionSelect});
+         if(!referenceSelect||!productionSelect||Object.keys(referenceSelect).some(k=>referenceSelect[k]!==productionSelect[k]))structuralGeometry.failures.push({route:r,width:w,component:'question-edit-select',reference:referenceSelect,production:productionSelect});
        }
        if(r==='reports'||r.startsWith('reports/')){
          const measureTabs=page=>page.evaluate(()=>{
