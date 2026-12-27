@@ -1728,3 +1728,24 @@ html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child:ha
 @media(min-width:901px){
  html[data-portal-palette] .app-shell .workspace .page-heading:not(:has(.record-back)):has(+#graph-overview){margin-bottom:22px}
 }
+
+/* R08.74kh: operational metadata uses the approved detail-card rhythm,
+   not a run-on text paragraph. Destructive cancellation uses the same
+   outlined danger tokens as the other record actions, including dark mode. */
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;
+ padding:12px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);margin:12px 0;
+}
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta>div{display:grid;align-content:start;gap:4px;min-width:0}
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta dt{font-size:12px;font-weight:400;color:var(--ref-muted);margin:0}
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta dd{margin:0;font-weight:650;overflow-wrap:anywhere;color:var(--ref-ink)}
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-detail-actions>a.button.danger-outline{
+ color:var(--ref-danger-outline);border:1px solid var(--ref-danger-border);background:var(--ref-surface);
+}
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-detail-actions>a.button.danger-outline:hover{
+ color:var(--ref-surface);border-color:var(--ref-danger-outline);background:var(--ref-danger-outline);
+}
+@media(max-width:600px){
+ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta>div:first-child{grid-column:1/-1}
+}

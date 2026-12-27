@@ -632,6 +632,20 @@ function visualReview(label,reference,actual){
              }
              for(let i=0;i<target.footer.buttons.length;i++)for(let j=i+1;j<target.footer.buttons.length;j++){const a=target.footer.buttons[i],b=target.footer.buttons[j];if(Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>1)issues.push({reason:'Footer actions overlap',a,b});}
            }
+           const extension=await actual.locator('dialog[open]').first().evaluate(d=>{
+             const card=d.querySelector('.booking-meta'),actions=d.querySelector('.booking-detail-actions');
+             const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
+             const cancel=actions?.querySelector('.danger-outline'),edit=actions?.querySelector('.secondary-button');
+             return {card:card?rect(card):null,fields:[...(card?.querySelectorAll('div')??[])].map(n=>({label:n.querySelector('dt')?.textContent,value:n.querySelector('dd')?.textContent,...rect(n),overflow:n.scrollWidth>n.clientWidth+1})),cancel:cancel?{color:getComputedStyle(cancel).color,background:getComputedStyle(cancel).backgroundColor,border:getComputedStyle(cancel).borderTopColor,...rect(cancel)}:null,edit:edit?{color:getComputedStyle(edit).color,background:getComputedStyle(edit).backgroundColor,...rect(edit)}:null};
+           });
+           if(!extension.card||extension.fields.map(x=>x.label).join('|')!=='Sprechstundentyp|Ende|Terminpuffer'||extension.fields.some(f=>!f.value||f.overflow||f.x<extension.card.x-1||f.x+f.w>extension.card.x+extension.card.w+1))
+             issues.push({reason:'Booking metadata card missing, clipped or incomplete',extension});
+           if(extension.cancel&&extension.edit){
+             if(extension.cancel.color===extension.edit.color||extension.cancel.background!==extension.edit.background||extension.cancel.border===extension.edit.background)
+               issues.push({reason:'Cancellation action must use distinct outlined danger styling',extension});
+             if(Math.abs(extension.cancel.y-extension.edit.y)>1&&w>=600)
+               issues.push({reason:'Booking actions are on different baselines',extension});
+           }
            console.log('BOOKING DETAIL COMPONENTS '+JSON.stringify({route:c.id,width:w,source,target,issues}));
            structuralGeometry.cases.push({route:c.id,width:w,component:'booking-detail-shared',source,target,issues});
            if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'booking-detail-shared',issues});
