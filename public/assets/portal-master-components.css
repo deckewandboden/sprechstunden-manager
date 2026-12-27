@@ -981,3 +981,21 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .enterprise-filte
  html[data-portal-palette] .app-shell .workspace .panel:has(>.portal-profile-form){padding-inline:12px;}
  html[data-portal-palette] .app-shell .workspace .panel:has(>.portal-profile-form)>.panel-header{margin-inline:-12px;padding-inline:21px;}
 }
+
+/* Match the original settings fieldset, native radio and caption dimensions,
+   independently measured in Firefox at desktop and mobile widths. */
+html[data-portal-palette] .app-shell .workspace .personal-settings-card>.panel-header{align-items:center;flex-wrap:nowrap;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-card>.panel-header>h2{width:100%;line-height:18px;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-card>.personal-settings-form{padding:12px 14px 18px;}
+html[data-portal-palette] .app-shell .workspace .personal-display{padding:17px 14px 14px;}
+html[data-portal-palette] .app-shell .workspace .personal-display>legend{line-height:18px;margin-bottom:11px;background:var(--ref-surface);color:var(--ref-text,var(--text));}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form label.personal-choice{font-size:12px;line-height:normal;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice-title{font-size:12px;line-height:14px;}
+@supports (-moz-appearance:none){
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice>input[type=radio]{width:14px;min-width:14px;max-width:14px;}
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .personal-settings-card>.personal-settings-form{padding:12px;}
+ html[data-portal-palette] .app-shell .workspace .personal-display{padding:18px 12px 14px;}
+ html[data-portal-palette] .app-shell .workspace .personal-display>legend{font-size:16px;line-height:22px;margin-bottom:14px;}
+}
