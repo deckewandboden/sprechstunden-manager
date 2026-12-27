@@ -48,3 +48,14 @@ $s->setting($key,'{"nameplate_bg":"#9254d4"}');
 OfferDemo::delete($s,$page);
 ck($s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$org,$key])['setting_value']==='{"nameplate_bg":"#9254d4"}','Type ID collision preserves independent page override');
 $s->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key=?',[$org,$key]);
+
+/* A record editor must never depend on whether a contact is in a limited
+ * overview or matches the previous global search. Test with 502 isolated
+ * contacts, then roll back the entire fixture. */
+$db->beginTransaction();
+try{
+    for($i=1;$i<=501;$i++)\SprechstundenManager\Contacts::createOrFind($db,$org,'contact-boundary-'.$i.'@example.invalid','AA CI Kontakt '.str_pad((string)$i,3,'0',STR_PAD_LEFT));
+    $target=\SprechstundenManager\Contacts::createOrFind($db,$org,'contact-boundary-target@example.invalid','ZZZ CI Kontakt außerhalb der Liste');
+    $html=$c->page('contacts','',false,['edit'=>(string)$target,'q'=>'nicht-passender-suchbegriff']);
+    ck(str_contains($html,'Kontakt bearbeiten')&&str_contains($html,'contact-boundary-target@example.invalid')&&str_contains($html,'ZZZ CI Kontakt außerhalb der Liste'),'Direct contact editor independent from list limit and search');
+}finally{$db->rollBack();}
