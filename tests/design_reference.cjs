@@ -741,9 +741,11 @@ function visualReview(label,reference,actual){
              };
              const get=sel=>[...root.querySelectorAll(sel)].map(n=>({label:n.matches('h3')?n.textContent.trim():n.querySelector('strong,small')?.textContent?.trim()||'',...measure(n)}));
              const footer=e.querySelector(reference?'.dn-dialog-form>.form-actions':'.booking-record-footer');
-             return {root:measure(root),summary:get('.dn-question-summary'),people:get('.dn-detail-grid>div'),workflow:get('.dn-workflow>div'),headings:get('h3'),footer:footer?{...measure(footer),buttons:[...footer.querySelectorAll('button,a.button')].map(n=>({label:n.textContent.trim(),...measure(n)}))}:null};
+             const body=e.querySelector(reference?'.dn-dialog-form':'.session-plan-body');
+             return {bodyPadding:getComputedStyle(body).padding,root:measure(root),summary:get('.dn-question-summary'),people:get('.dn-detail-grid>div'),workflow:get('.dn-workflow>div'),headings:get('h3'),footer:footer?{...measure(footer),buttons:[...footer.querySelectorAll('button,a.button')].map(n=>({label:n.textContent.trim(),...measure(n)}))}:null};
            },reference);
            const source=await inspect(ref.locator('dialog[open]').first(),true),target=await inspect(actual.locator('dialog[open]').first(),false),issues=[];
+           if(source.bodyPadding!==target.bodyPadding)issues.push({reason:'Booking detail dialog body inset',reference:source.bodyPadding,actual:target.bodyPadding});
            for(const key of ['summary','people','workflow']){
              if(source[key].length!==target[key].length){issues.push({key,reason:'Shared component missing',source:source[key].length,target:target[key].length});continue;}
              for(let i=0;i<source[key].length;i++){

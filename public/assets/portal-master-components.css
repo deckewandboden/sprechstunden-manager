@@ -2042,3 +2042,11 @@ html[data-portal-palette] .app-shell .workspace .contact-editor-dialog .session-
   height:69px;min-height:69px;
  }
 }
+
+/* The booking record uses the original 20px dialog body inset on every
+   viewport. Previously the old <=520px rule reduced the vertical padding
+   to 12px while only the inline inset was restored; this displaced the
+   first appointment card and sticky footer by 8px in opposite directions. */
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog:has(.dn-booking-detail)>.session-plan-body{
+ padding:20px;
+}
