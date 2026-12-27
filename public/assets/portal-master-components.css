@@ -1226,3 +1226,11 @@ html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-
 html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options-grid>label{display:flex;flex-direction:column;gap:13px;margin:0;min-width:0;font-weight:700;font-size:13px}
 html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options-grid>.record-context{grid-column:1/-1;margin:0}
 @media(max-width:650px){html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-options-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* R08.61 desktop dialog footer uses 14px inline padding; its primary
+   action has no border. Retain the approved larger mobile tap targets. */
+@media(min-width:651px){
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions>.button.cancel{padding-inline:14px!important}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions>button.save{padding-inline:14px!important;border:0!important}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>a.button.cancel{width:auto;min-width:0;padding-inline:14px!important}
+}

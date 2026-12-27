@@ -329,7 +329,7 @@ function pixelDifference(reference,actual){
              const label=e.matches('.plan-topic-picker>summary')?'Beratungsthemen (optional)':l?[...l.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ').trim():e.getAttribute('aria-label')||'';
              return {label,type:e.tagName.toLowerCase(),name:e.name||'',control:rect(e),labelBox:visible(l)?rect(l):null};
            });
-           const buttons=[...dialog.querySelectorAll('button,a.button')].filter(visible).map(e=>({label:e.textContent.trim(),...rect(e)}));
+           const buttons=[...dialog.querySelectorAll('button,a.button')].filter(visible).map(e=>{const css=getComputedStyle(e);return {label:e.textContent.trim(),...rect(e),padding:css.padding,border:css.borderWidth};});
            return {fields,buttons};
          });
          const [referenceLayout,actualLayout]=await Promise.all([fieldLayout(ref),fieldLayout(actual)]);
@@ -814,7 +814,7 @@ function pixelDifference(reference,actual){
  // complete raw comparison.json. Relative coordinates make the common fields
  // comparable even when required additional controls change dialog height.
  for(const d of dialogs.filter(d=>/^(absence-|plan-|booking-new|booking-edit)/.test(d.route)&&d.referenceLayout?.fields&&d.actualLayout?.fields)){
-   const compact=layout=>({fields:layout.fields.map(e=>[e.label,e.name,e.control.x,e.control.y,e.control.w,e.control.h,e.control.font,e.control.radius]),buttons:layout.buttons.map(e=>[e.label,e.x,e.y,e.w,e.h])});
+   const compact=layout=>({fields:layout.fields.map(e=>[e.label,e.name,e.control.x,e.control.y,e.control.w,e.control.h,e.control.font,e.control.radius]),buttons:layout.buttons.map(e=>[e.label,e.x,e.y,e.w,e.h,e.font,e.weight,e.padding,e.border])});
    console.log('DIALOG FIELD LAYOUT '+JSON.stringify({route:d.route,width:d.width,reference:compact(d.referenceLayout),actual:compact(d.actualLayout)}));
  }
  for(const c of componentResults.filter(c=>/^worktime-|^personal-appearance-|^same-data-palette-/.test(c.route)))console.log('COMPONENT GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,source:c.source,target:c.target}));
