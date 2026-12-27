@@ -650,3 +650,5 @@ R08.74mg: Chromium meldet jetzt 0 strukturelle, 0 Datensatz- und 0 gemeinsame Ge
 
 ### R08.74mi – Kontaktprüfung
 Benannte Löschabfrage; bestehende serverseitige Sicherungen verknüpfter Kontakte bleiben unverändert. CSV enthält die sichtbare Quelle und Zuständigkeit sowie die strukturierten Namen, behält die ersten drei bisherigen Spalten bei; sensible Notizen bleiben im einzelnen verifizierten Datenauszug. Direkte Tests verhindern fremdmandantliche Bearbeitung/Zuweisung, prüfen ungültige Quellen und Notizen sowie den Erhalt bestehender Stammdaten bei erneuter Anmeldung. Kein Freigabestatus bis zum erneuten vollständigen CI-Lauf.
+
+R08.74mj: Der erste Upgrade-Lauf 52091417528 hat die 25 ausstehenden Migrationen korrekt erkannt und den alten Datenbestand exakt bewahrt. Abbruch ausschließlich durch die alte HTTP-Testkonstante „Migrationen: 24“. Erwartung an die wirklich neu hinzugefügte 044 angepasst. PHP-Regression, Proxy, SMTP, Webspace und Paketintegrität waren in diesem Lauf erfolgreich; beide Browser und der vollständige Upgrade-Nachweis müssen erneut bestehen.
