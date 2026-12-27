@@ -912,6 +912,20 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  assert(await row.isVisible());
  await table.getByRole('button',{name:/^Firma/}).click();
  assert.equal(await table.locator('thead th').filter({hasText:'Firma'}).getAttribute('aria-sort'),'ascending');
+ // Archived timestamp is the sixth data column; the formerly fixed
+ // 0–4 range ignored its visible sort button.
+ await row.getByRole('button',{name:'Archivieren',exact:true}).click();
+ await page.locator('dialog[open]').getByRole('button',{name:'Archivieren',exact:true}).click();
+ const archive=page.locator('.dn-data-table:has(#server-table-contacts-archived)');
+ const archivedRow=archive.locator('tbody tr').filter({hasText:'company-browser@example.invalid'});
+ await archivedRow.waitFor();
+ const archivedHeader=archive.locator('th').filter({hasText:'Archiviert (UTC)'});
+ await archivedHeader.locator('button').click();
+ assert.equal(await archivedHeader.getAttribute('aria-sort'),'ascending');
+ await archivedHeader.locator('button').click();
+ assert.equal(await archivedHeader.getAttribute('aria-sort'),'descending');
+ await archivedRow.getByRole('button',{name:'Reaktivieren',exact:true}).click();
+ await row.waitFor();
  const response=await page.request.get(base+'?export=contacts');
  assert(response.ok());assert.match(await response.text(),/"?CI Firmenkontakt"?;"?CI Firmenname B"?;company-browser@example.invalid/);
  const historyLink=row.getByRole('link',{name:'Verlauf',exact:true});
@@ -1995,6 +2009,11 @@ await check('Management table pagination, filtering, sorting and responsive cont
   await auditForm.getByRole('button',{name:'Zurücksetzen',exact:true}).click();
   assert.equal(await auditForm.locator('input[name=q]').inputValue(),'');
   assert.equal(await auditForm.locator('input[name=scope]').inputValue(),'mine');
+  // Invalid column indexes sent through the URL must not break the audit page.
+  const invalid=await testPage.goto(base+'?page=audit&scope=mine&order=5.asc');
+  assert(invalid.ok(),'out-of-range audit sort should fall back');
+  assert.equal(await audit.locator('thead th[aria-sort=descending]').count(),1);
+  assert.equal(await audit.locator('thead th').first().getAttribute('aria-sort'),'descending');
  }finally{await ctx.close();}
 });
 await check('MFA browser lifecycle: setup, challenge, single-use recovery, renewal and confirmed disable',async()=>{

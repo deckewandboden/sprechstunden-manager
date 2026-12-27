@@ -208,7 +208,7 @@ final class PortalController {
         if($to!==''){$where.=' AND a.created_at<=?';$args[]=$to.' 23:59:59';}
         $sort=$get('sort');if(!in_array($sort,['0','1','2','3','4'],true))$sort='0';
         $direction=$get('direction')==='asc'?'asc':'desc';
-        if(preg_match('/^([0-5])\.(asc|desc)$/D',$get('order'),$order)){$sort=$order[1];$direction=$order[2];}
+        if(preg_match('/^([0-4])\.(asc|desc)$/D',$get('order'),$order)){$sort=$order[1];$direction=$order[2];}
         $matched=(int)$s->one('SELECT COUNT(*) n'.$join.$where,$args)['n'];
         $size=50;$pages=max(1,(int)ceil($matched/$size));$current=max(1,min($pages,(int)$get('p')));$offset=($current-1)*$size;
         $rows=$s->rows('SELECT '.implode(',',$columns).$join.$where.' ORDER BY '.$columns[(int)$sort].' '.strtoupper($direction).', a.id DESC LIMIT '.$size.' OFFSET '.$offset,$args);
@@ -1024,7 +1024,7 @@ final class PortalController {
             $sort=$inScope?$get('sort'):'';
             if(!in_array($sort,$allowed,true))$sort='0';
             $direction=$inScope&&$get('direction')==='desc'?'desc':'asc';
-            if($inScope&&preg_match('/^([0-4])\.(asc|desc)$/D',$get('order'),$order)&&in_array($order[1],$allowed,true)){$sort=$order[1];$direction=$order[2];}
+            if($inScope&&preg_match('/^([0-9]+)\.(asc|desc)$/D',$get('order'),$order)&&in_array($order[1],$allowed,true)){$sort=$order[1];$direction=$order[2];}
             $size=50;$pages=max(1,(int)ceil($matched/$size));$current=$inScope?max(1,min($pages,(int)$get('p'))):1;
             $rows=$s->rows('SELECT x.*'.$route.$where.' ORDER BY '.$columns[(int)$sort].' '.strtoupper($direction).',x.id ASC LIMIT '.$size.' OFFSET '.(($current-1)*$size),$args);
             $view=[];foreach($rows as $r){

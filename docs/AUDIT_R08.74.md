@@ -632,3 +632,6 @@ The measured desktop dashboard panel started at y=327 instead of the reference y
 
 ### R08.74md — Primäraktion serverseitiger Tabellen
 Der Screenshot der Kontaktverwaltung mit realen GET-Formularen zeigte einen weißen Filterbutton ohne sichtbaren Rand. Die Altregel `:first-child` behandelte die erste Bedienzeile wegen der vier versteckten GET-Felder als sekundäre Aktion. Jetzt werden ausschließlich Zurücksetzen und der erweiterte Filter als sekundär gestaltet. Die echte GET-Suche bleibt unverändert. Der Browserprüfablauf vergleicht im aktiven und archivierten Kontaktbestand über alle sechs Viewportgrößen den Filter mit der Primäraktion sowie Abstände/Höhen und die beiden Sekundäraktionen. Keine Änderung der R08.61-Vorlage oder Freigabeschwelle.
+
+### R08.74me — Server-Tabellensortierung
+Archivierte Kontakte besitzen eine zusätzliche Datumsspalte. Die frühere Prüfung erlaubte nur die fünf aktiven Spalten und ignorierte den Klick auf „Archiviert (UTC)“. Die sortierbare Spalte wird nun gegen die tatsächlich erlaubten SQL-Ausdrücke geprüft. Umgekehrt akzeptierte das Änderungsprotokoll einen ungültigen Index 5 und griff außerhalb seines Spaltenarrays zu. Korrigiert; Browsertest prüft beide Sortierrichtungen nach Archivierung mit anschließender Reaktivierung sowie den sicheren Rückfall bei ungültigem Protokollindex.
