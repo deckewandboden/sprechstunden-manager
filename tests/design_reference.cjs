@@ -413,7 +413,16 @@ function reviewPublicTiles(label,reference,actual){
            if(colored<100)diffs.push({component:'logo',attribute:'visibleColoredPixels',reference:'>=100',actual:colored});
          }
        }
-       console.log('ROUTE STYLE DELTA '+JSON.stringify({route:r,w,changes:diffs.map(d=>[d.component,d.attribute||'missing',typeof d.reference==='number'?d.reference:null,typeof d.actual==='number'?d.actual:null])}));
+       console.log('ROUTE STYLE DELTA '+JSON.stringify({route:r,w,changes:diffs.map(d=>[d.component,d.attribute||'missing',d.reference??null,d.actual??null])}));
+       // Report single-pixel offsets separately from the established geometry and strict RGBA checks.
+       const edges=[];
+       for(const [name,style] of Object.entries(m)){
+         for(const key of ['left','top','width','height']){
+           const before=style[key],after=n[name]?.[key];
+           if(Math.abs(before-after)===1)edges.push([name,key,before,after]);
+         }
+       }
+       if(edges.length)console.log('ROUTE ONE PIXEL '+JSON.stringify({route:r,w,edges}));
        results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,logicalViewports,logoPixels,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
        // Expose important live viewport pairs while they are still available
        // early in the remote log. These are the same unmodified buffers that
