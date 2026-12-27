@@ -2117,3 +2117,13 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
 html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-header{
  background:var(--ref-worktime-surface);color:var(--ref-worktime-ink);
 }
+
+/* R08.74mw — the unchanged R08.61 desktop density overrides begin at
+   901px, while its mobile shell starts at 850px. In the intermediate
+   range the original base sidebar is 248px and main padding is 32px.
+   Preserve the real compact mobile navigation below this range. */
+@media(min-width:851px) and (max-width:900px){
+ html[data-portal-palette] .app-shell{grid-template-columns:248px minmax(0,1fr)}
+ html[data-portal-palette] .app-shell .sidebar{width:248px}
+ html[data-portal-palette] .app-shell #main{padding:32px}
+}
