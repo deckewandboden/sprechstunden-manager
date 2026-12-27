@@ -20,33 +20,34 @@ final class PortalTablePage {
         if(!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$value,$m)||!checkdate((int)$m[2],(int)$m[3],(int)$m[1])||(int)$m[1]<1000||(int)$m[1]>9998)return '';
         return $value;
     }
-    /** The source must have exactly one tenant parameter, and a stable unique tie-order. */
-    public function panel(string $page,string $scope,string $title,array $headers,string $source,array $columns,array $filters,callable $cells,array $quick=[],?string $dateColumn=null,string $defaultOrder='x.id DESC',string $tieOrder='x.id DESC'):string {
-        $s=$this->s;$s->requireRole('administrator');
+    /** The source must start with the tenant parameter, followed only by caller-defined authorization parameters, and have a stable unique tie-order. */
+    public function panel(string $page,string $scope,string $title,array $headers,string $source,array $columns,array $filters,callable $cells,array $quick=[],?string $dateColumn=null,string $defaultOrder='x.id DESC',string $tieOrder='x.id DESC',array $scopeArgs=[],array $roles=['administrator'],?\DateTimeZone $dateTimezone=null):string {
+        $s=$this->s;$s->requireRole(...$roles);$baseArgs=[$s->org,...$scopeArgs];
         $active=($filters['scope']??null)===$scope&&($filters['reset']??null)!=='1';
         $get=static fn(string $k):string=>$active&&is_string($filters[$k]??null)?$filters[$k]:'';
         $route=' FROM ('.$source.') x';
-        $total=(int)$s->one('SELECT COUNT(*) n'.$route,[$s->org])['n'];
+        $total=(int)$s->one('SELECT COUNT(*) n'.$route,$baseArgs)['n'];
         $allowed=array_map('strval',array_keys($columns));
         $normalized=array_map(static fn(string $field):string=>'CONVERT('.$field.' USING utf8mb4) COLLATE utf8mb4_unicode_ci',$columns);
         $needle='CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci';
         $query=mb_substr(trim($get('q')),0,250);$column=$get('column');$contains=mb_substr(trim($get('contains')),0,250);
         if(!in_array($column,$allowed,true))$column='';
-        $where=' WHERE 1=1';$args=[$s->org];
+        $where=' WHERE 1=1';$args=$baseArgs;
         if($query!==''){$where.=" AND LOCATE(".$needle.",CONCAT_WS(' ', ".implode(', ',$normalized)."))>0";$args[]=$query;}
         if($column!==''&&$contains!==''){$where.=' AND LOCATE('.$needle.','.$normalized[(int)$column].')>0';$args[]=$contains;}
         $options=[];$selected=[];$requested=$active&&is_array($filters['quick']??null)?$filters['quick']:[];
         foreach($quick as $idx){
-            $values=$s->rows('SELECT DISTINCT '.$columns[$idx].' AS label'.$route,[$s->org]);
+            $values=$s->rows('SELECT DISTINCT '.$columns[$idx].' AS label'.$route,$baseArgs);
             $options[$idx]=array_values(array_filter(array_map('strval',array_column($values,'label')),static fn(string $v):bool=>$v!==''));
             $value=is_string($requested[$idx]??null)?$requested[$idx]:'';
             if($value!==''&&in_array($value,$options[$idx],true)){$selected[$idx]=$value;$where.=' AND '.$normalized[$idx].'='.$needle;$args[]=$value;}
         }
-        // These audit/history dates are presented as UTC. Compare against
-        // inclusive whole dates in that same zone, not the viewer's time zone.
+        // Interpret inclusive calendar dates in the zone used by the table.
+        // Historical UTC tables keep UTC; locally displayed appointments use the organization zone.
         $from=$dateColumn?self::date($get('from')):'';$to=$dateColumn?self::date($get('to')):'';
-        if($from!==''){$where.=' AND '.$dateColumn.'>=?';$args[]=$from.' 00:00:00';}
-        if($to!==''){$where.=' AND '.$dateColumn.'<?';$args[]=(new \DateTimeImmutable($to,new \DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d').' 00:00:00';}
+        $utc=new \DateTimeZone('UTC');$zone=$dateTimezone??$utc;
+        if($from!==''){$where.=' AND '.$dateColumn.'>=?';$args[]=(new \DateTimeImmutable($from.' 00:00:00',$zone))->setTimezone($utc)->format('Y-m-d H:i:s');}
+        if($to!==''){$where.=' AND '.$dateColumn.'<?';$args[]=(new \DateTimeImmutable($to.' 00:00:00',$zone))->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s');}
         $matched=(int)$s->one('SELECT COUNT(*) n'.$route.$where,$args)['n'];
         $sort=$get('sort');if(!in_array($sort,$allowed,true))$sort='';
         $direction=$get('direction')==='asc'?'asc':'desc';

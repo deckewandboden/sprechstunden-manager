@@ -77,6 +77,38 @@ $plan=$s->id();$s->run("INSERT INTO open_session_occurrences(plan_id,local_date,
 $a->question($q,'in_progress',null,$type,$occ);
 ck((int)$w->question($q)['occurrence_id']===$occ,'question linked to concrete session');
 ck(str_contains($c->questionDetail($q),'10.01.2098'),'linked session shown');
+ // Exercise historical questions outside the old 300-row ceiling and
+ // verify administrator / assigned-advisor scopes, filters and local dates.
+$db->beginTransaction();
+try {
+    for($i=0;$i<305;$i++){
+        $subject='CI-Inbox-History '.str_pad((string)$i,3,'0',STR_PAD_LEFT);
+        $qid=SprechstundenManager\Questions::create($db,$org,$cid,$type,$subject,'Historical question body');
+        $s->run('INSERT INTO question_assignments(question_id,advisor_id) VALUES(?,?)',[$qid,$i===304?$other:$advisor]);
+        if($i===0){
+            $oldQuestion=$qid;
+            $s->run("UPDATE questions SET status='closed' WHERE id=?",[$qid]);
+            $s->run('INSERT INTO question_occurrences(question_id,occurrence_id) VALUES(?,?)',[$qid,$occ]);
+        }
+    }
+    $baseFilter=['scope'=>'inbox','q'=>'CI-Inbox-History'];
+    $adminList=$c->page('questions','',false,$baseFilter);
+    ck(str_contains($adminList,'305 von ')&&str_contains($adminList,'CI-Inbox-History 304')&&!str_contains($adminList,'CI-Inbox-History 000'),'question history first page');
+    $last=$c->page('questions','',false,$baseFilter+['p'=>'7']);
+    ck(str_contains($last,'Seite 7 / 7')&&str_contains($last,'CI-Inbox-History 000'),'question history oldest page');
+    $advisorController=new PortalController($a);
+    $advisorList=$advisorController->page('questions','',false,$baseFilter);
+    ck(str_contains($advisorList,'304 von ')&&!str_contains($advisorList,'CI-Inbox-History 304')&&str_contains($advisorList,'CI-Inbox-History 303'),'question history advisor restricted');
+    $otherList=(new PortalController($o))->page('questions','',false,$baseFilter);
+    ck(str_contains($otherList,'1 von ')&&str_contains($otherList,'CI-Inbox-History 304')&&!str_contains($otherList,'CI-Inbox-History 303'),'question history other advisor restricted');
+    $localDate=PortalStore::fromUtc('2098-01-10 10:00:00')->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('Y-m-d');
+    $filtered=$advisorController->page('questions','',false,$baseFilter+['quick'=>[5=>'Abgeschlossen'],'from'=>$localDate,'to'=>$localDate,'column'=>'3','contains'=>'000']);
+    ck(str_contains($filtered,'1 von ')&&str_contains($filtered,'CI-Inbox-History 000')&&!str_contains($filtered,'CI-Inbox-History 001')&&str_contains($filtered,'?question_detail='.$oldQuestion),'question history combined local date state and column filters');
+    $sorted=$c->page('questions','',false,$baseFilter+['order'=>'3.asc']);
+    ck(str_contains($sorted,'CI-Inbox-History 000')&&!str_contains($sorted,'CI-Inbox-History 304'),'question history full-result sorting');
+    denied(fn()=>(new PortalController($v))->page('questions','',false,$baseFilter),'question history viewer denied');
+}finally{$db->rollBack();}
+
 denied(fn()=>$s->question($q,'in_progress',null,$otherType,$occ),'incompatible question type and topic rejected');
 denied(fn()=>$s->question($q,'in_progress',null,$type,99999999),'unknown occurrence rejected');
 denied(fn()=>(new SprechstundenManager\OpenSessionPlans($s))->remove($plan,'delete_occurrence',$occ),'linked future occurrence deletion rejected');
