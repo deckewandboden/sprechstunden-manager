@@ -1078,6 +1078,13 @@ function reviewPublicTiles(label,reference,actual){
      const [referenceLayout,actualLayout]=await Promise.all([geometry(rd),geometry(ad)]);
      const id=w+'-dialog-contact-preview';
      console.log('CONTACT PREVIEW SIZE '+JSON.stringify({w,referenceLayout,actualLayout}));
+     const issues=[];
+     for(const key of ['width','height'])if(Math.abs(referenceLayout[key]-actualLayout[key])>1)issues.push({key,expected:referenceLayout[key],actual:actualLayout[key]});
+     for(const [index,part] of referenceLayout.parts.entries()){
+       const current=actualLayout.parts[index];
+       if(!current||Math.abs(part[2]-current[2])>1||Math.abs(part[3]-current[3])>1||part[4]!==current[4]||part[5]!==current[5])issues.push({index,part,current});
+     }
+     if(issues.length)structuralGeometry.failures.push({route:'contact-preview-field-layout',width:w,issues});
      const privacy=ad.locator('label.check.privacy');
      assert(await privacy.locator('input[required][type=checkbox]').isVisible());
      assert(await privacy.evaluate(e=>{const box=e.getBoundingClientRect(),t=e.querySelector('span').getBoundingClientRect();return t.left>=box.left&&t.right<=box.right+1&&t.bottom<=box.bottom+1;}));

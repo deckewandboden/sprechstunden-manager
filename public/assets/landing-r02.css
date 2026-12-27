@@ -736,3 +736,12 @@ body.landing-page .contact-dialog label.check.privacy{
 }
 body.landing-page .contact-dialog label.check.privacy span{min-width:0;overflow-wrap:anywhere}
 body.landing-page .contact-dialog label.check.privacy input[type=checkbox]{flex:0 0 auto;margin:0}
+
+/* Use the public R08.61 typography instead of the administration form defaults. */
+body.landing-page .contact-dialog .contact-fallback>h2+p{
+ font-size:16px;line-height:1.5;margin:0 0 18px;
+}
+body.landing-page .contact-dialog .contact-grid label{line-height:1.5}
+html:not([data-question-field-style=custom]) body.landing-page .contact-dialog .contact-grid input:not([type=hidden]):not([type=checkbox]):not([type=radio]){
+ min-height:0;height:auto;font:inherit;padding:10px;margin-top:5px;
+}
