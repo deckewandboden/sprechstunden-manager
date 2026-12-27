@@ -907,7 +907,7 @@ final class PortalController {
     private function contacts(array $filters=[]):string{
         $s=$this->s;
         $edit=$filters['edit']??'';
-        if(isset($filters['contact']))return $this->contactHistory(PortalStore::positive($filters['contact']));
+        if(isset($filters['contact']))return $this->contactHistory(PortalStore::positive($filters['contact']),is_array($filters['privacy_draft']??null)?$filters['privacy_draft']:[]);
         if($edit==='new')return V::panel('Kontakt anlegen',V::editorForm('contacts','contact_create',V::field('name','Name').V::field('company','Firma','','text',false).V::field('email','E-Mail','','email')));
         if($edit!==''){$id=PortalStore::positive($edit);$r=$s->one('SELECT c.id,c.display_name,c.company,c.email,a.archived_at FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts)',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');if($r['archived_at']!==null)throw new \InvalidArgumentException('Archivierten Kontakt zuerst reaktivieren.');return V::panel('Kontakt bearbeiten',V::editorForm('contacts','contact_rename',V::field('name','Name',$r['display_name']).V::field('company','Firma',$r['company'],'text',false).'<label>E-Mail<input readonly value="'.V::e($r['email']).'"></label>','Speichern',['id'=>$id]));}
         // A top-bar search spans both lists; each table can filter and page
@@ -956,15 +956,16 @@ final class PortalController {
         }
         return ($scope===''&&$q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.$totalMatched.' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'').$panels;
     }
-    private function contactHistory(int $id):string {
+    private function contactHistory(int $id,array $draft=[]):string {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
         if(PrivacyRetention::placeholder($s,$id))throw new PortalDenied('Anonymisierte Statistikdaten.');
         $c=$s->one('SELECT c.display_name,c.company,c.email,a.archived_at FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');
         $h=V::panel('Kontaktakte','<p><strong>'.V::e($c['display_name']).'</strong></p>'.($c['company']!==''?'<p>'.V::e($c['company']).'</p>':'').'<p>'.V::e($c['email']).' · '.V::badge($c['archived_at']?'Archiviert':'active').'</p>');
-        $privacy=new PrivacyRetention($s);
-        $h.=V::panel('Datenschutz',V::form('privacy_export_contact','<label class="check"><input type="checkbox" name="verified" value="1" required> Identität und Auskunftsberechtigung geprüft; Auszug vor Weitergabe auf Daten Dritter prüfen.</label>','Datenauszug (JSON)',['id'=>$id]).
-            (PrivacyRetention::held($s,'contact',$id)?V::form('privacy_hold','','Löschsperre aufheben',['kind'=>'contact','id'=>$id,'enabled'=>0],true):V::form('privacy_hold',V::field('reason','Begründung der Löschsperre'),'Löschsperre setzen',['kind'=>'contact','id'=>$id,'enabled'=>1])).
-            V::form('privacy_correct',V::field('name','Bestätigter Name',$c['display_name']).V::field('company','Bestätigte Firma',$c['company'],'text',false).V::field('email','Bestätigte E-Mail',$c['email'],'email').'<label class="check"><input type="checkbox" name="verified" value="1" required> Identität und Richtigkeit der neuen Angaben geprüft.</label>','Daten berichtigen',['id'=>$id]));
+        $back=['id'=>$id,'return_contact'=>1];$hold=$back+['kind'=>'contact'];
+        $value=static fn(string $key,string $original):string=>is_string($draft[$key]??null)?$draft[$key]:$original;
+        $h.=V::panel('Datenschutz',V::form('privacy_export_contact','<label class="check"><input type="checkbox" name="verified" value="1" required> Identität und Auskunftsberechtigung geprüft; Auszug vor Weitergabe auf Daten Dritter prüfen.</label>','Datenauszug (JSON)',$back).
+            (PrivacyRetention::held($s,'contact',$id)?V::form('privacy_hold','','Löschsperre aufheben',$hold+['enabled'=>0],true):V::form('privacy_hold',V::field('reason','Begründung der Löschsperre',$value('reason','')),'Löschsperre setzen',$hold+['enabled'=>1])).
+            V::form('privacy_correct',V::field('name','Bestätigter Name',$value('name',$c['display_name'])).V::field('company','Bestätigte Firma',$value('company',$c['company']),'text',false).V::field('email','Bestätigte E-Mail',$value('email',$c['email']),'email').'<label class="check"><input type="checkbox" name="verified" value="1" required> Identität und Richtigkeit der neuen Angaben geprüft.</label>','Daten berichtigen',$back));
         $bookings=$s->rows("SELECT sl.id,sl.status,sl.starts_at,sl.ends_at,t.name,COALESCE(p.public_name,'Beratungsteam') advisor FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id LEFT JOIN advisor_profiles p ON p.user_id=sl.advisor_id WHERE sl.organization_id=? AND b.contact_id=? ORDER BY sl.starts_at DESC",[$s->org,$id]);
         $h.=$this->list('Beratungstermine',['Beginn','Ende','Typ','Berater','Status','Aktionen'],array_map(fn($r)=>[V::e($s->display($r['starts_at'])),V::e($s->display($r['ends_at'])),V::e($r['name']),V::e($r['advisor']),V::badge($r['status']),$this->allowed('bookings')?'<a class="button" href="?page=bookings&amp;edit='.$r['id'].'">Bearbeiten</a>':'–'],$bookings));
         $changes=$s->rows('SELECT x.kind,x.old_starts_at,x.new_starts_at,x.created_at FROM booking_self_changes x JOIN bookings b ON b.id=x.booking_id WHERE x.organization_id=? AND b.contact_id=? ORDER BY x.id DESC',[$s->org,$id]);

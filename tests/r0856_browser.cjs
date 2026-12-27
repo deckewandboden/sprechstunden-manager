@@ -829,6 +829,72 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  const response=await page.request.get(base+'?export=contacts');
  assert(response.ok());assert.match(await response.text(),/"?CI Firmenkontakt"?;"?CI Firmenname B"?;company-browser@example.invalid/);
  await row.getByRole('link',{name:'Verlauf',exact:true}).click();assert(await page.getByText('CI Firmenname B',{exact:true}).isVisible());
+ // Exercise the actual contact data-rights controls; the organization-wide
+ // retention engine's destructive operations are covered by isolated PHP tests.
+ const contactUrl=page.url(),form=action=>page.locator('form:has(input[name=action][value='+action+'])');
+ const hold=form('privacy_hold'),correct=form('privacy_correct'),exp=form('privacy_export_contact');
+ const contactId=await hold.locator('input[name=id]').inputValue();
+ await hold.locator('input[name=reason]').fill('CI Test der Löschsperre');
+ await hold.getByRole('button',{name:'Löschsperre setzen',exact:true}).click();
+ await hold.getByRole('button',{name:'Löschsperre aufheben',exact:true}).waitFor();
+ assert.equal(page.url(),contactUrl,'contact hold returns to its contact');
+ await correct.locator('input[name=company]').fill('CI Firmenname C');
+ await correct.locator('input[name=verified]').check();
+ await correct.getByRole('button',{name:'Daten berichtigen',exact:true}).click();
+ await page.locator('.notice.error').filter({hasText:'Löschsperre'}).waitFor();
+ assert.equal(await correct.locator('input[name=company]').inputValue(),'CI Firmenname C','invalid correction retains form draft');
+ assert(await page.getByText('CI Firmenname B',{exact:true}).isVisible(),'stored identity remains unchanged');
+ await hold.getByRole('button',{name:'Löschsperre aufheben',exact:true}).click();
+ const confirmation=page.locator('.record-confirm-dialog[open]');
+ await confirmation.getByRole('button',{name:'Abbrechen',exact:true}).click();
+ assert(await hold.getByRole('button',{name:'Löschsperre aufheben',exact:true}).isVisible());
+ await hold.getByRole('button',{name:'Löschsperre aufheben',exact:true}).click();
+ await confirmation.locator('button.danger').click();
+ await hold.getByRole('button',{name:'Löschsperre setzen',exact:true}).waitFor();
+ assert.equal(page.url(),contactUrl);
+ await correct.locator('input[name=company]').fill('CI Firmenname C');
+ await correct.locator('input[name=verified]').check();
+ await correct.getByRole('button',{name:'Daten berichtigen',exact:true}).click();
+ await page.getByText('CI Firmenname C',{exact:true}).waitFor();
+ assert.equal(page.url(),contactUrl);
+ await exp.locator('input[name=verified]').check();
+ const dataPromise=page.waitForEvent('download');
+ await exp.getByRole('button',{name:'Datenauszug (JSON)',exact:true}).click();
+ const file=await dataPromise,data=JSON.parse(await fs.readFile(await file.path(),'utf8'));
+ assert.equal(data.contact.company,'CI Firmenname C');assert.equal(data.contact.email,'company-browser@example.invalid');
+ // Verify server validation independently of required/checkbox constraints.
+ const csrf=await exp.locator('input[name=csrf]').inputValue();
+ const bad=await page.request.post(contactUrl,{form:{csrf,action:'privacy_export_contact',id:contactId,return_contact:1,verified:0}});
+ assert.equal(bad.status(),422);assert.match(await bad.text(),/Identität der betroffenen Person bestätigen/);
+ const good=await page.request.get(base+'?page=contacts&contact='+contactId);assert(good.ok());
+});
+await check('Privacy rules: persisted manual policy, preview and no implicit erasure',async()=>{
+ await page.goto(base+'?page=privacy');
+ const form=page.locator('form:has(input[name=action][value=privacy_save])');
+ await form.waitFor();
+ const previous=await form.evaluate(e=>Object.fromEntries([...e.querySelectorAll('input[name^=days_],select[name=automatic]')].map(n=>[n.name,n.value])));
+ assert.equal(Object.keys(previous).length,9);
+ // Manual preview only: never enable automated removal in this shared fixture.
+ await form.locator('select[name=automatic]').selectOption('0');
+ await form.locator('input[name=days_contacts]').fill('30');
+ await form.getByRole('button',{name:'Abbrechen',exact:true}).click();
+ assert.equal(await form.locator('input[name=days_contacts]').inputValue(),previous.days_contacts);
+ await form.locator('input[name=days_contacts]').fill('30');await form.locator('select[name=automatic]').selectOption('0');
+ await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),form.getByRole('button',{name:'Regeln speichern',exact:true}).click()]);
+ assert.equal(await form.locator('input[name=days_contacts]').inputValue(),'30');
+ assert.equal(await form.locator('select[name=automatic]').inputValue(),'0');
+ const preview=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Vorschau der nächsten Bereinigung',exact:true})});
+ assert.equal(await preview.locator('tbody tr').count(),9);
+ assert(await preview.getByText(/Nur Vorschau; keine Daten geändert/).isVisible());
+ for(const [w,h] of [[1920,1080],[390,844],[320,760]]){
+  await page.setViewportSize({width:w,height:h});
+  assert(await form.evaluate(e=>{const r=e.getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth+2&&[...e.querySelectorAll('input:not([type=hidden]),select,button')].every(n=>{const b=n.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1;});}),'privacy form controls remain inside the form at '+w);
+  await page.screenshot({path:'/tmp/sm-r0856-browser/privacy-policy-'+w+'.png',fullPage:true,animations:'disabled'});
+ }
+ await page.setViewportSize({width:1366,height:900});
+ for(const [name,value] of Object.entries(previous))if(name==='automatic')await form.locator('select[name=automatic]').selectOption(value);else await form.locator('input[name='+name+']').fill(value);
+ await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),form.getByRole('button',{name:'Regeln speichern',exact:true}).click()]);
+ assert.deepEqual(await form.evaluate(e=>Object.fromEntries([...e.querySelectorAll('input[name^=days_],select[name=automatic]')].map(n=>[n.name,n.value]))),previous);
 });
 await check('User management: own and other accounts, identity, roles, images, profile and Graph context',async()=>{
  await page.goto(base+'?page=users');
