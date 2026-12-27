@@ -1615,3 +1615,14 @@ html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-swi
   min-width:120px;padding-left:12px!important;padding-right:16px!important;
  }
 }
+
+/* R08.74jm: use the approved 6px tab gap and the native responsive
+   type scale (13px desktop, 16px through 900px). The mobile header fix
+   remains independent: tabs may wrap, but must not clip or overflow. */
+html[data-portal-palette] .app-shell .workspace .record-tabs[aria-label="Landingpage bearbeiten"]{gap:6px}
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace :is(.report-tabs,.record-tabs[aria-label="Landingpage bearbeiten"]) a{font-size:16px}
+}
+@media(max-width:720px){
+ html[data-portal-palette] .app-shell .workspace .record-tabs[aria-label="Landingpage bearbeiten"]{margin-top:0}
+}

@@ -142,6 +142,31 @@ function visualReview(label,reference,actual){
          console.log('REPORT TAB FLOW '+JSON.stringify({route:r,width:w,reference:referenceTabFlow,actual:actualTabFlow}));
          if(w===1920&&(!referenceTabFlow.tabs||!actualTabFlow.tabs||['x','y','width','height'].some(k=>Math.abs(referenceTabFlow.tabs[k]-actualTabFlow.tabs[k])>1)))structuralGeometry.failures.push({route:r,width:w,component:'report-tabs',reference:referenceTabFlow,actual:actualTabFlow});
        }
+       if(r==='reports'||r.startsWith('reports/')||r==='landingpages/1'||r==='theme-designer/offer/1'){
+         const tabs=page=>page.evaluate(()=>{
+           const nav=document.querySelector('.r59-tabs,.report-tabs,.record-tabs[aria-label="Landingpage bearbeiten"]');
+           if(!nav)return null;
+           const origin=nav.getBoundingClientRect(),style=getComputedStyle(nav);
+           return {gap:style.gap,width:origin.width,height:origin.height,overflow:document.documentElement.scrollWidth>innerWidth+2,links:[...nav.querySelectorAll('a')].map(a=>{
+             const r=a.getBoundingClientRect(),s=getComputedStyle(a);
+             return {label:a.textContent.trim(),x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,font:s.fontSize,weight:s.fontWeight,padding:s.padding,color:s.color,border:s.borderBottomColor,active:a.matches('.is-active,[aria-current=page]'),target:a.target};
+           })};
+         });
+         const [source,target]=await Promise.all([tabs(ref),tabs(actual)]);
+         console.log('REFERENCE NAVIGATION TABS '+JSON.stringify({route:r,width:w,source,target}));
+         const issues=[];
+         if(!source||!target||source.links.length!==target.links.length)issues.push({source,target});
+         else{
+           if(source.gap!==target.gap||Math.abs(source.height-target.height)>1||target.overflow)issues.push({component:'tab-row',source,target});
+           for(let i=0;i<source.links.length;i++){
+             const a=source.links[i],b=target.links[i],delta={};
+             for(const k of ['x','y','w','h','label','font','weight','padding','color','border','active','target'])if(typeof a[k]==='number'?Math.abs(a[k]-b[k])>1:a[k]!==b[k])delta[k]=[a[k],b[k]];
+             if(Object.keys(delta).length)issues.push({component:'tab-link',label:a.label,delta});
+           }
+         }
+         structuralGeometry.cases.push({route:r+'-record-tabs',width:w,source,target,issues});
+         if(issues.length)structuralGeometry.failures.push({route:r,width:w,component:'navigation-tabs',issues});
+       }
        if(r==='organization-calendar'){
          const cards=async(page)=>page.locator('.calendar-policy-grid').first().evaluate(e=>{
            const g=e.getBoundingClientRect(),f=e.closest('form'),fs=getComputedStyle(f),fr=f.getBoundingClientRect();
