@@ -946,6 +946,23 @@ await check('Mail templates and contact history: edit, save, reset, modal, retur
  await Promise.all([page.waitForURL(url=>url.searchParams.get('reset')==='1',{waitUntil:'domcontentloaded'}),contactTable.getByRole('button',{name:'Zurücksetzen',exact:true}).click()]);
  await contactTable.locator('input[name=q]').waitFor();
  assert.equal(await contactTable.locator('input[name=q]').inputValue(),'');
+ // Remote quick filters apply to the entire selected contact scope, persist
+ // across a new document and compose with search, then reset together.
+ const contactRow=contactTable.locator('tbody tr:not([data-empty])').filter({hasText:'CI Kontakt'}).first();
+ const sourceValue=(await contactRow.locator('td[data-label=Quelle]').innerText()).trim();
+ const ownerValue=(await contactRow.locator('td[data-label=Zuständig]').innerText()).trim();
+ const sourceQuick=contactTable.locator('select[name="quick[3]"]'),ownerQuick=contactTable.locator('select[name="quick[4]"]');
+ await sourceQuick.selectOption(sourceValue);await ownerQuick.selectOption(ownerValue);
+ await contactFilter.fill('CI Kontakt');
+ await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),contactTable.getByRole('button',{name:'Filtern',exact:true}).click()]);
+ assert.equal(new URL(page.url()).searchParams.get('quick[3]'),sourceValue);
+ assert.equal(new URL(page.url()).searchParams.get('quick[4]'),ownerValue);
+ assert.equal(await sourceQuick.inputValue(),sourceValue);assert.equal(await ownerQuick.inputValue(),ownerValue);
+ assert(await contactRow.isVisible());
+ assert(await contactTable.locator('tbody tr:not([data-empty])').evaluateAll((rows,values)=>rows.every(r=>r.querySelector('td[data-label=Quelle]').textContent.trim()===values[0]&&r.querySelector('td[data-label=Zuständig]').textContent.trim()===values[1]),[sourceValue,ownerValue]));
+ await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),contactTable.getByRole('button',{name:'Zurücksetzen',exact:true}).click()]);
+ assert.equal(await sourceQuick.inputValue(),'');assert.equal(await ownerQuick.inputValue(),'');
+
 });
 await check('Contact company: create, edit, filter, sort, search, CSV and responsive form',async()=>{
  await page.setViewportSize({width:1366,height:900});

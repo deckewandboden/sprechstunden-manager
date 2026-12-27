@@ -95,9 +95,14 @@ final class PortalView {
         $quick='';$quickCount=0;
         foreach($quickLabels as $label=>$placeholder){
             $index=array_search($label,$headers,true);if($index===false||$actionColumns[$index]||$quickCount>=3)continue;
-            $values=[];foreach($rows as $row){$v=trim(html_entity_decode(strip_tags((string)($row[$index]??'')),ENT_QUOTES|ENT_HTML5,'UTF-8'));if($v!=='')$values[$v]=$v;}
-            natcasesort($values);$quick.='<select class="portal-input table-quick'.($label==='Status'?' table-status':'').'" data-column="'.$index.'" aria-label="'.self::e($label).'"><option value="">'.self::e($placeholder).'</option>';
-            foreach($values as $v)$quick.='<option value="'.self::e($v).'">'.self::e($v).'</option>';
+            $values=[];
+            if($remote){
+                // Server-side tables must send the chosen filter and offer
+                // values from the entire authorized dataset, not just this page.
+                foreach(($server['quick'][$index]??[]) as $item){$v=(string)$item;if($v!=='')$values[$v]=$v;}
+            }else foreach($rows as $row){$v=trim(html_entity_decode(strip_tags((string)($row[$index]??'')),ENT_QUOTES|ENT_HTML5,'UTF-8'));if($v!=='')$values[$v]=$v;}
+            natcasesort($values);$quick.='<select class="portal-input table-quick'.($label==='Status'?' table-status':'').'" data-column="'.$index.'" aria-label="'.self::e($label).'"'.($remote?' name="quick['.$index.']"':'').'><option value="">'.self::e($placeholder).'</option>';
+            foreach($values as $v)$quick.='<option value="'.self::e($v).'"'.($remote&&($q['quick'][$index]??'')===(string)$v?' selected':'').'>'.self::e($v).'</option>';
             $quick.='</select>';$quickCount++;
         }
         $dateIndex=false;foreach(['Datum','Zeitpunkt','Gesperrtes Datum','Konkreter Termin','Beginn','Zeit (UTC)'] as $candidate){$dateIndex=array_search($candidate,$headers,true);if($dateIndex!==false)break;}

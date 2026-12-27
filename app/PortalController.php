@@ -1045,6 +1045,18 @@ final class PortalController {
             $where=' WHERE 1=1';$args=[$s->org];
             if($query!==''){$where.=" AND LOCATE(".$needle.",CONCAT_WS(' ', ".implode(', ',$normalized)."))>0";$args[]=$query;}
             if($column!==''&&$contains!==''){$where.=' AND LOCATE('.$needle.','.$normalized[(int)$column].')>0';$args[]=$contains;}
+            // The common Schnellfilter used to be rendered without a form
+            // name and its client-side handler is skipped for remote tables.
+            // Enumerate both labels over the full, tenant-isolated scope.
+            $quickOptions=[];$quickSelected=[];
+            $requested=(!$reset&&$inScope&&is_array($filters['quick']??null))?$filters['quick']:[];
+            foreach([3,4] as $idx){
+                $quickOptions[$idx]=array_map('strval',array_column($s->rows('SELECT DISTINCT '.$columns[$idx].' AS label'.$route,[$s->org]),'label'));
+                $option=is_string($requested[$idx]??null)?$requested[$idx]:'';
+                if($option!==''&&in_array($option,$quickOptions[$idx],true)){
+                    $quickSelected[$idx]=$option;$where.=' AND '.$normalized[$idx].'='.$needle;$args[]=$option;
+                }
+            }
             $matched=(int)$s->one('SELECT COUNT(*) n'.$route.$where,$args)['n'];
             $totalMatched+=$matched;
             $sort=$inScope?$get('sort'):'';
@@ -1061,7 +1073,7 @@ final class PortalController {
                 $row[]=$actions.V::form('contact_delete','','Löschen',['id'=>$r['id']],true,'',null,$r['display_name']);$view[]=$row;
             }
             $headers=['Name','Firma','E-Mail','Quelle','Zuständig','Buchungen','Fragen'];if($archived)$headers[]='Archiviert (UTC)';$headers[]='Aktionen';
-            $server=['id'=>'contacts-'.$key,'query'=>['page'=>'contacts','scope'=>$key,'q'=>$query,'column'=>$column,'contains'=>$contains,'sort'=>$sort,'direction'=>$direction],'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
+            $server=['id'=>'contacts-'.$key,'query'=>['page'=>'contacts','scope'=>$key,'q'=>$query,'column'=>$column,'contains'=>$contains,'quick'=>$quickSelected,'sort'=>$sort,'direction'=>$direction],'quick'=>$quickOptions,'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
             $panels.=V::panel($caption,V::table($headers,$view,$server));
         }
         return ($scope===''&&$q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.$totalMatched.' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'').$panels;

@@ -110,5 +110,18 @@ ck(!str_contains((new ConfigurationTransfer($s))->export(),'Persönlicher CI Nam
 deny(fn()=>\SprechstundenManager\PersonalPortal::save($guest,$prefs),'anonymous preferences denied');
 deny(fn()=>\SprechstundenManager\PersonalPortal::validate(array_replace($prefs,['mode'=>'unknown'])),'unsupported personal mode denied');
 ck(str_contains($c->page('contacts','',false,['q'=>'missing-ci-name']),'0 Treffer'),'server-side global search');
+// The last matching record lies beyond the first server page. Both quick
+// filters are real GET fields and are combined with search and ordering.
+for($i=0;$i<55;$i++)$s->run("INSERT INTO contacts(organization_id,email,display_name,source) VALUES(?,?,?,'manual')",[$org,'quick-ci-'.$i.'@example.invalid','CI Quick '.str_pad((string)$i,3,'0',STR_PAD_LEFT)]);
+$s->run("INSERT INTO contacts(organization_id,email,display_name,source,owner_user_id) VALUES(?,?,?,'question',?)",[$org,'quick-ci-target@example.invalid','CI Quick Z Target',$a]);
+$owner=(string)$s->one("SELECT COALESCE(NULLIF(p.public_name,''),u.email) AS label FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.id=?",[$org,$a])['label'];
+$first=$c->page('contacts','',false,['scope'=>'active','q'=>'CI Quick']);
+ck(str_contains($first,'name="quick[3]"')&&str_contains($first,'name="quick[4]"')&&str_contains($first,'<option value="Frage">Frage</option>')&&!str_contains($first,'quick-ci-target@example.invalid'),'server quick options include records outside the current page');
+$selected=$c->page('contacts','',false,['scope'=>'active','q'=>'CI Quick','quick'=>[3=>'Frage',4=>$owner]]);
+ck(str_contains($selected,'quick-ci-target@example.invalid')&&!str_contains($selected,'quick-ci-0@example.invalid')&&str_contains($selected,'<option value="Frage" selected>Frage</option>'),'source and owner quick filters combined server-side and retained');
+$empty=$c->page('contacts','',false,['scope'=>'active','q'=>'CI Quick','quick'=>[3=>'Manuell',4=>$owner]]);
+ck(str_contains($empty,'Keine Einträge entsprechen den Filtern.')&&!str_contains($empty,'quick-ci-target@example.invalid')&&!str_contains($empty,'quick-ci-0@example.invalid'),'quick filters combine without widening result');
+$reset=$c->page('contacts','',false,['scope'=>'active','q'=>'CI Quick','quick'=>[3=>'Frage',4=>$owner],'reset'=>'1']);
+ck(!str_contains($reset,'<option value="Frage" selected>Frage</option>'),'reset clears both quick selections');
 deny(fn()=>(new PortalController($viewer))->page('contacts','',false,['q'=>'test']),'viewer global search denied');
 echo "Open consultation and profile: $n checks PASS\n";
