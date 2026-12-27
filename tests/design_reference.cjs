@@ -1357,6 +1357,32 @@ function reviewPublicTiles(label,reference,actual){
      }catch(e){componentResults.push({route:'same-data-table-'+w+'-'+key,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
+ // The work-profile link card is shared by the independent account profile
+ // and the original settings screen. Compare its original unmasked geometry.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   const title='personal-work-profile-'+w;
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await ref.goto('file://'+file+'#settings');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
+     await actual.goto(base+'?page=account&section=profile');
+     const original=ref.locator('.dn-profile-work'),production=actual.locator('.dn-profile-work');
+     await Promise.all([original.waitFor(),production.waitFor()]);
+     for(const el of [original,production])await el.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+     const geometry=e=>{const root=e.getBoundingClientRect();return [e,...e.querySelectorAll('h2,p,a')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,text:n.textContent.trim().slice(0,65),x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,font:s.fontSize,weight:s.fontWeight,padding:s.padding,margin:s.margin,color:s.color};});};
+     const [source,target]=await Promise.all([original.evaluate(geometry),production.evaluate(geometry)]);
+     const raw=pixelDifference(await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'}));
+     componentResults.push({route:title,width:w,status:raw.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:raw,source,target});
+     const issues=[];
+     if(source.length!==target.length)issues.push({missing:[source.length,target.length]});
+     for(let i=0;i<Math.min(source.length,target.length);i++){
+       const a=source[i],b=target[i];for(const k of ['x','y','w','h'])if(Math.abs(a[k]-b[k])>1.5)issues.push({tag:a.tag,attribute:k,reference:a[k],actual:b[k]});
+       if(i&&a.font!==b.font)issues.push({tag:a.tag,attribute:'font',reference:a.font,actual:b.font});
+     }
+     structuralGeometry.cases.push({route:title,width:w,source,target,issues});
+     if(issues.length)structuralGeometry.failures.push({route:title,width:w,issues});
+     console.log('PERSONAL WORK PROFILE '+JSON.stringify({width:w,raw,source,target,issues}));
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
+ }
  // Reference settings combines profile and appearance; the production UI intentionally
  // exposes them as two independent pages, as requested in the NewsRadar screenshot.
  // Compare the actual appearance component independently; do not hide discrepancies.

@@ -36,7 +36,7 @@ final class AccountSecurityView {
             if($s->role('administrator','advisor')){
                 $profile=V::panel('Öffentliches Profil','<div class="master-profile-grid">'.PortalImages::form($s,'public_avatar',$id,'Landingpage-Avatar','account').'<div class="master-profile-identity">'.PortalController::profileFields($s,$id,'account').'</div></div>','','Darstellung auf den Landingpages.');
             }
-            $work=$s->role('administrator','advisor')&&$s->enabled('calendar')?V::panel('Mein Arbeitsprofil','', '<a class="button secondary-button" href="?page=my_hours">Meine Arbeitszeiten</a><a class="button secondary-button" href="?page=my_absences">Meine Abwesenheiten &amp; Vertretung</a>','Eigene Arbeitszeiten, Abwesenheiten und Vertretungen verwalten.'):'';
+            $work=$s->role('administrator','advisor')&&$s->enabled('calendar')?'<section class="panel dn-profile-work"><div class="dn-profile-work-row"><div><h2>Mein Arbeitsprofil</h2><p>Eigene Arbeitszeiten, Abwesenheiten und Vertretungen verwalten.</p></div><div class="enterprise-list-heading-actions dn-profile-work-actions"><a class="button secondary-button" href="?page=my_hours">Meine Arbeitszeiten</a><a class="button secondary-button" href="?page=my_absences">Meine Abwesenheiten &amp; Vertretung</a></div></div></section>':'';
             $h=$identity.$work.$profile.$h;
         }
         return $h;
