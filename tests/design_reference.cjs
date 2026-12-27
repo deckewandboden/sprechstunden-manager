@@ -387,6 +387,36 @@ function pixelDifference(reference,actual){
          const isolatedActual=await actual.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-actual.png',animations:'disabled'});
          const isolatedPixels=pixelDifference(isolatedRef,isolatedActual);
          dialogComponents.push({route:'isolated-dialog-'+id,width:w,status:isolatedPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:isolatedPixels,notes:'Real dialog only; values and historical extensions may differ; no masks applied.'});
+         if(c.id==='booking-detail'||c.id==='calendar-booking-detail'){
+           // Decompose the existing dialog after capturing the full raw pixels.
+           // Operational details (topic, ICS, live jobs and edit controls) have
+           // no counterpart in the demo. Compare the shared real components
+           // without hiding or removing any production content.
+           const inspect=(dialog,reference)=>dialog.evaluate((e,reference)=>{
+             const root=e.querySelector('.dn-booking-detail'),r=root.getBoundingClientRect(),measure=n=>{
+               const b=n.getBoundingClientRect(),s=getComputedStyle(n);return {x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,padding:s.padding,gap:s.gap,margin:s.margin,radius:s.borderRadius,border:s.border,background:s.backgroundColor,font:s.fontSize,weight:s.fontWeight,color:s.color,grid:s.gridTemplateColumns};
+             };
+             const get=sel=>[...root.querySelectorAll(sel)].map(n=>({label:n.matches('h3')?n.textContent.trim():n.querySelector('strong,small')?.textContent?.trim()||'',...measure(n)}));
+             const footer=e.querySelector(reference?'.dn-dialog-form>.form-actions':'.booking-record-footer');
+             return {root:measure(root),summary:get('.dn-question-summary'),people:get('.dn-detail-grid>div'),workflow:get('.dn-workflow>div'),headings:get('h3'),footer:footer?{...measure(footer),buttons:[...footer.querySelectorAll('button,a.button')].map(n=>({label:n.textContent.trim(),...measure(n)}))}:null};
+           },reference);
+           const source=await inspect(ref.locator('dialog[open]').first(),true),target=await inspect(actual.locator('dialog[open]').first(),false),issues=[];
+           for(const key of ['summary','people','workflow']){
+             if(source[key].length!==target[key].length){issues.push({key,reason:'Shared component missing',source:source[key].length,target:target[key].length});continue;}
+             for(let i=0;i<source[key].length;i++){
+               const a=source[key][i],b=target[key][i];
+               if(['padding','gap','radius'].some(k=>a[k]!==b[k])||['x','w'].some(k=>Math.abs(a[k]-b[k])>1))issues.push({key,i,source:a,target:b});
+             }
+           }
+           if(!target.footer?.buttons.some(b=>b.label==='Schließen'))issues.push({reason:'No close action'});
+           else{
+             for(const b of target.footer.buttons)if(b.x<target.footer.x-1||b.x+b.w>target.footer.x+target.footer.w+1||b.h<32)issues.push({reason:'Footer action outside visible rail',button:b,footer:target.footer});
+             for(let i=0;i<target.footer.buttons.length;i++)for(let j=i+1;j<target.footer.buttons.length;j++){const a=target.footer.buttons[i],b=target.footer.buttons[j];if(Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>1)issues.push({reason:'Footer actions overlap',a,b});}
+           }
+           console.log('BOOKING DETAIL COMPONENTS '+JSON.stringify({route:c.id,width:w,source,target,issues}));
+           structuralGeometry.cases.push({route:c.id,width:w,component:'booking-detail-shared',source,target,issues});
+           if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'booking-detail-shared',issues});
+         }
        }finally{ref.off('dialog',dismiss);actual.off('dialog',dismiss);}
      }catch(e){dialogs.push({route:c.id,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
