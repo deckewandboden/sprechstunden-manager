@@ -339,11 +339,11 @@ function visualReview(label,reference,actual){
  // the preview at smaller widths in the unchanged master. Verify the
  // actual flex/grid arrangement at both sides of the breakpoint and on
  // narrow devices, independently of additional editor controls.
- for(const [w,h] of [[1920,1080],[1301,900],[1300,900],[1200,900],[1024,768],[390,844],[320,700]]){
+ for(const [w,h] of [[1920,1080],[1301,900],[1300,900],[1200,900],[1024,768],[651,900],[650,900],[390,844],[320,700]]){
    const route='designer-responsive-'+w;
    try{
      await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
-     await ref.goto('file://'+file+'#theme-designer/offer/1');await ref.evaluate(()=>{readRoute();render();});
+     await ref.goto('file://'+file+'#theme-designer/offer/1');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
      await actual.goto(base+'?page=theme&theme_type='+f.published);
      const original=ref.locator('.dn-theme-layout').first(),target=actual.locator('.theme-studio.dn-theme-layout').first();
      await Promise.all([original.waitFor(),target.waitFor()]);
@@ -368,12 +368,54 @@ function visualReview(label,reference,actual){
        if(a.font!==b.font||Object.values(delta).some(v=>Math.abs(v)>1.1))problems.push({reason:'Original preview control geometry',label:a.label,delta,sourceFont:a.font,productionFont:b.font});
      }
      for(const c of production.controls)if(c.x<production.toolbar.x-1||c.right>production.toolbar.right+1||c.y<production.toolbar.y-1||c.bottom>production.toolbar.bottom+1)problems.push({reason:'Preview control outside its toolbar',control:c,toolbar:production.toolbar});
-     structuralGeometry.cases.push({route,width:w,source,production,problems});
+     // Inspect the shared settings sections independently of the additional
+     // production element fields and the visible publication controls.
+     const accordions=root=>root.evaluate(e=>{
+       const style=n=>{const v=n.getBoundingClientRect(),s=getComputedStyle(n);return {w:v.width,h:v.height,padding:s.padding,margin:s.margin,font:s.fontSize,weight:s.fontWeight,line:s.lineHeight,radius:s.borderRadius,border:s.borderWidth,gap:s.gap};};
+       return [...e.querySelectorAll('.dn-element-section')].map(section=>({title:section.querySelector('h3')?.textContent.trim(),gap:getComputedStyle(section).gap,items:[...section.querySelectorAll('details.dn-element-accordion')].map(item=>({title:item.querySelector('summary>span')?.textContent.trim(),box:style(item),summary:style(item.querySelector('summary'))}))}));
+     });
+     const [sourceSections,targetSections]=await Promise.all([accordions(original),accordions(target)]);
+     let comparedSections=0,comparedAccordions=0;
+     for(const a of sourceSections){
+       const b=targetSections.find(x=>x.title===a.title);
+       if(!b){problems.push({reason:'designer section missing',title:a.title});continue;}
+       comparedSections++;
+       if(a.gap!==b.gap)problems.push({reason:'designer section gap',title:a.title,source:a.gap,target:b.gap});
+       for(const x of a.items){
+         const y=b.items.find(n=>n.title===x.title);
+         if(!y){problems.push({reason:'original designer group missing',title:x.title});continue;}
+         comparedAccordions++;
+         for(const k of ['box','summary']){
+           const keys=k==='box'?['padding','margin','radius','border']:['padding','font','weight','line'];
+           if(keys.some(key=>x[k][key]!==y[k][key])||Math.abs(x[k].w-y[k].w)>1||Math.abs(x[k].h-y[k].h)>1)problems.push({reason:'original designer group geometry',title:x.title,part:k,source:x[k],target:y[k]});
+         }
+       }
+     }
+     if(!comparedSections||!comparedAccordions)problems.push({reason:'no shared designer groups measured'});
+     console.log('DESIGNER ACCORDIONS '+JSON.stringify({route,width:w,comparedSections,comparedAccordions,source:sourceSections[0],target:targetSections[0],problems}));
+     structuralGeometry.cases.push({route,width:w,source,production,problems,sourceSections,targetSections});
      if(problems.length)structuralGeometry.failures.push({route,width:w,problems});
      console.log('DESIGNER RESPONSIVE '+JSON.stringify({route,width:w,source,production,problems}));
      if(w===390){
        const a=await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),b=await target.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'});
        visualReview(route,a,b);
+     }
+     if([1920,651,650,390,320].includes(w)){
+       const group=(root,page)=>root.locator('details.dn-element-accordion').filter({has:page.locator('summary > span').filter({hasText:/^Überschrift$/})});
+       const referenceGroup=group(original,ref),actualGroup=group(target,actual);
+       await referenceGroup.locator('summary').click();await actualGroup.locator('summary').click();
+       const expanded=loc=>loc.evaluate(e=>{
+         const grid=e.querySelector('.dn-element-fields'),button=e.querySelector('[data-reset-element],[data-element-reset]'),r=grid.getBoundingClientRect(),b=button.getBoundingClientRect(),s=getComputedStyle(button),g=getComputedStyle(grid),range=document.createRange();
+         range.selectNodeContents(button);const t=range.getBoundingClientRect();
+         return {columns:g.gridTemplateColumns.split(/\s+/).filter(Boolean).length,gap:g.gap,width:r.width,button:{x:b.left-r.left,right:r.right-b.right,w:b.width,h:b.height,font:s.fontSize,padding:s.padding,radius:s.borderRadius,weight:s.fontWeight,clipped:b.left<r.left-1||b.right>r.right+1||t.left<b.left-1||t.right>b.right+1||t.top<b.top-1||t.bottom>b.bottom+1}};
+       });
+       const [sourceExpanded,targetExpanded]=await Promise.all([expanded(referenceGroup),expanded(actualGroup)]),issues=[];
+       if(sourceExpanded.columns!==targetExpanded.columns||sourceExpanded.gap!==targetExpanded.gap||Math.abs(sourceExpanded.width-targetExpanded.width)>1)issues.push({reason:'expanded grid',source:sourceExpanded,target:targetExpanded});
+       const a=sourceExpanded.button,b=targetExpanded.button;
+       if(['font','padding','radius','weight'].some(k=>a[k]!==b[k])||Math.abs(a.h-b.h)>1||Math.abs(a.right-b.right)>1||b.clipped)issues.push({reason:'reset action',source:a,target:b});
+       structuralGeometry.cases.push({route,width:w,component:'expanded-designer',source:sourceExpanded,target:targetExpanded,issues});
+       console.log('DESIGNER OPEN GROUP '+JSON.stringify({route,width:w,source:sourceExpanded,target:targetExpanded,issues}));
+       if(issues.length)structuralGeometry.failures.push({route,width:w,component:'expanded-designer',issues});
      }
    }catch(e){structuralGeometry.failures.push({route,width:w,error:e.message});}
  }

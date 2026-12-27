@@ -156,7 +156,7 @@ final class ThemeDesigner {
             }
             $fields.='<details class="theme-fields element-settings dn-element-accordion"><summary><span>'.V::e($group).'</span><span class="theme-chevron dn-element-chevron" aria-hidden="true">⌄</span></summary><div class="theme-field-grid dn-element-fields">';
             foreach($keys as $k)$fields.=self::field($d,$k,$labels[$k]);
-            $fields.='</div><div class="theme-actions"><button type="button" data-element-reset>Element auf Original zurücksetzen</button></div></details>';
+            $fields.='<div class="theme-actions element-reset-actions"><button type="button" class="secondary-button" data-element-reset>Element auf Original zurücksetzen</button></div></div></details>';
         }
         if($sectionStarted)$fields.='</section>';
         foreach(array_intersect_key(self::global($s),array_flip(['portal_font_family','portal_font_size','portal_heading_size','density',...($type?[]:['theme'])])+PortalPalette::DEFAULT) as $key=>$value){
