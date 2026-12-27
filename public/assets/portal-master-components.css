@@ -2196,3 +2196,10 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
 html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){
  border-color:var(--tp-worktime-field-border,var(--ref-line));
 }
+
+/* R08.74no: retain the original desktop planning-action footprint even
+   with the real '+' glyph (not the missing fullwidth glyph of R08.61).
+   Narrow/mobile layouts keep their original responsive sizing. */
+@media(min-width:1100px){
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.primary-action[href="?page=sessions&edit=new"]{min-width:170px;}
+}

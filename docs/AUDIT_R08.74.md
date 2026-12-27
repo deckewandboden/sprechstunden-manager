@@ -756,3 +756,8 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74nn – Arbeitszeiten im dunklen Corporate-Farbprofil
 
 - Tatsächliche Ausschnitte der Originalzeile und des PHP-Editors (Chromium, 1920px): Originalrahmen außen #344962, bei Uhrzeit-/Zahlfeldern #68778b; PHP hatte für beide #2c4058. Die getrennten Palettentokens übernehmen die gemessenen Originalfarben ausschließlich beim passenden Netstyle-Nachtprofil. Andere Corporate-Profile und Barrierefreiheitsfarben werden nicht überschrieben; die dunkle Eingabekontur ist dadurch klarer erkennbar. Neue echte Browserprüfung vergleicht Rahmenfarben inklusive Alpha-Komposition für Zeile und Uhrzeiteingabe im expliziten Nachtprofil. Keine Veränderung der Originaldatei. CI-Bestätigung ausstehend.
+
+
+### R08.74no – Geometrie der Planungsaktion
+
+- Der abgeschlossene Chromium-Lauf 161111425721 (R08.74nj) bestätigt die echte Benutzerverwaltung inklusive Bild-/Profil-/Graph-Kontext, Datenschutzregeln, Farbauswahl und Vorschauen sowie die Löschdialoge an beiden Viewportgrößen. Bis zur Korrektur des dunklen Abbrechen-Kontrasts und der Systemmodus-Flächen war dieser Lauf dennoch rot. Außerdem misst er durch den Austausch des nicht darstellbaren Vollbreiten-Pluszeichens eine um 2,15px schmalere primäre Planungsaktion (167,41 statt 169,56px); hierdurch verschiebt sich auch die benachbarte Kalenderaktion. Desktop-Mindestbreite 170px stellt den gemessenen Original-Footprint wieder her, ohne das nicht darstellbare Zeichen oder die mobile Überbreite einzuführen. Die bestehende strenge Positions- und Größenprüfung wird unverändert ausgeführt.
