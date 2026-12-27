@@ -762,13 +762,16 @@ function pixelDifference(reference,actual){
              const av=pa.data.readUInt32BE((y*pa.width+x)*4),bv=pb.data.readUInt32BE((y*pb.width+x)*4);
              if(av!==bv){const k=av.toString(16)+'→'+bv.toString(16);delta.set(k,(delta.get(k)||0)+1);}
            }
-           const details=async(root)=>root.evaluate(n=>{const r=n.getBoundingClientRect();return [n,...n.querySelectorAll('h2,legend,strong,small,input,span,i,b')].filter(e=>e.getClientRects().length).map(e=>{const a=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:e.className,text:(e.tagName==='STRONG'||e.tagName==='SMALL'||e.tagName==='H2')?e.textContent.trim():undefined,x:a.x-r.x,y:a.y-r.y,w:a.width,h:a.height,font:s.fontSize,weight:s.fontWeight,color:s.color,background:s.background,border:s.border,radius:s.borderRadius,padding:s.padding,shadow:s.boxShadow};});});
+           const details=async(root)=>root.evaluate(n=>{const r=n.getBoundingClientRect();return [n,...n.querySelectorAll('h2,legend,strong,small,input,span,i,b')].filter(e=>e.getClientRects().length).map(e=>{const a=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:e.className,text:(e.tagName==='STRONG'||e.tagName==='SMALL'||e.tagName==='H2')?e.textContent.trim():undefined,x:a.x-r.x,y:a.y-r.y,w:a.width,h:a.height,font:s.fontSize,weight:s.fontWeight,color:s.color,background:s.background,border:s.border,radius:s.borderRadius,padding:s.padding,shadow:s.boxShadow,filter:s.filter,accentColor:s.accentColor};});});
            const source=await details(a),target=await details(b),colors=[...delta].sort((a,b)=>b[1]-a[1]).slice(0,12);
            const problems=[];
            if(part==='motion'){
              const originalSmall=source.find(e=>e.tag==='SMALL'),actualSmall=target.find(e=>e.tag==='SMALL');
              if(!originalSmall||!actualSmall||originalSmall.font!==actualSmall.font||['x','y','w','h'].some(k=>Math.abs(originalSmall[k]-actualSmall[k])>0.5))problems.push({reason:'Motion caption geometry',originalSmall,actualSmall});
              if(name.includes('light-company')&&source[0].background!==target[0].background)problems.push({reason:'Motion surface',source:source[0].background,target:target[0].background});
+             if(source[0].filter!==target[0].filter||source[0].weight!==target[0].weight)problems.push({reason:'Motion card typography or dark filter',source:source[0],target:target[0]});
+             const origStrong=source.find(e=>e.tag==='STRONG'),actualStrong=target.find(e=>e.tag==='STRONG');
+             if(origStrong?.weight!==actualStrong?.weight||originalSmall?.color!==actualSmall?.color)problems.push({reason:'Motion heading weight or caption color',origStrong,actualStrong,originalSmall,actualSmall});
            }
            if(part==='density'){
              const bars=target.filter(e=>e.tag==='I');
@@ -943,13 +946,14 @@ function pixelDifference(reference,actual){
        await actual.goto(base+'?page='+c.actual);
        const original=ref.locator(c.sourceSel).filter({hasText:c.label}).first(),production=actual.locator(c.targetSel).filter({hasText:c.label}).first();
        await Promise.all([original.waitFor({timeout:5000}),production.waitFor({timeout:5000})]);
-       const state=e=>{const style=n=>{const c=getComputedStyle(n),r=n.getBoundingClientRect();return {width:r.width,height:r.height,padding:c.padding,gap:c.gap,fontSize:c.fontSize,fontWeight:c.fontWeight,lineHeight:c.lineHeight,borderRadius:c.borderRadius,gridTemplateColumns:c.gridTemplateColumns,display:c.display,appearance:c.appearance,opacity:c.opacity,backgroundColor:c.backgroundColor,color:c.color};};return {text:e.innerText.replace(/\s+/g,' ').trim(),fields:[...e.querySelectorAll('input,select')].map(i=>({type:i.type,value:i.type==='checkbox'?(i.checked?'checked':'unchecked'):i.value,checked:i.checked,disabled:i.disabled})),width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height,style:style(e),controlGeometry:[...e.querySelectorAll('input,select,.dn-swatches,.branding-preset-swatches')].map(style)};};
+       const state=e=>{const origin=e.getBoundingClientRect();const style=n=>{const c=getComputedStyle(n),r=n.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height,padding:c.padding,gap:c.gap,fontSize:c.fontSize,fontWeight:c.fontWeight,lineHeight:c.lineHeight,borderRadius:c.borderRadius,gridTemplateColumns:c.gridTemplateColumns,display:c.display,appearance:c.appearance,opacity:c.opacity,backgroundColor:c.backgroundColor,color:c.color,border:c.border,accentColor:c.accentColor};};return {text:e.innerText.replace(/\s+/g,' ').trim(),fields:[...e.querySelectorAll('input,select')].map(i=>({type:i.type,value:i.type==='checkbox'?(i.checked?'checked':'unchecked'):i.value,checked:i.checked,disabled:i.disabled})),width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height,style:style(e),controlGeometry:[...e.querySelectorAll('input,select,.dn-swatches,.branding-preset-swatches')].map(style)};};
        const source=await original.evaluate(state),target=await production.evaluate(state);
        if(c.name.startsWith('worktime-')){
          const problems=[];
          if(JSON.stringify(source.fields)!==JSON.stringify(target.fields))problems.push({fields:[source.fields,target.fields]});
          for(const key of ['width','height'])if(Math.abs(source[key]-target[key])>1)problems.push({key,reference:source[key],actual:target[key]});
-         for(let i=0;i<source.controlGeometry.length;i++)for(const key of ['width','height','fontSize','borderRadius','opacity']){const a=source.controlGeometry[i][key],b=target.controlGeometry[i]?.[key];if(typeof a==='number'?Math.abs(a-b)>1:a!==b)problems.push({control:i,key,reference:a,actual:b});}
+         if(source.style.fontSize!==target.style.fontSize)problems.push({reason:'Original worktime row typography',reference:source.style.fontSize,actual:target.style.fontSize});
+         for(let i=0;i<source.controlGeometry.length;i++)for(const key of ['x','y','width','height','fontSize','borderRadius','opacity']){const a=source.controlGeometry[i][key],b=target.controlGeometry[i]?.[key];if(typeof a==='number'?Math.abs(a-b)>1:a!==b)problems.push({control:i,key,reference:a,actual:b});}
          if(problems.length)structuralGeometry.failures.push({route:title,width:w,problems});
        }
        const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});

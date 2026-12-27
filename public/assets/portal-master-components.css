@@ -286,7 +286,7 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
  * desktop field height 36px, mobile 44px, native 13px-wide checkboxes,
  * disabled input opacity .6 within the faded row. Preserve accessible labels. */
 html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row{
- line-height:normal;background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));
+ font-size:var(--portal-base-size,13px);line-height:normal;background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));
 }
 html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day{gap:5px}
 html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day input[type=checkbox]{
@@ -1263,9 +1263,9 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .persona
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choices>legend{margin-bottom:13px}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form label.personal-choice{margin-bottom:7px}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-help-accessible{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion{min-height:64px;padding:11px 13px;border-radius:9px;background:color-mix(in srgb,var(--background) 65%,var(--ref-surface))}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion{min-height:64px;padding:11px 13px;border-radius:9px;background:color-mix(in srgb,var(--background) 65%,var(--ref-surface));font-weight:400}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion span{gap:3px}
-html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion strong{line-height:1.25}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion strong{line-height:1.25;font-weight:700}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion small{line-height:1.35}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save>button{border:0}
 @media(max-width:850px){
@@ -1480,3 +1480,13 @@ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter .r52-
 }
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter .r52-date-control:focus-within{border-color:var(--ref-primary);box-shadow:0 0 0 1px var(--ref-primary)}
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter .r52-date-control:has(input[aria-invalid=true]){border-color:var(--tp-danger-outline,#b42318)}
+
+/* R08.61's dark motion card has a local visual filter; preserve the
+   accessible current theme colours and the native checkbox. The card's
+   measured text, rather than its enclosing form's label weight, controls
+   its typography. */
+html[data-portal-palette][data-theme="dark"] .app-shell .workspace .personal-settings-form .personal-motion{filter:saturate(.9) brightness(.94)}
+@media(prefers-color-scheme:dark){
+ html[data-portal-palette][data-theme="system"] .app-shell .workspace .personal-settings-form .personal-motion{filter:saturate(.9) brightness(.94)}
+}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion input[type=checkbox]{font-weight:400;color:CanvasText}
