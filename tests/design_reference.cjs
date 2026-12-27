@@ -96,13 +96,15 @@ function pixelDifference(reference,actual){
            const tabs=document.querySelector('.r59-tabs,.report-tabs'),panel=document.querySelector('.workspace .panel,main .panel'),heading=document.querySelector('.page-heading'),rect=e=>{if(!e)return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,width:r.width,height:r.height,margin:s.margin,padding:s.padding,color:s.color};};
            return {heading:rect(heading),tabs:rect(tabs),links:tabs?[...tabs.querySelectorAll('a')].map(rect):[],panel:rect(panel)};
          });
-         console.log('REPORT TAB FLOW '+JSON.stringify({route:r,width:w,reference:await measureTabs(ref),actual:await measureTabs(actual)}));
+         const [referenceTabFlow,actualTabFlow]=await Promise.all([measureTabs(ref),measureTabs(actual)]);
+         console.log('REPORT TAB FLOW '+JSON.stringify({route:r,width:w,reference:referenceTabFlow,actual:actualTabFlow}));
+         if(w===1920&&(!referenceTabFlow.tabs||!actualTabFlow.tabs||['x','y','width','height'].some(k=>Math.abs(referenceTabFlow.tabs[k]-actualTabFlow.tabs[k])>1)))structuralGeometry.failures.push({route:r,width:w,component:'report-tabs',reference:referenceTabFlow,actual:actualTabFlow});
        }
        if(r==='organization-calendar'){
          const cards=async(page)=>page.locator('.calendar-policy-grid').first().evaluate(e=>{
            const g=e.getBoundingClientRect(),f=e.closest('form'),fs=getComputedStyle(f),fr=f.getBoundingClientRect();
-           const panel=e.closest('.panel'),header=panel.querySelector('.panel-header,.panel-head'),button=f.querySelector('button[type=submit]'),pr=panel.getBoundingClientRect(),hr=header?.getBoundingClientRect(),br=button?.getBoundingClientRect();
-           return {panelHeight:pr.height,gridInsetX:g.x-pr.x,gridInsetY:g.y-pr.y,headerGap:hr?g.y-hr.bottom:null,buttonInsetY:br?pr.bottom-br.bottom:null,width:g.width,formContentWidth:fr.width-parseFloat(fs.paddingLeft)-parseFloat(fs.paddingRight)-parseFloat(fs.borderLeftWidth)-parseFloat(fs.borderRightWidth),cards:[...e.querySelectorAll('.calendar-toggle-card')].map(c=>{const r=c.getBoundingClientRect();return {x:r.x-g.x,y:r.y-g.y,width:r.width,height:r.height};})};
+           const panel=e.closest('.panel'),header=panel.querySelector('.panel-header,.panel-head'),button=f.querySelector('button[type=submit],.actions>button.save'),pr=panel.getBoundingClientRect(),hr=header?.getBoundingClientRect(),br=button?.getBoundingClientRect();
+           return {panelHeight:pr.height,gridInsetX:g.x-pr.x,gridInsetY:g.y-pr.y,headerGap:hr?g.y-hr.bottom:null,buttonInsetY:br?pr.bottom-br.bottom:null,buttonGap:br?br.top-g.bottom:null,buttonHeight:br?.height,formMargin:fs.margin,formPadding:fs.padding,width:g.width,formContentWidth:fr.width-parseFloat(fs.paddingLeft)-parseFloat(fs.paddingRight)-parseFloat(fs.borderLeftWidth)-parseFloat(fs.borderRightWidth),cards:[...e.querySelectorAll('.calendar-toggle-card')].map(c=>{const r=c.getBoundingClientRect();return {x:r.x-g.x,y:r.y-g.y,width:r.width,height:r.height};})};
          });
          const [referenceCards,productionCards]=await Promise.all([cards(ref),cards(actual)]);
          const fullWidth=Math.abs(productionCards.width-productionCards.formContentWidth)<=2&&Math.abs(referenceCards.width-productionCards.width)<=2;
@@ -110,7 +112,7 @@ function pixelDifference(reference,actual){
          const mobileFull=w>520||productionCards.cards.every(c=>Math.abs(c.width-productionCards.width)<=2);
          structuralGeometry.cases.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
          console.log('CALENDAR POLICY FLOW '+JSON.stringify({width:w,reference:referenceCards,actual:productionCards}));
-         if(!fullWidth||!sameDesktop||!mobileFull||productionCards.cards.length!==2)structuralGeometry.failures.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
+         if(!fullWidth||!sameDesktop||!mobileFull||Math.abs(referenceCards.headerGap-productionCards.headerGap)>2||Math.abs(referenceCards.panelHeight-productionCards.panelHeight)>2||productionCards.cards.length!==2)structuralGeometry.failures.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
          const v=await actual.locator('.calendar-year-form').evaluate(e=>{
            const input=e.querySelector('input[name=year]').getBoundingClientRect(),button=e.querySelector('button').getBoundingClientRect(),form=e.getBoundingClientRect();
            return {inputWidth:input.width,formWidth:form.width,centerDifference:Math.abs(input.top+input.height/2-button.top-button.height/2),inputBottom:input.bottom,buttonTop:button.top,overflow:document.documentElement.scrollWidth>innerWidth+2};
