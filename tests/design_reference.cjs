@@ -1320,7 +1320,15 @@ function visualReview(label,reference,actual){
      }
      assert(await production.locator('.account-profile-photo button.save').isVisible(),'image save remains independently actionable');
      const uploadGeometry=async(root,selector)=>root.locator(selector).evaluate(n=>{const r=n.getBoundingClientRect();return [...n.children,...n.querySelectorAll('.portal-dropzone,form>.actions,.dn-upload-pick,button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).clipPath==='none').map(e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:e.className,text:e.tagName==='BUTTON'?e.textContent.trim():undefined,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,margin:s.margin,padding:s.padding,gap:s.gap,display:s.display};});});
-     console.log('ACCOUNT UPLOAD GEOMETRY '+JSON.stringify({width:w,reference:await uploadGeometry(original,'.dn-upload-card'),actual:await uploadGeometry(production,'.account-profile-photo')}));
+     const referenceUpload=await uploadGeometry(original,'.dn-upload-card'),actualUpload=await uploadGeometry(production,'.account-profile-photo');
+     const sourceZone=referenceUpload.find(e=>e.cls.includes('dn-upload-zone')),targetZone=actualUpload.find(e=>e.cls.includes('dn-upload-zone'));
+     const sourceBrowse=referenceUpload.find(e=>e.text==='Datei auswählen'),targetBrowse=actualUpload.find(e=>e.text==='Datei auswählen');
+     for(const [label,a,b,keys] of [['photo dropzone',sourceZone,targetZone,['x','y','w','h']],['photo browse',sourceBrowse,targetBrowse,['y','w','h']]]){
+       if(!a||!b||keys.some(k=>Math.abs(a[k]-b[k])>1)||a.padding!==b.padding||a.gap!==b.gap)issues.push({reason:'Shared '+label+' geometry',source:a,target:b});
+     }
+     const sourceRemove=referenceUpload.find(e=>e.text==='Entfernen'),targetRemove=actualUpload.find(e=>e.text==='Entfernen');
+     if(targetRemove&&(!sourceRemove||['x','y','w','h'].some(k=>Math.abs(sourceRemove[k]-targetRemove[k])>1)||!await production.locator('.account-profile-photo button[value=image_remove]').getAttribute('data-confirm')))issues.push({reason:'Photo removal geometry or confirmation',sourceRemove,targetRemove});
+     console.log('ACCOUNT UPLOAD GEOMETRY '+JSON.stringify({width:w,reference:referenceUpload,actual:actualUpload,issues}));
      if(target.fields.some(f=>f.x<0||f.x+f.w>target.width+1||f.w<100||f.h<32||!f.label))issues.push('account identity control outside its layout or without label');
      if(w===390&&target.children.length===2&&target.children[0].y+target.children[0].h>target.children[1].y+1)issues.push('account identity mobile upload and fields overlap');
      if(w===1920&&target.children.length===2&&target.children[0].x+target.children[0].w>target.children[1].x+1)issues.push('account identity desktop upload and fields overlap');
@@ -1366,13 +1374,13 @@ function visualReview(label,reference,actual){
        const sourceHead=source.parts.find(e=>e.cls==='logo-variant-head'),targetHead=target.parts.find(e=>e.cls==='logo-variant-head');
        const sourceZone=source.parts.find(e=>e.cls.includes('dn-upload-zone')),targetZone=target.parts.find(e=>e.cls.includes('dn-upload-zone'));
        const sourceBrowse=source.buttons.find(e=>e.label==='Datei auswählen'),targetBrowse=target.buttons.find(e=>e.label==='Datei auswählen');
-       for(const [label,l,r,keys] of [['logo header',sourceHead,targetHead,['x','y','w','h']],['logo preview',a,b,['x','y','w']],['logo dropzone',sourceZone,targetZone,['x','y','w']],['logo selector',sourceBrowse,targetBrowse,w>850?['w','h']:['w']]]){
+       for(const [label,l,r,keys] of [['logo header',sourceHead,targetHead,['x','y','w','h']],['logo preview',a,b,['x','y','w']],['logo dropzone',sourceZone,targetZone,['x','y','w','h']],['logo selector',sourceBrowse,targetBrowse,['y','w','h']]]){
          if(!l||!r||keys.some(k=>Math.abs(l[k]-r[k])>1)||l.radius!==r.radius)issues.push({reason:'Shared '+label+' geometry',source:l,target:r});
        }
        if(sourceZone?.background!==targetZone?.background)issues.push({reason:'Light company logo dropzone surface',source:sourceZone?.background,target:targetZone?.background});
        const remove=target.buttons.find(e=>e.label==='Entfernen'),sourceRemove=source.buttons.find(e=>e.label==='Entfernen');
-       if(remove&&(!sourceRemove||remove.radius!==sourceRemove.radius||Math.abs(remove.w-sourceRemove.w)>1||(w>850?Math.abs(remove.h-sourceRemove.h)>1:Math.abs(remove.h-42)>1)||!await production.locator('button.logo-remove').getAttribute('data-confirm')))issues.push({reason:'Logo removal style or confirmation missing',remove,sourceRemove});
-       if(w<=850&&targetBrowse&&Math.abs(targetBrowse.h-42)>1)issues.push({reason:'Mobile logo selector touch height',targetBrowse});
+       if(remove&&(!sourceRemove||remove.radius!==sourceRemove.radius||Math.abs(remove.w-sourceRemove.w)>1||Math.abs(remove.h-sourceRemove.h)>1||!await production.locator('button.logo-remove').getAttribute('data-confirm')))issues.push({reason:'Logo removal style or confirmation missing',remove,sourceRemove});
+       if(w<=850&&targetBrowse&&Math.abs(targetBrowse.h-sourceBrowse.h)>1)issues.push({reason:'Mobile logo selector height differs from master',targetBrowse});
 
        if(issues.length)structuralGeometry.failures.push({route,width:w,issues});
        structuralGeometry.cases.push({route,width:w,source,target});
