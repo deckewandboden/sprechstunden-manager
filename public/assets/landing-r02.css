@@ -727,3 +727,12 @@ html[data-r02-palette=original][data-theme=light]:not([data-question-section-sty
  html[data-join-align=original][data-calendar-align=original] .landing-page .hero .actions{align-items:center}
  .landing-page .footer-inner nav.public-legal{gap:19px}
 }
+
+/* The public acknowledgement follows the R08.61 privacy text block.
+   Preserve the required control and the configured dialog colors. */
+body.landing-page .contact-dialog label.check.privacy{
+ display:flex;align-items:flex-start;gap:8px;min-width:0;
+ padding:0;border:0;background:transparent;font-weight:400;
+}
+body.landing-page .contact-dialog label.check.privacy span{min-width:0;overflow-wrap:anywhere}
+body.landing-page .contact-dialog label.check.privacy input[type=checkbox]{flex:0 0 auto;margin:0}

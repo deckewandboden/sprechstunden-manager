@@ -1,4 +1,16 @@
 'use strict';
+// The parent controls the sandboxed preview. Only closing is interactive.
+function prepareContactPreview(dialog){
+  for(const button of dialog.querySelectorAll('button')){
+    button.hidden=false;
+    const cancel=button.matches('button.step-back[type=button]');
+    button.disabled=!cancel;
+    if(cancel&&!button.dataset.previewClose){
+      button.addEventListener('click',event=>{event.preventDefault();dialog.close();});
+      button.dataset.previewClose='1';
+    }
+  }
+}
 function luminance(color){
   const rgb=color.slice(1).match(/../g).map(c=>{const x=parseInt(c,16)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
   return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
@@ -15,8 +27,7 @@ const preview=document.getElementById('theme-preview');
 if(editor&&preview){
   const mode=document.getElementById('theme-preview-mode'),width=document.getElementById('theme-preview-width'),frame=document.getElementById('theme-preview-frame');
   document.getElementById('theme-preview-dialog')?.addEventListener('click',()=>{const dialog=frame.contentDocument?.getElementById('theme-contact-preview');if(dialog){if(dialog.open)dialog.close();else {
-  // The frame is sandboxed. Keep the dialog read-only and use the external toggle.
-  for(const btn of dialog.querySelectorAll('button')){btn.hidden=false;btn.disabled=true}
+  prepareContactPreview(dialog);
   dialog.showModal();dialog.scrollIntoView({block:'center'});
 }}});
   for(const [id,edge] of [['theme-preview-header','top'],['theme-preview-footer','bottom']]){
@@ -691,7 +702,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     width.addEventListener('change',layout);
     mode.addEventListener('change',()=>{if(frame.contentDocument?.documentElement)frame.contentDocument.documentElement.dataset.theme=mode.value;layout()});
     contact.addEventListener('click',()=>{const d=dialog();if(!d)return;if(d.open)d.close();else{
-      for(const btn of d.querySelectorAll('button')){btn.hidden=false;btn.disabled=true}
+      prepareContactPreview(d);
       for(const input of d.querySelectorAll('input,textarea,select'))input.disabled=true;
       d.showModal();const r=d.getBoundingClientRect();const scale=canvas.clientWidth/frame.offsetWidth;
       viewport.scrollTop=Math.max(0,(r.top+r.height/2)*scale-viewport.clientHeight/2);

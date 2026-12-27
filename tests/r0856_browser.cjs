@@ -1962,6 +1962,10 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert(await frame.locator('#theme-contact-preview').evaluate(e=>e.open));
  await page.locator('#theme-preview-dialog').click();
  assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
+ await page.locator('#theme-preview-dialog').click();
+ assert(await frame.locator('#theme-contact-preview button.save').isDisabled());
+ await frame.locator('#theme-contact-preview button.step-back').click();
+ assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
 });
 await check('Landingpage preview navigation, saved snapshots, responsive viewport and read-only contact dialog',async()=>{
  const listUrl=base+'?page=landing';
@@ -1997,6 +2001,10 @@ await check('Landingpage preview navigation, saved snapshots, responsive viewpor
   assert.equal(await frame.locator('#theme-contact-preview input:not(:disabled)').count(),0);
   await preview.locator('#landing-preview-dialog').click();
   assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
+ await preview.locator('#landing-preview-dialog').click();
+ assert(await frame.locator('#theme-contact-preview button.save').isDisabled());
+ await frame.locator('#theme-contact-preview button.step-back').click();
+ assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
  }else assert(await preview.locator('#landing-preview-dialog').isDisabled());
  await preview.locator('#landing-preview-footer').click();
  assert(await preview.locator('#landing-preview-viewport').evaluate(e=>Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<=2));

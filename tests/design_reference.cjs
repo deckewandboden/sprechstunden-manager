@@ -1076,6 +1076,10 @@ function reviewPublicTiles(label,reference,actual){
      });
      const [referenceLayout,actualLayout]=await Promise.all([geometry(rd),geometry(ad)]);
      const id=w+'-dialog-contact-preview';
+     console.log('CONTACT PREVIEW SIZE '+JSON.stringify({w,referenceLayout,actualLayout}));
+     const privacy=ad.locator('label.check.privacy');
+     assert(await privacy.locator('input[required][type=checkbox]').isVisible());
+     assert(await privacy.evaluate(e=>{const box=e.getBoundingClientRect(),t=e.querySelector('span').getBoundingClientRect();return t.left>=box.left&&t.right<=box.right+1&&t.bottom<=box.bottom+1;}));
      const a=await rd.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
      const b=await ad.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
      const pixels=pixelDifference(a,b);
