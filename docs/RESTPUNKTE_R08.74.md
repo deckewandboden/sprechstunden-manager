@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74pi
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74pj
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -96,3 +96,6 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 
 ### R08.74pi – browserübergreifender Farbprofil-Download
 Firefox-Lauf 52120178935 wurde nach 30 Minuten abgebrochen, nach erfolgreicher Benutzerverwaltungsprüfung und vor Abschluss des Farbprofiltests. Visuelle Geometrieprüfung zuvor ohne strukturelle, Datensatz- oder gemeinsame Fehler. Ein unbegrenztes Warten auf den Download eines clientseitig erzeugten Blob-Links war eine plausible Fehlerursache, noch kein kausaler Nachweis. JSON-Export jetzt als authentifizierter POST mit CSRF-Prüfung, Administratorberechtigung, validierten vollständigen aktuellen Formularwerten und nativer HTTP-Anlage; keine Änderung gespeicherter Profile oder des aktiven Designs. Drei Downloadprüfungen mit 15 Sekunden Zeitgrenze, Startmarkierungen aller Browserfälle und neuer PHP-Regressionsprüfung ohne Schreibzugriff. Erneute Ausführung beider Browser erforderlich; keine Freigabe durch diesen Änderungseintrag.
+
+### R08.74pj – Teams-Archiv und Betriebsstatus konsistent
+Der Archivstatus zählte nur manuell im Plan hinterlegte Links; automatisch synchronisierte Teams-Links je Vorkommen wurden ignoriert. Zugleich konnte der Worker bei Graph-Vorkommen mit abweichendem Veranstalter oder Datenschutz-Sperre wiederholt nicht bearbeitbare Einträge auswählen. Gemeinsame SQL-Auswahl mit tatsächlichem synchronisiertem Link und aktuellem Gastgeber im selben Mandanten, Ausschluss von Datenschutz-Sperren und manuell gelöschten Berichten. Der Worker berücksichtigt zusätzlich tatsächliche Fälligkeit und vorhandene Zuordnungen. Regression mit 12 älteren fehlerhaft zugeordneten Graph-Einträgen, einem datenschutzgesperrten und einem gültigen automatischen Vorkommen; Bestätigung des Wartestatus, Imports und ausbleibender Folgeabfragen. Neue CI-Prüfung erforderlich.

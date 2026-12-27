@@ -99,4 +99,25 @@ $s->audit('open_session.attendance_deleted','open_session_occurrence',$legacy);
 foreach(explode(';',file_get_contents(dirname(__DIR__).'/database/migrations/022_attendance_archive.sql')) as $sql)if(trim($sql)!=='')$db->exec($sql);
 ck($s->one('SELECT state FROM open_session_attendance_state WHERE occurrence_id=?',[$legacy])['state']==='deleted','previously deleted reports protected during migration');
 $before=$calls;ck($worker->run()['imported']===0&&$calls===$before&&$stored()===57,'historical deletion never reimported automatically');
+// Automatic Graph links are stored per occurrence, not in the plan's manual link field.
+$graphConfig=OpenSessionPlans::config($s->one('SELECT config_json FROM open_session_plans WHERE id=?',[$plan]));
+$graphConfig['meeting_mode']='graph';$graphConfig['link']='';
+$s->run("INSERT INTO open_session_plans(organization_id,type_id,page_id,advisor_id,status,config_json) VALUES(?,?,?,?,'planned',?)",[$org,$type,$page,$a,json_encode($graphConfig,JSON_THROW_ON_ERROR)]);
+$graphPlan=$s->id();
+$insertGraph=function(int $days,int $organizer,bool $locked=false)use($s,$org,$graphPlan,$yesterday,&$visible){
+    $start=$yesterday->modify("-$days days")->setTime(11,0);$end=$start->modify('+1 hour');
+    $s->run('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?)',[$graphPlan,$start->format('Y-m-d'),PortalStore::utc($start),PortalStore::utc($end)]);
+    $id=$s->id();$url='https://teams.microsoft.com/l/meetup-join/mock-only-auto';
+    $s->run("INSERT INTO open_session_graph_events(occurrence_id,organization_id,advisor_id,mapping_key,transaction_id,event_id,join_url,state) VALUES(?,?,?,?,?,?,?,'synced')",[$id,$org,$organizer,str_repeat('a',64),'00000000-0000-0000-0000-000000000004','mock-event-'.$id,$url]);
+    if($locked)$s->run('INSERT INTO privacy_attendance_locked(organization_id,occurrence_id,fully_redacted) VALUES(?,?,1)',[$org,$id]);
+    $visible[]=['id'=>'graph-report-'.$id,'meetingStartDateTime'=>$start->format(DATE_ATOM),'meetingEndDateTime'=>$end->format(DATE_ATOM)];
+    return $id;
+};
+// Enough older unusable records to fill a full batch unless the worker filters them before LIMIT.
+for($days=35;$days>=24;$days--)$insertGraph($days,$v);
+$privacyLocked=$insertGraph(22,$a,true);
+$autoGraph=$insertGraph(20,$a);
+ck($archive->status()['waiting']===1,'archive monitor counts actual automatic Graph link and excludes stale organizers and privacy locks');
+ck($worker->run()['imported']===1&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$autoGraph])!==null,'automatic Graph occurrence archived despite earlier unusable meetings');
+$before=$calls;ck($archive->status()['waiting']===0&&$worker->run()['imported']===0&&$calls===$before&&!$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$privacyLocked]),'monitor and worker agree after import; no repeat request for privacy-locked or mismatched Graph meetings');
 echo "Attendance archive: $n checks PASS\n";

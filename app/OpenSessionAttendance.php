@@ -173,6 +173,10 @@ final class OpenSessionAttendance {
             $this->mark($id,'retry',$attempts,gmdate('Y-m-d H:i:s',time()+60*$minutes),$code);
         });
     }
+    /** Ended meetings with a currently usable join URL, not already stored or privacy-locked.
+     * Keep the monitor and worker on the same definition; Graph mode uses the actual synced
+     * per-occurrence URL and organizer, never a stale manually entered URL. */
+    private const MISSING_REPORTS=" FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR a.state<>'deleted') AND NOT EXISTS(SELECT 1 FROM privacy_attendance_locked l WHERE l.organization_id=p.organization_id AND l.occurrence_id=o.id) AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND ((COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.meeting_mode')),'manual')<>'graph' AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link'))<>'') OR (JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.meeting_mode'))='graph' AND EXISTS(SELECT 1 FROM open_session_graph_events g WHERE g.occurrence_id=o.id AND g.organization_id=p.organization_id AND g.advisor_id=p.advisor_id AND g.state='synced' AND g.join_url<>'')))";
     /** Bounded CLI work, independent of reminder module. Only missing, due, mapped meetings. */
     public function run():array{
         $this->automaticGuard();$s=$this->s;$result=['imported'=>0,'pending'=>0];
@@ -184,7 +188,7 @@ final class OpenSessionAttendance {
             foreach($s->rows('SELECT DISTINCT advisor_id FROM open_session_plans WHERE organization_id=?',[$s->org]) as $a)
                 if($s->graph?->attendanceIdentity((int)$a['advisor_id'])!==null)$advisors[]=(int)$a['advisor_id'];
             if($advisors){
-                $sql="SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR (a.state='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND (JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link'))<>'' OR EXISTS(SELECT 1 FROM open_session_graph_events g WHERE g.occurrence_id=o.id AND g.state='synced' AND g.join_url<>'')) AND p.advisor_id IN (".implode(',',array_fill(0,count($advisors),'?')).") ORDER BY (o.ends_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY) DESC,COALESCE(a.next_attempt_at,o.ends_at),o.id LIMIT 10";
+                $sql="SELECT o.id".self::MISSING_REPORTS." AND (a.state IS NULL OR (a.state='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) AND p.advisor_id IN (".implode(',',array_fill(0,count($advisors),'?')).") ORDER BY (o.ends_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY) DESC,COALESCE(a.next_attempt_at,o.ends_at),o.id LIMIT 10";
                 $deadline=microtime(true)+45;
                 foreach($s->rows($sql,[$s->org,...$advisors]) as $r){
                     if(microtime(true)>$deadline)break;
@@ -202,7 +206,7 @@ final class OpenSessionAttendance {
     public function status():array{
         $this->s->requireRole('administrator');$this->s->requireModule('reports');
         $s=$this->s;
-        $counts=$s->one("SELECT COUNT(*) AS waiting,SUM(a.state='retry') AS retry FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR a.state<>'deleted') AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link'))<>''",[$s->org]);
+        $counts=$s->one("SELECT COUNT(*) AS waiting,SUM(a.state='retry') AS retry".self::MISSING_REPORTS,[$s->org]);
         return ['enabled'=>$this->enabled(),'available'=>$this->available(),'last'=>$this->setting('attendance_archive_last_run'),'result'=>$this->setting('attendance_archive_last_result'),'waiting'=>(int)$counts['waiting'],'retry'=>(int)$counts['retry']];
     }
 }
