@@ -728,7 +728,13 @@ function pixelDifference(reference,actual){
  for(const group of [
    {name:'core-desktop',ids:['1920-dashboard','1920-landingpages','1920-profiles'],width:768,height:432},
    {name:'core-mobile',ids:['390-landingpages','390-profiles'],width:390,height:844},
-   {name:'plan-desktop',ids:['1920-dialog-plan-new','1920-reports'],width:768,height:432}
+   {name:'plan-desktop',ids:['1920-dialog-plan-new','1920-reports'],width:768,height:432},
+   {name:'settings-desktop',ids:['1920-settings','1920-branding'],width:640,height:360},
+   {name:'administration-desktop',ids:['1920-users','1920-modules'],width:640,height:360},
+   {name:'calendar-desktop',ids:['1920-calendar','1920-bookings'],width:640,height:360},
+   {name:'editors-desktop',ids:['1920-profiles-1','1920-theme-designer-offer-1'],width:640,height:360},
+   {name:'integrations-desktop',ids:['1920-integrations','1920-organization-calendar'],width:640,height:360},
+   {name:'public-desktop',ids:['1920-landing-preview-1-original','1920-landing-preview-1-public'],width:640,height:360}
  ]){
    try{
      const sheet=new PNG({width:group.width*2,height:(group.height+5)*group.ids.length});
@@ -750,7 +756,7 @@ function pixelDifference(reference,actual){
      const raw=PNG.sync.write(sheet);
      await fs.writeFile(out+'/review-'+group.name+'.png',raw);
      // Bounded output, chromium only; the saved images exist for both engines.
-     if(process.env.QA_BROWSER!=='firefox'){
+     if(process.env.QA_BROWSER!=='firefox'&&!['core-desktop','core-mobile','plan-desktop'].includes(group.name)){
        const b64=raw.toString('base64'),chunks=b64.match(/.{1,7000}/g);
        for(let n=0;n<chunks.length;n++)console.log('VISUAL_REVIEW '+group.name+' '+n+'/'+chunks.length+' '+chunks[n]);
      }
