@@ -42,7 +42,7 @@ function pixelDifference(reference,actual){
  const actual=await browser.newPage({viewport:{width:1920,height:1080}}),ref=await browser.newPage({viewport:{width:1920,height:1080}});
  const base='http://127.0.0.1:8765/';
  await actual.goto(base);await actual.locator('input[name=email]').fill('webadmin@example.invalid');await actual.locator('input[name=password]').fill('CI-web-only-password-123!');await actual.locator('form:has(input[name=action][value=login]) button.save').click();await actual.locator('.app-shell').waitFor();
- const results=[],recordLayouts=[],structuralGeometry={cases:[],failures:[]};
+ const results=[],recordLayouts=[],semanticActions=[],structuralGeometry={cases:[],failures:[]};
  const recordLayout=async(page,which)=>page.evaluate(which=>{
    const form=document.querySelector(which===0?'.r53-record-form':'.panel>.form:has(>fieldset.r52-section)');
    if(!form)return null;
@@ -100,6 +100,29 @@ function pixelDifference(reference,actual){
          if(v.overflow||(w>=850?(v.centerDifference>1||v.inputWidth<v.formWidth*.7):(v.buttonTop<v.inputBottom-1)))structuralGeometry.failures.push({route:r,width:w,production:v});
        }
        const m=await measurements(refContent,0),n=await measurements(actualContent,1),diffs=[];
+       if(!standalone){
+         const controls=async(page)=>page.evaluate(()=>{
+           const heading=document.querySelector('.page-heading');if(!heading)return [];
+           const origin=heading.getBoundingClientRect();
+           return [...heading.querySelectorAll('button,a')].filter(b=>!b.hidden&&b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden').map(b=>{
+             const css=getComputedStyle(b),q=b.getBoundingClientRect(),label=b.textContent.trim().replace(/\\s+/g,' ');
+             return {label,role:b.matches('.primary-button,.primary-action,.save')?'primary':b.matches('.danger,.dn-danger')?'danger':'secondary',
+               x:Math.round((q.x-origin.x)*100)/100,y:Math.round((q.y-origin.y)*100)/100,w:Math.round(q.width*100)/100,h:Math.round(q.height*100)/100,
+               font:css.fontSize,weight:css.fontWeight,radius:css.borderRadius,padding:css.padding,line:css.lineHeight,color:css.color,bg:css.backgroundColor};
+           }).filter(b=>b.label);
+         });
+         const source=await controls(refContent),target=await controls(actualContent);
+         const matches=source.flatMap(a=>{
+           const candidates=target.filter(b=>b.label===a.label&&b.role===a.role);
+           if(candidates.length!==1||source.filter(b=>b.label===a.label&&b.role===a.role).length!==1)return [];
+           const b=candidates[0],delta={};for(const k of ['x','y','w','h','font','weight','radius','padding','line','color','bg'])if(typeof a[k]==='number'?Math.abs(a[k]-b[k])>1:a[k]!==b[k])delta[k]=[a[k],b[k]];
+           return [{label:a.label,role:a.role,delta}];
+         });
+         semanticActions.push({route:r,width:w,source:source.map(({label,role})=>({label,role})),target:target.map(({label,role})=>({label,role})),matches});
+         if(w===390)for(const component of ['topbar','panel']){
+           if(m[component]&&n[component]&&m[component].fontSize!==n[component].fontSize)structuralGeometry.failures.push({route:r,width:w,component,referenceFont:m[component].fontSize,actualFont:n[component].fontSize});
+         }
+       }
        for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
        const titleSelector=standalone?'#headline':'.page-heading h1';
        const refTitle=await refContent.locator(titleSelector).first().innerText(),actualTitle=await actualContent.locator(titleSelector).first().innerText();
@@ -613,7 +636,7 @@ function pixelDifference(reference,actual){
    }
    recordGeometry.compared+=compared;recordGeometry.cases.push({route,width,compared});
  }
- const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
+ const report={source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
@@ -629,6 +652,7 @@ function pixelDifference(reference,actual){
  }
  const ranked=[...routeDeltas.entries()].map(([key,routes])=>({delta:JSON.parse(key),count:routes.length,routes})).sort((a,b)=>b.count-a.count);
  for(const item of ranked)console.log('ROUTE DELTA '+JSON.stringify(item));
+ for(const r of semanticActions)console.log('MATCHED HEADER ACTIONS '+JSON.stringify(r));
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
  assert.equal(structuralGeometry.failures.length,0,'Reference structural geometry: '+JSON.stringify(structuralGeometry));
