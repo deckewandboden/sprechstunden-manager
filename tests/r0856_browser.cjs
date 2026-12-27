@@ -523,6 +523,22 @@ await check('Organization calendar policy, annual filtering, school holiday CRUD
  await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
 });
+await check('Holiday dialog follows master, whole-day date, duplicate validation and destructive confirmation',async()=>{
+ const year='2032',date='28.03.2032';
+ await page.goto(base+'?page=organization_calendar&year='+year);
+ await page.getByRole('link',{name:'+ Feiertag',exact:true}).click();
+ const d=page.locator('#holiday-editor-dialog[open]');await d.waitFor();
+ const form=d.locator('form');assert.equal(await form.locator('input[name=label]').count(),1);assert.equal(await form.locator('[name=advisor],[name=start],[name=end],[name=kind]').count(),0,'no unrelated adviser or interval inputs');
+ await form.locator('.r52-date-display').fill(date);await form.locator('[name=label]').fill('CI Feiertag DST');
+ await page.setViewportSize({width:390,height:844});assert((await d.boundingBox()).width<=390);
+ await d.getByRole('button',{name:'Speichern',exact:true}).click();await page.waitForURL(/page=organization_calendar&year=2032$/);
+ const row=page.locator('tbody tr').filter({hasText:'CI Feiertag DST'});await row.waitFor();assert.match(await row.innerText(),/28\.03\.2032/);
+ await page.getByRole('link',{name:'+ Feiertag',exact:true}).click();await d.waitFor();await form.locator('.r52-date-display').fill(date);await form.locator('[name=label]').fill('CI Doppelter Feiertag');await d.getByRole('button',{name:'Speichern',exact:true}).click();
+ await d.locator('.notice.error').waitFor();assert.match(await d.locator('.notice.error').innerText(),/bereits ein Feiertag/);assert.equal(await form.locator('[name=label]').inputValue(),'CI Doppelter Feiertag');
+ await d.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.waitForURL(/page=organization_calendar&year=2032$/);
+ await row.getByRole('link',{name:'Bearbeiten'}).click();await d.waitFor();assert.equal(await form.locator('[name=label]').inputValue(),'CI Feiertag DST');await form.locator('[name=label]').fill('CI Feiertag DST geändert');await d.getByRole('button',{name:'Speichern',exact:true}).click();await row.waitFor();
+ await row.getByRole('button',{name:'Löschen',exact:true}).click();assert.match(await page.locator('.record-confirm-dialog').innerText(),/CI Feiertag DST geändert.*28\.03\.2032/s);await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
+});
 await check('Direct personal booking, conflict rollback, calendar modal and cancellation',async()=>{
  await page.setViewportSize({width:1366,height:900});
  const day=new Date(f.date+'T12:00:00Z').getUTCDay()||7;

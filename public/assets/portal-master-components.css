@@ -125,11 +125,11 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 
 /* Basic record dialogs use the original 660px dialog shell, rather than the
  * 840px planning shell. Planning and booking keep their wider master layout. */
-html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog){
+html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog){
  width:min(660px,calc(100vw - 32px));max-width:90vw;
 }
 @media(max-width:850px){
- html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{padding-inline:21px}
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog)>header{padding-inline:21px}
 }
 
 /* R08.61 record editor: the reference uses an unpadded panel and a padded
@@ -614,7 +614,7 @@ html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog){
   font-size:16px;
  }
- html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog){
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog){
   max-width:calc(90vw + 1px);
  }
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header{
@@ -632,7 +632,7 @@ html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-
  html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-time-fields>label{
   display:flex;flex-direction:column;gap:15px;line-height:normal;font-size:13px;font-weight:700;align-self:start;margin:0;
  }
- html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form{row-gap:31px;}
+ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog) .session-plan-body>.form{row-gap:31px;}
  html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .session-plan-body>.form{row-gap:33px;}
  html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-time-fields{row-gap:31px;}
  html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .session-plan-body>.form input[type=time]{height:44px;min-height:44px;}

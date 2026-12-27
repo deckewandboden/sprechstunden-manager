@@ -542,6 +542,26 @@ final class PortalStore {
             return $id;
         });
     }
+    /** A manually maintained public holiday is a whole local calendar day, not a personal absence. */
+    public function saveHoliday(string $date,string $label,int $id=0):int {
+        $this->requireRole('administrator');$this->requireModule('calendar');
+        $label=self::text($label,190);
+        return $this->transaction(function()use($date,$label,$id){
+            $this->requireModule('calendar');
+            if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date)||(int)substr($date,0,4)<2000||(int)substr($date,0,4)>2100)throw new \InvalidArgumentException('Ungültiges Feiertagsdatum.');
+            try{$a=$this->local($date.'T00:00');$b=$this->local($a->modify('+1 day')->format('Y-m-d').'T00:00');}catch(\InvalidArgumentException){throw new \InvalidArgumentException('Ungültiges Feiertagsdatum.');}
+            if($id){
+                $old=$this->one("SELECT * FROM calendar_blocks WHERE organization_id=? AND id=? AND kind='holiday' AND advisor_id IS NULL",[$this->org,$id])??throw new \InvalidArgumentException('Feiertag nicht vorhanden.');
+                $zone=$a->getTimezone();$start=self::fromUtc($old['starts_at'])->setTimezone($zone);$end=self::fromUtc($old['ends_at'])->setTimezone($zone);
+                if($start->format('H:i:s')!=='00:00:00'||$end!=$start->modify('+1 day'))throw new \InvalidArgumentException('Historische abweichende Sperre bitte im erweiterten Editor bearbeiten.');
+            }
+            if($this->one("SELECT id FROM calendar_blocks WHERE organization_id=? AND kind='holiday' AND advisor_id IS NULL AND starts_at<? AND ends_at>? AND id<>? LIMIT 1",[$this->org,self::utc($b),self::utc($a),$id]))throw new \InvalidArgumentException('Für dieses Datum ist bereits ein Feiertag hinterlegt.');
+            if($this->calendarPolicy()['holiday'])$this->assertCalendarBlockFree(null,$a,$b);
+            if($id){$this->run('UPDATE calendar_blocks SET starts_at=?,ends_at=?,label=? WHERE organization_id=? AND id=?',[self::utc($a),self::utc($b),$label,$this->org,$id]);$this->audit('holiday.updated','calendar_block',$id);}
+            else{$this->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,NULL,?,?,'holiday',?)",[$this->org,self::utc($a),self::utc($b),$label]);$id=$this->id();$this->audit('holiday.created','calendar_block',$id);}
+            return $id;
+        });
+    }
     public function removeBlock(int $id):void {
         $this->requireModule('calendar');$this->transaction(function()use($id){
             $this->requireModule('calendar');
