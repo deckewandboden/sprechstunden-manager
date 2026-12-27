@@ -878,6 +878,24 @@ function reviewPublicTiles(label,reference,actual){
              if(Math.abs(extension.cancel.y-extension.edit.y)>1&&w>=600)
                issues.push({reason:'Booking actions are on different baselines',extension});
            }
+           // Date filters are also real record-dialog controls. Unlike the
+           // full-size date entry field, only the outer filter label has a frame.
+           const filters=page=>page.locator('dialog[open] .dn-date-filter').evaluateAll(labels=>labels.map(el=>{
+             const box=el.getBoundingClientRect(),outer=getComputedStyle(el),inner=getComputedStyle(el.querySelector('.r52-date-control')),input=getComputedStyle(el.querySelector('.r52-date-display'));
+             const button=el.querySelector('.r52-date-toggle'),b=button.getBoundingClientRect();
+             return {label:el.querySelector('span:first-child')?.textContent,height:box.height,outerRadius:outer.borderRadius,outerBorder:outer.borderTopWidth,outerPadding:outer.padding,innerBorder:inner.borderTopWidth,inputBorder:input.borderTopWidth,innerShadow:inner.boxShadow,buttonWidth:b.width,buttonHeight:b.height,buttonInside:b.left>=box.left&&b.right<=box.right+1};
+           }));
+           const [sourceDates,targetDates]=await Promise.all([filters(ref),filters(actual)]);
+           const dateIssues=[];
+           if(sourceDates.length!==targetDates.length||targetDates.length!==2)dateIssues.push('date filter count');
+           for(const [i,a] of sourceDates.entries()){
+             const b=targetDates[i];if(!b){dateIssues.push('missing '+a.label);continue;}
+             for(const key of ['label','outerRadius','outerBorder','outerPadding','innerBorder','inputBorder','innerShadow','buttonWidth','buttonHeight','height'])if(typeof a[key]==='number'?Math.abs(a[key]-b[key])>1:a[key]!==b[key])dateIssues.push({label:a.label,key,reference:a[key],actual:b[key]});
+             if(!b.buttonInside)dateIssues.push('date control is clipped: '+b.label);
+           }
+           structuralGeometry.cases.push({route:c.id,width:w,component:'table-date-filters',source:sourceDates,target:targetDates,issues:dateIssues});
+           console.log('TABLE DATE FILTERS '+JSON.stringify({route:c.id,width:w,source:sourceDates,target:targetDates,issues:dateIssues}));
+           if(dateIssues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'table-date-filters',issues:dateIssues});
            console.log('BOOKING DETAIL COMPONENTS '+JSON.stringify({route:c.id,width:w,source,target,issues}));
            structuralGeometry.cases.push({route:c.id,width:w,component:'booking-detail-shared',source,target,issues});
            if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'booking-detail-shared',issues});

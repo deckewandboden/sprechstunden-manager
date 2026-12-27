@@ -718,3 +718,7 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74ne – Dunkelmodus Schwarz-Weiß, Arbeitszeitfelder
 
 - Vollauflösender Vergleich aus R08.74na: in der monochromen Nachtansicht waren Eingabefelder und Zeile beide #202020. Die Vorlage verwendet bei identischer Zeilenfarbe #202020 die Kartenfläche #141414 für Beginn, Ende und Pause. Die anderen fünf direkten Farbzustände wurden separat aus den gerenderten Original-/Ist-Bildern abgegriffen und stimmen in beiden Flächenfarben überein. Der Fix beschränkt sich auf monochromes Dunkel und Systemmodus mit dunklem Betriebssystem. Die Farbmatrix prüft zusätzlich zum Zeilenhintergrund nun den Hintergrund eines tatsächlichen Zeitfelds. CI-Bestätigung ausstehend.
+
+### R08.74nf – Einrahmige Tabellen-Datumsfilter
+
+- Native Ist-Aufnahme des Beratungsdetaildialogs zeigte einen unerwünschten zweiten Rahmen im Datumsvon-/Datumbis-Filter; Ursache ist die allgemeine Datumsfeldregel für Dialoge, welche auch die innere Filterkomponente traf. Der gemeinsame Tabellenfilter übernimmt jetzt den originalen 8px-Radius, 10px Innenabstand, 7px Gap, 40px Höhe und den genau einmal gerahmten Aufbau. Kalender-Button und Tastaturfokus bleiben verfügbar. Die CI prüft diese echten Filter im Termin-/Kalenderdialog einschließlich Rahmen, Höhe, Padding, Icon-Größe und Clipping. Browserbestätigung ausstehend.
