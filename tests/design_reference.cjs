@@ -354,7 +354,7 @@ function pixelDifference(reference,actual){
        await actual.goto(base+'?page='+route);await ref.goto('file://'+file+'#'+key);await ref.reload();
        const production=actual.locator('.dn-data-table').first();await production.waitFor();
        const data=await production.evaluate(root=>{
-         const read=e=>e.textContent.trim().replace(/\s+/g,' ');
+         const read=e=>(e.innerText??e.textContent).trim().replace(/\s+/g,' ');
          const headers=[...root.querySelectorAll('thead th')].map(th=>{let copy=th.cloneNode(true);copy.querySelectorAll('[aria-hidden=true]').forEach(n=>n.remove());return read(copy).replace(/\s*[↕↑↓]$/,'');});
          const rows=[...root.querySelectorAll('tbody tr:not([hidden]):not([data-empty])')].map(tr=>[...tr.cells].map(td=>{
            const controls=td.matches('.action-cell,.dn-action-col')?[...td.querySelectorAll('a.button,button')].filter(x=>x.getClientRects().length).map(b=>({label:read(b),danger:b.matches('.danger,.dn-danger'),primary:b.matches('.save,.primary-button'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'})):[];
@@ -369,10 +369,10 @@ function pixelDifference(reference,actual){
          document.querySelectorAll('.dn-demo').forEach(n=>n.style.display='none');
        },{data,name,key});
        const original=ref.locator('.dn-data-table').first();await original.waitFor();
-       const read=el=>[...el.querySelectorAll('tbody tr:not([hidden])')].map(tr=>[...tr.cells].map(td=>td.textContent.trim().replace(/\s+/g,' ')));
+       const read=el=>[...el.querySelectorAll('tbody tr:not([hidden])')].map(tr=>[...tr.cells].map(td=>(td.innerText??td.textContent).trim().replace(/\s+/g,' ')));
        const [referenceRows,actualRows]=await Promise.all([original.evaluate(read),production.evaluate(read)]);
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
-       const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:n.textContent.trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor};});};
+       const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
        const a=await original.screenshot({path:out+'/'+name+'-reference.png',animations:'disabled'}),b=await production.screenshot({path:out+'/'+name+'-actual.png',animations:'disabled'});
        const pixels=pixelDifference(a,b);
