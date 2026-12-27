@@ -1518,3 +1518,10 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .persona
  font-size:12px;font-weight:700;background-color:#fbfcfe;color:#000
 }
 html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-card>.panel-header>h2{color:var(--ref-text)}
+
+/* R08.74iu: Gecko's reference radio inherits the surrounding card's
+   foreground. Chromium's reference uses the neutral native text color.
+   Keep the controls native; only restore the measured foreground. */
+@supports (-moz-appearance: none){
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice>input[type=radio]{color:inherit}
+}
