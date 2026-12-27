@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74on
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74oo
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -47,3 +47,5 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74ol: PHP-Regression einschließlich 505 Beratungsterminen, Zeitzonen und Graph-Status bestanden (CI 52113538426). R08.74om korrigiert die tatsächlich gemessene Schriftgröße der Kontakttabelle im Fragen-Detail auf 13 px auch mobil und den Kopfzellen-Innenabstand auf 16 px gemäß Master. Ein direkter Gleichheitsvergleich dieser beiden Werte für beide Browser ist neu Bestandteil der strukturellen Abnahme. CI ausstehend.
 
 - R08.74on: Im Original-Farbdialog füllt das HEX-Feld den restlichen Platz bis zur rechten Kante des Farbfelds (`flex:1`). Im Produkt fehlte diese Deklaration; bei 390 px blieb rechts rund 90 px leer. Originale Flex-Regel wiederhergestellt, direkte Geometrieprüfung für HEX-Feld, Zeilenbreite, Lücke und rechten Rand in den Browserfällen ergänzt. Kontrastkorrektur bleibt bestehen. CI ausstehend.
+
+- R08.74oo: Frage-Detail → Änderungshistorie vollständig statt LIMIT 200. Serverseitige 50er-Seiten greifen mit Suche, Aktion, Zeitfenster und Sortierung über den gesamten Vorgang. Filter/Paginierung behalten die konkrete Frage-ID bei, Rollen-/Mandantenprüfung genau wie vor der Änderung. 205 zusätzliche Ereignisse in einer rückgerollten isolierten Regression. CI ausstehend.

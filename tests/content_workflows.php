@@ -132,6 +132,24 @@ ck($w->draft($q)['state']==='draft'&&$w->draft($q)['draft_body']==='Edited reply
 $detail=$c->questionDetail($q);
 ck(str_contains($detail,'Private &lt;note&gt;')&&!str_contains($detail,'Private <note>'),'note HTML escaped');
 ck(str_contains($detail,'Edited reply')&&str_contains($detail,'Content assigned'),'detail content rendered');
+$db->beginTransaction();
+try {
+    for($i=0;$i<205;$i++)$s->audit('ci.question.history.'.str_pad((string)$i,3,'0',STR_PAD_LEFT),'question',$q);
+    $historyFilters=['scope'=>'question-history','q'=>'ci.question.history.'];
+    $record=$c->questionDetail($q,'',false,$historyFilters);
+    ck(str_contains($record,'205 von ')&&str_contains($record,'data-label="Aktion">ci.question.history.204<')&&!str_contains($record,'data-label="Aktion">ci.question.history.000<'),'question audit first page');
+    ck(str_contains($record,'name="question_detail" value="'.$q.'"'),'question audit submits to same question record');
+    $oldest=$c->questionDetail($q,'',false,$historyFilters+['p'=>'5']);
+    ck(str_contains($oldest,'Seite 5 / 5')&&str_contains($oldest,'data-label="Aktion">ci.question.history.000<')&&!str_contains($oldest,'data-label="Aktion">ci.question.history.204<'),'question audit full history oldest page');
+    $advisorController=new PortalController($a);
+    $filtered=$advisorController->questionDetail($q,'',false,$historyFilters+['column'=>'2','contains'=>'000']);
+    ck(str_contains($filtered,'1 von ')&&str_contains($filtered,'data-label="Aktion">ci.question.history.000<')&&!str_contains($filtered,'data-label="Aktion">ci.question.history.204<'),'assigned advisor audit filters');
+    $sorted=$advisorController->questionDetail($q,'',false,$historyFilters+['order'=>'2.asc']);
+    ck(str_contains($sorted,'data-label="Aktion">ci.question.history.000<')&&!str_contains($sorted,'data-label="Aktion">ci.question.history.204<'),'question audit full-result sorting');
+    denied(fn()=>(new PortalController($o))->questionDetail($q,'',false,$historyFilters),'other advisor question history denied');
+    denied(fn()=>(new PortalController($v))->questionDetail($q,'',false,$historyFilters),'viewer question history denied');
+}finally{$db->rollBack();}
+
 denied(fn()=>$archive->archive($cid),'open question blocks archive');
 $s->question($q,'closed',null);
 $archive->archive($cid);

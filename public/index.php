@@ -356,7 +356,7 @@ try {
         }catch(\InvalidArgumentException $e){http_response_code(422);echo json_encode(['error'=>$e->getMessage()],JSON_THROW_ON_ERROR);}
         exit;
     }
-    if(!$post&&isset($_GET['question_detail'])){echo $controller->questionDetail(PortalStore::positive($input($_GET,'question_detail')));exit;}
+    if(!$post&&isset($_GET['question_detail'])){echo $controller->questionDetail(PortalStore::positive($input($_GET,'question_detail')),'',false,$_GET);exit;}
     if($post&&$action==='privacy_export_contact'){
         $controller->guard('privacy');
         $id=PortalStore::positive($input($_POST,'id'));

@@ -1514,7 +1514,7 @@ final class PortalController {
         }}finally{$s->mutationModule(null);}
         return $this->calendarReturnPage($action,$f);
     }
-    public function questionDetail(int $id,string $message='',bool $error=false):string {
+    public function questionDetail(int $id,string $message='',bool $error=false,array $filters=[]):string {
         $this->guard('questions');$s=$this->s;$w=new QuestionWorkflow($s);$q=$w->question($id);$draft=$w->draft($id);
         $back='<a class="button secondary-button record-back" href="?page=questions">‹ Zurück zur Übersicht</a>';
         $title='Frage '.str_pad((string)$id,4,'0',STR_PAD_LEFT);
@@ -1548,9 +1548,12 @@ final class PortalController {
         $h.=V::panel('Antwort vorbereiten','<p>Antwort speichern und anschließend gesondert zur Zustellung freigeben. '.V::badge($draft['state']??'draft').'</p>'.V::form('question_answer',V::area('answer','Antworttext',$draft['draft_body']??'').'<label class="check"><input type="checkbox" name="prepared" value="1"'.(($draft['state']??'')==='prepared'?' checked':'').'> Antwort zur Zustellung vorbereiten</label>','Speichern',['id'=>$id]));
         $mailRows=$s->rows("SELECT subject,state,created_at,error_code FROM message_outbox WHERE organization_id=? AND kind='question_reply' AND entity_id=? ORDER BY id DESC",[$s->org,$id]);
         $h.=V::panel('Antwortversand',((new MessageOutbox($s))->configured()?((($draft['state']??'')==='prepared')?V::form('question_send','','Antwort senden',['id'=>$id],true,'Die gespeicherte Antwort an den angegebenen Kontakt senden?'):'<p>Speichern Sie zuerst eine vorbereitete Antwort.</p>'):'<p>E-Mail-Versand noch nicht freigegeben.</p>').V::table(['Betreff','Status','Angelegt (UTC)','Fehlercode'],array_map(fn($r)=>[V::e($r['subject']),V::badge($r['state']),V::e($r['created_at']),V::e($r['error_code'])],$mailRows)));
-        $events=$s->rows("SELECT a.created_at,a.event_code,COALESCE(p.public_name,'System') actor_name FROM audit_events a LEFT JOIN advisor_profiles p ON p.user_id=a.actor_id WHERE a.organization_id=? AND a.entity_type='question' AND a.entity_id=? ORDER BY a.id DESC LIMIT 200",[$s->org,$id]);
+        $events="SELECT a.id,a.created_at,a.event_code,COALESCE(p.public_name,'System') actor_name FROM audit_events a LEFT JOIN users u ON u.id=a.actor_id AND u.organization_id=a.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE a.organization_id=? AND a.entity_type='question' AND a.entity_id=?";
         $labels=['question.updated'=>'Bearbeitung gespeichert','question.note_added'=>'Interne Notiz hinzugefügt','question.answer_prepared'=>'Antwort vorbereitet','question.answer_draft'=>'Antwortentwurf gespeichert','question.answer_queued'=>'Antwort zur Zustellung vorgemerkt','question.created'=>'Frage eingereicht'];
-        $h.=V::panel('Änderungshistorie',V::table(['Zeitpunkt','Benutzer','Aktion'],array_map(fn($r)=>[V::e($local($r['created_at'])),V::e($r['actor_name']),V::e($labels[$r['event_code']]??$r['event_code'])],$events)),'','Gespeicherte Vorgangsereignisse.');
+        $history=new PortalTablePage($s);$zone=CalendarRules::timezone($s->organization()['timezone']);
+        $bounds=$s->one('SELECT MIN(x.created_at) first_event,MAX(x.created_at) last_event FROM ('.$events.') x',[$s->org,$id]);
+        $date=$history->localTimestamp('x.created_at',$bounds['first_event'],$bounds['last_event'],$zone);
+        $h.=$history->panel('questions','question-history','Änderungshistorie',['Zeitpunkt','Benutzer','Aktion'],$events,['x.created_at','x.actor_name',$history->labels('x.event_code',$labels)],$filters,fn($row)=>[V::e($local($row['created_at'])),V::e($row['actor_name']),V::e($labels[$row['event_code']]??$row['event_code'])],[2],'x.created_at','x.id DESC','x.id DESC',[$id],['administrator','advisor'],$zone,'','Gespeicherte Vorgangsereignisse.',[0=>"DATE_FORMAT(".$date.",'%d.%m.%Y, %H:%i')"],['question_detail'=>$id]);
         return V::shell($title,'<div class="question-detail-workspace">'.$h.'</div>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:$q['display_name'].' · '.($q['company']!==''?$q['company']:$q['email']));
     }
     public function mailPreview(int $id,string $context=''):string {
