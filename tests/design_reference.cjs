@@ -478,6 +478,13 @@ function visualReview(label,reference,actual){
    {id:'delete-module',reference:'modules',trigger:'[data-action="r59-remove-module"]',actual:'modules',actualTrigger:'form:has(input[name=action][value=module_delete]) button[data-confirm]'},
    {id:'delete-advisor',reference:'profiles',trigger:'[data-action="delete-user"]',actual:'profiles',actualTrigger:'form:has(input[name=action][value=advisor_delete]) button[data-confirm]'},
    {id:'delete-user-account',reference:'users',trigger:'[data-action="delete-user"]',actual:'users',actualTrigger:'form:has(input[name=action][value=user_delete]) button[data-confirm]'},
+   {id:'delete-type',reference:'session-types',trigger:'[data-action="delete-session-type"]',actual:'types',actualTrigger:'form:has(input[name=action][value=type_delete]) button[data-confirm]'},
+   {id:'delete-landing',reference:'landingpages',trigger:'[data-action="r59-delete-page"]',actual:'landing',actualTrigger:'form:has(input[name=action][value=landing_delete]) button[data-confirm]'},
+   {id:'delete-module',reference:'modules',trigger:'[data-action="r59-remove-module"]',actual:'modules',actualTrigger:'form:has(input[name=action][value=module_delete]) button[data-confirm]'},
+   {id:'delete-session',reference:'sessions',trigger:'[data-action="delete-session"]',actual:'sessions',actualTrigger:'form:has(input[name=action][value=session_occurrence_delete]) button[data-confirm]'},
+   {id:'retract-landing',reference:'landingpages/1',trigger:'[data-action="r53-retract-page"]',actual:'landing&edit='+f.published,actualTrigger:'form:has(input[name=action][value=landing_unpublish]) button[data-confirm]'},
+   {id:'publish-profile',reference:'profiles',trigger:'[data-action="r52-profile-state"]:text-is("Veröffentlichen")',actual:'profiles',actualTrigger:'form:has(input[name=action][value=profile_state]):has(input[name=published][value="1"]) button[data-confirm]'},
+   {id:'retract-profile',reference:'profiles',trigger:'[data-action="r52-profile-state"]:text-is("Zurückziehen")',actual:'profiles',actualTrigger:'form:has(input[name=action][value=profile_state]):has(input[name=published][value="0"]) button[data-confirm]'},
    {id:'delete-topic',reference:'topics',trigger:'[data-action="delete-topic"]',actual:'topics',actualTrigger:'form:has(input[name=action][value=topic_delete]) button[data-confirm]'},
    {id:'delete-contact',reference:'contacts',trigger:'[data-action="delete-contact"]',actual:'contacts',actualTrigger:'form:has(input[name=action][value=contact_delete]) button[data-confirm]'},
    {id:'delete-question',reference:'questions',trigger:'[data-action="delete-question"]',actual:'questions',actualTrigger:'form:has(input[name=action][value=question_delete]) button[data-confirm]'},
@@ -561,7 +568,7 @@ function visualReview(label,reference,actual){
            return {fields,buttons};
          });
          const [referenceLayout,actualLayout]=await Promise.all([fieldLayout(ref),fieldLayout(actual)]);
-         if(c.id.startsWith('delete-')){
+         if(c.id.startsWith('delete-')||['retract-landing','publish-profile','retract-profile'].includes(c.id)){
            const actualConfirm=actual.locator('dialog.record-confirm-dialog[open]');
            await actualConfirm.waitFor({state:'visible',timeout:4000});
            const controls=await actualConfirm.evaluate(d=>{
@@ -572,6 +579,13 @@ function visualReview(label,reference,actual){
              })};
            });
            const cancel=controls.buttons.find(b=>b.label==='Abbrechen'),danger=controls.buttons.find(b=>b.danger),issues=[];
+           if(['delete-type','delete-landing','delete-module','delete-session','retract-landing','publish-profile','retract-profile'].includes(c.id)){
+             const record=await actualConfirm.locator('.record-confirm-name').innerText();
+             if(!record.trim())issues.push({reason:'Confirmation does not identify persisted record'});
+             if(c.id==='delete-session'&&!/\d{2}\.\d{2}\.\d{4}.*\d{2}:\d{2}.*\d{2}:\d{2}/.test(record))issues.push({reason:'Occurrence requires date and time',record});
+             if(c.id==='publish-profile'&&await actualConfirm.evaluate(e=>e.classList.contains('is-destructive')))issues.push({reason:'Publishing is not a destructive action'});
+             if(c.id!=='publish-profile'&&!await actualConfirm.evaluate(e=>e.classList.contains('is-destructive')))issues.push({reason:'Destructive action not marked'});
+           }
            if(!cancel||!danger||cancel.background===danger.background&&cancel.color===danger.color)issues.push({reason:'Confirmation requires distinct safe and destructive actions'});
            if(controls.x< -1||controls.x+controls.width>controls.viewport+1||controls.buttons.some(b=>b.clipped||b.h<32))issues.push({reason:'Confirmation control clipped or outside viewport'});
            if(cancel&&danger&&Math.min(cancel.x+cancel.w,danger.x+danger.w)-Math.max(cancel.x,danger.x)>1&&Math.min(cancel.y+cancel.h,danger.y+danger.h)-Math.max(cancel.y,danger.y)>1)issues.push({reason:'Confirmation actions overlap'});
