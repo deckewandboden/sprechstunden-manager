@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74pk
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74pl
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -102,3 +102,6 @@ Der Archivstatus zählte nur manuell im Plan hinterlegte Links; automatisch sync
 
 ### R08.74pk – Datumsdialog, Monatsauswahl
 Direkter Chromium-R08.74ph-Screenshotvergleich (Job 161172355050, `1920-dialog-date-picker`) zeigt einen dunklen nativen Monats-Select-Rahmen im Produkt gegenüber heller Master-Kontur. Die native Form, Randbreite und native Pfeilfunktion bleiben erhalten; die Rahmenfarbe erhält den Portal-Rahmenfarbwert. Der unveränderte Master wird zusätzlich auf den berechneten Randfarbwert geprüft, nicht nur Randstil, Breite, native Darstellung und Geometrie. Der zugängliche Fokusrahmen wird nicht entfernt. Exakte Gleichheit erst nach erneutem Browsermessbericht; keine Freigabe.
+
+### R08.74pl – schmalstes Arbeitsprofil, tatsächlicher Firefox-Fehler
+R08.74pk Firefox (CI 52126495232, Job 161183182206): alle drei Geometriegruppen ohne Fehler, Monats-Select-Rahmen bei 1920 und 390 px exakt RGB(215,225,238), vollständiger Farbprofil-Funktionsfall bestanden. Der Browsergesamtbericht enthält jedoch zwei Fehler: `Meine Abwesenheiten & Vertretung` wird sowohl hell als auch dunkel bei 320 px horizontal abgeschnitten. Bei maximal 360 px stehen die beiden Arbeitsprofilaktionen daher untereinander in voller Breite; die gemessene Originalanordnung ab 390 px bleibt unverändert. Ergänzter echter Browserfall prüft 320/360/390 px in gespeicherter dunkler und heller Darstellung, einschließlich Textzeilen, Scrollmaßen, Abständen und Vollbreite; die globale unveränderte Prüfung bleibt bestehen. Ergebnis der neuen Regression ausstehend.

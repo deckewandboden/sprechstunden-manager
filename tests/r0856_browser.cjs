@@ -820,6 +820,30 @@ await check('Landingpage content/design reference tabs and copy control; calenda
  assert(dateInput.x>=dateBox.x&&dateInput.y>=dateBox.y&&dateInput.y+dateInput.height<=dateBox.y+dateBox.height,'date input inside control');
 });
 await check('Personal settings reference layout and persisted choices, separate security profile',async()=>{
+ const workProfileActions=async(mode)=>{
+  const prior=page.viewportSize();
+  await page.goto(base+'?page=account&section=profile');
+  assert.equal(await page.locator('html').getAttribute('data-theme'),mode);
+  try{
+   for(const width of [320,360,390]){
+    await page.setViewportSize({width,height:844});
+    const g=await page.locator('.dn-profile-work-actions').evaluate(rail=>{
+     const root=rail.getBoundingClientRect();
+     const actions=[...rail.querySelectorAll('a.button')].map(a=>{
+      const r=a.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(a);
+      const lines=[...range.getClientRects()];
+      return {text:a.textContent.trim(),x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,clipped:a.scrollWidth>a.clientWidth+1||a.scrollHeight>a.clientHeight+1||!lines.length||lines.some(t=>t.left<r.left-1||t.right>r.right+1||t.top<r.top-1||t.bottom>r.bottom+1)};
+     });
+     return {w:root.width,actions};
+    });
+    assert.equal(g.actions.length,2);
+    assert(g.actions.every(a=>a.h>=36&&!a.clipped&&a.x>=-1&&a.x+a.w<=g.w+1),mode+' '+width+' work profile actions fully contained '+JSON.stringify(g));
+    if(width<=360){assert(g.actions.every(a=>Math.abs(a.x)<=1&&Math.abs(a.w-g.w)<=1),mode+' narrow work profile actions use full width');assert(g.actions[1].y>=g.actions[0].y+g.actions[0].h+7,mode+' narrow actions do not overlap');}
+    else assert(Math.abs((g.actions[0].y+g.actions[0].h/2)-(g.actions[1].y+g.actions[1].h/2))<=2&&Math.abs(g.actions[0].w-g.actions[1].w)<=1&&g.actions[1].x>=g.actions[0].x+g.actions[0].w+7,mode+' 390px retains reference centered equal-width action row');
+   }
+  }finally{await page.setViewportSize(prior);}
+  await page.goto(base+'?page=account');
+ };
  await page.goto(base+'?page=account');
  assert.equal(await page.locator('h1').innerText(),'Meine Einstellungen');
  for(const [name,count] of [['mode',3],['colors',3],['density',2]]){
@@ -842,7 +866,9 @@ await check('Personal settings reference layout and persisted choices, separate 
  await page.locator('input[name=mode][value=dark]').check();await page.locator('input[name=colors][value=contrast]').check();await page.locator('input[name=density][value=compact]').check();await page.locator('input[name=motion]').check();
  await page.locator('.personal-save button').click();
  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');assert.equal(await page.locator('html').getAttribute('data-personal-colors'),'contrast');assert.equal(await page.locator('html').getAttribute('data-density'),'compact');assert.equal(await page.locator('html').getAttribute('data-reduced-motion'),'1');
+ await workProfileActions('dark');
  await page.locator('input[name=mode][value=light]').check();await page.locator('input[name=colors][value=organization]').check();await page.locator('input[name=density][value=comfortable]').check();await page.locator('input[name=motion]').uncheck();await page.locator('.personal-save button').click();
+ await workProfileActions('light');
  await page.goto(base+'?page=account&section=profile');assert(await page.locator('input[name=old]').isVisible());assert.equal(await page.locator('.personal-settings-form').count(),0);
 });
 await check('Sprechstundentyp reminder templates: edit, persistence, preview, simulation and safe reset',async()=>{

@@ -232,6 +232,14 @@ html[data-portal-palette] .app-shell .dn-profile-work-actions a{display:inline-f
  html[data-portal-palette] .app-shell .dn-profile-work-actions a{flex:1 1 0;min-width:0;height:auto;min-height:39px;font-size:16px;line-height:1.2;padding:9px 14px;border-radius:9px}
 }
 
+/* The original paired actions have insufficient intrinsic text width on
+   the narrowest phones. Keep the approved 390px/desktop layout, but use
+   full-width rows at 360px and below instead of clipping the label. */
+@media(max-width:360px){
+ html[data-portal-palette] .app-shell .dn-profile-work-actions{flex-direction:column;align-items:stretch;width:100%}
+ html[data-portal-palette] .app-shell .dn-profile-work-actions a{flex:0 0 auto;width:100%;min-width:0;overflow-wrap:anywhere}
+}
+
 /* Keep the required profile-name and JSON extensions in their corresponding
    action rows. The master uses secondary actions for saved color profiles. */
 html[data-portal-palette] .app-shell .workspace .portal-profile-form .branding-profile-name-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;min-width:0}
