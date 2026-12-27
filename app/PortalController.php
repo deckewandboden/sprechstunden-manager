@@ -979,7 +979,11 @@ final class PortalController {
         [$scope,$args]=$s->scope('s.advisor_id');
         if($view==='history'){
             $p=new PortalTablePage($s);
-            $visibleAdvisor=static function(string $value)use($s):string{return $s->role('administrator')?$value:"CASE WHEN LOCATE('@',".$value.")>0 THEN 'Beratungsteam' ELSE ".$value." END";};
+            $visibleAdvisor=static function(string $value)use($s):string{
+                if($s->role('administrator'))return $value;
+                $text='CONVERT('.$value.' USING utf8mb4) COLLATE utf8mb4_unicode_ci';
+                return "CASE WHEN LOCATE(CONVERT('@' USING utf8mb4) COLLATE utf8mb4_unicode_ci,".$text.")>0 THEN CONVERT('Beratungsteam' USING utf8mb4) COLLATE utf8mb4_unicode_ci ELSE ".$text." END";
+            };
             $old=$visibleAdvisor('COALESCE(op.public_name,ou.email)');$new=$visibleAdvisor('COALESCE(np.public_name,nu.email)');
             $source='SELECT h.id,h.slot_id,h.change_kind,h.old_starts_at,h.new_starts_at,'.$old.' old_advisor,'.$new.' new_advisor,h.created_at FROM slot_revisions h JOIN consultation_slots s ON s.id=h.slot_id AND s.organization_id=h.organization_id JOIN users ou ON ou.id=h.old_advisor_id JOIN users nu ON nu.id=h.new_advisor_id LEFT JOIN advisor_profiles op ON op.user_id=ou.id LEFT JOIN advisor_profiles np ON np.user_id=nu.id WHERE h.organization_id=?'.$scope;
             $change=$p->labels('x.change_kind',['rescheduled'=>'Verschoben','transferred'=>'Übertragen','cancelled'=>'Storniert']);

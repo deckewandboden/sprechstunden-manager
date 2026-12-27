@@ -45,6 +45,10 @@ final class PortalTablePage {
         // Interpret inclusive calendar dates in the zone used by the table.
         // Historical UTC tables keep UTC; locally displayed appointments use the organization zone.
         $from=$dateColumn?self::date($get('from')):'';$to=$dateColumn?self::date($get('to')):'';
+        $error='';
+        if($dateColumn&&(($get('from')!==''&&$from==='')||($get('to')!==''&&$to==='')||($from!==''&&$to!==''&&$from>$to))){
+            $error='Bitte einen gültigen Zeitraum eingeben. Das Bis-Datum darf nicht vor dem Von-Datum liegen.';$from=$to='';
+        }
         $utc=new \DateTimeZone('UTC');$zone=$dateTimezone??$utc;
         if($from!==''){$where.=' AND '.$dateColumn.'>=?';$args[]=(new \DateTimeImmutable($from.' 00:00:00',$zone))->setTimezone($utc)->format('Y-m-d H:i:s');}
         if($to!==''){$where.=' AND '.$dateColumn.'<?';$args[]=(new \DateTimeImmutable($to.' 00:00:00',$zone))->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s');}
@@ -56,6 +60,6 @@ final class PortalTablePage {
         $size=50;$pages=max(1,(int)ceil($matched/$size));$current=max(1,min($pages,(int)$get('p')));
         $rows=$s->rows('SELECT x.*'.$route.$where.' ORDER BY '.$order.' LIMIT '.$size.' OFFSET '.(($current-1)*$size),$args);
         $server=['id'=>$page.'-'.$scope,'query'=>['page'=>$page,'scope'=>$scope,'q'=>$query,'column'=>$column,'contains'=>$contains,'quick'=>$selected,'from'=>$from,'to'=>$to,'sort'=>$sort,'direction'=>$direction],'quick'=>$options,'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
-        return PortalView::panel($title,PortalView::table($headers,array_map($cells,$rows),$server),$actions,$description);
+        return PortalView::panel($title,($error!==''?'<p class="notice error" role="alert">'.PortalView::e($error).'</p>':'').PortalView::table($headers,array_map($cells,$rows),$server),$actions,$description);
     }
 }

@@ -111,6 +111,8 @@ try{
     ck(str_contains($history,'0 von '),'masked advisor address not searchable');
     $history=$controller->page('bookings','',false,['scope'=>'history','from'=>'2091-01-01','to'=>'2091-01-01','column'=>'1','contains'=>'Verschoben']);
     ck(str_contains($history,'1 von ')&&str_contains($history,'2091-01-01 12:00:00'),'revision UTC range and translated event search');
+    $history=$controller->page('bookings','',false,['scope'=>'history','from'=>'2091-02-31','to'=>'2091-01-01']);
+    ck(str_contains($history,'Bitte einen gültigen Zeitraum eingeben.'),'invalid historical date range explicit');
 }finally{$db->rollBack();}
 
 $h1=$d->modify('+80 days')->format('Y-m-d');$h2=$d->modify('+81 days')->format('Y-m-d');$h3=$d->modify('+82 days')->format('Y-m-d');
