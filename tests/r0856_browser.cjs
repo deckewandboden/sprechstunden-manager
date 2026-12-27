@@ -4,12 +4,17 @@ const f=require('/tmp/sm-r0856-fixture.json');
 const sizes=[[1920,1080],[1366,900],[960,800],[768,800],[390,844],[320,760]];
 (async()=>{
 const engine=process.env.QA_BROWSER||'chromium';
-const browser=engine==='firefox'?await firefox.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
-const page=await browser.newPage({viewport:{width:1920,height:1080},acceptDownloads:true});
-page.context().setDefaultTimeout(30000);page.context().setDefaultNavigationTimeout(30000);
+const launchBrowser=()=>engine==='firefox'?firefox.launch({headless:true}):chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
+let browser=await launchBrowser();
 const failures=[],errors=[],results=[];
-page.on('pageerror',err=>errors.push(err.message));
-page.on('dialog',d=>d.accept());
+async function openPage(storageState){
+ const p=await browser.newPage({viewport:{width:1920,height:1080},acceptDownloads:true,...(storageState?{storageState}:{})});
+ p.context().setDefaultTimeout(30000);p.context().setDefaultNavigationTimeout(30000);
+ p.on('pageerror',err=>errors.push(err.message));
+ p.on('dialog',d=>d.accept());
+ return p;
+}
+let page=await openPage();
 await fs.mkdir('/tmp/sm-r0856-browser',{recursive:true});
 const verifyAssetVersions=async()=>{
  const urls=await page.locator('link[rel=stylesheet][href^="assets/"],script[src^="assets/"]').evaluateAll(es=>es.map(e=>e.getAttribute('href')||e.getAttribute('src')));
@@ -272,6 +277,21 @@ await page.locator('input[name=colors][value=organization]').check();
 await page.locator('.personal-save button').click();
 await page.waitForLoadState('domcontentloaded');
 assert.equal(await page.locator('html').getAttribute('data-personal-colors'),'organization','organization mode restored');
+// The exhaustive layout matrix alone navigates and resizes this tab hundreds
+// of times. Begin the independent mutation suite in a fresh browser process,
+// not a tab in the previous process. Preserve the authenticated browser
+// state and the actual DB, all accumulated failures and measured layouts.
+// This is an unconditional phase boundary for both engines, never a retry.
+console.log('STAGE browser: fresh process for mutation suite after layout matrix');
+const authenticatedState=await page.context().storageState();
+await browser.close();
+browser=await launchBrowser();
+page=await openPage(authenticatedState);
+await page.emulateMedia({colorScheme:'light'});
+await page.goto(base+'?page=dashboard',{waitUntil:'load'});
+assert(await page.locator('.app-shell').isVisible(),'authenticated state survived phase boundary');
+assert.equal(await page.locator('html').getAttribute('data-personal-colors'),'organization');
+console.log('STAGE browser: authenticated mutation suite ready');
 // Playwright library calls such as evaluate(), viewport changes or events can
 // wait indefinitely if the browser's protocol stops responding. A timeout is
 // a real failure, never a skipped case or an automatic retry of a mutation.
@@ -585,9 +605,25 @@ await check('Organization calendar policy, annual filtering, school holiday CRUD
  const bridge=page.locator('main tbody tr').filter({hasText:'Browser Brückentag Test'});await bridge.waitFor();assert(await bridge.getByText('Brückentag',{exact:true}).isVisible());assert(await bridge.getByText('Planungshinweis',{exact:true}).isVisible());
  await bridge.getByRole('link',{name:'Bearbeiten',exact:true}).click();await form.waitFor();assert.equal(await form.locator('[name=notes]').inputValue(),'Brückentag ohne Sperre');assert.equal(await form.locator('[name=region]').inputValue(),'Hessen');assert.equal(await form.locator('[name=kind]').inputValue(),'bridge');
  await page.setViewportSize({width:390,height:844});const note=await form.locator('[name=notes]').boundingBox(),dialog=await periodDialog.boundingBox();assert(note.x>=dialog.x-1&&note.x+note.width<=dialog.x+dialog.width+1);
- console.log('STAGE calendar policy: final bridge day removal');
- await form.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.setViewportSize({width:1920,height:1080});await bridge.getByRole('button',{name:'Löschen',exact:true}).click();
- assert.match(await page.locator('.record-confirm-dialog .record-confirm-name').innerText(),/Browser Brückentag Test/);await page.locator('.record-confirm-dialog .danger').click();await bridge.waitFor({state:'detached'});
+ console.log('STAGE calendar policy: final bridge day removal: cancel mobile editor');
+ await form.getByRole('link',{name:'Abbrechen',exact:true}).click();
+ await page.waitForURL(base+'?page=organization_calendar&year='+year,{waitUntil:'load'});
+ await bridge.waitFor({state:'visible'});
+ assert.equal(await page.locator('#period-editor-dialog[open]').count(),0,'cancel returns to table, record remains');
+ console.log('STAGE calendar policy: final bridge day removal: resize table after committed navigation');
+ await page.setViewportSize({width:1920,height:1080});
+ assert.equal(await page.evaluate(()=>innerWidth),1920);
+ console.log('STAGE calendar policy: final bridge day removal: open confirmation');
+ await bridge.getByRole('button',{name:'Löschen',exact:true}).click();
+ assert.match(await page.locator('.record-confirm-dialog .record-confirm-name').innerText(),/Browser Brückentag Test/);
+ console.log('STAGE calendar policy: final bridge day removal: confirm POST and persisted disappearance');
+ const [deletedResponse]=await Promise.all([
+  page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).searchParams.get('page')==='organization_calendar',{timeout:15000}),
+  page.locator('.record-confirm-dialog .danger').click(),
+ ]);
+ assert.equal(deletedResponse.status(),303,'actual server redirect after confirmed deletion');
+ await bridge.waitFor({state:'detached'});
+ console.log('STAGE calendar policy: final bridge day removal: completed');
 });
 await check('Holiday dialog follows master, whole-day date, duplicate validation and destructive confirmation',async()=>{
  const year='2032',date='28.03.2032';
