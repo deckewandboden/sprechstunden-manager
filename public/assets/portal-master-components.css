@@ -1705,3 +1705,13 @@ html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-accord
 @media(min-width:521px) and (max-width:850px){
  html[data-portal-palette] .app-shell .workspace #main{padding-inline:20px}
 }
+
+/* R08.74kd: the reference panel-header is a two-rail flex composition,
+   not a shrink-to-text title next to actions. This is the original
+   R08.61 flex basis and gap, for the PHP helper's identical markup. */
+html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-list-heading-actions){
+ gap:12px;flex-wrap:wrap;align-items:flex-start;
+}
+html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-list-heading-actions)>div:first-child{
+ flex:1 1 260px;min-width:0;
+}

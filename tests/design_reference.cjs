@@ -814,6 +814,10 @@ function visualReview(label,reference,actual){
            else{
              for(const property of ['fontSize','fontWeight','lineHeight'])if(a[property]!==b[property])issues.push({reason:'Original list panel title typography',property,reference:a[property],actual:b[property]});
              if(Math.abs((a.x-ah.x)-(b.x-bh.x))>1)issues.push({reason:'Original list panel title inset',reference:a.x-ah.x,actual:b.x-bh.x});
+             // The source helper has a flexible 260px title rail. For
+             // headers with no actions, both complete rail widths must
+             // match, not merely the position of the first letter.
+             if(content.panel.actions.length===0&&Math.abs(a.w-b.w)>1)issues.push({reason:'Original full-width panel title rail',reference:a.w,actual:b.w});
              if(a.h<=1.5*parseFloat(a.fontSize)&&b.h<=1.5*parseFloat(b.fontSize)&&Math.abs(a.h-b.h)>1)issues.push({reason:'Original single-line title height',reference:a.h,actual:b.h});
            }
            structuralGeometry.cases.push({route:composition+'-panel-title',width:w,issues});
