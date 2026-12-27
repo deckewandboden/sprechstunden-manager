@@ -776,3 +776,8 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74nr – nativer Graph-Schreibtransport in der abgeschotteten Testumgebung
 
 - Der vorherige Dev-Proxy-Lauf bestätigte 25 echte native HTTPS-Leseprüfungen (inklusive Teilnehmerhistorie, Paginierung und mehrerer Mandanten). Schreiboperationen waren bislang zusätzlich in PHP mit injiziertem Transport geprüft, jedoch nicht über das echte cURL-HTTP-Adapterverhalten. Der bestehende, blockierende Dev Proxy erhält ausschließlich synthetische POST/PATCH/GET/DELETE-Fixtures für Termine, Einladung, Termin-ID/Eigentumsprüfung, Teams-Link, Stornierung und Fehlerfälle. Neue native Tests prüfen getrennte Mandanten/Postfächer, explizite Freigabe und Staging-Empfänger-Allowlist, fremde/fehlende Termine, inkorrekte Zuordnung, ungültigen Link sowie idempotentes Löschen. Keine realen Microsoft-Zugangsdaten oder Kalender-/Einladungsschreibvorgänge; echte Live-Abnahme weiterhin separat zwingend. CI-Bestätigung ausstehend.
+
+
+### R08.74ns – unveränderliche Graph-Transaktionskennung
+
+- Code-Audit der Schreibtätigkeit deckte eine konkrete PHP-Array-Union-Falle auf: Ein zusätzliches `transactionId` im Payload konnte die vom lokalen Aufrufer explizit vergebene geprüfte Transaktionskennung überschreiben. Die geprüfte lokale Kennung ist nun immer maßgeblich; PATCH entfernt zusätzlich eine versehentlich enthaltene Transaktionskennung, wie bereits bei den unveränderlichen Meeting-Eigenschaften. Der native Proxy-POST prüft die absichtlich abweichende Payload-Kennung gegen die exakte erwartete Mock-Transaktion. Der Buchungstest prüft, dass PATCH weder Meeting-Provider, Online-Flag noch die originale Transaktionskennung verändert. Keine Produktivschreibvorgänge.

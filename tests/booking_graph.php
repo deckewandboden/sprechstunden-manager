@@ -31,6 +31,7 @@ ck(str_contains($m->text,'https://teams.microsoft.com/')&&$m->calendar===null,'m
 $s->run('UPDATE consultation_slots SET starts_at=DATE_ADD(starts_at,INTERVAL 1 HOUR),ends_at=DATE_ADD(ends_at,INTERVAL 1 HOUR) WHERE id=?',[$sid]);
 ck(BookingGraphSync::link($s,$bid)==='','outdated link withheld until update');
 ck($sync->run()['synced']===1&&$calls[2][0]==='PATCH','same event updated');
+ck(!array_key_exists('transactionId',json_decode($calls[2][3],true))&&!array_key_exists('isOnlineMeeting',json_decode($calls[2][3],true))&&!array_key_exists('onlineMeetingProvider',json_decode($calls[2][3],true)),'PATCH preserves provider, meeting and original idempotency key');
 $s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$sid]);
 ck($sync->run()['deleted']===1&&$calls[3][0]==='DELETE','cancel only owned event');
 ck($sync->run()['deleted']===0,'repeat cancellation does nothing');

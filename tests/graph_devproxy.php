@@ -65,8 +65,8 @@ $txn='00000000-0000-4000-8000-000000000011';$txn2='00000000-0000-4000-8000-00000
 $join='https://teams.microsoft.com/l/meetup-join/ci-write-only';
 fail(fn()=>$w->create(14,$payload,$txn),'Kein freigegebenes Postfach');
 fail(fn()=>$w->create(11,W::bookingPayload('CI denied booking',$start,$end,'wrong@example.invalid'),$txn2),'Einladung nicht freigegeben');
-$created=$w->create(11,$payload,$txn);
-ck($created===['id'=>'ci-write-event','join'=>$join],'native Outlook POST returns Teams link and durable event ID');
+$created=$w->create(11,$payload+['transactionId'=>$txn3],$txn);
+ck($created===['id'=>'ci-write-event','join'=>$join],'native Outlook POST returns Teams link and durable event ID; supplied payload cannot override transaction');
 ck($w->inspectOwned(11,'ci-write-event',$txn,true)===$created,'native ownership GET verifies original transaction ID');
 fail(fn()=>$w->inspectOwned(11,'ci-write-event',$txn2,true),'Eigentum');
 ck($w->inspectOwned(11,'ci-missing',$txn,true)===null,'native known missing event is handled safely');

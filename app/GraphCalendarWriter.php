@@ -93,11 +93,12 @@ final class GraphCalendarWriter {
     public function create(int $advisor,array $payload,string $transaction):array {
         if(!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$transaction))throw new \InvalidArgumentException('Ungültige Transaktions-ID.');
         $this->authorizeAttendee($advisor,$payload);
-        $r=$this->request($advisor,'POST',null,$payload+['transactionId'=>$transaction]);return self::result($r,(bool)$payload['isOnlineMeeting']);
+        $payload['transactionId']=$transaction; // The locally owned idempotency key is authoritative.
+        $r=$this->request($advisor,'POST',null,$payload);return self::result($r,(bool)$payload['isOnlineMeeting']);
     }
     public function update(int $advisor,string $event,array $payload):array {
         $this->authorizeAttendee($advisor,$payload);
-        $online=(bool)$payload['isOnlineMeeting'];unset($payload['isOnlineMeeting'],$payload['onlineMeetingProvider']); // preserve Microsoft's meeting blob and provider
+        $online=(bool)$payload['isOnlineMeeting'];unset($payload['isOnlineMeeting'],$payload['onlineMeetingProvider'],$payload['transactionId']); // preserve Microsoft's meeting blob, provider and original idempotency key
         return self::result($this->request($advisor,'PATCH',$event,$payload),$online);
     }
     public function delete(int $advisor,string $event):void{$this->request($advisor,'DELETE',$event);}
