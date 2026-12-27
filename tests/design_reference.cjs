@@ -482,7 +482,19 @@ function pixelDifference(reference,actual){
      const positions=[await visibility(original),await visibility(production)];
      console.log('PALETTE VIEWPORT '+JSON.stringify({width:w,reference:positions[0],actual:positions[1]}));
      if(positions[1].occluded.length)structuralGeometry.failures.push({route:paletteTitle,width:w,problems:[{occluded:positions[1].occluded}]});
+     // Both engines can render equal bounding boxes with different ink.
+     // Preserve the raw comparison and identify exact style / RGBA deltas.
+     await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
+     const inspectPaint=el=>[el,...el.querySelectorAll('*')].map(n=>{const cs=getComputedStyle(n);return {tag:n.tagName,style:Object.fromEntries([...cs].map(k=>[k,cs.getPropertyValue(k)])),className:n.className?.toString(),active:n.getAttribute('aria-pressed')};});
+     const paintSource=await original.evaluate(inspectPaint),paintTarget=await production.evaluate(inspectPaint);
+     const paintDeltas=new Map();
+     for(let i=0;i<paintSource.length;i++)for(const [key,value] of Object.entries(paintSource[i].style)){
+       const other=paintTarget[i]?.style[key];if(value!==other){const k=JSON.stringify([paintSource[i].tag,key,value,other??null]);paintDeltas.set(k,(paintDeltas.get(k)||0)+1);}
+     }
+     console.log('PALETTE PAINT DELTAS '+JSON.stringify({width:w,deltas:[...paintDeltas].sort((a,b)=>b[1]-a[1]).slice(0,60).map(([k,count])=>({values:JSON.parse(k),count}))}));
      await compareComponent(paletteTitle,w,original,production);
+     const [imgA,imgB]=await Promise.all([fs.readFile(out+'/'+paletteTitle+'-reference.png'),fs.readFile(out+'/'+paletteTitle+'-actual.png')]).then(a=>a.map(b=>PNG.sync.read(b)));
+     if(imgA.width===imgB.width&&imgA.height===imgB.height){const histogram=new Map();for(let i=0;i<imgA.data.length;i+=4){const a=imgA.data.readUInt32BE(i),b=imgB.data.readUInt32BE(i);if(a!==b){const k=a.toString(16)+'→'+b.toString(16);histogram.set(k,(histogram.get(k)||0)+1);}}console.log('PALETTE PIXEL DELTAS '+JSON.stringify({width:w,colors:[...histogram].sort((a,b)=>b[1]-a[1]).slice(0,16)}));}
    }catch(e){componentResults.push({route:paletteTitle,width:w,status:'NOT_COMPARABLE',error:e.message});}
    for(const c of dialogCases.filter(c=>c.id.startsWith('delete-'))){
      const title='same-data-confirm-'+c.id+'-'+w;
