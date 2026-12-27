@@ -1829,7 +1829,6 @@ html[data-portal-palette] .app-shell .workspace .landing-link-bar>.inline-action
 }
 @media(max-width:720px){
  html[data-portal-palette] .app-shell .workspace .landing-link-bar>.landing-url-group{grid-template-columns:minmax(0,1fr)}
- html[data-portal-palette] .app-shell .workspace .landing-link-bar>.inline-actions{justify-content:flex-start}
  html[data-portal-palette] .app-shell .workspace .landing-link-bar>.inline-actions>:is(a.button,form){max-width:100%}
  html[data-portal-palette] .app-shell .workspace .landing-link-bar>.inline-actions>form>.actions{max-width:100%}
 }

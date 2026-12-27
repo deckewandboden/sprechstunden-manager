@@ -100,6 +100,26 @@ function visualReview(label,reference,actual){
          const [referenceLayout,actualLayout]=await Promise.all([recordLayout(ref,0),recordLayout(actual,1)]);
          recordLayouts.push({route:r,width:w,referenceLayout,actualLayout});
        }
+       if(r==='landingpages/1'){
+         // Inspect equivalent controls in the unchanged publication component.
+         // The live page legitimately exposes additional publication operations.
+         const publication=(page,source)=>page.evaluate(source=>{
+           const root=document.querySelector(source?'.r53-public-row':'.landing-link-bar'),group=root.querySelector(source?'.r53-url-group':'.landing-url-group'),actions=root.querySelector(source?'.r53-link-actions':'.inline-actions'),origin=root.getBoundingClientRect();
+           const measure=e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return {x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,font:c.fontSize,weight:c.fontWeight,line:c.lineHeight,color:c.color,background:c.backgroundColor,border:c.border,borderRadius:c.borderRadius,padding:c.padding};};
+           const input=group.querySelector('input'),copy=group.querySelector('button'),status=actions.querySelector(source?'.status-badge':'.badge'),label=root.querySelector('label');
+           return {root:measure(root),group:measure(group),copy:measure(copy),input:measure(input),label:measure(label),status:status?{text:status.textContent.trim(),...measure(status)}:null,gap:getComputedStyle(group).gap,columns:getComputedStyle(group).gridTemplateColumns.split(/\s+/).length,actionGap:getComputedStyle(actions).gap,actionAlign:getComputedStyle(actions).justifyContent};
+         },source);
+         const [source,target]=await Promise.all([publication(ref,true),publication(actual,false)]),problems=[];
+         for(const k of ['gap','columns','actionGap','actionAlign'])if(source[k]!==target[k])problems.push({part:'publication component',property:k,source:source[k],target:target[k]});
+         for(const part of ['copy','input','label']){
+           for(const k of ['font','weight','color','background','borderRadius','padding'])if(source[part][k]!==target[part][k])problems.push({part,property:k,source:source[part][k],target:target[part][k]});
+           if(Math.abs(source[part].h-target[part].h)>1)problems.push({part,property:'height',source:source[part].h,target:target[part].h});
+         }
+         if(!target.status||!['Entwurf','Veröffentlicht','Änderungen offen'].includes(target.status.text))problems.push({part:'publication status',reason:'missing or invalid',target:target.status});
+         structuralGeometry.cases.push({route:r,width:w,component:'publication-panel',reference:source,production:target,problems});
+         if(problems.length)structuralGeometry.failures.push({route:r,width:w,component:'publication-panel',problems});
+         console.log('LANDING PUBLICATION PANEL '+JSON.stringify({width:w,source,target,problems}));
+       }
        if(r==='calendar'){
          // Record independently measured calendar styling; data/line lengths
          // differ, so whole-card heights cannot serve as typography assertions.
