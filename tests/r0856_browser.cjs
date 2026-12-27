@@ -1967,6 +1967,27 @@ await check('Own sessions exposes the approved planning shortcut to administrato
  assert.match(page.url(),/page=sessions&edit=new/);
  assert.equal(await page.locator('#session-plan-dialog select[name=open_host]').count(),1);
 });
+await check('Complete mobile date and time cells, local table scroll and no document overflow',async()=>{
+ const ctx=await browser.newContext({viewport:{width:390,height:844},storageState:await page.context().storageState()}),tab=await ctx.newPage();
+ tab.on('pageerror',err=>errors.push(err.message));
+ try{
+  for(const route of ['sessions','bookings','reports&year=all&report_tab=sessions','audit']){
+   await tab.goto(base+'?page='+route);
+   for(const width of [768,390,320]){
+    await tab.setViewportSize({width,height:844});
+    const result=await tab.evaluate(()=>{
+     const cells=[...document.querySelectorAll('main .dn-data-table td.dn-chronology-cell')].filter(e=>e.getClientRects().length);
+     const bad=cells.map(e=>{const r=document.createRange();r.selectNodeContents(e);const rects=[...r.getClientRects()].filter(x=>x.width>0&&x.height>0),rows=new Set(rects.map(x=>Math.round(x.top)));const b=e.getBoundingClientRect();return {text:e.textContent.trim(),rows:rows.size,whiteSpace:getComputedStyle(e).whiteSpace,clipped:rects.some(x=>x.left<b.left-1||x.right>b.right+1)};}).filter(x=>x.rows!==1||x.whiteSpace!=='nowrap'||x.clipped);
+     return {count:cells.length,bad,documentOverflow:document.documentElement.scrollWidth>innerWidth+1};
+    });
+    console.log('TABLE DATE READABILITY '+JSON.stringify({route,width,...result}));
+    if(route==='sessions'||route.startsWith('reports'))assert(result.count>0,route+' lacks real temporal cells');
+    assert(!result.documentOverflow&&!result.bad.length,route+' '+width+' '+JSON.stringify(result));
+   }
+  }
+  await tab.screenshot({path:'/tmp/sm-r0856-browser/date-readability-mobile.png',fullPage:true});
+ }finally{await ctx.close();}
+});
 await check('Management table pagination, filtering, sorting and responsive controls with real persisted records',async()=>{
  const ctx=await browser.newContext({viewport:{width:1366,height:900},storageState:await page.context().storageState()}),testPage=await ctx.newPage(),prefix='CI Pagination ';
  testPage.on('pageerror',err=>errors.push(err.message));

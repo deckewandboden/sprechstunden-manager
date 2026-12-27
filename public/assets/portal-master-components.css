@@ -2203,3 +2203,10 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
 @media(min-width:1100px){
  html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.primary-action[href="?page=sessions&edit=new"]{min-width:170px!important;}
 }
+
+/* R08.74nv: readable complete dates/times in narrow management tables.
+   The original reference can split the year over two lines at 390px.
+   Keep the table's local horizontal scroll; never break a date token. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-chronology-cell{
+ white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;
+}

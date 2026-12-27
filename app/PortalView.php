@@ -113,6 +113,13 @@ final class PortalView {
         $h.='</tr></thead><tbody>';
         foreach($rows as $row){$h.='<tr>';foreach($row as $i=>$v){$class=$classes[$i]??'data-cell';$content=$v;
             $action=str_starts_with($class,'action-cell');
+            // A complete date/time is a single legible unit on every viewport.
+            // Text such as "Bei Kalender-Synchronisation" remains wrappable.
+            $timeHeaders=['Datum','Zeitpunkt','Gesperrtes Datum','Konkreter Termin','Beginn','Ende','Uhrzeit','Von','Bis','Zeit (UTC)','Erster Beitritt','Letztes Verlassen','Beginn (lokal)','Ende (lokal)','Nächster Termin','Erstellt','Geändert','Letzte Prüfung'];
+            if(!$action&&in_array($headers[$i]??'',$timeHeaders,true)){
+                $plain=trim(html_entity_decode(strip_tags((string)$v),ENT_QUOTES|ENT_HTML5,'UTF-8'));
+                if(preg_match('~^(?:(?:\\d{2}\\.\\d{2}\\.\\d{4}|\\d{4}-\\d{2}-\\d{2})(?:[ T,]+\\d{2}:\\d{2}(?::\\d{2})?)?|\\d{2}:\\d{2}(?::\\d{2})?(?:\\s*[–—-]\\s*\\d{2}:\\d{2}(?::\\d{2})?)?)(?:\\s*(?:Uhr|UTC|CET|CEST))?$~uD',$plain))$class.=' dn-chronology-cell';
+            }
             if($action)$content='<div class="dn-row-action-wrap cell-content">'.self::rowActions($v).'</div>';
             $h.='<td class="'.$class.($action?' dn-last':'').'" data-label="'.self::e($headers[$i]??'').'">'.$content.'</td>';
         }$h.='</tr>';}
