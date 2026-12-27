@@ -476,6 +476,11 @@ function visualReview(label,reference,actual){
                if(['padding','gap','radius'].some(k=>a[k]!==b[k])||['x','w'].some(k=>Math.abs(a[k]-b[k])>1))issues.push({key,i,source:a,target:b});
              }
            }
+           for(const a of source.headings){
+             const b=target.headings.find(n=>n.label===a.label);
+             if(!b||['font','weight','margin','color'].some(k=>a[k]!==b[k])||Math.abs(a.h-b.h)>1)
+               issues.push({reason:'Original booking detail section heading',source:a,target:b});
+           }
            if(!target.footer?.buttons.some(b=>b.label==='Schließen'))issues.push({reason:'No close action'});
            else{
              for(const b of target.footer.buttons)if(b.x<target.footer.x-1||b.x+b.w>target.footer.x+target.footer.w+1||b.h<32)issues.push({reason:'Footer action outside visible rail',button:b,footer:target.footer});
