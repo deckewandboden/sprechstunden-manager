@@ -645,6 +645,20 @@ function pixelDifference(reference,actual){
          return {theme:html.dataset[reference?'themeMode':'theme'],palette:html.dataset[reference?'colorMode':'personalColors'],density:html.dataset.density,panel:measure(e),groups:[...e.querySelectorAll(reference?'.settings-choice-grid':'.personal-choice-grid')].map(g=>({frame:measure(g),cards:[...g.querySelectorAll('label:has(input[type=radio])')].map(n=>({selected:n.querySelector('input').checked,frame:measure(n),label:measure(n.querySelector('span:last-child')),radio:measure(n.querySelector('input')),preview:measure(n.querySelector('.dn-theme-mini,.dn-option-symbol'))}))})),save:measure(e.querySelector('button[type=submit],button.btn-primary,.personal-save button')||e.querySelector('button'))};
        };
        const sourceDetail=await original.evaluate(appearanceDetails,true),targetDetail=await production.evaluate(appearanceDetails,false);
+       if(state[0]==='dark-monochrome-compact'){
+         const problems=[];
+         for(const key of ['background','color','border'])if(sourceDetail.panel[key]!==targetDetail.panel[key])problems.push({part:'panel',key,source:sourceDetail.panel[key],target:targetDetail.panel[key]});
+         for(let g=0;g<sourceDetail.groups.length;g++){
+           const a=sourceDetail.groups[g],b=targetDetail.groups[g];
+           for(let c=0;c<a.cards.length;c++){
+             for(const key of ['background','color','border'])if(a.cards[c].frame[key]!==b.cards[c].frame[key])problems.push({part:'card',g,c,key,source:a.cards[c].frame[key],target:b.cards[c].frame[key]});
+             for(const key of ['x','y','w','h'])if(Math.abs(a.cards[c].frame[key]-b.cards[c].frame[key])>1)problems.push({part:'card',g,c,key,source:a.cards[c].frame[key],target:b.cards[c].frame[key]});
+           }
+         }
+         if(Math.abs(sourceDetail.panel.h-targetDetail.panel.h)>1||Math.abs(sourceDetail.save.h-targetDetail.save.h)>1)problems.push({part:'frame',source:sourceDetail.panel.h,target:targetDetail.panel.h,sourceSave:sourceDetail.save.h,targetSave:targetDetail.save.h});
+         structuralGeometry.cases.push({route:name+'-monochrome-contract',width:w,problems});
+         if(problems.length)structuralGeometry.failures.push({route:name+'-monochrome-contract',width:w,problems});
+       }
        console.log('PERSONAL STATE DETAILS '+JSON.stringify({route:name,source:sourceDetail,target:targetDetail}));
        // Preserve the full raw raster result: matching tokens or dimensions are
        // supporting evidence, not a visual acceptance substitute.

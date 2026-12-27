@@ -1321,3 +1321,14 @@ html[data-portal-palette]:is([data-personal-colors="monochrome"],[data-personal-
 }
 html[data-portal-palette]:is([data-personal-colors="monochrome"],[data-personal-colors="contrast"]) .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked) .personal-choice-title{color:var(--ref-primary-text)}
 html[data-portal-palette][data-personal-colors="contrast"] .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked){box-shadow:0 0 0 1px var(--ref-line)}
+
+/* R08.61 personal monochrome: elevated cards and selected strong border
+   are distinct from the base surface. Keep whole-portal tokens centralized. */
+html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .panel.personal-settings-card{box-shadow:none}
+html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-form label.personal-choice{background:var(--tp-surface-raised,var(--ref-surface))}
+html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked){background:var(--ref-primary);border-color:var(--tp-border-strong,var(--ref-line))}
+html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-form .personal-motion{background:var(--ref-surface)}
+html[data-portal-palette][data-density="compact"] .app-shell .workspace .panel.personal-settings-card{padding-block:12px}
+@media(min-width:851px){
+ html[data-portal-palette][data-density="compact"] .app-shell .workspace .personal-settings-form .personal-save>button{min-height:36px}
+}
