@@ -457,3 +457,6 @@ Die zusätzliche integrierte Browserprüfung öffnet einen echten gespeicherten 
 
 ### R08.74is – Vermeidung abgeschnittener mehrzeiliger Schaltflächentexte
 Mobile Footer-Aktionen behalten das gemessene 36px-Mindestmaß und den Originalstil. Die feste Höhe wird durch automatische Höhe ersetzt, damit lange E-Mail-Vorschau-Texte bei 320px und bei längeren Beschriftungen umgebrochen werden können, ohne vertikal abgeschnitten zu werden. Die strikte Referenzprüfung der einzeiligen gemeinsamen Schließen-Aktion bleibt bei 36px; der neue Funktionstest prüft auch die vertikale Textbegrenzung. Diese Änderung bewahrt nutzbare Bedienelemente bei schmalem Fenster, ohne Texte zu entfernen.
+
+### R08.74it – systemweiter Prüfschritt für abgeschnittene Texte
+Die bereits vorhandene integrierte Layoutprüfung aller tatsächlichen Seiten/-dialoge in sechs Fenstergrößen und allen geprüften Darstellungsmodi prüft nun jede sichtbare Schaltfläche und jedes Statuskennzeichen zusätzlich auf vertikal abgeschnittene Beschriftungen (bisher nur horizontaler Scroll-/Client-Vergleich). Die bestehende 3px-Messtoleranz ist unverändert. Bei einer Abweichung wird die konkrete Beschriftung samt gemessener Höhe ausgegeben; der Fehler blockiert den Prüflauf. Kein produktiver Stil wird ohne konkreten Messbefund verändert.

@@ -157,7 +157,7 @@ for(const colors of ['organization','monochrome','contrast']){
        const rect=r(button),label=button.textContent.trim(),style=getComputedStyle(button);
        if(/^(Löschen|Entfernen|Bild entfernen|Schrift entfernen|Farbprofil löschen|Verbindung löschen)$/i.test(label)&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&!button.hasAttribute('data-confirm')&&!button.closest('[data-confirm]'))out.push('destructive action lacks confirmation: '+label);
        if(label.length>1&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&style.backgroundImage==='none'&&Number(style.opacity)===1){const surface=solidBackground(button);if(surface){const fg=luminance(blend(rgba(style.color),surface)),bg=luminance(surface);const ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);if(ratio<4.5)out.push('action text contrast: '+label+' '+ratio.toFixed(2)+' '+style.color+' / '+style.backgroundColor+' (effective '+surface.slice(0,3).map(x=>Math.round(x)).join(',')+')');}}
-       if(rect.width>0&&rect.height>0&&button.scrollWidth>button.clientWidth+t&&button.textContent.trim())out.push('visible action label clipped: '+button.textContent.trim());
+       if(rect.width>0&&rect.height>0&&button.textContent.trim()){if(button.scrollWidth>button.clientWidth+t)out.push('visible action label horizontally clipped: '+button.textContent.trim());if(button.scrollHeight>button.clientHeight+t)out.push('visible action label vertically clipped: '+button.textContent.trim()+' ('+button.scrollHeight+'/'+button.clientHeight+'px)');}
      }
      // Status text is information, not decoration. Check its contrast under
      // the effective palette, monochrome and high-contrast settings, and
@@ -169,7 +169,7 @@ for(const colors of ['organization','monochrome','contrast']){
          const fg=luminance(blend(rgba(style.color),surface)),bg=luminance(surface),ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);
          if(ratio<4.5)out.push('status text contrast: '+label+' '+ratio.toFixed(2)+' '+style.color+' / '+style.backgroundColor);
        }
-       if(label&&badge.clientWidth>0&&badge.scrollWidth>badge.clientWidth+t)out.push('status label clipped: '+label);
+       if(label&&badge.clientWidth>0){if(badge.scrollWidth>badge.clientWidth+t)out.push('status label horizontally clipped: '+label);if(badge.clientHeight>0&&badge.scrollHeight>badge.clientHeight+t)out.push('status label vertically clipped: '+label);}
      }
      // Header actions must sit with the associated page title, without
      // the fixed-height blank mobile area present in the older demo.
