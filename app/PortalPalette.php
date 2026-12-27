@@ -50,6 +50,13 @@ final class PortalPalette {
                 if($mode==='dark'){
                     $p['worktime_surface']=$kind==='contrast'?$p['surface_card']:($kind==='company'&&strtolower($p['surface_raised'])==='#16253a'?'#15253b':$p['surface_raised']);
                     $p['worktime_ink']=ThemeDesign::ink($p['worktime_surface'],$p['text']);
+                    // R08.61 night worktime outline: distinguish the outer
+                    // card perimeter from the stronger input outline. Apply
+                    // only to the original company palette, not custom themes.
+                    if($kind==='company'&&strtolower($p['surface_raised'])==='#16253a'&&strtolower($p['border'])==='#2c4058'){
+                        $p['worktime_border']='#344962';
+                        $p['worktime_field_border']='#68778b';
+                    }
                 }
                 // The original netstyle light upload surface is #f8fbff.
                 // Derive the same subtle surface for custom company profiles,

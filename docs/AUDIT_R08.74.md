@@ -751,3 +751,8 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74nm – Primärakzent im dunklen Hochkontrastmodus
 
 - Direkte Prüfung der unveränderten R08.61 zeigt `--portal-brand-primary: #FFD400` im expliziten und systemgesteuerten dunklen Hochkontrastmodus. Das PHP-Farbprofil hatte stattdessen `#66B3FF` und zeichnete dadurch aktivierte native Kontrollkästchen blau. Der Primärtoken ist jetzt Gelb; die separate Linkfarbe bleibt unverändert. Der browserbasierte Arbeitszeitenvergleich prüft zusätzlich den tatsächlich berechneten Checkbox-Akzent beider Dokumente in allen dunklen Hochkontrastzuständen. Die bewusst kontraststärkeren Feldrahmen bleiben erhalten. CI-Bestätigung ausstehend.
+
+
+### R08.74nn – Arbeitszeiten im dunklen Corporate-Farbprofil
+
+- Tatsächliche Ausschnitte der Originalzeile und des PHP-Editors (Chromium, 1920px): Originalrahmen außen #344962, bei Uhrzeit-/Zahlfeldern #68778b; PHP hatte für beide #2c4058. Die getrennten Palettentokens übernehmen die gemessenen Originalfarben ausschließlich beim passenden Netstyle-Nachtprofil. Andere Corporate-Profile und Barrierefreiheitsfarben werden nicht überschrieben; die dunkle Eingabekontur ist dadurch klarer erkennbar. Neue echte Browserprüfung vergleicht Rahmenfarben inklusive Alpha-Komposition für Zeile und Uhrzeiteingabe im expliziten Nachtprofil. Keine Veränderung der Originaldatei. CI-Bestätigung ausstehend.

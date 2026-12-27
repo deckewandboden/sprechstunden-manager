@@ -1707,6 +1707,12 @@ function reviewPublicTiles(label,reference,actual){
                  const [fieldA,fieldB]=await Promise.all([original.locator('input[type=time]').first().evaluate(rgba),production.locator('input[type=time]').first().evaluate(rgba)]);
                  const route='worktime-surface-'+w+'-'+mode+'-'+targetColor+'-'+system;
                  const result={route,width:w,reference:a,actual:b,referenceField:fieldA,actualField:fieldB};
+                 if(targetColor==='organization'&&mode==='dark'){
+                   const outline=e=>{const s=getComputedStyle(e),canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d');ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);ctx.fillStyle=s.borderTopColor;ctx.fillRect(0,0,1,1);return {border:s.borderTopColor,rgba:[...ctx.getImageData(0,0,1,1).data]};};
+                   const [referenceRowBorder,actualRowBorder,referenceInputBorder,actualInputBorder]=await Promise.all([original.evaluate(outline),production.evaluate(outline),original.locator('input[type=time]').first().evaluate(outline),production.locator('input[type=time]').first().evaluate(outline)]);
+                   result.referenceRowBorder=referenceRowBorder;result.actualRowBorder=actualRowBorder;result.referenceInputBorder=referenceInputBorder;result.actualInputBorder=actualInputBorder;
+                   if(JSON.stringify(referenceRowBorder.rgba)!==JSON.stringify(actualRowBorder.rgba)||JSON.stringify(referenceInputBorder.rgba)!==JSON.stringify(actualInputBorder.rgba))structuralGeometry.failures.push({route,width:w,component:'worktime-night-borders',referenceRowBorder,actualRowBorder,referenceInputBorder,actualInputBorder});
+                 }
                  if(targetColor==='contrast'&&(mode==='dark'||(mode==='system'&&system==='dark'))){
                    const checkboxAccent=e=>getComputedStyle(e).accentColor;
                    const [referenceAccent,actualAccent]=await Promise.all([original.locator('input[type=checkbox]').first().evaluate(checkboxAccent),production.locator('input[type=checkbox]').first().evaluate(checkboxAccent)]);

@@ -2187,3 +2187,12 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-toolbar-field
 @media(max-width:650px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-advanced-toolbar>button.table-apply{font-size:16px!important;}
 }
+
+/* R08.74nn: worktime night outline and control boundary from R08.61.
+   The user's other palettes retain the real selected border token. */
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row{
+ border-color:var(--tp-worktime-border,var(--ref-line));
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){
+ border-color:var(--tp-worktime-field-border,var(--ref-line));
+}
