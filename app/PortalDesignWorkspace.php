@@ -32,7 +32,7 @@ final class PortalDesignWorkspace {
         if(!$edit&&$selected===''){
             $rows=[[self::swatchLabel('Unternehmensdesign',$this->values()),V::badge('Aktiv'),'<a class="button" href="?page=portal_design&amp;edit=active">Bearbeiten</a>']];
             foreach($profiles as $name=>$values){$rows[]=[self::swatchLabel((string)$name,$values),V::badge('Gespeichert'),V::form('portal_design_save','','Löschen',['operation'=>'delete','selected_profile'=>$name],true,'Farbprofil „'.$name.'“ löschen? Das bereits aktive Unternehmensdesign bleibt unverändert.').V::form('portal_design_save','','Übernehmen',['operation'=>'activate','selected_profile'=>$name]).'<a class="button" href="?page=portal_design&amp;edit=profile&amp;profile='.rawurlencode((string)$name).'">Bearbeiten</a>'];}
-            return V::panel('Unternehmensdesign und Farbprofile','<p>Farbprofile sind gespeicherte Vorlagen. Übernehmen kopiert das gewählte Profil in das aktive Unternehmensdesign. Löschen entfernt ausschließlich die Vorlage.</p>'.V::table(['Farbprofil','Status','Aktionen'],$rows));
+            return V::panel('Unternehmensdesign und Farbprofile',V::table(['Farbprofil','Status','Aktionen'],$rows),'','Farbprofile sind gespeicherte Vorlagen. Übernehmen kopiert das gewählte Profil in das aktive Unternehmensdesign. Löschen entfernt ausschließlich die Vorlage.');
         }
         $h='';
         $h.='<form method="post" class="portal-profile-form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="portal_design_save">';
