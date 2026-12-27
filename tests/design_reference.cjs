@@ -810,6 +810,13 @@ function pixelDifference(reference,actual){
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  for(const d of dialogs.filter(d=>d.status==='DIFFERENT'))console.log('DIALOG GEOMETRY '+JSON.stringify({route:d.route,width:d.width,differences:d.differences}));
+ // Compact field-level evidence suitable for the GitHub log as well as the
+ // complete raw comparison.json. Relative coordinates make the common fields
+ // comparable even when required additional controls change dialog height.
+ for(const d of dialogs.filter(d=>/^(absence-|plan-|booking-new|booking-edit)/.test(d.route)&&d.referenceLayout?.fields&&d.actualLayout?.fields)){
+   const compact=layout=>({fields:layout.fields.map(e=>[e.label,e.name,e.control.x,e.control.y,e.control.w,e.control.h,e.control.font,e.control.radius]),buttons:layout.buttons.map(e=>[e.label,e.x,e.y,e.w,e.h])});
+   console.log('DIALOG FIELD LAYOUT '+JSON.stringify({route:d.route,width:d.width,reference:compact(d.referenceLayout),actual:compact(d.actualLayout)}));
+ }
  for(const c of componentResults.filter(c=>/^worktime-|^personal-appearance-|^same-data-palette-/.test(c.route)))console.log('COMPONENT GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,source:c.source,target:c.target}));
  for(const c of componentResults.filter(c=>/^same-data-table-/.test(c.route))){
    const differences=c.differences?.filter(d=>['x','y','w','h','fontSize','fontWeight','padding','margin','gap','gridTemplateColumns','color','backgroundColor'].includes(d.attribute))??[];

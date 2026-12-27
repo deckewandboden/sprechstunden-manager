@@ -113,7 +113,7 @@ final class SessionWorkspace {
                 $detail.=V::panel('Teilnehmer dieser Sprechstunde',V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees),'<a class="button" href="?export=report_attendance&amp;occurrence='.$oid.'&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">CSV exportieren</a>');
             }
             if(GroupRegistration::capacity($cfg)>0)$detail.=(new GroupRegistration($s))->adminTable($oid);
-            return $this->planningDialog('Sprechstunde bearbeiten',$detail.'<div class="actions"><a class="button cancel" href="?page=sessions">Zurück zur Übersicht</a></div>');
+            return $this->planningDialog('Sprechstunde bearbeiten',$detail.($editable?'':'<div class="actions"><a class="button cancel" href="?page=sessions">Zurück zur Übersicht</a></div>'));
         }
         $past=$r&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]);$individual=$r&&(!empty($cfg['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND individually_edited=1 LIMIT 1',[$id]));
         if(!$types||!$pages)return $this->planningDialog('Sprechstunde planen',V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>'));

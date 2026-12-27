@@ -309,3 +309,6 @@ CI 52014876268: alle sieben technischen Jobs bestanden; Freigabegate nicht besta
 
 ### R08.74gs – Abwesenheitsdialog der Referenz annähern
 - Gemessen vor Änderung: Referenz 475px, Anwendung 637px bei 1920px; die Zusatzangaben machten selbst einen ganztägigen Termin unnötig hoch. Die fünf Referenzfelder stehen direkt im ursprünglichen Raster; Uhrzeiten und optionale Bezeichnung befinden sich in einer aufklappbaren Erweiterung im freien Rasterfeld. Bestehende individuelle Inhalte, zeitgebundene Abwesenheiten und entsprechende Fehlerentwürfe öffnen die Erweiterung automatisch, die Eingaben verbleiben im selben Formular. Browser prüft Öffnen, Fehlererhalt, Bearbeitung, zeitliche Umstellung und Löschung. Pixelvergleich noch offen.
+
+### R08.74gt – keine doppelte Rücknavigation im Termin-Editor
+- Bei einem bearbeitbaren Einzeltermin bleibt die Abbrechen-Schaltfläche der Referenz im Formular; der doppelte Rücksprung unterhalb der separaten Serienaktionen entfällt. Historische, nicht bearbeitbare Termine behalten den einzigen Rücksprung. Prüfung des Rückwegs nach tatsächlichem Speichern. Feldkoordinaten und Aktionsmaße der Planungs-, Buchungs- und Abwesenheitsdialoge werden zusätzlich kompakt im CI-Log ausgegeben; die originalen Screenshots und vollständigen Messungen bleiben unverändert.
