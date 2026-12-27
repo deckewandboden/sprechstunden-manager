@@ -161,9 +161,11 @@ final class PortalImages {
     }
     public static function form(PortalStore $s,string $kind,int $owner,string $label,string $return=''):string {
         self::permitted($s,$kind,$owner);
-        $exists=self::exists($s,$kind,$owner);$accountPhoto=$kind==='internal_avatar'&&$return==='account';$h='<div class="image-control dn-upload-card'.($accountPhoto?' account-profile-photo':'').'" data-image-kind="'.PortalView::e($kind).'" data-image-upload-limit="'.self::uploadLimit().'"><h3>'.PortalView::e($label).'</h3>';
-        $detail=match($kind){'internal_avatar'=>'Nur im Portal und in der Benutzerverwaltung.','public_avatar'=>'Für die Landingpage. Freigestelltes PNG oder WebP empfohlen.','organization_logo_dark'=>'Logo für die dunkle Darstellung. Ohne eigenes Bild wird das Standardlogo verwendet.',default=>'Original-Logo der Organisation.'};
-        $h.='<p class="muted">'.PortalView::e($detail).'</p><div class="image-preview-stage dn-editor-image'.(in_array($kind,['organization_logo','organization_logo_dark'],true)?' logo-stage':'').'">';
+        $exists=self::exists($s,$kind,$owner);$accountPhoto=$kind==='internal_avatar'&&$return==='account';$isLogo=in_array($kind,['organization_logo','organization_logo_dark'],true);
+        $h='<div class="image-control dn-upload-card'.($accountPhoto?' account-profile-photo':'').'" data-image-kind="'.PortalView::e($kind).'" data-image-upload-limit="'.self::uploadLimit().'">';
+        $detail=match($kind){'internal_avatar'=>'Nur im Portal und in der Benutzerverwaltung.','public_avatar'=>'Für die Landingpage. Freigestelltes PNG oder WebP empfohlen.','organization_logo_dark'=>'Optional – ohne eigenes Logo wird das Standardlogo genutzt',default=>'Logo für die Standardoberfläche'};
+        $h.=$isLogo?'<div class="logo-variant-head"><strong>'.PortalView::e($label).'</strong><small>'.PortalView::e($detail).'</small></div>':'<h3>'.PortalView::e($label).'</h3><p class="muted">'.PortalView::e($detail).'</p>';
+        $h.='<div class="image-preview-stage dn-editor-image'.($isLogo?' logo-stage':'').'">';
         $previewKind=$exists?$kind:($kind==='organization_logo_dark'&&self::exists($s,'organization_logo',$owner)?'organization_logo':'');
         $h.=$previewKind!==''?'<img class="preview-image" alt="'.PortalView::e($label).'" src="?image='.PortalView::e($previewKind).'&amp;owner='.$owner.'">':'<span class="muted">Kein Bild hinterlegt</span>';
         $h.='<canvas class="local-image-preview" width="1" height="1" hidden aria-label="Vorschau der ausgewählten Bilddatei"></canvas></div>';

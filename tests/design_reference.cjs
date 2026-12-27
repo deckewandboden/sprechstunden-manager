@@ -699,7 +699,7 @@ function pixelDifference(reference,actual){
            }
            if(part==='density'){
              const bars=target.filter(e=>e.tag==='I');
-             if(bars.length!==6||bars.some(e=>!e.background.startsWith(e.color+' ')))problems.push({reason:'Density preview must use visible current label ink on every bar',bars});
+             if(bars.length!==6||bars.some(e=>e.background!==e.color&&!e.background.startsWith(e.color+' ')))problems.push({reason:'Density preview must use visible current label ink on every bar',bars});
            }
            if(part==='save'&&(source[0].h!==target[0].h||source[0].padding!==target[0].padding))problems.push({reason:'Save footer geometry',source:source[0],target:target[0]});
            if(part==='heading'){
@@ -787,6 +787,9 @@ function pixelDifference(reference,actual){
        if(target.card.overflow||target.buttons.some(e=>e.overflow||e.w<32||e.h<32||e.x<0||e.x+e.w>target.card.w+1))issues.push({reason:'Logo upload controls clipped',target});
        if(!target.buttons.some(e=>e.label==='Bild speichern')||!target.buttons.some(e=>e.label==='Datei auswählen'))issues.push({reason:'Logo upload actions missing',target});
        if(target.images.some(e=>!e.loaded))issues.push({reason:'Logo preview failed to load',target});
+       const a=source.parts.find(e=>e.cls.includes('dn-logo-preview')),b=target.parts.find(e=>e.cls.includes('logo-stage'));
+       if(Math.abs(source.card.w-target.card.w)>1||!a||!b||['x','w'].some(k=>Math.abs(a[k]-b[k])>1)||a.radius!==b.radius)issues.push({reason:'Logo card / preview shared geometry',source:source.card,target:target.card,a,b});
+       if(a&&b&&source.images.length&&target.images.length&&source.images[0].naturalWidth===target.images[0].naturalWidth&&source.images[0].naturalHeight===target.images[0].naturalHeight&&Math.abs(a.h-b.h)>1)issues.push({reason:'Same logo preview height',a,b});
        if(issues.length)structuralGeometry.failures.push({route,width:w,issues});
        structuralGeometry.cases.push({route,width:w,source,target});
        const pixels=pixelDifference(await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'}));

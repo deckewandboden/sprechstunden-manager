@@ -1392,3 +1392,32 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form :is(.dn-
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{padding-top:16px;margin-top:20px;font-size:13px}
 }
+
+/* The same-logo reference fixture measured 790/340px cards (the extra
+   inner grid padding caused 770/314px), a 120/100px preview, 14px inset,
+   and a combined heading with 2px gap. The upload form remains independent
+   for each variant and retains the actual file limits and deletion rules. */
+html[data-portal-palette] .app-shell .workspace #firm-logos{padding-inline:0}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-card{font-size:13px;line-height:normal}
+html[data-portal-palette] .app-shell .workspace #firm-logos .logo-variant-head{display:flex;flex-direction:column;gap:2px;min-width:0}
+html[data-portal-palette] .app-shell .workspace #firm-logos .logo-variant-head>strong{font-size:13px;line-height:15px;font-weight:700}
+html[data-portal-palette] .app-shell .workspace #firm-logos .logo-variant-head>small{font-size:10.833333px;line-height:1.45;color:var(--ref-muted);overflow-wrap:anywhere}
+html[data-portal-palette] .app-shell .workspace #firm-logos .logo-stage{
+ display:grid;place-items:center;min-height:100px;height:auto;padding:14px;border-radius:7px;box-sizing:border-box;overflow:hidden
+}
+html[data-portal-palette] .app-shell .workspace #firm-logos .logo-stage :is(img,canvas){width:auto;height:auto;max-width:100%;max-height:90px;object-fit:contain}
+html[data-portal-palette] .app-shell .workspace #firm-logos [data-image-kind=organization_logo_dark] .logo-stage{background:color-mix(in srgb,var(--ref-nav,#0b1f38) 87.5%,#000)}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-card>.image-upload-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0;margin:12px 0 0}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-zone{padding:18px;gap:5px;border-radius:10px;background:var(--ref-secondary)}
+html[data-portal-palette][data-theme=light][data-personal-colors=organization] .app-shell .workspace #firm-logos .dn-upload-zone{background:#f8fbff}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-zone>strong{font-size:12.5px;line-height:1.3;font-weight:700}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-zone :is(small,.image-upload-status){font-size:10.833333px;line-height:1.45}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button{min-height:36px;padding:7px 14px;line-height:normal}
+html[data-portal-palette] .app-shell .workspace #firm-logos .image-upload-form>.actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin:0;padding:0}
+html[data-portal-palette] .app-shell .workspace #firm-logos .image-upload-form>.actions>button{min-height:36px;min-width:0;width:auto;padding:7px 14px;line-height:normal}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>#firm-logos){padding-inline:12px}
+ html[data-portal-palette] .app-shell .workspace .panel:has(>#firm-logos)>.panel-header{margin-inline:-12px;padding-inline:12px}
+ html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button,
+ html[data-portal-palette] .app-shell .workspace #firm-logos .image-upload-form>.actions>button{min-height:42px;padding:7px 12px}
+}
