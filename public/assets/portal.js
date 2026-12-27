@@ -28,7 +28,14 @@ if(editor&&preview){
   const mode=document.getElementById('theme-preview-mode'),width=document.getElementById('theme-preview-width'),frame=document.getElementById('theme-preview-frame');
   document.getElementById('theme-preview-dialog')?.addEventListener('click',()=>{const dialog=frame.contentDocument?.getElementById('theme-contact-preview');if(dialog){if(dialog.open)dialog.close();else {
   prepareContactPreview(dialog);
-  dialog.showModal();dialog.scrollIntoView({block:'center'});
+  dialog.showModal();
+  // A fixed dialog inside the full-page iframe cannot scroll its outer viewport.
+  // Map its rectangle into the scaled preview and keep the footer reachable.
+  const box=dialog.getBoundingClientRect(),outer=preview.getBoundingClientRect(),inner=frame.getBoundingClientRect();
+  const scale=inner.width/frame.offsetWidth;
+  const center=inner.top-outer.top-preview.clientTop+preview.scrollTop+(box.top+box.height/2)*scale;
+  preview.scrollTop=Math.max(0,center-preview.clientHeight/2);
+  if(outer.top<0||outer.bottom>window.innerHeight)preview.scrollIntoView({block:'center',behavior:'instant'});
 }}});
   for(const [id,edge] of [['theme-preview-header','top'],['theme-preview-footer','bottom']]){
     document.getElementById(id)?.addEventListener('click',()=>preview.scrollTo({top:edge==='top'?0:preview.scrollHeight,behavior:'auto'}));

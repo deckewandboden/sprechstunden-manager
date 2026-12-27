@@ -1070,7 +1070,8 @@ function reviewPublicTiles(label,reference,actual){
        const q=d.getBoundingClientRect();
        const style=getComputedStyle(d);
        const buttons=[...d.querySelectorAll('button,a.button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
-       return {width:q.width,height:q.height,viewport:innerWidth,borderRadius:style.borderRadius,
+       const parts=[...d.querySelectorAll('h2,p,.contact-grid label,.privacy,.dialog-actions')].map(e=>{const b=e.getBoundingClientRect(),cs=getComputedStyle(e);return [e.tagName,e.className,b.top-q.top,b.height,cs.fontSize,cs.lineHeight];});
+       return {parts,width:q.width,height:q.height,viewport:innerWidth,borderRadius:style.borderRadius,
         boundsOk:q.left>=-1&&q.right<=innerWidth+1,
         buttons:buttons.map(b=>({text:b.textContent.trim(),height:b.getBoundingClientRect().height,clipped:b.scrollWidth>b.clientWidth+3}))};
      });
