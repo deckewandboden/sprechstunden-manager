@@ -655,3 +655,5 @@ R08.74mj: Der erste Upgrade-Lauf 52091417528 hat die 25 ausstehenden Migrationen
 
 ### R08.74mk – Bildverwaltung
 Zusätzliche reale Upload-Speicheraktionen (im HTML-Master gibt es nur eine lokale Bildauswahl) hatten unterschiedliche Anordnungen. Einheitlicher Abschluss der Upload-Masken: Abbrechen links, Bild speichern rechts, flexibel im Kartenbereich, 36 px / 8 px Radius am Desktop und 42 px / 9 px auf kleinen Bildschirmbreiten. Primär-/Sekundärfarbe aus dem aktiven Farbprofil; der Löschvorgang bleibt getrennt und bestätigt. Der bestehende browserweite Geometrieaudit verlangt Reihenfolge, native Reset-/Submit-Funktion, Höhe, Radius, Abstand und rechte Ausrichtung. Dateiupload-, Abbruch-, Vorschau- und Löschtests bleiben unverändert. Keine Änderung des Masters oder seiner Rohpixelgrenze.
+
+R08.74ml: Die Upload-Aktionen verwenden ausdrücklich die in der produktiven Referenz definierten Vordergrundtokens `--ref-primary-text` und `--ref-secondary-text`, damit die ausgewählten kontrastreichen Farbschemata nicht auf weißen Standardtext zurückfallen.

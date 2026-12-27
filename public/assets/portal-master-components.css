@@ -2020,10 +2020,10 @@ html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos 
  border-radius:8px;font-size:13px;line-height:normal;white-space:normal;
 }
 html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos .dn-upload-card) .image-upload-form>.dn-upload-actions>button.save{
- border:0;background:var(--ref-primary);color:var(--ref-primary-ink,var(--on-primary,#fff));
+ border:0;background:var(--ref-primary);color:var(--ref-primary-text);
 }
 html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos .dn-upload-card) .image-upload-form>.dn-upload-actions>button.cancel{
- background:var(--ref-surface);color:var(--ref-primary);border:1px solid color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));
+ background:var(--ref-surface);color:var(--ref-secondary-text);border:1px solid color-mix(in srgb,var(--ref-secondary-text) 42%,var(--ref-surface));
 }
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos .dn-upload-card) .image-upload-form>.dn-upload-actions>button{
