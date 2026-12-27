@@ -378,7 +378,7 @@ function pixelDifference(reference,actual){
      assert(actualLayout.some(e=>e.name==='Passwort ändern'),'real password change action');
      assert(actualLayout.every(e=>!e.clipped),'account password controls not clipped');
      const actualFields=actualLayout.filter(e=>['old','new','confirm'].includes(e.name)),sourceFields=referenceLayout.filter(e=>['old_password','new_password','new_password_again'].includes(e.name));
-     const problems=[];for(let i=0;i<actualFields.length;i++){const a=actualFields[i],r=sourceFields[i];if(Math.abs(a.height-r.height)>1||Math.abs(a.width-r.width)>2||Math.abs(a.x-r.x)>2||a.radius!==r.radius)problems.push({field:a.name,reference:r,actual:a});}
+     const problems=[];for(let i=0;i<actualFields.length;i++){const a=actualFields[i],r=sourceFields[i];if(Math.abs(a.height-r.height)>1||Math.abs(a.width-r.width)>2||Math.abs(a.x-r.x)>2||Math.abs(a.y-r.y)>1||a.radius!==r.radius)problems.push({field:a.name,reference:r,actual:a});}
      if(w<=650&&actualFields.some((a,i)=>i>0&&Math.abs(a.x-actualFields[0].x)>1))problems.push({mobile:'fields not stacked'});
      if(problems.length)structuralGeometry.failures.push({route:title,width:w,problems});
      const pixels=pixelDifference(await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'}));
@@ -393,6 +393,9 @@ function pixelDifference(reference,actual){
        const otp=e.querySelector('input[name=otp]');if(otp&&!data.mfa)otp.closest('.form-field').remove();
        [...e.querySelectorAll('.form-field>label')].forEach((l,i)=>{if(data.labels[i])l.textContent=data.labels[i];});
      },actualContent);
+     const comparableLayout=await original.evaluate(measure);const referenceButtons=comparableLayout.filter(e=>['Passwort ändern','Abbrechen'].includes(e.name)),actualButtons=actualLayout.filter(e=>['Passwort ändern','Abbrechen'].includes(e.name));
+     const footerProblems=actualButtons.filter(a=>{const r=referenceButtons.find(n=>n.name===a.name);return !r||['height','width','x','y'].some(k=>Math.abs(a[k]-r[k])>1)||a.radius!==r.radius;});
+     if(footerProblems.length)structuralGeometry.failures.push({route:'same-data-'+title,width:w,footerProblems,referenceButtons});
      const same=pixelDifference(await original.screenshot({path:out+'/'+title+'-same-content-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+title+'-same-content-actual.png',animations:'disabled'}));
      componentResults.push({route:'same-data-'+title,width:w,status:same.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:same,referenceLayout:await original.evaluate(measure),actualLayout,notes:'Additional same-content account panel; raw comparison retained separately.'});
 
