@@ -829,6 +829,15 @@ function reviewPublicTiles(label,reference,actual){
            structuralGeometry.cases.push({route:c.id,width:w,component:'dialog-header',reference,production,source,target});
            if(differences.length)structuralGeometry.failures.push({route:c.id,width:w,component:'dialog-header',differences,reference,production,source,target});
          }
+         if([900,768].includes(w)&&['booking-detail','calendar-booking-detail'].includes(c.id)){
+           const source=referenceLayout.buttons.find(b=>b.label==='×'),target=actualLayout.buttons.find(b=>b.label==='×');
+           const reference=m.dialogHeading,production=n.dialogHeading,issues=[];
+           if(!reference||!production||Math.abs(reference.width-production.width)>1||Math.abs(reference.top-production.top)>1)issues.push({reason:'Reference tablet heading',reference,production});
+           if(!source||!target||Math.abs(source.w-target.w)>1||source.font!==target.font)issues.push({reason:'Reference tablet close control',source,target});
+           structuralGeometry.cases.push({route:c.id,width:w,component:'booking-tablet-header',reference,production,source,target,issues});
+           if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'booking-tablet-header',issues});
+           console.log('BOOKING TABLET HEADER '+JSON.stringify({route:c.id,width:w,reference,production,source,target,issues}));
+         }
          // The outlined neutral actions use the original primary-color
          // contour on desktop and mobile, not the generic table-border gray.
          // Compare rendered RGB values across native color representations.

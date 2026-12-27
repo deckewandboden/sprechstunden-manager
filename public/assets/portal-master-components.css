@@ -1115,6 +1115,14 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog>header{column-gap:14px}
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog>header{min-height:73px}
 }
+/* R08.74px: the R08.61 booking-detail header already uses the 16px
+   close glyph at <=900px. Its intrinsic control width is 43px, not the
+   preceding desktop 36px. Keep the 12px gap and the 73px header height. */
+@media(min-width:521px) and (max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .booking-record-dialog:has(.dn-booking-detail)>header{column-gap:12px;min-height:73px}
+ html[data-portal-palette] .app-shell .workspace .booking-record-dialog:has(.dn-booking-detail)>header>a.button.cancel{width:43px;min-width:43px;height:36px;border-radius:9px;font-size:16px}
+}
+
 @media(max-width:520px){
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog,.contact-editor-dialog)>header>h2{line-height:normal}
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog>header{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:flex-start;align-content:start;padding:18px 21px;gap:11px 8px;min-height:102px;height:auto}
