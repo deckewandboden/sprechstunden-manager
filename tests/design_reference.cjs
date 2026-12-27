@@ -201,6 +201,16 @@ function reviewPublicTiles(label,reference,actual){
          const [reference,production]=await Promise.all([get(ref,true),get(actual,false)]);
          structuralGeometry.cases.push({route:r,width:w,reference,production});
          if(!reference||!production||reference.length!==3||production.length!==3||reference.some((n,i)=>Math.abs(n-production[i])>1))structuralGeometry.failures.push({route:r,width:w,reference,production});
+         // The plain contact-detail table must not inherit the 16px mobile
+         // management-table toolbar typographic scale.
+         const contactTable=page=>page.evaluate(()=>{
+           const table=document.querySelector('.dn-contact-columns');
+           const header=table?.querySelector('th');if(!table||!header)return null;
+           return {fontSize:getComputedStyle(table).fontSize,paddingLeft:getComputedStyle(header).paddingLeft};
+         });
+         const [referenceContact,productionContact]=await Promise.all([contactTable(ref),contactTable(actual)]);
+         structuralGeometry.cases.push({route:r,width:w,component:'question-contact-table',reference:referenceContact,production:productionContact});
+         if(!referenceContact||!productionContact||Object.keys(referenceContact).some(k=>referenceContact[k]!==productionContact[k]))structuralGeometry.failures.push({route:r,width:w,component:'question-contact-table',reference:referenceContact,production:productionContact});
        }
        if(r==='reports'||r.startsWith('reports/')){
          const measureTabs=page=>page.evaluate(()=>{
