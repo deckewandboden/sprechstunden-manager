@@ -544,6 +544,11 @@ function pixelDifference(reference,actual){
      const geometry=e=>{const root=e.getBoundingClientRect();return [e,...e.querySelectorAll('fieldset,legend,h2,h3,button,input[type=radio],input[type=checkbox],.personal-choice-grid,.personal-choice,.personal-save')].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,cls:n.className,text:(n.innerText||n.name||'').trim().slice(0,65),x:Math.round(r.x-root.x),y:Math.round(r.y-root.y),w:Math.round(r.width),h:Math.round(r.height),padding:s.padding,margin:s.margin,gap:s.gap,font:s.fontSize,bg:s.backgroundColor,color:s.color};});};
      const source=await original.evaluate(geometry),target=await production.evaluate(geometry);
      componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,source,target});
+     const sourceSave=source.find(x=>x.tag==='BUTTON'),targetSave=target.find(x=>x.tag==='BUTTON'),sourceGroup=source.find(x=>x.tag==='FIELDSET'),targetGroup=target.find(x=>x.tag==='FIELDSET');
+     const buttonFrame={source:sourceSave,target:targetSave,sourceGroup,targetGroup};
+     structuralGeometry.cases.push({route:title+'-save-action',width:w,...buttonFrame});
+     if(!sourceSave||!targetSave||!targetGroup||Math.abs(sourceSave.h-targetSave.h)>1||Math.abs(targetSave.x+targetSave.w-(targetGroup.x+targetGroup.w))>1||(w<=650&&(Math.abs(targetSave.x-targetGroup.x)>1||Math.abs(targetSave.w-targetGroup.w)>1)))structuralGeometry.failures.push({route:title+'-save-action',width:w,...buttonFrame});
+     console.log('PERSONAL SAVE BUTTON '+JSON.stringify({route:title,width:w,...buttonFrame}));
      // The approved master includes choice-specific visual previews. Compare
      // the real radio cards independently of the additional help text and
      // separate user-profile route. Preserve exact raw screenshots above.

@@ -1183,3 +1183,13 @@ html[data-portal-palette] .app-shell .workspace .calendar-policy-form{margin:0!i
    never mask an overflowing component with overflow-x:hidden. */
 .auth-brand .auth-wordmark,.auth-card h1,.auth-card .auth-intro,.auth-card .installation-form legend,.auth-card .installation-form label{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
 .auth-card .installation-form fieldset,.auth-card .installation-grid{min-width:0;max-width:100%}
+
+/* Personal appearance: R08.61 action area, including its full-width
+   42px save action on a narrow screen. The extra explanatory texts remain
+   available and intentionally affect the total form height. */
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{align-items:center;gap:7px}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save>button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;max-width:100%;padding:7px 14px;text-align:center;gap:7px}
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{justify-content:stretch}
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save>button{width:100%;min-height:42px;height:auto;padding:0 17px;white-space:normal}
+}
