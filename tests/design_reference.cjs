@@ -92,6 +92,16 @@ function pixelDifference(reference,actual){
          if(!reference||!production||reference.length!==3||production.length!==3||reference.some((n,i)=>Math.abs(n-production[i])>1))structuralGeometry.failures.push({route:r,width:w,reference,production});
        }
        if(r==='organization-calendar'){
+         const cards=async(page)=>page.locator('.calendar-policy-grid').first().evaluate(e=>{
+           const g=e.getBoundingClientRect(),f=e.closest('form'),fs=getComputedStyle(f),fr=f.getBoundingClientRect();
+           return {width:g.width,formContentWidth:fr.width-parseFloat(fs.paddingLeft)-parseFloat(fs.paddingRight)-parseFloat(fs.borderLeftWidth)-parseFloat(fs.borderRightWidth),cards:[...e.querySelectorAll('.calendar-toggle-card')].map(c=>{const r=c.getBoundingClientRect();return {x:r.x-g.x,y:r.y-g.y,width:r.width,height:r.height};})};
+         });
+         const [referenceCards,productionCards]=await Promise.all([cards(ref),cards(actual)]);
+         const fullWidth=Math.abs(productionCards.width-productionCards.formContentWidth)<=2;
+         const sameDesktop=w!==1920||referenceCards.cards.every((c,i)=>Math.abs(c.width/referenceCards.width-productionCards.cards[i].width/productionCards.width)<.025&&Math.abs(c.height-productionCards.cards[i].height)<=2);
+         const mobileFull=w>520||productionCards.cards.every(c=>Math.abs(c.width-productionCards.width)<=2);
+         structuralGeometry.cases.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
+         if(!fullWidth||!sameDesktop||!mobileFull||productionCards.cards.length!==2)structuralGeometry.failures.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
          const v=await actual.locator('.calendar-year-form').evaluate(e=>{
            const input=e.querySelector('input[name=year]').getBoundingClientRect(),button=e.querySelector('button').getBoundingClientRect(),form=e.getBoundingClientRect();
            return {inputWidth:input.width,formWidth:form.width,centerDifference:Math.abs(input.top+input.height/2-button.top-button.height/2),inputBottom:input.bottom,buttonTop:button.top,overflow:document.documentElement.scrollWidth>innerWidth+2};
