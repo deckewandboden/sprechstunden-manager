@@ -131,6 +131,23 @@ ck((bool)$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND stat
 ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'unknown outcome never retried');
 ck(MessageOutbox::base(array_replace($cfg,['public_base_url'=>'https://user@example.invalid/']))===null,'unsafe public base rejected');
 ck(MessageOutbox::base(array_replace($cfg,['public_base_url'=>'https://example.invalid/?redirect=evil']))===null,'query in base rejected');
+ // Valid early failed messages must not starve supersession and erasure of
+ // an old encrypted payload that sits beyond the first batch.
+ $w->answer($q,'CI current reply for sweep',true);
+ $row=$s->one('SELECT draft_body FROM question_answers WHERE question_id=?',[$q]);
+ $guard=hash('sha256',$row['draft_body']);$first=0;$late=0;
+ try{
+     for($n=1;$n<=201;$n++){
+         $s->run("INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,sealed_body,guard_hash,state) VALUES(?,'question_reply',?,?,?,?,?,?,'failed')",[$org,$q,hash('sha256','ci-failed-sweep-'.$n),$email,'CI failed sweep fixture','fixture ciphertext',$n===201?hash('sha256','old body'):$guard]);
+         if($n===1)$first=$s->id();if($n===201)$late=$s->id();
+     }
+     ck($out->dispatch($cfg,fn()=>throw new RuntimeException('failed cleanup must not send'))===0,'failed-payload sweep has no SMTP side effects');
+     $valid=$s->one('SELECT state,sealed_body FROM message_outbox WHERE organization_id=? AND id=?',[$org,$first]);
+     $stale=$s->one('SELECT state,sealed_body FROM message_outbox WHERE organization_id=? AND id=?',[$org,$late]);
+     ck($valid['state']==='failed'&&$valid['sealed_body']!==null,'retryable early failed payload retained');
+     ck($stale['state']==='superseded'&&$stale['sealed_body']===null,'stale payload beyond 200 valid failures superseded and erased');
+ }finally{$s->run("DELETE FROM message_outbox WHERE organization_id=? AND subject='CI failed sweep fixture'",[$org]);}
+
 
 /* Regression: each operational/history table must reach records older than
  * the former hard 300-row cap. Synthetic records are inserted only into the

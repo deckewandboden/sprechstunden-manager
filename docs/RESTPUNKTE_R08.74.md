@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74oz
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74pa
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -71,3 +71,5 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74oy: R08.74ov beide Browser und sechs technische Jobs bestanden (Firefox erneut ohne Structural-/Record-/Shared-Geometriefehler), separate strikte Rohbild-Freigabe nicht bestanden. R08.74ow Chromium: neuer Test hat Veröffentlichung, Abbruch, Entwurfswiederherstellung durchlaufen; Testcode scheiterte beim Öffnen einer zweiten Seite im automatisch erzeugten Einzel-Seiten-Browserkontext. Dieselbe authentifizierte Seite für anschließende Live-Vorschauprüfung verwenden; erneuter Test ausstehend.
 
 - R08.74oz: unverkleinerte R08.74ov-GitHub-Screenshots gegen Original geprüft. In „Mein Arbeitsprofil“ hatte der Live-Code einen unpassenden leeren Standardpanel-Körper mit Trennlinie, 30 px Leerraum und kleinem Panel-Titel. Original kompakte Arbeitsprofilkarte mit einheitlichem Titel, Beschreibung und Aktionsgruppe wiederhergestellt; Referenzvergleich beider echten Browser bei 1920 und 390 px ergänzt. Keine Änderung der Masterdatei oder Rohbildschranke; Prüfergebnis offen.
+
+- R08.74pa: derselbe konkrete Blockadefehler bei verschlüsselten fehlgeschlagenen E-Mails korrigiert: gültige erste 200 Fehlschläge verhinderten die Löschung veralteter späterer Nachrichteninhalte. Cursorbasierter vollständiger Durchlauf, weiterhin mandantengebunden, gültige Wiederholungsoptionen erhalten. Regression mit 201 Fehlschlägen und SMTP-Nebenwirkungsprüfung. R08.74ox PHP-Test bestätigt alle drei Gruppenregressionsfälle (gültige frühe Reservierung, Ablauf nach Position 200, Umbuchung nach Position 100). Neue Version noch nicht freigegeben.

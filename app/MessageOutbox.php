@@ -120,7 +120,18 @@ final class MessageOutbox {
         (new IndividualBooking($s))->sweep();
         $this->scheduleAnnouncements();
         $s->transaction(fn()=>$s->run("UPDATE message_outbox SET state='unknown',sealed_body=NULL,error_code='acceptance_unknown',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND state='sending' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]));
-        $s->transaction(function()use($s){foreach($s->rows("SELECT * FROM message_outbox WHERE organization_id=? AND state='failed' AND sealed_body IS NOT NULL ORDER BY id LIMIT 200",[$s->org]) as $r)if(!$this->valid($r,false))$s->run("UPDATE message_outbox SET state='superseded',sealed_body=NULL,updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);});
+        // Retryable failed messages at the front of the queue may remain valid
+        // indefinitely. Walk all failed payloads in bounded locked batches so
+        // an invalid later payload is still erased on this worker run.
+        $after=0;
+        do{
+            $batch=$s->transaction(function()use($s,$after){
+                $rows=$s->rows("SELECT * FROM message_outbox WHERE organization_id=? AND state='failed' AND sealed_body IS NOT NULL AND id>? ORDER BY id LIMIT 200",[$s->org,$after]);
+                foreach($rows as $r)if(!$this->valid($r,false))$s->run("UPDATE message_outbox SET state='superseded',sealed_body=NULL,updated_at=UTC_TIMESTAMP() WHERE id=? AND organization_id=?",[$r['id'],$s->org]);
+                return $rows;
+            });
+            if($batch)$after=(int)end($batch)['id'];
+        }while(count($batch)===200);
         $sent=0;$limit=max(1,min(100,$limit));
         foreach($s->rows("SELECT id FROM message_outbox WHERE organization_id=? AND state='queued' ORDER BY updated_at,id LIMIT ".$limit,[$s->org]) as $item){
             $id=(int)$item['id'];
