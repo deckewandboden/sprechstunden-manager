@@ -1487,6 +1487,49 @@ await check('Verified group reschedule through actual public form, confirmation 
   assert((await guest.locator('main').innerText()).includes('Status: Abgesagt'));assert.equal(await guest.locator('form:has(input[name=action][value=group_move])').count(),0);
  }finally{await guest.close();await fs.writeFile(configPath,original)}
 });
+await check('Management table pagination, filtering, sorting and responsive controls with real persisted records',async()=>{
+ const ctx=page.context(),testPage=await ctx.newPage({viewport:{width:1366,height:900}}),prefix='CI Pagination ';
+ try{
+  await testPage.goto(base+'?page=topics');
+  const list=testPage.locator('.dn-data-table').first(),token=await list.locator('input[name=csrf]').first().inputValue();
+  for(let i=1;i<=55;i++){
+   const response=await testPage.request.post(base+'?page=topics',{form:{csrf:token,action:'topic_create',name:prefix+String(i).padStart(3,'0'),duration:'30'}});
+   assert(response.ok(),'create topic '+i+' HTTP '+response.status());
+  }
+  await testPage.goto(base+'?page=topics');
+  const pager=list.locator('.table-pagination'),rows=list.locator('tbody tr:not([data-empty])'),visibleRows=list.locator('tbody tr:not([data-empty]):visible');
+  assert((await rows.count())>=55);
+  assert.equal(await visibleRows.count(),50);
+  assert(await pager.isVisible());
+  assert(await pager.locator('.table-prev').isDisabled());
+  await pager.locator('.table-next').click();
+  assert(await pager.locator('.table-next').isDisabled());
+  assert(await rows.filter({hasText:prefix+'055'}).isVisible());
+  await list.locator('.table-search').fill(prefix+'055');
+  assert.equal(await visibleRows.count(),1);
+  assert(await rows.filter({hasText:prefix+'055'}).isVisible());
+  assert(!(await pager.isVisible()));
+  await list.locator('.table-reset').click();
+  assert.equal(await visibleRows.count(),50);
+  const sort=list.locator('th').first().locator('button');
+  await sort.click();await sort.click();
+  // Filter must work across all rows, not only the currently visible page.
+  await list.locator('.table-search').fill(prefix);
+  assert.equal(await visibleRows.count(),50);
+  assert.match(await visibleRows.first().innerText(),/CI Pagination 055/);
+  assert.match(await list.locator('.table-counter').innerText(),/^55 von /);
+  for(const w of [1366,768,390,320]){
+   await testPage.setViewportSize({width:w,height:900});
+   const box=await pager.evaluate(node=>{const r=node.getBoundingClientRect();return {outside:r.left<0||r.right>innerWidth+1,buttons:[...node.querySelectorAll('button')].map(b=>{const v=b.getBoundingClientRect();return {height:v.height,clipped:v.left<r.left-1||v.right>r.right+1}})}});
+   assert(!box.outside&&box.buttons.every(x=>x.height>=35&&!x.clipped),w+' '+JSON.stringify(box));
+  }
+  await pager.locator('.table-next').click();
+  assert.equal(await visibleRows.count(),5);
+  await pager.locator('.table-prev').click();
+  assert.equal(await visibleRows.count(),50);
+  await testPage.screenshot({path:'/tmp/sm-r0856-browser/pagination-mobile.png',fullPage:true});
+ }finally{await testPage.close();}
+});
 await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results},null,2));
 console.log(JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors},null,2));
 await browser.close();

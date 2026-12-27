@@ -1193,3 +1193,13 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .persona
  html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{justify-content:stretch}
  html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save>button{width:100%;min-height:42px;height:auto;padding:0 17px;white-space:normal}
 }
+
+/* Table navigation uses the master pagination-bar geometry. Never hide
+   loaded records merely because a table extends beyond one page. */
+html[data-portal-palette] .table-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);flex-wrap:wrap}
+html[data-portal-palette] .table-pagination[hidden]{display:none!important}
+html[data-portal-palette] .table-pagination .pagination-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+html[data-portal-palette] .table-pagination .pagination-current{font-size:.8rem;color:var(--muted)}
+html[data-portal-palette] .table-pagination button{min-height:36px;padding:7px 12px;white-space:nowrap}
+html[data-portal-palette] .table-pagination button:disabled{opacity:.55;cursor:default}
+@media(max-width:520px){html[data-portal-palette] .table-pagination .pagination-actions{width:100%;justify-content:space-between}}

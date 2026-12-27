@@ -111,6 +111,22 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
   const table=tools.nextElementSibling.querySelector('table'),search=tools.querySelector('.table-search'),col=tools.querySelector('.table-column'),value=tools.querySelector('.table-column-value'),counter=tools.querySelector('.table-counter');
   if(!table||!search)return;
   const originalRows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));
+  const pager=tools.parentElement.querySelector(':scope > .table-pagination');
+  const prev=pager?.querySelector('.table-prev'),next=pager?.querySelector('.table-next'),range=pager?.querySelector('.table-page-range');
+  const pageSize=pager?Number(pager.dataset.pageSize):Infinity;
+  let pageIndex=0,matchedRows=originalRows;
+  const renderPage=()=>{
+    if(!pager)return;
+    const pages=Math.max(1,Math.ceil(matchedRows.length/pageSize));
+    pageIndex=Math.max(0,Math.min(pageIndex,pages-1));
+    const start=pageIndex*pageSize,end=Math.min(start+pageSize,matchedRows.length),visible=new Set(matchedRows.slice(start,end));
+    for(const row of originalRows)row.hidden=!visible.has(row);
+    pager.hidden=pages<=1;
+    prev.disabled=pageIndex===0;next.disabled=pageIndex===pages-1;
+    range.textContent=(matchedRows.length?start+1:0)+'–'+end+' von '+matchedRows.length+' Einträgen · Seite '+(pageIndex+1)+' / '+pages;
+  };
+  prev?.addEventListener('click',()=>{pageIndex--;renderPage();if(prev.disabled&&!next.disabled)next.focus();});
+  next?.addEventListener('click',()=>{pageIndex++;renderPage();if(next.disabled&&!prev.disabled)prev.focus();});
   const lower=x=>String(x).toLocaleLowerCase('de');
   const quick=[...tools.querySelectorAll('.table-quick')],dateRow=tools.querySelector('.table-filter-dates'),from=tools.querySelector('.table-date-from'),to=tools.querySelector('.table-date-to');
   const dateKey=text=>{
@@ -120,7 +136,7 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
   const filter=()=>{
     if([from,to].some(n=>n?.r52Display&&!n.r52Display.validity.valid&&!n.r52Display.dataset.rangeError))return;
     if(to){const msg=from?.value&&to.value&&from.value>to.value?'Das Bis-Datum darf nicht vor dem Von-Datum liegen.':'';to.setCustomValidity(msg);if(to.r52Display){if(msg||to.r52Display.dataset.rangeError){to.r52Display.setCustomValidity(msg);to.r52Display.dataset.rangeError=msg?'1':'';to.r52Display.setAttribute('aria-invalid',String(!!msg));}}if(msg)return;}
-    let n=0;const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty')),term=lower(search.value),advanced=lower(value?.value||'');
+    let n=0;matchedRows=[];pageIndex=0;const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty')),term=lower(search.value),advanced=lower(value?.value||'');
     for(const row of rows){
       const cell=col?.value!==''?row.cells[Number(col.value)]?.textContent||'':'';
       const quickMismatch=quick.some(field=>field.value&&field.value!==(row.cells[Number(field.dataset.column)]?.textContent.trim()||''));
@@ -130,7 +146,7 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
         ||quickMismatch
         ||!!(from?.value&&(!date||date<from.value))
         ||!!(to?.value&&(!date||date>to.value));
-      if(!row.hidden)n++;
+      if(!row.hidden){n++;matchedRows.push(row);}
     }
     let empty=table.querySelector('tbody tr[data-empty]');
     if(n===0){
@@ -138,7 +154,10 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
       empty.cells[0].textContent=rows.length?'Keine Einträge entsprechen den Filtern.':'Keine Einträge vorhanden.';
     }else empty?.remove();
     if(counter)counter.textContent=n+' von '+rows.length+' Einträgen';
+    renderPage();
   };
+  table.addEventListener('table-sorted',filter);
+  renderPage();
   for(const field of [search,value,col,...quick,from,to])if(field){field.addEventListener('input',filter);field.addEventListener('change',filter);}
   tools.querySelectorAll('.table-apply').forEach(b=>b.addEventListener('click',()=>{for(const n of [from,to])if(n?.r52Display&&!n.r52Display.reportValidity())return;filter();if(to?.r52Display)to.r52Display.reportValidity();}));
   tools.querySelector('.table-reset')?.addEventListener('click',()=>{for(const field of [search,col,value,...quick,from,to])if(field){field.value='';field.r52Sync?.(true);}originalRows.forEach(row=>table.tBodies[0].append(row));for(const th of table.querySelectorAll('th')){if(th.querySelector('.sort'))th.setAttribute('aria-sort','none');const arrow=th.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}filter();});
@@ -149,7 +168,7 @@ function sortKey(text){
   if(m)return m[3]+'-'+m[2]+'-'+m[1]+' '+(m[4]||'00')+':'+(m[5]||'00');
   return text;
 }
-document.querySelectorAll('th .sort').forEach(button=>button.addEventListener('click',()=>{const th=button.closest('th'),table=th.closest('table'),index=th.cellIndex,asc=th.getAttribute('aria-sort')!=='ascending';for(const h of table.querySelectorAll('th')){if(h.querySelector('.sort'))h.setAttribute('aria-sort','none');const arrow=h.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}th.setAttribute('aria-sort',asc?'ascending':'descending');button.querySelector('span').textContent=asc?'↑':'↓';button.classList.add('is-active');const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));rows.sort((a,b)=>(asc?1:-1)*sortKey(a.cells[index].textContent.trim()).localeCompare(sortKey(b.cells[index].textContent.trim()),'de',{numeric:true}));rows.forEach(r=>table.tBodies[0].append(r));const empty=table.querySelector('tbody tr[data-empty]');if(empty)table.tBodies[0].append(empty);}));
+document.querySelectorAll('th .sort').forEach(button=>button.addEventListener('click',()=>{const th=button.closest('th'),table=th.closest('table'),index=th.cellIndex,asc=th.getAttribute('aria-sort')!=='ascending';for(const h of table.querySelectorAll('th')){if(h.querySelector('.sort'))h.setAttribute('aria-sort','none');const arrow=h.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}th.setAttribute('aria-sort',asc?'ascending':'descending');button.querySelector('span').textContent=asc?'↑':'↓';button.classList.add('is-active');const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));rows.sort((a,b)=>(asc?1:-1)*sortKey(a.cells[index].textContent.trim()).localeCompare(sortKey(b.cells[index].textContent.trim()),'de',{numeric:true}));rows.forEach(r=>table.tBodies[0].append(r));const empty=table.querySelector('tbody tr[data-empty]');if(empty)table.tBodies[0].append(empty);table.dispatchEvent(new Event('table-sorted'));}));
 const consentToken=document.querySelector('form input[name="token"], form input[name="reset_token"]');
 if(consentToken&&/^#[a-f0-9]{64}$/.test(location.hash)){
   consentToken.value=location.hash.slice(1);

@@ -112,7 +112,10 @@ final class PortalView {
             $h.='<td class="'.$class.($action?' dn-last':'').'" data-label="'.self::e($headers[$i]??'').'">'.$content.'</td>';
         }$h.='</tr>';}
         if(!$rows)$h.='<tr data-empty><td colspan="'.count($headers).'" class="empty table-empty">Keine Einträge vorhanden.</td></tr>';
-        return $h.'</tbody></table></div></div>';
+        // Keep all loaded records available without JavaScript. The shared
+        // paginator is progressively enabled only for large tables.
+        $pagination=count($rows)>50?'<nav class="pagination-bar table-pagination" aria-label="Tabellenseiten" data-page-size="50" hidden><span class="pagination-current table-page-range" aria-live="polite"></span><div class="pagination-actions"><button type="button" class="secondary-button table-prev" aria-label="Vorherige Tabellenseite">‹ Zurück</button><button type="button" class="secondary-button table-next" aria-label="Nächste Tabellenseite">Weiter ›</button></div></nav>':'';
+        return $h.'</tbody></table></div>'.$pagination.'</div>';
     }
     /** Direct action buttons; only field-bearing mutations open a compact modal. */
     private static function rowActions(string $html):string {
