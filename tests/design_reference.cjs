@@ -155,7 +155,7 @@ function pixelDifference(reference,actual){
        // Exercise the original generic heading renderer with the exact
        // title, description and action labels of the real PHP header.
        // The untouched full route screenshots above remain primary evidence.
-       if(!standalone&&['dashboard','sessions','profiles','reports','organization-calendar','landingpages/new'].includes(r)){
+       if(!standalone){
          const route='same-data-header-'+w+'-'+r.replaceAll('/','-');
          try{
            const live=actualContent.locator('.page-heading').first();
@@ -172,7 +172,7 @@ function pixelDifference(reference,actual){
            // Desktop reference header text and actions use exactly the same
            // content. Check their actual geometry; the reference's defective
            // mobile flex-basis is intentionally not copied.
-           if(w===1920){
+           if(w===1920&&['dashboard','sessions','profiles','reports','organization-calendar','landingpages/new'].includes(r)){
              const checks=[...source.filter(n=>['H1','P','A','BUTTON'].includes(n.tag)&&n.label)];
              for(const a of checks){
                const b=target.find(n=>n.tag===a.tag&&n.label===a.label);
