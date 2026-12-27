@@ -409,7 +409,7 @@ await check('Personal working hours profile CRUD, weekly editor, security confir
  await page.setViewportSize({width:1366,height:900});await page.goto(base+'?page=my_hours');
  const table=page.locator('main .table-scroll').first();await table.waitFor();
  assert.equal(await table.locator('tbody tr').count(),1);
- await page.getByRole('link',{name:'＋ Arbeitszeitprofil',exact:true}).click();
+ await page.getByRole('link',{name:'+ Arbeitszeitprofil',exact:true}).click();
  await page.locator('#hours-profile-dialog[open]').waitFor();
  assert.equal(await page.locator('main .table-scroll').count(),1);
  const form=page.locator('#hours-profile-dialog form:has(input[name=action][value=hours_profile_save])');
@@ -448,7 +448,7 @@ await check('Personal working hours profile CRUD, weekly editor, security confir
 });
 await check('Absence modal: inclusive dates, substitute assignment, validation, timed edit, delete',async()=>{
  await page.goto(base+'?page=my_absences');
- await page.getByRole('link',{name:'＋ Abwesenheit',exact:true}).click();
+ await page.getByRole('link',{name:'+ Abwesenheit',exact:true}).click();
  const dialog=page.locator('#absence-editor-dialog[open]');await dialog.waitFor();
  assert.equal(await page.locator('main .table-scroll').count(),1);
  const form=dialog.locator('form');
@@ -585,7 +585,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.locator('[name=start]').fill('14:00');await page.locator('[name=end]').fill('17:00');
  await page.locator('form:has(input[name=action][value=hours_add]) button.save').click();
  await page.waitForURL(/page=my_hours$/);
- await page.goto(base+'?page=bookings');await page.getByRole('link',{name:'＋ Termin buchen',exact:true}).click();
+ await page.goto(base+'?page=bookings');await page.getByRole('link',{name:'+ Termin buchen',exact:true}).click();
  let d=page.locator('#booking-plan-dialog[open]');await d.waitFor();
  const fill=async()=>{
   await d.locator('[name=advisor]').selectOption(String(f.admin));
@@ -614,7 +614,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.waitForURL(/page=bookings$/);
  const row=page.locator('main tbody tr').filter({hasText:'workflow-contact@example.invalid'});await row.waitFor();assert.equal(await row.count(),1);
  assert.match(await row.innerText(),/KI im Unternehmen/);
- await page.getByRole('link',{name:'＋ Termin buchen',exact:true}).click();d=page.locator('#booking-plan-dialog[open]');await d.waitFor();await fill();
+ await page.getByRole('link',{name:'+ Termin buchen',exact:true}).click();d=page.locator('#booking-plan-dialog[open]');await d.waitFor();await fill();
  await d.getByText('Gewähltes Zeitfenster nicht verfügbar.',{exact:true}).waitFor();
  assert.equal(await d.locator('.booking-time-grid button[value="15:00"]').count(),0);
  await d.getByRole('button',{name:'Speichern',exact:true}).click();
@@ -1043,7 +1043,7 @@ await check('User management: own and other accounts, identity, roles, images, p
  assert.equal(await page.locator('.master-profile-grid form form').count(),0,'no nested image/identity/profile forms');
  assert.equal(await page.locator('.master-profile-grid').first().locator('input[type=file]').count(),1,'one private image with identity');
  assert.equal(await page.locator('.master-profile-grid').last().locator('input[type=file]').count(),1,'one public image with public profile');
- await page.goto(base+'?page=users');await page.getByRole('link',{name:'＋ Benutzer anlegen'}).click();
+ await page.goto(base+'?page=users');await page.getByRole('link',{name:'+ Benutzer anlegen'}).click();
  const create=page.locator('form:has(input[name=action][value=user_create])');
  await create.locator('input[name=name]').fill('CI Benutzer neu');
  await create.locator('input[name=email]').fill('browser-crud@example.invalid');
@@ -1154,7 +1154,7 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  assert.equal(await preset.locator('.profile-list-swatches i').count(),4);
  assert.equal(await preset.locator('.profile-list-swatches i').nth(1).evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(23, 105, 210)');
  assert(await preset.getByRole('link',{name:'Bearbeiten'}).isVisible());
- await page.getByRole('link',{name:'＋ Farbprofil anlegen'}).click();
+ await page.getByRole('link',{name:'+ Farbprofil anlegen'}).click();
  const form=page.locator('.portal-profile-form');
  await form.locator('input[name=profile_name]').fill('CI Browser Palette');
  await form.getByRole('button',{name:'Farbprofil speichern',exact:true}).click();
@@ -1180,13 +1180,13 @@ await check('Module deletion, cancellation, catalog and reactivation',async()=>{
  await row.getByRole('button',{name:'Löschen',exact:true}).click();assert(await page.locator('.record-confirm-dialog').getByText(/Fach- und Konfigurationsdaten/).isVisible());await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
  assert.equal((await page.goto(base+'?page=reports')).status(),200);
  assert(await page.getByRole('button',{name:'Auswertungen hinzufügen'}).isVisible());
- await page.goto(base+'?page=modules');await page.getByRole('link',{name:'＋ Modul hinzufügen'}).click();await row.getByRole('button',{name:'Hinzufügen'}).click();await row.getByText('Inaktiv',{exact:true}).first().waitFor();
+ await page.goto(base+'?page=modules');await page.getByRole('link',{name:'+ Modul hinzufügen'}).click();await row.getByRole('button',{name:'Hinzufügen'}).click();await row.getByText('Inaktiv',{exact:true}).first().waitFor();
  await page.goto(base+'?page=reports');await page.getByRole('button',{name:'Auswertungen aktivieren'}).click();await page.locator('.report-tabs').waitFor();assert.match(page.url(),/page=reports/);
 });
 await check('Advisor invalid password stays on separate form; create, edit, publish, disable, enable, delete',async()=>{
  await page.goto(base+'?page=profiles');
  assert.equal(await page.locator('.table-scroll tbody tr').count(),11);
- await page.getByRole('link',{name:'＋ Berater anlegen'}).click();
+ await page.getByRole('link',{name:'+ Berater anlegen'}).click();
  const d=page.locator('#advisor-create');
  await d.locator('[name=name]').fill('CI Browser Trainer');
  await d.locator('[name=function]').fill('Trainer');
@@ -1294,7 +1294,7 @@ await check('Every management entry is a table, dedicated editors and actual typ
   await page.locator('.workspace .table-scroll').first().waitFor();
   assert.equal(await page.locator(route==='portal_design'?'.portal-profile-form':'main form:has(input[name=action][value='+action+'])').count(),0,route+' entry exposes editor');
  }
- for(const [route,label,action,name] of [['types','＋ Sprechstundentyp anlegen','type','CI Browser Typ R0857'],['topics','＋ Thema anlegen','topic','CI Browser Thema R0857']]){
+ for(const [route,label,action,name] of [['types','+ Sprechstundentyp anlegen','type','CI Browser Typ R0857'],['topics','+ Thema anlegen','topic','CI Browser Thema R0857']]){
   await page.goto(base+'?page='+route);
   await page.getByRole('link',{name:label,exact:true}).click();
   const form=page.locator('form:has(input[name=action][value='+action+'_create])');
@@ -1408,7 +1408,7 @@ await check('Designer toolbar and advisor override fields aligned in two columns
  assert(grids.length>=2&&grids.every(x=>x.aligned),'personal design field groups have two fluchtende columns: '+JSON.stringify(grids));
 });
 await check('Independent landing creation in designer',async()=>{
- await page.goto(base+'?page=theme');await page.getByRole('link',{name:'＋ Landingpage anlegen',exact:true}).click();
+ await page.goto(base+'?page=theme');await page.getByRole('link',{name:'+ Landingpage anlegen',exact:true}).click();
  const form=page.locator('form:has(input[name=action][value=landing_save])');
  await form.locator('input[name=internal_name]').fill('Browser eigenständige Landingpage · intern');
  await form.locator('input[name=title]').fill('Browser eigenständige Landingpage');
@@ -1507,7 +1507,7 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
 await check('Independent session planning: conflict, input retention, single occurrence move and confirmed deletion',async()=>{
  await page.goto(base+'?page=sessions');
  for(const heading of ['Berater','Landingpage','Wiederholung'])await page.getByRole('columnheader',{name:new RegExp(heading)}).first().waitFor();
- await page.getByRole('link',{name:'＋ Sprechstunde planen'}).click();
+ await page.getByRole('link',{name:'+ Sprechstunde planen'}).click();
  const form=page.locator('form:has(input[name=action][value=session_save])');
  await page.waitForURL(/page=sessions&edit=new/);
  assert.equal(await page.locator('.page-heading-actions a[href="?page=calendar"]').count(),1,'one calendar action, unchanged behind planning dialog');
@@ -1946,8 +1946,8 @@ await check('Verified group reschedule through actual public form, confirmation 
 await check('Own sessions exposes the approved planning shortcut to administrators',async()=>{
  await page.goto(base+'?page=my_sessions');
  const buttons=page.locator('.page-heading-actions');
- assert.deepEqual(await buttons.locator('a').allTextContents(),['Kalender','＋ Sprechstunde planen']);
- await buttons.getByRole('link',{name:'＋ Sprechstunde planen',exact:true}).click();
+ assert.deepEqual(await buttons.locator('a').allTextContents(),['Kalender','+ Sprechstunde planen']);
+ await buttons.getByRole('link',{name:'+ Sprechstunde planen',exact:true}).click();
  await page.locator('#session-plan-dialog[open]').waitFor();
  assert.match(page.url(),/page=sessions&edit=new/);
  assert.equal(await page.locator('#session-plan-dialog select[name=open_host]').count(),1);
@@ -2035,7 +2035,7 @@ await check('Management table pagination, filtering, sorting and responsive cont
 });
 await check('MFA browser lifecycle: setup, challenge, single-use recovery, renewal and confirmed disable',async()=>{
  const email='mfa-browser@example.invalid',password='CI-mfa-browser-password-123!';
- await page.goto(base+'?page=users');await page.getByRole('link',{name:'＋ Benutzer anlegen'}).click();
+ await page.goto(base+'?page=users');await page.getByRole('link',{name:'+ Benutzer anlegen'}).click();
  const create=page.locator('form:has(input[name=action][value=user_create])');
  await create.locator('input[name=name]').fill('CI MFA Browser');
  await create.locator('input[name=email]').fill(email);

@@ -293,9 +293,15 @@ function reviewPublicTiles(label,reference,actual){
            }).filter(b=>b.label);
          });
          const source=await controls(refContent),target=await controls(actualContent);
+         // R08.61 contains fullwidth plus signs that render as missing-glyph
+         // boxes on a minimal browser. Actual controls use universal ASCII +.
+         // Match the same human action semantically, retain raw labels and
+         // unmodified reference images for full pixel comparisons.
+         const actionKey=label=>label.replaceAll('\uFF0B','+');
+         if(target.some(x=>x.label.includes('\uFF0B')))structuralGeometry.failures.push({route:r,width:w,component:'portable-add-control',reason:'Non-portable fullwidth plus',target});
          const matches=source.flatMap(a=>{
-           const candidates=target.filter(b=>b.label===a.label&&b.role===a.role);
-           if(candidates.length!==1||source.filter(b=>b.label===a.label&&b.role===a.role).length!==1)return [];
+           const candidates=target.filter(b=>actionKey(b.label)===actionKey(a.label)&&b.role===a.role);
+           if(candidates.length!==1||source.filter(b=>actionKey(b.label)===actionKey(a.label)&&b.role===a.role).length!==1)return [];
            const b=candidates[0],delta={};for(const k of ['x','y','w','h','font','weight','radius','padding','line','color','bg'])if(typeof a[k]==='number'?Math.abs(a[k]-b[k])>1:a[k]!==b[k])delta[k]=[a[k],b[k]];
            return [{label:a.label,role:a.role,delta}];
          });
