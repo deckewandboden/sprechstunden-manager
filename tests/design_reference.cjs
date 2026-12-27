@@ -287,6 +287,42 @@ function visualReview(label,reference,actual){
    }
  }
 
+
+ // The same designer has two columns above 1300px and the editor before
+ // the preview at smaller widths in the unchanged master. Verify the
+ // actual flex/grid arrangement at both sides of the breakpoint and on
+ // narrow devices, independently of additional editor controls.
+ for(const [w,h] of [[1920,1080],[1301,900],[1300,900],[1200,900],[1024,768],[390,844],[320,700]]){
+   const route='designer-responsive-'+w;
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await ref.goto('file://'+file+'#theme-designer/offer/1');await ref.evaluate(()=>{readRoute();render();});
+     await actual.goto(base+'?page=theme&theme_type='+f.published);
+     const original=ref.locator('.dn-theme-layout').first(),target=actual.locator('.theme-studio.dn-theme-layout').first();
+     await Promise.all([original.waitFor(),target.waitFor()]);
+     const measure=(root,reference)=>{
+       const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,bottom:r.bottom,right:r.right};};
+       const form=root.querySelector('form'),preview=root.querySelector(reference?'.dn-theme-preview':'.theme-preview-panel'),toolbar=preview.querySelector(reference?'.dn-theme-preview-toolbar':'.theme-preview-switch');
+       const controls=[...toolbar.querySelectorAll('select,button')].map(e=>({label:e.tagName==='SELECT'?e.selectedOptions[0].textContent:e.textContent.trim(),...rect(e),font:getComputedStyle(e).fontSize}));
+       return {columns:getComputedStyle(root).gridTemplateColumns.split(/\s+/).filter(Boolean).length,root:rect(root),form:rect(form),preview:rect(preview),toolbar:rect(toolbar),controls,bodyOverflow:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)-innerWidth};
+     };
+     const [source,production]=await Promise.all([original.evaluate(measure,true),target.evaluate(measure,false)]);
+     const problems=[];
+     if(source.columns!==production.columns)problems.push({reason:'Original designer column breakpoint',source:source.columns,production:production.columns});
+     if(source.columns===1&&production.preview.y+1<production.form.bottom)problems.push({reason:'Original editor before preview',form:production.form,preview:production.preview});
+     if(source.columns===2&&production.preview.x+1<production.form.right)problems.push({reason:'Side-by-side designer overlaps',form:production.form,preview:production.preview});
+     if(production.bodyOverflow>2)problems.push({reason:'Designer page horizontal overflow',overflow:production.bodyOverflow});
+     if(source.controls.length!==production.controls.length||source.controls.some((c,i)=>c.label!==production.controls[i]?.label))problems.push({reason:'Shared preview control labels',source:source.controls,production:production.controls});
+     for(const c of production.controls)if(c.x<production.toolbar.x-1||c.right>production.toolbar.right+1||c.y<production.toolbar.y-1||c.bottom>production.toolbar.bottom+1)problems.push({reason:'Preview control outside its toolbar',control:c,toolbar:production.toolbar});
+     structuralGeometry.cases.push({route,width:w,source,production,problems});
+     if(problems.length)structuralGeometry.failures.push({route,width:w,problems});
+     console.log('DESIGNER RESPONSIVE '+JSON.stringify({route,width:w,source,production,problems}));
+     if(w===390){
+       const a=await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),b=await target.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'});
+       visualReview(route,a,b);
+     }
+   }catch(e){structuralGeometry.failures.push({route,width:w,error:e.message});}
+ }
  // Approved dialog states: independently drive the source UI and the real application.
  // Never confirm a destructive action. A missing or differently styled dialog is a release blocker.
  const dialogCases=[

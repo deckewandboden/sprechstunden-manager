@@ -1541,3 +1541,17 @@ html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspa
 @supports (-moz-appearance: none){
  html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice>input[type=radio]{color:inherit}
 }
+
+/* R08.74jb: restore the approved designer's two-column breakpoint and
+   DOM reading order. The prior mobile rule promoted the preview to row 1,
+   separating the form from its original reading and keyboard sequence. */
+@media(max-width:1300px){
+ html[data-portal-palette] .app-shell .workspace .theme-studio.dn-theme-layout{
+  grid-template-columns:minmax(0,1fr);
+  font-size:13px;
+ }
+ html[data-portal-palette] .app-shell .workspace .theme-studio.dn-theme-layout>.theme-preview-panel{
+  grid-row:auto;
+  position:static;
+ }
+}
