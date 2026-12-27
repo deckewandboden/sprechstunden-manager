@@ -67,4 +67,31 @@ try{
     $changed=$config;$changed['graph_write']['live_approved']=false;
     ck(!(new GraphCalendarWriter($config,$transport))->stillApproved($changed),'changed Graph approval invalidates worker snapshot');
 }finally{@unlink($private);}
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Dispatch recovery second tenant','Europe/Berlin')");$recoveryOrg=(int)$db->lastInsertId();
+$recoveryAdmin=Users::create($db,$recoveryOrg,'dispatch-recovery-other@example.invalid','CI-dispatch-other-123!','administrator');
+$otherStore=new PortalStore($db,$recoveryOrg,['id'=>$recoveryAdmin,'organization_id'=>$recoveryOrg,'roles'=>PortalAuth::roles($db,$recoveryAdmin)]);
+$db->beginTransaction();
+try {
+    // These are isolated synchronization log fixtures, not real appointments;
+    // no worker is invoked during list, filter and pagination tests.
+    $mapping=str_repeat('a',64);$transaction='00000000-0000-0000-0000-000000000001';
+    foreach(['open_session_graph_events'=>'occurrence_id','booking_graph_events'=>'booking_id'] as $tableName=>$key){
+        for($i=0;$i<105;$i++){
+            $id=900000+$i;
+            $when=(new DateTimeImmutable('2097-01-01 10:00:00',new DateTimeZone('UTC')))->modify('+'.$i.' minutes')->format('Y-m-d H:i:s');
+            $s->run("INSERT INTO $tableName($key,organization_id,advisor_id,mapping_key,transaction_id,state,updated_at,error_code) VALUES(?,?,?,?,?,?,?,?)",[$id,$org,$admin,$mapping,$transaction,$i%2===0?'unknown':'failed',$when,'CI-RECOVERY-'.$i]);
+        }
+    }
+    $otherStore->run("INSERT INTO booking_graph_events(booking_id,organization_id,advisor_id,mapping_key,transaction_id,state,updated_at,error_code) VALUES(?,?,?,?,?,?,?,?)",[999999,$recoveryOrg,$recoveryAdmin,$mapping,$transaction,'unknown','2097-01-01 12:00:00','CI-RECOVERY-FOREIGN']);
+    $filter=['scope'=>'graph-recovery','q'=>'CI-RECOVERY-'];
+    $screen=$recovery->render($filter);
+    ck(str_contains($screen,'210 von ')&&str_contains($screen,'data-label="Vorgang">Sprechstunde #900104<')&&str_contains($screen,'data-label="Vorgang">Beratungstermin #900104<')&&!str_contains($screen,'data-label="Vorgang">Beratungstermin #900000<')&&!str_contains($screen,'CI-RECOVERY-FOREIGN'),'complete graph case list combines both types and restricts tenant');
+    $oldest=$recovery->render($filter+['p'=>'5']);
+    ck(str_contains($oldest,'Seite 5 / 5')&&str_contains($oldest,'data-label="Vorgang">Sprechstunde #900000<')&&str_contains($oldest,'data-label="Vorgang">Beratungstermin #900000<'),'graph case history beyond both former 100 limits');
+    $single=$recovery->render($filter+['column'=>'0','contains'=>'Beratungstermin #900000','quick'=>[2=>'Synchronisationsstatus unklar'],'from'=>'2097-01-01','to'=>'2097-01-01']);
+    ck(str_contains($single,'1 von ')&&str_contains($single,'data-label="Vorgang">Beratungstermin #900000<')&&!str_contains($single,'data-label="Vorgang">Sprechstunde #900000<'),'graph case type, localized status and date filters');
+    $foreign=(new \\SprechstundenManager\\GraphRecovery($otherStore))->render($filter);
+    ck(str_contains($foreign,'data-label="Vorgang">Beratungstermin #999999<')&&!str_contains($foreign,'900104'),'second tenant sees only its own graph case');
+    ck($recoveryCalls===['GET','GET'],'graph case display never performs a Microsoft request');
+}finally{$db->rollBack();}
 echo "External dispatch: $n checks PASS\n";

@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74or
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74os
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -55,3 +55,5 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74oo: alle sechs technischen Arbeitsabläufe einschließlich vollständiger Frage-Änderungshistorie erfolgreich (CI 52114163924). R08.74oq: Fragen-Editor, tatsächlich gemessene abweichende Selektfeldhöhen (36/42 statt 40 px) und Innenabstände nach unverändertem Master korrigiert, auf diese Maske begrenzt. Direkter Vergleich der Höhe und vier Innenabstände in beiden Browsern ergänzt. CI ausstehend.
 
 - R08.74or: Aufbewahrung → Bereinigungsprotokoll nicht mehr auf 100 Datensätze begrenzt. Vollständige 50er-Seiten über die anonymisierten Sammelprotokolle, mandantenbezogene Suche, inklusiver UTC-Zeitraum, numerische Sortierung der Kategorien. Alte Protokolle ohne Kategorie-JSON bleiben mit Nullwerten lesbar. Keine Änderung der Bereinigungsstapel oder Fristen. Test mit 105 Protokollen und anderem Mandanten ergänzt. CI ausstehend.
+
+- R08.74oq: alle sechs technischen Arbeitsabläufe einschließlich Notizhistorie bestanden (CI 52114498575). R08.74os: Synchronisationsfälle (Outlook-Sprechstunden und Einzelberatungen) vollständig gemeinsam paginiert statt jeweils 100 Einträge. Mandantenfilter, Statusbezeichnungen im Graph-Kontext (kein Versandstatus), UTC-Zeitfenster und Sortierung; Klärungsberechtigung bleibt unverändert. Isolierte 210-Fälle-Regression über beide Tabellen, zweiter Mandant und kein neuer Graph-Aufruf. CI ausstehend.

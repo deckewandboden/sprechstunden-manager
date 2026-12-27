@@ -10,20 +10,22 @@ final class GraphRecovery {
     private static function target(string $kind):array {
         return match($kind){'open'=>['open_session_graph_events','occurrence_id','consultations'],'booking'=>['booking_graph_events','booking_id','appointments'],default=>throw new \InvalidArgumentException('Ungültiger Synchronisationstyp.')};
     }
-    public function render():string {
-        $s=$this->s;$s->requireRole('administrator');$rows=[];
-        foreach(['open'=>'Sprechstunde','booking'=>'Beratungstermin'] as $kind=>$label){
-            [$table,$key,$module]=self::target($kind);
-            foreach($s->rows("SELECT $key id,advisor_id,state,event_id,transaction_id,updated_at,error_code FROM $table WHERE organization_id=? AND state IN ('unknown','failed','creating','updating','deleting') ORDER BY updated_at DESC LIMIT 100",[$s->org]) as $r){
-                $action='';
-                if(in_array($r['state'],['unknown','failed'],true)&&$s->enabled('integrations')&&$s->enabled($module)&&GraphCalendarWriter::enabled($s->privateConfig()??[])){
-                    $fields=['kind'=>$kind,'id'=>$r['id']];
-                    $action='<a class="button" href="?page=integrations&amp;sync_kind='.$kind.'&amp;sync_id='.$r['id'].'">Klären</a>';
-                }
-                $rows[]=[V::e($label).' #'.V::e($r['id']),V::e($r['advisor_id']),V::badge($r['state']),V::e($r['error_code']),V::e($r['updated_at']),$action];
-            }
-        }
-        return V::panel('Synchronisationsfälle', '<p>Unbestätigte Outlook-Operationen werden nicht automatisch wiederholt. Eine Klärung liest ausschließlich den Microsoft-Termin; sie ordnet keine fremden Termine zu.</p>'.V::table(['Vorgang','Berater-ID','Status','Fehlercode','Zuletzt (UTC)','Aktionen'],$rows));
+    public function render(array $filters=[]):string {
+        $s=$this->s;$s->requireRole('administrator');
+        $states="('unknown','failed','creating','updating','deleting')";
+        $source="SELECT occurrence_id id,'open' kind,advisor_id,state,updated_at,error_code FROM open_session_graph_events WHERE organization_id=? AND state IN ".$states.
+            " UNION ALL SELECT booking_id id,'booking' kind,advisor_id,state,updated_at,error_code FROM booking_graph_events WHERE organization_id=? AND state IN ".$states;
+        $table=new PortalTablePage($s);$labels=['unknown'=>'Synchronisationsstatus unklar','failed'=>'Fehlgeschlagen','creating'=>'Wird erstellt','updating'=>'Wird aktualisiert','deleting'=>'Wird gelöscht'];
+        $configured=$s->enabled('integrations')&&GraphCalendarWriter::enabled($s->privateConfig()??[]);
+        return $table->panel('integrations','graph-recovery','Synchronisationsfälle',['Vorgang','Berater-ID','Status','Fehlercode','Zuletzt (UTC)','Aktionen'],$source,
+            ["CONCAT(CASE x.kind WHEN 'open' THEN 'Sprechstunde' ELSE 'Beratungstermin' END,' #',x.id)",'x.advisor_id',$table->labels('x.state',$labels),'x.error_code','x.updated_at'],$filters,
+            function($row)use($s,$labels,$configured){
+                $kind=$row['kind'];$module=$kind==='open'?'consultations':'appointments';$action='';
+                if(in_array($row['state'],['unknown','failed'],true)&&$configured&&$s->enabled($module))
+                    $action='<a class="button" href="?page=integrations&amp;sync_kind='.$kind.'&amp;sync_id='.(int)$row['id'].'">Klären</a>';
+                $status='<span class="badge" data-status="'.V::e($row['state']).'">'.V::e($labels[$row['state']]??$row['state']).'</span>';
+                return [V::e(($kind==='open'?'Sprechstunde':'Beratungstermin').' #'.$row['id']),V::e($row['advisor_id']),$status,V::e($row['error_code']),V::e($row['updated_at']),$action];
+            },[2],'x.updated_at','x.updated_at DESC,x.kind ASC,x.id DESC','x.kind ASC,x.id DESC',[$s->org],['administrator'],null,'','Unbestätigte Outlook-Operationen werden nicht automatisch wiederholt. Eine Klärung liest ausschließlich den Microsoft-Termin; sie ordnet keine fremden Termine zu.');
     }
     public function editor(string $kind,int $id):string {
         $s=$this->s;$s->requireRole('administrator');[$table,$key,$module]=self::target($kind);
