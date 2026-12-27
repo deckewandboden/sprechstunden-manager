@@ -1537,6 +1537,16 @@ function visualReview(label,reference,actual){
        const r=e.getBoundingClientRect(),s=getComputedStyle(e),parent=e.parentElement.getBoundingClientRect();
        return {text:e.textContent.trim().replace(/\s+/g,' '),x:r.x-parent.x,y:r.y-parent.y,w:r.width,h:r.height,padding:s.padding,radius:s.borderRadius,font:s.fontSize,line:s.lineHeight,weight:s.fontWeight,color:s.color,background:s.backgroundColor,border:s.borderWidth,borderLeft:s.borderLeftColor};}),selector);
      const sourceEvents=await events(original,'.dn-event'),targetEvents=await events(production,'.calendar-event');
+     if(w===1920){
+       assert.equal(sourceEvents.length,targetEvents.length,'same number of calendar events');
+       for(let i=0;i<sourceEvents.length;i++){
+         const a=sourceEvents[i],b=targetEvents[i];
+         for(const key of ['x','y','w','h','padding','radius','font','line','weight','color','background','border']){
+           if(typeof a[key]==='number'?Math.abs(a[key]-b[key])>1:a[key]!==b[key])
+             toolbarIssues.push({reason:'Original desktop calendar event appearance',i,key,reference:a[key],actual:b[key]});
+         }
+       }
+     }
      console.log('CALENDAR CONTROL REVIEW '+JSON.stringify({width:w,toolbar,toolbarIssues,sourceEvents,targetEvents}));
      structuralGeometry.cases.push({route:title+'-month-toolbar',width:w,toolbar,issues:toolbarIssues});
      if(toolbarIssues.length)structuralGeometry.failures.push({route:title+'-month-toolbar',width:w,toolbarIssues});

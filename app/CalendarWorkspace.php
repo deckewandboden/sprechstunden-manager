@@ -154,7 +154,7 @@ final class CalendarWorkspace {
             foreach($day['slots'] as $r){
                 $start=$localTime($r['starts_at']);$end=$localTime($r['ends_at']);
                 $link=$s->enabled('appointments');
-                $entries[]=['time'=>$start,'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<strong class="calendar-entry-time">'.V::e($start.'–'.$end).'</strong> '.V::e($r['advisor'].' · '.$r['type_name']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').' '.V::badge($r['status']).($link?'</a>':'</div>')];
+                $entries[]=['time'=>$start,'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<strong class="calendar-entry-time">'.V::e($start.'–'.$end).'</strong> '.V::e($r['advisor'].' · '.$r['type_name']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').' <span class="calendar-entry-status" data-status="'.V::e($r['status']).'">· '.V::e(V::statusLabel($r['status'])).'</span>'.($link?'</a>':'</div>')];
             }
             foreach($day['blocks'] as $r){
                 $label=($r['advisor_id']!==null?$r['advisor'].' · ':'').($r['kind']==='external'?'Belegt (manuell)':$r['label']);
