@@ -989,17 +989,37 @@ final class PortalController {
             $change=$p->labels('x.change_kind',['rescheduled'=>'Verschoben','transferred'=>'Übertragen','cancelled'=>'Storniert']);
             return $tabs.$p->panel('bookings','history','Terminänderungen',['Termin-ID','Änderung','Alter Beginn (UTC)','Neuer Beginn (UTC)','Bisheriger Berater','Neuer Berater','Geändert (UTC)'],$source,['x.slot_id',$change,'x.old_starts_at','x.new_starts_at','x.old_advisor','x.new_advisor','x.created_at'],$filters,fn($r)=>self::plain([$r['slot_id'],['rescheduled'=>'Verschoben','transferred'=>'Übertragen','cancelled'=>'Storniert'][$r['change_kind']]??$r['change_kind'],$r['old_starts_at'],$r['new_starts_at'],$r['old_advisor'],$r['new_advisor'],$r['created_at']]),[],'x.created_at','x.id DESC','x.id DESC',$args,['administrator','advisor']);
         }
-        $rows=$s->rows("SELECT s.*,COALESCE(bf.minutes,0) buffer,t.name type_name,bd.topic_name,bd.reminder_minutes,COALESCE(p.public_name,u.email) advisor,c.display_name,c.email,bc.reason,b.id booking_id,g.state graph_state FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN consultation_types t ON t.id=s.type_id JOIN users u ON u.id=s.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN bookings b ON b.slot_id=s.id LEFT JOIN booking_details bd ON bd.booking_id=b.id LEFT JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id LEFT JOIN booking_graph_events g ON g.booking_id=b.id AND g.organization_id=s.organization_id WHERE s.organization_id=?".$scope.' ORDER BY s.starts_at DESC LIMIT 500',[$s->org,...$args]);
-        $data=[];foreach($rows as $r){
+        if($edit!=='')throw new \InvalidArgumentException('Termin nicht gefunden.');
+        $p=new PortalTablePage($s);$zone=CalendarRules::timezone($s->organization()['timezone']);$contactsEnabled=$s->enabled('contacts');
+        $approval=BookingGraphSync::listApprovals($s);$fallback="'not_configured'";
+        if($approval['advisors']){
+            $condition='s.advisor_id IN ('.implode(',',array_map('intval',$approval['advisors'])).')';
+            // Staging is restricted to exactly the approved recipient.
+            if($approval['recipient']!==null)$condition.=' AND BINARY LOWER(COALESCE(c.email,\'\'))=BINARY LOWER('.$s->db->quote($approval['recipient']).')';
+            $fallback="CASE WHEN ".$condition." THEN 'pending' ELSE 'not_configured' END";
+        }
+        $contactColumns=$contactsEnabled?'c.display_name,c.email':"'–' display_name,'' email";
+        $source="SELECT s.*,COALESCE(bf.minutes,0) buffer,t.name type_name,bd.topic_name,bd.reminder_minutes,COALESCE(p.public_name,u.email) advisor,".$contactColumns.",bc.reason,b.id booking_id,CASE WHEN b.id IS NULL THEN '–' ELSE COALESCE(g.state,".$fallback.") END graph_state FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN consultation_types t ON t.id=s.type_id JOIN users u ON u.id=s.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN bookings b ON b.slot_id=s.id LEFT JOIN booking_details bd ON bd.booking_id=b.id LEFT JOIN contacts c ON c.id=b.contact_id AND c.organization_id=s.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id LEFT JOIN booking_graph_events g ON g.booking_id=b.id AND g.organization_id=s.organization_id WHERE s.organization_id=?".$scope;
+        $bounds=$s->one('SELECT MIN(s.starts_at) range_min,MAX(s.starts_at) range_max FROM consultation_slots s WHERE s.organization_id=?'.$scope,[$s->org,...$args]);
+        $local=$p->localTimestamp('x.starts_at',$bounds['range_min']??null,$bounds['range_max']??null,$zone);
+        $string=static fn(string $field):string=>'CONVERT('.$field.' USING utf8mb4) COLLATE utf8mb4_unicode_ci';
+        $topicName=$string('x.topic_name');$typeName=$string('x.type_name');
+        $topic="CONCAT_WS(' ',COALESCE(".$topicName.",".$typeName."),CASE WHEN ".$topicName."<>".$typeName." THEN ".$typeName." END)";
+        $contact="CONCAT_WS(' ',".$string('x.display_name').",".$string('x.email').")";
+        $status=$p->labels('x.status',array_replace(V::STATUS_LABELS,['booked'=>'Bestätigt']));
+        $graph=$p->labels('x.graph_state',V::STATUS_LABELS);
+        $columns=['DATE('.$local.')','TIME('.$local.')',$topic,'x.advisor',$contact,$status,$graph];
+        $displaySearch=["DATE_FORMAT(".$local.",'%d.%m.%Y')","CONCAT(DATE_FORMAT(".$local.",'%H:%i'),' Uhr · ',TIMESTAMPDIFF(MINUTE,x.starts_at,x.ends_at),' Min.',IF(x.buffer>0,CONCAT(' + ',x.buffer,' Min. Puffer'),''))"];
+        $cells=function(array $r)use($zone,$contactsEnabled):array {
             $url='?page=bookings&amp;edit='.(int)$r['id'];
             $future=strtotime($r['starts_at'].' UTC')>time()&&$r['status']!=='cancelled';
             $action='<div class="inline-actions"><a class="button" href="'.$url.'&amp;record=details">Details</a><a class="button" href="'.$url.'">Bearbeiten</a>'.($future?'<a class="button danger-outline" href="'.$url.'&amp;record=cancel">Absagen</a>':'').'<a class="button danger-outline" href="'.$url.'&amp;record=delete">Löschen</a></div>';
-            $a=PortalStore::fromUtc($r['starts_at'])->setTimezone(CalendarRules::timezone($s->organization()['timezone']));$duration=(int)((strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'))/60);
-            $graph=$r['booking_id']?V::badge($r['graph_state']??(BookingGraphSync::configuredFor($s,(int)$r['advisor_id'],(string)$r['email'])?'pending':'not_configured')):'–';
+            $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$duration=(int)((strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'))/60);
+            $graph=$r['booking_id']?V::badge($r['graph_state']):'–';
             $topic=$r['topic_name']??$r['type_name'];
-            $data[]=['<span id="slot-'.(int)$r['id'].'">'.V::e($a->format('d.m.Y')).'</span>',V::e($a->format('H:i').' Uhr · '.$duration.' Min.').((int)$r['buffer']?' <small>+ '.(int)$r['buffer'].' Min. Puffer</small>':''),V::e($topic).($topic!==$r['type_name']?'<br><small>'.V::e($r['type_name']).'</small>':''),V::e($r['advisor']),$s->enabled('contacts')?V::e($r['display_name']??'–').'<br><small>'.V::e($r['email']??'').'</small>':'–',$r['status']==='booked'?'<span class="badge" data-status="booked">Bestätigt</span>':V::badge($r['status']),$graph,$action];}
-        if($edit!=='')throw new \InvalidArgumentException('Termin nicht gefunden.');
-        return $tabs.V::panel('Buchungen',V::table(['Datum','Uhrzeit','Thema','Berater','Kontakt','Status','Synchronisation','Aktionen'],$data),$s->enabled('calendar')?'<a class="button" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a><a class="button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':'','Outlook-Kalenderprüfung, Einladungen und Erinnerungsstatus. Termindaten werden aus der Datenbank angezeigt.');
+            return ['<span id="slot-'.(int)$r['id'].'">'.V::e($a->format('d.m.Y')).'</span>',V::e($a->format('H:i').' Uhr · '.$duration.' Min.').((int)$r['buffer']?' <small>+ '.(int)$r['buffer'].' Min. Puffer</small>':''),V::e($topic).($topic!==$r['type_name']?'<br><small>'.V::e($r['type_name']).'</small>':''),V::e($r['advisor']),$contactsEnabled?V::e($r['display_name']??'–').'<br><small>'.V::e($r['email']??'').'</small>':'–',$r['status']==='booked'?'<span class="badge" data-status="booked">Bestätigt</span>':V::badge($r['status']),$graph,$action];
+        };
+        return $tabs.$p->panel('bookings','list','Buchungen',['Datum','Uhrzeit','Thema','Berater','Kontakt','Status','Synchronisation','Aktionen'],$source,$columns,$filters,$cells,[3,5,6],'x.starts_at','x.starts_at DESC,x.id DESC','x.starts_at DESC,x.id DESC',$args,['administrator','advisor'],$zone,$s->enabled('calendar')?'<a class="button" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a><a class="button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':'','Outlook-Kalenderprüfung, Einladungen und Erinnerungsstatus. Termindaten werden aus der Datenbank angezeigt.',$displaySearch);
     }
     private function questions(array $filters=[]):string{
         $s=$this->s;[$scope,$args]=$s->scope('a.advisor_id');$p=new PortalTablePage($s);

@@ -20,6 +20,18 @@ $calls=[];$transport=static function($method,$url,$headers,$body)use(&$calls){$c
 $writer=new GraphCalendarWriter($cfg,$transport);$sync=new BookingGraphSync($worker,$writer);
 ck(!$writer->bookingAllowed($admin,'other-contact@example.invalid'),'staging recipient gateway');
 ck(BookingGraphSync::link($s,$bid)==='','no synthetic link before write');
+$path=sys_get_temp_dir().'/sm-booking-list-'.bin2hex(random_bytes(8)).'.json';
+SprechstundenManager\Config::create($path,$cfg+['database'=>['dsn'=>'mysql:dbname=sm_test','username'=>'fixture','password'=>'fixture']]);
+try{
+    $web=new PortalStore($db,$org,$s->user,null,$path);$controller=new SprechstundenManager\PortalController($web);
+    $filter=['scope'=>'list','quick'=>[6=>'Ausstehend']];
+    $page=$controller->page('bookings','',false,$filter);
+    ck(str_contains($page,'1 von 2')&&str_contains($page,'id="slot-'.$sid.'"')&&!str_contains($page,'id="slot-'.$sid2.'"'),'booking list pending only approved staging recipient');
+    $page=$controller->page('bookings','',false,['scope'=>'list','quick'=>[6=>'Nicht freigegeben']]);
+    ck(str_contains($page,'1 von 2')&&!str_contains($page,'id="slot-'.$sid.'"')&&str_contains($page,'id="slot-'.$sid2.'"'),'booking list unapproved staging recipient');
+    ck(count($calls)===0,'booking list never calls Microsoft Graph');
+}finally{unlink($path);}
+
 ck($sync->run()['synced']===1,'booked appointment created');
 ck(count($calls)===2&&json_decode($calls[1][3],true)['attendees'][0]['emailAddress']['address']===$email,'only approved attendee invited');
 ck(BookingGraphSync::link($s,$bid)!=='','confirmed Teams link stored');

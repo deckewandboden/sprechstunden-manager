@@ -20,6 +20,21 @@ final class BookingGraphSync {
         $cfg=$s->privateConfig();if(!GraphCalendarWriter::bookingEnabled($cfg)||!$s->enabled('integrations')||!$s->enabled('appointments'))return false;
         try{return (new GraphCalendarWriter($cfg))->bookingAllowed($advisor,$email);}catch(\Throwable){return false;}
     }
+    /** Snapshot of write eligibility for server-side list filtering, without any outbound request or credentials. */
+    public static function listApprovals(PortalStore $s):array {
+        $none=['advisors'=>[],'recipient'=>null];
+        try{
+            $cfg=$s->privateConfig();
+            if(!GraphCalendarWriter::bookingEnabled($cfg)||!$s->enabled('integrations')||!$s->enabled('appointments'))return $none;
+            $writer=new GraphCalendarWriter($cfg);
+            $staging=($cfg['mode']??'')==='staging';
+            $recipient=$staging?($cfg['graph_write']['booking_test_recipient']??null):null;
+            if($staging&&!is_string($recipient))return $none;
+            $ids=[];
+            foreach($cfg['graph_write']['advisor_ids']??[] as $id)if($writer->bookingAllowed($id,$recipient??''))$ids[]=$id;
+            return ['advisors'=>array_values(array_unique($ids)),'recipient'=>$recipient];
+        }catch(\Throwable){return $none;}
+    }
     private function desired(int $id):?array {
         $s=$this->s;$r=self::booking($s,$id);
         if(!$r||$r['status']!=='booked'||$r['starts_at']<=gmdate('Y-m-d H:i:s')||!$this->writer->bookingAllowed((int)$r['advisor_id'],$r['email']))return null;

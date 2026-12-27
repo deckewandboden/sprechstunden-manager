@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74ok
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74ol
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -41,3 +41,5 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74oi: alle sechs technischen Workflows einschließlich `content_workflows` mit Fragenhistorie bestanden (CI 52112034707). Beide Browserläufe noch offen.
 
 - R08.74oh: 8/8 technische und integrierte Browserjobs bestanden; gesonderte strenge Freigabeschranke (Rohpixel, Abdeckung, Live-Nachweise) weiterhin nicht bestanden. R08.74oj: PHP-Regression bis zur Berater-Historie erfolgreich (u. a. alte Serien und Revisionen gefunden), dann MariaDB 1267 durch unterschiedliches Kollationsverhalten bei der maskierten E-Mail-Suche. R08.74ok vereinheitlicht die SQL-Kollation ausdrücklich, überprüft die bereits identischen Rollen-/Datensicherungen erneut und ergänzt eine sichtbare Fehlermeldung bei ungültigen Zeiträumen. CI ausstehend.
+
+- R08.74ok: alle sechs technischen Workflows einschließlich `advanced_workflows` bestanden (CI 52112797607), Beraterhistorie-Kollation korrigiert. R08.74ol: das letzte feste Limit von 500 Beratungsterminen in der zentralen Liste durch serverseitige rollenbezogene Paginierung ersetzt. Deutsche Datumssuche und lokale Uhrzeitsuche über PHP-Zeitzonenübergänge auch ohne MariaDB-Zeitzonentabellen; tatsächliche persistierte Graph-Synchronisation bzw. bereits freigegebene Schreibkonfiguration bestimmen Filter/Status, kein API-Abruf. 505-Datensatz-Regression, Sommer-/Winterzeit, getrennte Berater und Staging-Empfänger-Freigabe ergänzt. CI ausstehend.

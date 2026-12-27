@@ -113,6 +113,44 @@ try{
     ck(str_contains($history,'1 von ')&&str_contains($history,'2091-01-01 12:00:00'),'revision UTC range and translated event search');
     $history=$controller->page('bookings','',false,['scope'=>'history','from'=>'2091-02-31','to'=>'2091-01-01']);
     ck(str_contains($history,'Bitte einen gültigen Zeitraum eingeben.'),'invalid historical date range explicit');
+    // More than 500 historical individual appointments. Search local display
+    // dates/times, preserve state and scoped visibility, never dispatch mail.
+    $archiveType=ConsultationTypes::create($db,$org,'CI historical booking archive',30);
+    $historyContact=SprechstundenManager\Contacts::createOrFind($db,$org,'archived-booking@example.invalid','Historischer Kontakt');
+    $firstUtc=new DateTimeImmutable('2095-07-01 22:30:00',new DateTimeZone('UTC'));
+    for($i=0;$i<505;$i++){
+        $start=$firstUtc->modify('+'.$i.' days');
+        $s->run('INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,?)',[$org,$archiveType,$i===504?$other:$advisor,PortalStore::utc($start),PortalStore::utc($start->modify('+30 minutes')),$i===0?'booked':'open']);
+        $sid=$s->id();
+        if($i===0){$oldestSlot=$sid;$s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$sid,$historyContact]);}
+        if($i===504)$newestSlot=$sid;
+    }
+    $bookingFilter=['scope'=>'list','q'=>'CI historical booking archive'];
+    $list=$controller->page('bookings','',false,$bookingFilter);
+    ck(str_contains($list,'505 von ')&&str_contains($list,'id="slot-'.$newestSlot.'"')&&!str_contains($list,'id="slot-'.$oldestSlot.'"'),'booking archive first page');
+    $list=$controller->page('bookings','',false,$bookingFilter+['p'=>'11']);
+    ck(str_contains($list,'Seite 11 / 11')&&str_contains($list,'id="slot-'.$oldestSlot.'"'),'booking archive oldest page accessible');
+    $list=$advisorController->page('bookings','',false,$bookingFilter);
+    ck(str_contains($list,'504 von ')&&!str_contains($list,'id="slot-'.$newestSlot.'"'),'booking archive assigned advisor restricted');
+    $list=$otherController->page('bookings','',false,$bookingFilter);
+    ck(str_contains($list,'1 von ')&&str_contains($list,'id="slot-'.$newestSlot.'"'),'booking archive other advisor isolated');
+    $local=$firstUtc->setTimezone(CalendarRules::timezone($s->organization()['timezone']));
+    $dateFilter=$local->format('Y-m-d');
+    $list=$advisorController->page('bookings','',false,$bookingFilter+['quick'=>[5=>'Bestätigt',6=>'Nicht freigegeben'],'from'=>$dateFilter,'to'=>$dateFilter,'column'=>'1','contains'=>$local->format('H:i')]);
+    ck(str_contains($list,'1 von ')&&str_contains($list,'id="slot-'.$oldestSlot.'"')&&str_contains($list,'archived-booking@example.invalid'),'booking archive local date time and actual graph status');
+    $list=$controller->page('bookings','',false,$bookingFilter+['column'=>'0','contains'=>$local->format('d.m.Y')]);
+    ck(str_contains($list,'1 von ')&&str_contains($list,'id="slot-'.$oldestSlot.'"'),'booking archive visible German date searched');
+    $list=$controller->page('bookings','',false,$bookingFilter+['order'=>'0.asc']);
+    ck(str_contains($list,'id="slot-'.$oldestSlot.'"')&&!str_contains($list,'id="slot-'.$newestSlot.'"'),'booking archive full-result date sort');
+    // A real MariaDB query uses PHP zone transitions rather than requiring
+    // host-admin installation of MySQL time-zone tables.
+    $pageHelper=new SprechstundenManager\PortalTablePage($s);$tz=new DateTimeZone('Europe/Berlin');
+    $localSql=$pageHelper->localTimestamp('x.starts_at','2032-03-27 21:00:00','2032-10-31 23:00:00',$tz);
+    foreach(['2032-03-27 23:30:00','2032-03-28 01:30:00','2032-10-31 00:30:00','2032-10-31 02:30:00'] as $utc){
+        $found=$s->one("SELECT DATE_FORMAT(".$localSql.",'%Y-%m-%d %H:%i') value FROM (SELECT CAST(? AS DATETIME) starts_at) x",[$utc])['value'];
+        ck($found===PortalStore::fromUtc($utc)->setTimezone($tz)->format('Y-m-d H:i'),'booking archive SQL DST matches PHP '.$utc);
+    }
+
 }finally{$db->rollBack();}
 
 $h1=$d->modify('+80 days')->format('Y-m-d');$h2=$d->modify('+81 days')->format('Y-m-d');$h3=$d->modify('+82 days')->format('Y-m-d');
