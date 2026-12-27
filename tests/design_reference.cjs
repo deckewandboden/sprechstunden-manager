@@ -391,8 +391,13 @@ function reviewPublicTiles(label,reference,actual){
          const route='same-data-header-'+w+'-'+r.replaceAll('/','-');
          try{
            const live=actualContent.locator('.page-heading').first();
-           const data=await live.evaluate(e=>({title:e.querySelector('h1')?.textContent??'',description:e.querySelector('p')?.textContent??'',actions:[...e.querySelectorAll('.page-heading-actions :is(a,button)')].filter(b=>b.getClientRects().length).map(b=>({label:b.textContent.trim(),tag:b.tagName,primary:b.matches('.primary-action,.primary-button,.save'),danger:b.matches('.danger,.dn-danger'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'}))}));
+           const data=await live.evaluate(e=>({title:e.querySelector('h1')?.textContent??'',description:e.querySelector('p')?.textContent??'',actions:[...e.querySelectorAll('.page-heading-actions :is(a,button)')].filter(b=>b.getClientRects().length).map(b=>({label:b.textContent.trim(),originalPlanningLabel:b.matches('.dn-plan-action'),tag:b.tagName,primary:b.matches('.primary-action,.primary-button,.save'),danger:b.matches('.danger,.dn-danger'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'}))}));
            assert.ok(data.title,'real heading title');
+           // The planning control retains the original fullwidth-glyph footprint on desktop,
+           // but displays an ASCII plus because the original can render as a missing glyph.
+           // Instantiate the exact original label for that single footprint comparison.
+           // All primary screenshots and the raw release gate remain untouched.
+           if(w===1920)for(const action of data.actions)if(action.originalPlanningLabel)action.label='＋ Sprechstunde planen';
            await refContent.evaluate(data=>{
              const source=document.querySelector('.page-heading');
              const controls=data.actions.map((a,i)=>a.tag==='A'?'<a class="'+(a.primary?'primary-button':'secondary-button')+(a.danger?' dn-danger':'')+'" href="#dashboard">'+e(a.label)+'</a>':button(a.label,a.danger?'delete-header-fixture':'header-fixture',i,a.primary,a.disabled)).join('');
@@ -407,7 +412,8 @@ function reviewPublicTiles(label,reference,actual){
            if(w===1920){
              const checks=[...source.filter(n=>['H1','P','A','BUTTON'].includes(n.tag)&&n.label)];
              for(const a of checks){
-               const b=target.find(n=>n.tag===a.tag&&n.label===a.label);
+               const expectedLabel=a.label==='＋ Sprechstunde planen'?'+ Sprechstunde planen':a.label;
+               const b=target.find(n=>n.tag===a.tag&&n.label===expectedLabel);
                const dimensions=['x','y','w','h'];
                const differences=b?Object.fromEntries(dimensions.map(k=>[k,Math.abs(a[k]-b[k])])):{missing:true};
                if(!b||a.font!==b.font||a.weight!==b.weight||Object.values(differences).some(v=>v>1))structuralGeometry.failures.push({route:r,width:w,component:'same-content-heading',label:a.label,differences,sourceFont:a.font,targetFont:b?.font,sourceWeight:a.weight,targetWeight:b?.weight});
