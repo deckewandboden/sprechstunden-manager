@@ -31,8 +31,11 @@ final class Installer {
             $db->exec("INSERT INTO roles (code) VALUES ('administrator') ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)");
             $role = $db->lastInsertId();
             $db->prepare('INSERT INTO user_roles (user_id,role_id) VALUES (?,?)')->execute([$user,$role]);
-            $db->prepare("INSERT INTO audit_events (actor_id,event_code,entity_type,entity_id) VALUES (?,'installation.created','organization',?)")
-                ->execute([$user,$org]);
+            // The isolated legacy-schema upgrade fixture uses the historical migration
+            // prefix. A complete current install always writes the organization.
+            $scoped=(bool)$db->query("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_events' AND COLUMN_NAME='organization_id'")->fetchColumn();
+            if($scoped)$db->prepare("INSERT INTO audit_events (organization_id,actor_id,event_code,entity_type,entity_id) VALUES (?,?,'installation.created','organization',?)")->execute([$org,$user,$org]);
+            else $db->prepare("INSERT INTO audit_events (actor_id,event_code,entity_type,entity_id) VALUES (?,'installation.created','organization',?)")->execute([$user,$org]);
             $db->commit();
         } catch (\Throwable $e) {
             if ($db->inTransaction()) $db->rollBack();

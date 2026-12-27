@@ -265,4 +265,32 @@ try{
     $html=$c->page('contacts','',false,['scope'=>'active','column'=>'1','contains'=>'ci-paged-contact-51@example.invalid']);
     check(str_contains($html,'ci-paged-contact-51@example.invalid')&&!str_contains($html,'ci-paged-contact-1@example.invalid'),'Contact server column search');
 }finally{$db->rollBack();}
+// Actor-less public/worker audit records must never appear in another organization.
+// Re-run the exact backfill UPDATE statements on rollback-only historical fixtures.
+$db->beginTransaction();
+try{
+    $db->exec("INSERT INTO organizations(name,timezone) VALUES('CI private audit tenant','Europe/Berlin')");
+    $foreignOrg=(int)$db->lastInsertId();
+    $foreignAdmin=Users::create($db,$foreignOrg,'ci-audit-tenant@example.invalid','CI-only-audit-password-123!','administrator');
+    $foreign=new PortalStore($db,$foreignOrg,['id'=>$foreignAdmin,'roles'=>PortalAuth::roles($db,$foreignAdmin)]);
+    $publicForeign=new PortalStore($db,$foreignOrg);$ownPublic=new PortalStore($db,$org);
+    $foreignContact=\SprechstundenManager\Contacts::createOrFind($db,$foreignOrg,'ci-audit-foreign-contact@example.invalid','CI foreign audit contact');
+    $localContact=\SprechstundenManager\Contacts::createOrFind($db,$org,'ci-audit-local-contact@example.invalid','CI local audit contact');
+    $ownPublic->audit('ci.isolation.own','contact',$localContact);
+    $publicForeign->audit('ci.isolation.foreign_public','contact',$foreignContact);
+    $foreign->audit('ci.isolation.foreign_actor','contact',$foreignContact);
+    $db->prepare("INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(NULL,'ci.isolation.foreign_legacy','contact',?)")->execute([$foreignContact]);
+    $db->prepare("INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(NULL,'ci.isolation.own_legacy','contact',?)")->execute([$localContact]);
+    $db->exec("INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(NULL,'ci.isolation.unassigned','legacy_deleted_kind',99999999)");
+    foreach(explode(';',file_get_contents(dirname(__DIR__).'/database/migrations/041_audit_organization_scope.sql')) as $statement){
+        $statement=trim($statement);
+        if(str_starts_with($statement,'UPDATE '))$db->exec($statement);
+    }
+    $html=$c->page('audit','',false,['scope'=>'all','q'=>'ci.isolation.']);
+    check(str_contains($html,'ci.isolation.own')&&str_contains($html,'ci.isolation.own_legacy'),'own actor-less and historical audit records visible');
+    check(!str_contains($html,'ci.isolation.foreign_')&&!str_contains($html,'ci.isolation.unassigned'),'foreign and unassignable records never leak into tenant audit');
+    $html=(new PortalController($foreign))->page('audit','',false,['scope'=>'all','q'=>'ci.isolation.']);
+    check(str_contains($html,'ci.isolation.foreign_public')&&str_contains($html,'ci.isolation.foreign_actor')&&str_contains($html,'ci.isolation.foreign_legacy')&&!str_contains($html,'ci.isolation.own'),'other tenant sees only its own public, actor and legacy records');
+    check((bool)$db->query("SELECT id FROM audit_events WHERE event_code='ci.isolation.unassigned' AND organization_id IS NULL")->fetchColumn(),'unassignable historic record preserved without cross-tenant exposure');
+}finally{$db->rollBack();}
 echo "Portal integration $n checks PASS\n";

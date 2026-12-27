@@ -61,7 +61,7 @@ final class PrivacyRetention {
     }
     private function lastAudit(string $kind,int $id,?string $fallback):?string {
         // IDs are globally unique inside their corresponding entity table. No notes or PII in audit.
-        return $this->s->one('SELECT MAX(created_at) at_time FROM audit_events WHERE entity_type=? AND entity_id=?',[$kind,$id])['at_time']??$fallback;
+        return $this->s->one('SELECT MAX(created_at) at_time FROM audit_events WHERE organization_id=? AND entity_type=? AND entity_id=?',[$this->s->org,$kind,$id])['at_time']??$fallback;
     }
     private function caseData(array $c):array {
         $s=$this->s;$id=(int)$c['id'];$email=$c['email'];$org=$s->org;

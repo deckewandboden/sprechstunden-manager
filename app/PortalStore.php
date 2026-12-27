@@ -37,7 +37,14 @@ final class PortalStore {
     public function privateFile(string $name):string {if($this->graphConfigPath===null||$name!=='mfa.key')throw new \LogicException('Private key unavailable');return dirname($this->graphConfigPath).'/'.$name;}
     public function smtpDispatchConfigured():bool {return ($this->privateConfig()['smtp_delivery']['enabled']??false)===true;}
     public function organization():array {return Organization::get($this->db,$this->org)??throw new \RuntimeException('Organisation fehlt.');}
-    public function audit(string $event,string $type,int $id):void {$this->run('INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(?,?,?,?)',[$this->actor()?:null,$event,$type,$id]);}
+    private ?bool $auditOrganizationColumn=null;
+    public function audit(string $event,string $type,int $id):void {
+        // The authenticated migration gate still permits necessary account security
+        // updates before the new column exists. Preserve these legacy events too.
+        $this->auditOrganizationColumn??=(bool)$this->one("SELECT 1 available FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_events' AND COLUMN_NAME='organization_id'");
+        if($this->auditOrganizationColumn)$this->run('INSERT INTO audit_events(organization_id,actor_id,event_code,entity_type,entity_id) VALUES(?,?,?,?,?)',[$this->org,$this->actor()?:null,$event,$type,$id]);
+        else $this->run('INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(?,?,?,?)',[$this->actor()?:null,$event,$type,$id]);
+    }
     public function transaction(callable $fn):mixed {
         $this->db->beginTransaction();
         try {

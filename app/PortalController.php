@@ -179,9 +179,9 @@ final class PortalController {
         $reset=$read('reset')==='1';$get=static fn(string $key):string=>$reset?'':$read($key);
         // Fixed SQL expressions, never raw column names or sort directions from a request.
         $columns=['a.created_at',"COALESCE(u.email,'Öffentlich/System')",'a.event_code','a.entity_type','a.entity_id'];
-        $where=$mine?'u.organization_id=? AND a.actor_id=?':'(u.organization_id=? OR a.actor_id IS NULL)';
+        $where=$mine?'a.organization_id=? AND a.actor_id=?':'a.organization_id=?';
         $args=$mine?[$s->org,$s->actor()]:[$s->org];
-        $join=' FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE ';
+        $join=' FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id AND u.organization_id=a.organization_id WHERE ';
         $total=(int)$s->one('SELECT COUNT(*) n'.$join.$where,$args)['n'];
         $query=mb_substr($get('q'),0,250);$column=$get('column');$contains=mb_substr($get('contains'),0,250);
         if(!in_array($column,['0','1','2','3','4'],true))$column='';
@@ -1356,7 +1356,7 @@ final class PortalController {
         $h.=V::panel('Antwort vorbereiten','<p>Antwort speichern und anschließend gesondert zur Zustellung freigeben. '.V::badge($draft['state']??'draft').'</p>'.V::form('question_answer',V::area('answer','Antworttext',$draft['draft_body']??'').'<label class="check"><input type="checkbox" name="prepared" value="1"'.(($draft['state']??'')==='prepared'?' checked':'').'> Antwort zur Zustellung vorbereiten</label>','Speichern',['id'=>$id]));
         $mailRows=$s->rows("SELECT subject,state,created_at,error_code FROM message_outbox WHERE organization_id=? AND kind='question_reply' AND entity_id=? ORDER BY id DESC",[$s->org,$id]);
         $h.=V::panel('Antwortversand',((new MessageOutbox($s))->configured()?((($draft['state']??'')==='prepared')?V::form('question_send','','Antwort senden',['id'=>$id],true,'Die gespeicherte Antwort an den angegebenen Kontakt senden?'):'<p>Speichern Sie zuerst eine vorbereitete Antwort.</p>'):'<p>E-Mail-Versand noch nicht freigegeben.</p>').V::table(['Betreff','Status','Angelegt (UTC)','Fehlercode'],array_map(fn($r)=>[V::e($r['subject']),V::badge($r['state']),V::e($r['created_at']),V::e($r['error_code'])],$mailRows)));
-        $events=$s->rows("SELECT a.created_at,a.event_code,COALESCE(p.public_name,'System') actor_name FROM audit_events a LEFT JOIN advisor_profiles p ON p.user_id=a.actor_id WHERE a.entity_type='question' AND a.entity_id=? ORDER BY a.id DESC LIMIT 200",[$id]);
+        $events=$s->rows("SELECT a.created_at,a.event_code,COALESCE(p.public_name,'System') actor_name FROM audit_events a LEFT JOIN advisor_profiles p ON p.user_id=a.actor_id WHERE a.organization_id=? AND a.entity_type='question' AND a.entity_id=? ORDER BY a.id DESC LIMIT 200",[$s->org,$id]);
         $labels=['question.updated'=>'Bearbeitung gespeichert','question.note_added'=>'Interne Notiz hinzugefügt','question.answer_prepared'=>'Antwort vorbereitet','question.answer_draft'=>'Antwortentwurf gespeichert','question.answer_queued'=>'Antwort zur Zustellung vorgemerkt','question.created'=>'Frage eingereicht'];
         $h.=V::panel('Änderungshistorie',V::table(['Zeitpunkt','Benutzer','Aktion'],array_map(fn($r)=>[V::e($local($r['created_at'])),V::e($r['actor_name']),V::e($labels[$r['event_code']]??$r['event_code'])],$events)),'','Gespeicherte Vorgangsereignisse.');
         return V::shell($title,'<div class="question-detail-workspace">'.$h.'</div>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:$q['display_name'].' · '.$q['email']);

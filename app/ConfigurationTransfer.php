@@ -134,7 +134,7 @@ final class ConfigurationTransfer {
     public function ready():bool {
         $this->guard();$s=$this->s;
         if((int)$s->one('SELECT COUNT(*) n FROM users WHERE organization_id=?',[$s->org])['n']!==1)return false;
-        if($s->one("SELECT id FROM audit_events WHERE event_code='configuration.imported' AND entity_type='organization' AND entity_id=? LIMIT 1",[$s->org]))return false;
+        if($s->one("SELECT id FROM audit_events WHERE organization_id=? AND event_code='configuration.imported' AND entity_type='organization' AND entity_id=? LIMIT 1",[$s->org,$s->org]))return false;
         foreach(['consultation_types','consultation_topics','contacts','consultation_slots','questions','working_hours','calendar_blocks','calendar_periods','session_series','delivery_jobs','theme_templates','landing_page_records'] as $table)
             if($s->one('SELECT 1 FROM '.$table.' WHERE organization_id=? LIMIT 1',[$s->org]))return false;
         return true;

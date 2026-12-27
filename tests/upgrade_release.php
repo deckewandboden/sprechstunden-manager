@@ -15,6 +15,7 @@ function snapshots(PDO $db):array{
     $tables=['organizations','users','roles','user_roles','organization_settings','organization_modules','consultation_types','contacts','questions','consultation_slots','bookings','advisor_profiles','consultation_topics','type_topics','landing_page_versions','portal_image_files'];
     $ret=[];foreach($tables as $t){$rows=[];foreach($db->query('SELECT '.($t==='advisor_profiles'?'user_id,public_name,public_email,public_phone,bio,published':($t==='consultation_topics'?'id,organization_id,name,active':'*')).' FROM '.$t)->fetchAll() as $r)$rows[]=hash('sha256',serialize($r));sort($rows);$ret[$t]=$rows;}return $ret;
 }
+function auditSnapshot(PDO $db):array{return $db->query('SELECT id,actor_id,event_code,entity_type,entity_id,created_at FROM audit_events ORDER BY id')->fetchAll();}
 if($mode==='seed'){
     Installer::initialize($db,'CI existing organization','upgrade-admin@example.invalid','CI-upgrade-admin-password-123!');
     Config::create($root.'/private/config.json',$c);
@@ -41,7 +42,9 @@ if($mode==='seed'){
     $logo=base64_decode(trim(file_get_contents(__DIR__.'/reference_logo.webp.b64')),true);
     PortalImages::save($s,'organization_logo',$org,$logo);
     $mfa=random_bytes(32);file_put_contents($root.'/private/mfa.key',$mfa);chmod($root.'/private/mfa.key',0600);
-    $expected=['snapshot'=>snapshots($db),'page'=>$type,'draft'=>$draft,'doc'=>$doc,'org'=>$org,'admin'=>$admin,'advisor'=>$advisor,'config'=>hash_file('sha256',$root.'/private/config.json'),'mfa'=>hash_file('sha256',$root.'/private/mfa.key'),'logo'=>hash('sha256',PortalImages::read($s,'organization_logo',$org)['bytes'])];
+    $s->run("INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(NULL,'ci.legacy.public','contact',?)",[$contact]);
+    $s->run("INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(NULL,'ci.legacy.unmapped','legacy_removed_kind',?)",[999999]);
+    $expected=['audit'=>auditSnapshot($db),'snapshot'=>snapshots($db),'page'=>$type,'draft'=>$draft,'doc'=>$doc,'org'=>$org,'admin'=>$admin,'advisor'=>$advisor,'config'=>hash_file('sha256',$root.'/private/config.json'),'mfa'=>hash_file('sha256',$root.'/private/mfa.key'),'logo'=>hash('sha256',PortalImages::read($s,'organization_logo',$org)['bytes'])];
     file_put_contents('/tmp/sm-upgrade-data.json',json_encode($expected,JSON_THROW_ON_ERROR));
     ck((int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===19,'R08.56/58 schema 001–019 initialized with existing records');
     exit;
@@ -52,15 +55,16 @@ $s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'upgr
 if($mode==='restore'){
     ck((int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===19,'original backup restored into separate database');
     ck(snapshots($db)===$e['snapshot'],'restored backup row fingerprints exact');
+    ck(auditSnapshot($db)===$e['audit'],'restored legacy audit records exact');
     exit;
 }
 if($mode==='pending'){
-    ck(count(Migrator::pending($db))===21,'migration gate detects all twenty-one pending migrations');
+    ck(count(Migrator::pending($db))===22,'migration gate detects all twenty-two pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db)&&(int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===40,'all 40 migrations valid and applied');
+ck(!Migrator::pending($db)&&(int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===41,'all 41 migrations valid and applied');
 ck((int)$db->query('SELECT COUNT(*) FROM question_occurrences')->fetchColumn()===0,'upgrade does not fabricate session assignments for historic questions');
 ck((int)$db->query('SELECT COUNT(*) FROM consultation_type_defaults')->fetchColumn()===0,'new type defaults do not infer standards from existing scheduled records');
 ck((int)$db->query('SELECT COUNT(*) FROM absence_details')->fetchColumn()===0,'new absence metadata does not modify existing calendar blocks');
@@ -69,6 +73,8 @@ ck((int)$db->query('SELECT COUNT(*) FROM calendar_periods')->fetchColumn()===0,'
 ck($s->calendarPolicy()===['holiday'=>true,'school'=>true],'legacy holiday semantics retained');
 ck((int)$db->query('SELECT COUNT(*) FROM booking_details')->fetchColumn()===0,'new booking metadata does not fabricate topic or reminder on existing records');
 ck(snapshots($db)===$e['snapshot'],'16 business tables retain exact original rows');
+ck(auditSnapshot($db)===$e['audit'],'migration preserves all original audit fields');
+ck(!(int)$db->query('SELECT COUNT(*) FROM audit_events WHERE organization_id IS NULL')->fetchColumn(),'single-organization legacy system and public records retain their organization');
 ck((int)$db->query('SELECT COUNT(*) FROM consultation_topics WHERE duration_minutes IS NOT NULL')->fetchColumn()===0,'existing topics retain legacy type duration');
 $profile=$s->one('SELECT public_company,public_website,public_contact_visible FROM advisor_profiles WHERE user_id=?',[$e['advisor']]);ck($profile['public_company']===''&&$profile['public_website']===''&&(int)$profile['public_contact_visible']===1,'new profile metadata defaults preserve existing publication');
 ck(hash_file('sha256',$root.'/private/config.json')===$e['config'],'private DB/Graph configuration byte identical');

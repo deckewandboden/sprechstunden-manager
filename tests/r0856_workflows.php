@@ -78,7 +78,7 @@ $db->beginTransaction();
 try{
     for($i=1;$i<=55;$i++)$s->audit('ci.audit.pagination','ci_pagination',$i);
     $other=(int)$s->one('SELECT id FROM users WHERE organization_id=? AND id<>? ORDER BY id LIMIT 1',[$org,$admin])['id'];
-    $s->run('INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(?,?,?,?)',[$other,'ci.audit.pagination','ci_pagination',9999]);
+    $s->run('INSERT INTO audit_events(organization_id,actor_id,event_code,entity_type,entity_id) VALUES(?,?,?,?,?)',[$org,$other,'ci.audit.pagination','ci_pagination',9999]);
     $filter=['scope'=>'mine','q'=>'ci.audit.pagination'];
     $html=$c->page('audit','',false,$filter);
     ck(str_contains($html,'1–50 von 55 Einträgen')&&substr_count($html,'data-label="Ereignis">ci.audit.pagination')===50,'Audit server search returns 50 of all 55 matching own events');
