@@ -1174,6 +1174,17 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  await page.goto(base+'?page=profiles');
  assert(await row.getByText('Coach',{exact:true}).isVisible());
  assert(await row.getByText('Veröffentlicht',{exact:true}).isVisible());
+ for(const [action,title,start,end,destructive] of [['Zurückziehen','Beraterprofil zurückziehen','Veröffentlicht','Entwurf',true],['Veröffentlichen','Beraterprofil veröffentlichen','Entwurf','Veröffentlicht',false]]){
+  const trigger=row.getByRole('button',{name:action,exact:true});await trigger.click();
+  const confirmation=page.locator('dialog.record-confirm-dialog[open]');
+  assert.equal(await confirmation.locator('h2').innerText(),title);
+  assert.equal(await confirmation.locator('.record-confirm-name').innerText(),'CI Browser Trainer');
+  assert.equal(await confirmation.evaluate(e=>e.classList.contains('is-destructive')),destructive);
+  await confirmation.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  assert(await row.getByText(start,{exact:true}).isVisible());
+  assert(await trigger.evaluate(e=>e===document.activeElement));
+  await trigger.click();await confirmation.locator('button.danger').click();await row.getByText(end,{exact:true}).waitFor();
+ }
  await row.getByRole('button',{name:'Deaktivieren',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();
  await row.getByText('Inaktiv',{exact:true}).waitFor();
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
@@ -1423,7 +1434,11 @@ await check('Independent session planning: conflict, input retention, single occ
  assert.equal(await edit.evaluate(e=>new FormData(e).has('open_place')),false,'hidden venue is never submitted');
  await format.selectOption(previousFormat);await page.locator('#session-plan-dialog').getByRole('heading',{name:'Gruppenanmeldungen'}).waitFor();await edit.locator('input[name=start]').fill('13:00');await edit.locator('input[name=end]').fill('14:00');await edit.getByRole('button',{name:'Einzeltermin speichern'}).click();
  await page.locator('#session-occurrence-fields').getByText(/13:00 – 14:00/).waitFor();assert.equal(await page.locator('#session-plan-dialog').getByRole('link',{name:'Zurück zur Übersicht',exact:true}).count(),0);await page.locator('#session-plan-dialog form:has(input[name=action][value=session_edit_occurrence])').getByRole('link',{name:'Abbrechen',exact:true}).click();
- const changed=page.locator('tbody tr').filter({hasText:'13:00 – 14:00 Uhr'});await changed.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await changed.isVisible());
+ const changed=page.locator('tbody tr').filter({hasText:'13:00 – 14:00 Uhr'});await changed.getByRole('button',{name:'Löschen',exact:true}).click();
+ const deleteConfirmation=page.locator('dialog.record-confirm-dialog[open]');
+ assert.match(await deleteConfirmation.locator('.record-confirm-name').innerText(),/\d{2}\.\d{2}\.\d{4} · 13:00 – 14:00 Uhr · /);
+ assert.equal(await deleteConfirmation.locator('h2').innerText(),'Einzeltermin löschen');
+ await deleteConfirmation.locator('.cancel').click();assert(await changed.isVisible());
  await changed.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await changed.waitFor({state:'detached'});
 });
 await check('Landing designer exact nameplate colors, reset and contact dialog',async()=>{
