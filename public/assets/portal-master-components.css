@@ -919,3 +919,45 @@ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=act
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=password])>.actions>button{padding:0 16px;border-radius:9px;}
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=password])>.actions>button.save{height:42px;min-height:42px;padding:0 17px;}
 }
+
+/* Approved settings cards use the R08.61 visual mode, palette and density
+   miniatures. Preserve accessible radio controls and real settings values. */
+html[data-portal-palette] .app-shell .workspace .panel.personal-settings-card{padding:0;line-height:normal;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-card>.panel-header{margin:0;gap:12px;padding:18px 21px;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-card>.personal-settings-form{padding:18px 21px;}
+html[data-portal-palette] .app-shell .workspace .personal-display{padding:16px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);}
+html[data-portal-palette] .app-shell .workspace .personal-display>legend{font-size:13px;color:var(--ref-heading);padding:0 8px;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choices{margin:0 0 16px;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choices>legend{margin:0 0 7px;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form label.personal-choice{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px;min-height:74px;padding:14px;cursor:pointer;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice>input[type=radio]{position:absolute;right:13px;top:12px;margin:0;width:16px;height:16px;min-width:16px;max-width:16px;min-height:16px;max-height:16px;z-index:1;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice-title{display:block;text-align:left;font-size:13px;line-height:1.4;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .dn-theme-mini{height:74px;border-radius:6px;border:1px solid #c0cad6;display:grid;grid-template-columns:27% 1fr;overflow:hidden;background:#e9eef4;}
+.personal-settings-form .dn-theme-mini>i{background:#12375f;}
+.personal-settings-form .dn-theme-mini>b{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:15px 8px 8px;align-items:stretch;border-top:10px solid #fff;}
+.personal-settings-form .dn-theme-mini>b>i{background:#fff;border:1px solid #d5dfe8;border-radius:4px;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .dn-mini-dunkel{background:#101d2d;border-color:#516278;}
+.personal-settings-form .dn-mini-dunkel>i{background:#182f4b;}
+.personal-settings-form .dn-mini-dunkel>b{border-color:#26394f;}
+.personal-settings-form .dn-mini-dunkel>b>i{background:#25364a;border-color:#516278;}
+.personal-settings-form .dn-mini-system>i{background:linear-gradient(135deg,#12375f 50%,#182f4b 50%);}
+.personal-settings-form .dn-mini-system>b{background:linear-gradient(90deg,#e9eef4 50%,#101d2d 50%);border-image:linear-gradient(90deg,#fff 50%,#26394f 50%) 1;}
+.personal-settings-form .dn-mini-system>b>i:last-child{background:#25364a;border-color:#516278;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .dn-option-symbol{display:flex;gap:5px;padding:10px 0;align-items:center;height:36px;}
+.personal-settings-form .dn-option-symbol i{display:block;width:24px;height:24px;border:1px solid var(--ref-line);border-radius:4px;background:var(--ref-primary);}
+.personal-settings-form .dn-option-symbol i:nth-child(2){background:#8294a8;}
+.personal-settings-form .dn-option-symbol i:nth-child(3){background:#e2e8f0;}
+.personal-settings-form .dn-option-monochrom i:first-child{background:#1b2129;}
+.personal-settings-form .dn-option-kontrast i:first-child{background:#111;}
+.personal-settings-form .dn-option-kontrast i:nth-child(2){background:#fff;}
+.personal-settings-form .dn-option-kontrast i:nth-child(3){background:#e5b900;}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form :is(.dn-option-standard,.dn-option-kompakt){flex-direction:column;align-items:stretch;justify-content:center;gap:5px;}
+.personal-settings-form :is(.dn-option-standard,.dn-option-kompakt) i{width:75%;height:4px;border:0;background:var(--ref-muted);}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .dn-option-kompakt{gap:2px;}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .personal-settings-card>.personal-settings-form{padding:12px;}
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form :is(.personal-choice-grid,.personal-choice-grid.count-2){grid-template-columns:minmax(0,1fr);}
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .dn-theme-mini{max-width:240px;}
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{justify-content:flex-end;}
+ html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save>button{width:auto;}
+}
