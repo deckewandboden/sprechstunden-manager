@@ -93,7 +93,7 @@ function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',actio
  dialog.querySelector('#record-confirm-message').textContent=info?.[1]&&message==='Wirklich löschen?'?info[1]:message;
  const cancel=dialog.querySelector('.cancel'),accept=dialog.querySelector('.danger');accept.textContent=actionLabel||'Bestätigen';
  // Keep master destructive confirmation red; non-destructive confirmations remain primary.
- dialog.classList.toggle('is-destructive',/^(Löschen|Absagen|Bild entfernen|Zuordnung entfernen)$/i.test(accept.textContent)||/_delete$/.test(action));
+ dialog.classList.toggle('is-destructive',/^(Löschen|Absagen|Entfernen|Bild entfernen|Zuordnung entfernen|Schrift entfernen)$/i.test(accept.textContent)||/_(?:delete|remove|cancel)$/.test(action));
  const finish=()=>{dialog.close();dialog.remove();if(restoreFocus?.isConnected)restoreFocus.focus();};
  cancel.onclick=finish;dialog.querySelector('.confirm-close').onclick=finish;dialog.oncancel=e=>{e.preventDefault();finish();};
  accept.onclick=()=>{finish();onAccept();};document.body.append(dialog);dialog.showModal();cancel.focus();
@@ -105,7 +105,10 @@ document.addEventListener('submit',e=>{
  if(!button?.dataset.confirm)return;
  e.preventDefault();
  const row=button.closest('tr'),record=row?.querySelector('td')?.innerText?.trim();
- portalConfirm(button.dataset.confirm,button.textContent.trim(),()=>{confirmedForms.add(form);try{form.requestSubmit(button);}finally{confirmedForms.delete(form);}},button,record||'',(form.querySelector('input[name=action]')?.value||'')+(form.querySelector('input[name=operation]')?.value==='delete'?'_delete':''));
+ // A named submitter can override the form's default action (e.g. image_remove vs image_upload).
+ const formValue=name=>button.name===name?button.value:(form.querySelector('input[name="'+name+'"]')?.value||'');
+ const action=formValue('action'),operation=formValue('operation');
+ portalConfirm(button.dataset.confirm,button.textContent.trim(),()=>{confirmedForms.add(form);try{form.requestSubmit(button);}finally{confirmedForms.delete(form);}},button,record||'',action+(operation==='delete'&&!action.endsWith('_delete')?'_delete':''));
 });
 document.querySelectorAll('.table-tools').forEach(tools=>{
   // Server-paginated tables submit the same toolbar to the server: search,

@@ -1427,8 +1427,8 @@ html[data-portal-palette] .app-shell .workspace #firm-logos .image-upload-form>.
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel:has(>#firm-logos){padding-inline:12px}
  html[data-portal-palette] .app-shell .workspace .panel:has(>#firm-logos)>.panel-header{margin-inline:-12px;padding-inline:12px}
- html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button,
- html[data-portal-palette] .app-shell .workspace #firm-logos .image-upload-form>.actions>button{min-height:42px;padding:7px 12px}
+ html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button{min-height:42px;padding:0 16px;border-radius:9px}
+ html[data-portal-palette] .app-shell .workspace #firm-logos .image-upload-form>.actions>button{min-height:42px;padding:0 16px;border-radius:9px}
 }
 
 /* The attendance detail summary uses the original R08.61 r60-info layout.
@@ -1460,5 +1460,5 @@ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.repo
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>button{border:0}
 @media(max-width:650px){
  html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>:is(button,a.button){height:42px;min-height:42px;padding:0 16px;border-radius:9px}
- html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>button{padding-inline:17px}
+ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>button:not(.button){padding-inline:17px}
 }

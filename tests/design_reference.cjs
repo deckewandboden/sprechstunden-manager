@@ -865,12 +865,13 @@ function pixelDifference(reference,actual){
        const sourceHead=source.parts.find(e=>e.cls==='logo-variant-head'),targetHead=target.parts.find(e=>e.cls==='logo-variant-head');
        const sourceZone=source.parts.find(e=>e.cls.includes('dn-upload-zone')),targetZone=target.parts.find(e=>e.cls.includes('dn-upload-zone'));
        const sourceBrowse=source.buttons.find(e=>e.label==='Datei auswählen'),targetBrowse=target.buttons.find(e=>e.label==='Datei auswählen');
-       for(const [label,l,r,keys] of [['logo header',sourceHead,targetHead,['x','y','w','h']],['logo preview',a,b,['x','y','w']],['logo dropzone',sourceZone,targetZone,['x','y','w']],['logo selector',sourceBrowse,targetBrowse,w>850?['h']:[]]]){
+       for(const [label,l,r,keys] of [['logo header',sourceHead,targetHead,['x','y','w','h']],['logo preview',a,b,['x','y','w']],['logo dropzone',sourceZone,targetZone,['x','y','w']],['logo selector',sourceBrowse,targetBrowse,w>850?['w','h']:['w']]]){
          if(!l||!r||keys.some(k=>Math.abs(l[k]-r[k])>1)||l.radius!==r.radius)issues.push({reason:'Shared '+label+' geometry',source:l,target:r});
        }
        if(sourceZone?.background!==targetZone?.background)issues.push({reason:'Light company logo dropzone surface',source:sourceZone?.background,target:targetZone?.background});
-       const remove=target.buttons.find(e=>e.label==='Entfernen');
-       if(remove&&(remove.radius!==source.buttons.find(e=>e.label==='Entfernen')?.radius||!await production.locator('button.logo-remove').getAttribute('data-confirm')))issues.push({reason:'Logo removal style or confirmation missing',remove});
+       const remove=target.buttons.find(e=>e.label==='Entfernen'),sourceRemove=source.buttons.find(e=>e.label==='Entfernen');
+       if(remove&&(!sourceRemove||remove.radius!==sourceRemove.radius||Math.abs(remove.w-sourceRemove.w)>1||(w>850?Math.abs(remove.h-sourceRemove.h)>1:Math.abs(remove.h-42)>1)||!await production.locator('button.logo-remove').getAttribute('data-confirm')))issues.push({reason:'Logo removal style or confirmation missing',remove,sourceRemove});
+       if(w<=850&&targetBrowse&&Math.abs(targetBrowse.h-42)>1)issues.push({reason:'Mobile logo selector touch height',targetBrowse});
 
        if(issues.length)structuralGeometry.failures.push({route,width:w,issues});
        structuralGeometry.cases.push({route,width:w,source,target});

@@ -291,6 +291,7 @@ await check('One organization logo workspace, independent dark logo and immutabl
   assert(await cards.first().evaluate(e=>document.documentElement.scrollWidth<=innerWidth+2),'company logo editor does not overflow');
   if(w===1920||w===390)await page.screenshot({path:'/tmp/sm-r0856-browser/organization-logos-'+w+'.png',fullPage:true});
  }
+ assert.deepEqual(await dark.getByRole('button',{name:'Bild entfernen',exact:true}).evaluate(b=>[b.form.querySelector('input[name=action]')?.value,b.name,b.value]),['image_upload','action','image_remove'],'The submitter overrides the upload form action');
  await dark.getByRole('button',{name:'Bild entfernen',exact:true}).click();
  const confirm=page.locator('.record-confirm-dialog');await confirm.waitFor();
  // Moving the mouse off the invoking row prevents a centered dialog from
