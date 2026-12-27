@@ -122,6 +122,10 @@ function pixelDifference(reference,actual){
          if(w===390)for(const component of ['topbar','panel']){
            if(m[component]&&n[component]&&m[component].fontSize!==n[component].fontSize)structuralGeometry.failures.push({route:r,width:w,component,referenceFont:m[component].fontSize,actualFont:n[component].fontSize});
          }
+         if(w===390&&['calendar','reports','reports/sessions','reports/participants'].includes(r)){
+           const a=m.field,b=n.field;
+           if(!a||!b||Math.abs(a.width-b.width)>1||Math.abs(a.left-b.left)>1)structuralGeometry.failures.push({route:r,width:w,component:'mobile-filter-gutter',reference:a?{width:a.width,left:a.left}:null,actual:b?{width:b.width,left:b.left}:null});
+         }
        }
        for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
        const titleSelector=standalone?'#headline':'.page-heading h1';
