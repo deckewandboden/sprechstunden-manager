@@ -579,6 +579,17 @@ function pixelDifference(reference,actual){
      const pix=pixelDifference(refShot,actualShot);
      const geometry=e=>{const root=e.getBoundingClientRect();return [e,...e.querySelectorAll('fieldset,legend,h2,h3,button,input[type=radio],input[type=checkbox],.personal-choice-grid,.personal-choice,.personal-save')].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,cls:n.className,text:(n.innerText||n.name||'').trim().slice(0,65),x:Math.round(r.x-root.x),y:Math.round(r.y-root.y),w:Math.round(r.width),h:Math.round(r.height),padding:s.padding,margin:s.margin,gap:s.gap,font:s.fontSize,bg:s.backgroundColor,color:s.color};});};
      const source=await original.evaluate(geometry),target=await production.evaluate(geometry);
+     const groups=async(root,selector)=>root.evaluate((e,selector)=>[...e.querySelectorAll(selector)].map(g=>{
+       const outer=g.getBoundingClientRect(),cards=[...g.querySelectorAll('label:has(input[type=radio])')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {x:r.x-outer.x,y:r.y-outer.y,w:r.width,h:r.height,margin:s.margin,gap:s.gap};});
+       return {cards,stride:cards.length>1?cards[1].y-cards[0].y:0};
+     }),selector);
+     const sourceGroups=await groups(original,'.settings-choice-grid'),targetGroups=await groups(production,'.personal-choice-grid');
+     console.log('PERSONAL CHOICE GROUPS '+JSON.stringify({width:w,source:sourceGroups,target:targetGroups}));
+     if(w===390){
+       const problems=sourceGroups.flatMap((g,i)=>Math.abs(g.stride-targetGroups[i]?.stride)>1.5?[{group:i,source:g.stride,target:targetGroups[i]?.stride}]:[]);
+       structuralGeometry.cases.push({route:title+'-choice-stride',width:w,source:sourceGroups,target:targetGroups});
+       if(problems.length)structuralGeometry.failures.push({route:title+'-choice-stride',width:w,problems});
+     }
      componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,source,target});
      const sourceSave=source.find(x=>x.tag==='BUTTON'),targetSave=target.find(x=>x.tag==='BUTTON'),sourceGroup=source.find(x=>x.tag==='FIELDSET'),targetGroup=target.find(x=>x.tag==='FIELDSET');
      const buttonFrame={source:sourceSave,target:targetSave,sourceGroup,targetGroup};
@@ -602,6 +613,27 @@ function pixelDifference(reference,actual){
          componentResults.push({route:key,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,referenceLayout,actualLayout});
        }
      }
+     // The initial state is not necessarily the same in the independently
+     // seeded fixtures. Also exercise matched, unsaved appearance selections
+     // via their real radio controls, retaining the unaltered raw comparison.
+     const stateNames=[['modus','mode'],['farbdarstellung','colors'],['dichte','density']];
+     const sv=await Promise.all(stateNames.map(([a])=>original.locator('input[name='+a+']:checked').getAttribute('value')));
+     const av=await Promise.all(stateNames.map(([,b])=>production.locator('input[name='+b+']:checked').getAttribute('value')));
+     const choose=async(root,index,values)=>{for(const [i,n] of stateNames.entries())await root.locator('input[name='+n[index]+'][value='+values[i]+']').check();await root.locator('h2').click();};
+     for(const state of [
+       ['light-company-standard',['hell','unternehmen','standard'],['light','organization','comfortable']],
+       ['dark-monochrome-compact',['dunkel','monochrom','kompakt'],['dark','monochrome','compact']],
+       ['system-contrast-standard',['system','kontrast','standard'],['system','contrast','comfortable']]]){
+       await choose(original,0,state[1]);await choose(production,1,state[2]);
+       await Promise.all([ref.mouse.move(0,0),actual.mouse.move(0,0)]);
+       const name='same-state-'+title+'-'+state[0];
+       const pixels=pixelDifference(await original.screenshot({path:out+'/'+name+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+name+'-actual.png',animations:'disabled'}));
+       const selected=async(root,index)=>Promise.all(stateNames.map(n=>root.locator('input[name='+n[index]+']:checked').getAttribute('value')));
+       assert.deepEqual(await selected(original,0),state[1]);assert.deepEqual(await selected(production,1),state[2]);
+       componentResults.push({route:name,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,referenceState:state[1],actualState:state[2]});
+       console.log('SAME STATE PERSONAL '+JSON.stringify({route:name,pixels}));
+     }
+     await choose(original,0,sv);await choose(production,1,av);
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
  }
  // The old demo groups login, installation and security in one illustrative
