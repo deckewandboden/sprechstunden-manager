@@ -546,10 +546,20 @@ await check('Personal settings reference layout and persisted choices, separate 
  assert.equal(await page.locator('h1').innerText(),'Meine Einstellungen');
  for(const [name,count] of [['mode',3],['colors',3],['density',2]]){
   const cards=page.locator('.personal-choice:has(input[name='+name+'])');assert.equal(await cards.count(),count);
+  assert.equal(await cards.locator(name==='mode'?'.dn-theme-mini':'.dn-option-symbol').count(),count,'approved choice previews: '+name);
   const rects=await cards.evaluateAll(e=>e.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
   assert(rects.every(r=>Math.abs(r[1]-rects[0][1])<=2&&Math.abs(r[2]-rects[0][2])<=2&&r[3]>=85),'radio cards align: '+name);
  }
  assert.equal(await page.locator('.personal-choice input:checked').count(),3);
+ for(const viewport of [390,320]){
+  const prior=page.viewportSize();await page.setViewportSize({width:viewport,height:844});
+  for(const [name,count] of [['mode',3],['colors',3],['density',2]]){
+   const rects=await page.locator('.personal-choice:has(input[name='+name+'])').evaluateAll(es=>es.map(n=>{let r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,inside:r.x>=0&&r.right<=innerWidth};}));
+   assert.equal(rects.length,count);
+   assert(rects.every((r,i)=>r.inside&&r.w>0&&Math.abs(r.x-rects[0].x)<2&&(!i||r.y>=rects[i-1].y+rects[i-1].h)),'mobile appearance cards stacked: '+name);
+  }
+  await page.setViewportSize(prior);
+ }
  assert.equal(await page.locator('input[name=old]').count(),0);
  await page.locator('input[name=mode][value=dark]').check();await page.locator('input[name=colors][value=contrast]').check();await page.locator('input[name=density][value=compact]').check();await page.locator('input[name=motion]').check();
  await page.locator('.personal-save button').click();

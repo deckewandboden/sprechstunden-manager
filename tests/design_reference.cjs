@@ -357,7 +357,24 @@ function pixelDifference(reference,actual){
      const geometry=e=>{const root=e.getBoundingClientRect();return [e,...e.querySelectorAll('fieldset,legend,h2,h3,button,input[type=radio],input[type=checkbox],.personal-choice-grid,.personal-choice,.personal-save')].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,cls:n.className,text:(n.innerText||n.name||'').trim().slice(0,65),x:Math.round(r.x-root.x),y:Math.round(r.y-root.y),w:Math.round(r.width),h:Math.round(r.height),padding:s.padding,margin:s.margin,gap:s.gap,font:s.fontSize,bg:s.backgroundColor,color:s.color};});};
      const source=await original.evaluate(geometry),target=await production.evaluate(geometry);
      componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,source,target});
-   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
+     // The approved master includes choice-specific visual previews. Compare
+     // the real radio cards independently of the additional help text and
+     // separate user-profile route. Preserve exact raw screenshots above.
+     for(const [masterName,actualName,values] of [['modus','mode',[['hell','light'],['dunkel','dark'],['system','system']]],['farbdarstellung','colors',[['unternehmen','organization'],['monochrom','monochrome'],['kontrast','contrast']]],['dichte','density',[['standard','comfortable'],['kompakt','compact']]]]){
+       for(const [m,a] of values){
+         const rc=original.locator('label:has(input[name='+masterName+'][value='+m+'])'),ac=production.locator('label:has(input[name='+actualName+'][value='+a+'])');
+         const card=e=>{const root=e.getBoundingClientRect(),measure=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,radius:s.borderRadius,font:s.fontSize};};return {card:measure(e),radio:measure(e.querySelector('input[type=radio]')),preview:measure(e.querySelector('.dn-theme-mini,.dn-option-symbol')),label:measure(e.querySelector('span:last-child'))};};
+         const [referenceLayout,actualLayout]=await Promise.all([rc.evaluate(card),ac.evaluate(card)]);
+         const key=title+'-'+a;
+         const pixels=pixelDifference(await rc.screenshot({path:out+'/'+key+'-reference.png',animations:'disabled'}),await ac.screenshot({path:out+'/'+key+'-actual.png',animations:'disabled'}));
+         const problems=[];
+         for(const n of ['radio','preview','label'])for(const k of ['x','y','h'])if(Math.abs(referenceLayout[n][k]-actualLayout[n][k])>1)problems.push({part:n,attribute:k,ref:referenceLayout[n][k],actual:actualLayout[n][k]});
+         if(Math.abs(referenceLayout.card.w-actualLayout.card.w)>2||Math.abs(referenceLayout.card.h-actualLayout.card.h)>2)problems.push({part:'card',reference:referenceLayout.card,actual:actualLayout.card});
+         if(problems.length)structuralGeometry.failures.push({route:key,width:w,problems});
+         componentResults.push({route:key,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,referenceLayout,actualLayout});
+       }
+     }
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
  }
  // The old demo groups login, installation and security in one illustrative
  // system view. Real authenticated password management is a separate account
