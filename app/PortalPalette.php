@@ -31,6 +31,9 @@ final class PortalPalette {
                 $p['heading']=ThemeDesign::ink($p['surface_card'],$p['heading']);
                 $p['text_secondary']=ThemeDesign::ink($p['surface_card'],$p['text_secondary']);
                 $p['link']=ThemeDesign::ink($p['surface_card'],$p['link']);
+                // R08.61 light form labels use #263b57. Retain the user's
+                // own foreground for a different palette or surface.
+                $p['field_label']=$kind==='company'&&$mode==='light'&&strtolower($p['surface_card'])==='#ffffff'&&strtolower($p['text'])==='#172033'?'#263b57':$p['text'];
                 // The original netstyle light upload surface is #f8fbff.
                 // Derive the same subtle surface for custom company profiles,
                 // without forcing a near-white panel on a custom dark card.

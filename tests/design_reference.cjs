@@ -517,7 +517,7 @@ function pixelDifference(reference,actual){
      const original=ref.locator(detail?'.r60-info':'#r60-filters').first(),production=actual.locator(detail?'.report-detail-info':'.report-filter').first();
      await Promise.all([original.waitFor(),production.waitFor()]);
      const measure=async(root)=>root.evaluate(n=>{
-       const base=n.getBoundingClientRect(),rect=e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:b.x-base.x,y:b.y-base.y,w:b.width,h:b.height,font:s.fontSize,radius:s.borderRadius,padding:s.padding,color:s.color,background:s.backgroundColor,overflow:e.scrollWidth>e.clientWidth+3};};
+       const base=n.getBoundingClientRect(),rect=e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:b.x-base.x,y:b.y-base.y,w:b.width,h:b.height,font:s.fontSize,radius:s.borderRadius,borderWidth:s.borderTopWidth,padding:s.padding,color:s.color,background:s.backgroundColor,overflow:e.scrollWidth>e.clientWidth+3};};
        // The reference uses separate label/control siblings; production wraps
        // each control in its label. Measure the six actual visible controls in
        // both DOMs, including the reference text/date wrapper.
@@ -539,7 +539,8 @@ function pixelDifference(reference,actual){
        if(source.boxes.length===6&&target.boxes.length===6){
          for(let i=0;i<source.boxes.length;i++){
            const a=source.boxes[i],b=target.boxes[i];
-           if(a.label!==b.label||['x','y','w','h'].some(key=>Math.abs(a[key]-b[key])>1)||a.caption?.font!==b.caption?.font||a.caption?.weight!==b.caption?.weight)issues.push({reason:'Shared report field positions or label typography',source:a,target:b});
+           if(a.label!==b.label||['x','y','w','h'].some(key=>Math.abs(a[key]-b[key])>1)||a.caption?.font!==b.caption?.font||a.caption?.weight!==b.caption?.weight||a.caption?.color!==b.caption?.color)issues.push({reason:'Shared report field positions or label typography',source:a,target:b});
+           if(['Von','Bis'].includes(a.label)&&['radius','borderWidth','padding','background'].some(key=>a[key]!==b[key]))issues.push({reason:'Shared report date control style',source:a,target:b});
          }
        }else if(source.boxes.length!==6)issues.push({reason:'Original report filter fields not measured',source});
 
