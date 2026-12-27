@@ -720,6 +720,16 @@ await check('Landingpage content/design reference tabs and copy control; calenda
  for(const action of ['landing_unpublish','landing_delete']){
   const remove=link.locator('form:has(input[name=action][value='+action+']) button');
   assert(await remove.evaluate(e=>e.classList.contains('danger-outline')&&e.hasAttribute('data-confirm')),action+' requires the branded confirmation');
+  const recordName=await page.locator('#landing-edit input[name=internal_name]').inputValue();
+  assert.equal(await remove.getAttribute('data-confirm-record'),recordName,'confirmation identifies persisted landingpage');
+  await remove.click();
+  const confirm=page.locator('dialog.record-confirm-dialog[open]');
+  assert.equal(await confirm.locator('.record-confirm-name').innerText(),recordName);
+  assert.equal(await confirm.locator('h2').innerText(),action==='landing_delete'?'Landingpage löschen':'Veröffentlichung zurückziehen');
+  assert(await confirm.evaluate(e=>e.classList.contains('is-destructive')&&e.querySelector('.danger').textContent.trim().length>0));
+  await confirm.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  assert.equal(await confirm.count(),0,'cancellation dismisses the branded dialog without submitting');
+  assert(await remove.evaluate(e=>e===document.activeElement),'focus restored to actual operation');
  }
  await link.locator('.copy-public-url').click();
  await page.waitForFunction(()=>/^(Kopiert|URL markiert)$/.test(document.querySelector('.landing-link-bar .copy-public-url')?.textContent||''));

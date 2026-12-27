@@ -27,10 +27,10 @@ final class PortalView {
         return $h.'</select></label>';
     }
     public static function options(array $rows,string $label='name'):array{return array_column($rows,$label,'id');}
-    public static function form(string $action,string $fields,string $button='Speichern',array $hidden=[],bool $danger=false,string $confirmation='',?string $buttonStyle=null):string {
+    public static function form(string $action,string $fields,string $button='Speichern',array $hidden=[],bool $danger=false,string $confirmation='',?string $buttonStyle=null,string $confirmationRecord=''):string {
         $h='<form method="post" class="form"><input type="hidden" name="csrf" value="'.self::e(Security::csrf()).'"><input type="hidden" name="action" value="'.self::e($action).'">';
         foreach($hidden as $k=>$v)$h.='<input type="hidden" name="'.self::e($k).'" value="'.self::e($v).'">';
-        return $h.$fields.'<div class="actions"><button class="'.self::e($buttonStyle??($danger?'danger':'save')).'"'.(($danger||$confirmation!=='')?' data-confirm="'.self::e($confirmation!==''?$confirmation:($button==='Löschen'?'Wirklich löschen?':$button.' – wirklich ausführen?')).'"':'').'>'.self::e($button).'</button>'.($fields!==''&&!$danger?'<button type="reset" class="cancel">Abbrechen</button>':'').'</div></form>';
+        return $h.$fields.'<div class="actions"><button class="'.self::e($buttonStyle??($danger?'danger':'save')).'"'.(($danger||$confirmation!=='')&&$confirmationRecord!==''?' data-confirm-record="'.self::e($confirmationRecord).'"':'').(($danger||$confirmation!=='')?' data-confirm="'.self::e($confirmation!==''?$confirmation:($button==='Löschen'?'Wirklich löschen?':$button.' – wirklich ausführen?')).'"':'').'>'.self::e($button).'</button>'.($fields!==''&&!$danger?'<button type="reset" class="cancel">Abbrechen</button>':'').'</div></form>';
     }
     public static function editorForm(string $page,string $action,string $fields,string $button='Speichern',array $hidden=[]):string {
         $form=self::form($action,$fields,$button,$hidden);
