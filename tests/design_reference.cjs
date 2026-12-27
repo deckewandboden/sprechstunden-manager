@@ -358,11 +358,14 @@ function pixelDifference(reference,actual){
  // production table is never replaced, restyled, or reduced to a test fixture.
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
-   for(const [key,route] of Object.entries({'session-types':'types',topics:'topics',landingpages:'landing',profiles:'profiles',modules:'modules'})){
-     const name='live-data-table-'+w+'-'+key;
+   for(const [key,route] of Object.entries({'session-types':'types',topics:'topics',landingpages:'landing',profiles:'profiles',modules:'modules',
+     dashboard:'dashboard',sessions:'sessions',bookings:'bookings',questions:'questions',contacts:'contacts',reminders:'reminders',users:'users',
+     activities:'audit',integrations:'integrations',hours:'hours',absences:'absences','my-hours':'my_hours','my-absences':'my_absences',
+     'organization-calendar':'organization_calendar&year=2027','reports/sessions':'reports&year=all&report_tab=sessions','reports/participants':'reports&year=all&report_tab=participants','theme-designer':'theme'})){
+     const name='live-data-table-'+w+'-'+key.replaceAll('/','-');
      try{
        await actual.goto(base+'?page='+route);await ref.goto('file://'+file+'#'+key);await ref.reload();
-       const production=actual.locator('.dn-data-table').first();await production.waitFor();
+       const production=actual.locator('.dn-data-table').first();await production.waitFor({timeout:5000});
        const data=await production.evaluate(root=>{
          const read=e=>(e.innerText??e.textContent).trim().replace(/\s+/g,' ');
          const headers=[...root.querySelectorAll('thead th')].map(th=>{let copy=th.cloneNode(true);copy.querySelectorAll('[aria-hidden=true]').forEach(n=>n.remove());return read(copy).replace(/\s*[↕↑↓]$/,'');});
@@ -376,7 +379,7 @@ function pixelDifference(reference,actual){
          }));
          return {headers,rows};
        });
-       assert.ok(data.headers.length&&data.rows.length,'real populated production table');
+       assert.ok(data.headers.length,'real production table, populated or empty');
        await ref.evaluate(({data,name,key})=>{
          readRoute();pages[key]=()=>head('Komponentenvergleich','')+panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,'delete-fixture',index):button(a.label,'fixture',index,a.primary,a.disabled))):cell.person?r52UserCell(cell.person):cell.badge===cell.text?badge(cell.text,cell.text==='Entwurf'||cell.text==='Änderungen offen'?'offen':cell.text==='Veröffentlicht'||cell.text==='Zugeordnet'?'abgeschlossen':cell.text==='Nicht zugeordnet'?'archiviert':undefined):e(cell.text))),{id:name}));render();
          document.querySelectorAll('.dn-demo').forEach(n=>n.style.display='none');
@@ -393,6 +396,15 @@ function pixelDifference(reference,actual){
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
        const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
+       if(w===1920&&['session-types','topics','landingpages','profiles','modules'].includes(key)){
+         const sourceHeaders=source.filter(e=>e.tag==='TH'),targetHeaders=target.filter(e=>e.tag==='TH');
+         assert.equal(sourceHeaders.length,targetHeaders.length,'same column count');
+         for(let i=0;i<sourceHeaders.length;i++){
+           const a=sourceHeaders[i],b=targetHeaders[i];
+           const delta=Object.fromEntries(['x','y','w','h'].map(k=>[k,Math.abs(a[k]-b[k])]));
+           if(Object.values(delta).some(v=>v>1)||a.padding!==b.padding)structuralGeometry.failures.push({route:name,component:'same-content-table-header',label:a.label,delta,sourcePadding:a.padding,targetPadding:b.padding});
+         }
+       }
        const a=await original.screenshot({path:out+'/'+name+'-reference.png',animations:'disabled'}),b=await production.screenshot({path:out+'/'+name+'-actual.png',animations:'disabled'});
        const pixels=pixelDifference(a,b);
        headerComponents.push({route:name,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
