@@ -677,6 +677,44 @@ function pixelDifference(reference,actual){
    const pixels=pixelDifference(refShot,actualShot);
    componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
  };
+ // Same-data calendar: the original source file remains unchanged, but
+ // its isolated in-memory fixture receives the real rendered test-calendar
+ // records. Raw full-page comparisons have already been recorded above.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   const title='same-data-calendar-grid-'+w;
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await actual.goto(base+'?page=calendar&month='+f.month);
+     const production=actual.locator('.unified-month-scroll');await production.waitFor();
+     const data=await production.evaluate(e=>[...e.querySelectorAll('.unified-month-cell')].map((cell,i)=>{
+       const [day,month,year]=cell.getAttribute('aria-label').split('.');
+       return {date:year+'-'+month+'-'+day,day:cell.querySelector('.unified-month-day').textContent.trim(),events:[...cell.querySelectorAll('.calendar-event')].map((event,j)=>{
+         const time=event.querySelector('.calendar-entry-time')?.textContent.trim()||'';
+         const clone=event.cloneNode(true);clone.querySelector('.calendar-entry-time')?.remove();
+         const kind=event.classList.contains('status-session')?'session':event.classList.contains('status-outlook')?'outlook':event.matches('.status-block,.status-hint')?'absence':'booking';
+         return {id:i+'-'+j,kind,type:kind==='absence'?'holiday-info':kind,time,title:clone.textContent.replace(/\s+/g,' ').trim(),text:event.textContent.replace(/\s+/g,' ').trim()};
+       })};
+     }));
+     assert.equal(data.length,42,'calendar fixture has all six displayed weeks');
+     assert.ok(data.some(x=>x.events.length),'calendar fixture has real events');
+     await ref.goto('file://'+file+'#calendar');await ref.reload();
+     await ref.evaluate(({data,month})=>{
+       const days=Object.fromEntries(data.map(x=>[x.date,x.events]));
+       calendarEntries=(_person,day)=>days[day]||[];
+       readRoute();calendarMonth=month;calendarUser=0;render();
+     },{data,month:f.month});
+     const original=ref.locator('.dn-calendar');await original.waitFor();
+     const sourceData=await original.evaluate(e=>[...e.querySelectorAll('.dn-cell')].map(cell=>({day:cell.querySelector('strong').textContent.trim(),events:[...cell.querySelectorAll('.dn-event')].map(event=>event.textContent.replace(/\s+/g,' ').trim())})));
+     assert.deepEqual(sourceData,data.map(x=>({day:x.day,events:x.events.map(event=>event.text)})),'same calendar day/entry content as real application');
+     const sourceShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'});
+     const targetShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
+     const pixels=pixelDifference(sourceShot,targetShot);
+     const measure=(loc,selector)=>loc.evaluate((e,selector)=>[...e.querySelectorAll(selector)].map(cell=>{const r=cell.getBoundingClientRect();return {width:r.width,height:r.height};}),selector);
+     const source=await measure(original,'.dn-cell'),target=await measure(production,'.unified-month-cell');
+     componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,records:data.reduce((n,x)=>n+x.events.length,0)});
+     console.log('SAME DATA CALENDAR '+JSON.stringify({width:w,pixels,records:data.reduce((n,x)=>n+x.events.length,0),firstDay:{source:source[0],target:target[0]}}));
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
+ }
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
    const paletteTitle='same-data-palette-'+w;

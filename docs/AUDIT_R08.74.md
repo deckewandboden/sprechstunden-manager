@@ -349,3 +349,6 @@ Der vorherige Produktionsvergleich zeigte 1 px Mehrbreite je Terminkarte bei 192
 
 ### R08.74hf – Vollständiger Kontaktbestand
 Die >500-Kontakte-Regression deckte bislang nur die Erreichbarkeit des direkten Editors ab. Die beiden vorhandenen Tabellen behalten Design, Aktionsreihenfolge und getrennte aktive/archivierte Bereiche; beide werden jetzt serverseitig über den vollständigen Bestand gefiltert, sortiert und in 50er-Seiten ausgeliefert. Globale Suche umfasst beide Bereiche. Anonymisierte Statistik-Kontakte bleiben ausgeschlossen. PHP-Regression prüft Seite 11, Spaltenfilter, Sortierung und Archivgrenze. Neue CI ausstehend.
+
+### R08.74hg – Kalendervergleich mit identischer Datengrundlage
+Zusätzlich zum unveränderten Vollbildvergleich erhält ausschließlich die isolierte, im Browser gerenderte Referenzfixture dieselben sichtbaren Kalenderdaten wie die tatsächliche Anwendung. Es werden alle 42 Tage und die Texte der Einträge überprüft, dann die zwei unveränderten Renderings sowie Zellgeometrie gespeichert. Die Original-HTML-Datei und ihr Hash bleiben unverändert; kein Vergleichsergebnis wird aufgrund unterschiedlicher Daten automatisch als bestanden gewertet. Mobile Scrollbarkeit und zusätzliche Statusdarstellung bleiben in den Ergebnissen sichtbar.
