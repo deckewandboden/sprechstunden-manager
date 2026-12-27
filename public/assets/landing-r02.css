@@ -716,5 +716,14 @@ html[data-r02-palette=original][data-theme=light]:not([data-question-section-sty
 .landing-page .btn-primary:disabled{color:#687b90}
 html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]) body.landing-page .ask{border-bottom-color:#e5eaf0}
 @media(max-width:760px){
- html[data-footer-layout=split][data-footer-text-align=original][data-footer-links-align=original]:not([data-adjust~="footer_height"]) .landing-page .footer-inner{padding-block:18px;gap:20px}
+ html[data-footer-layout=split][data-footer-text-align=original][data-footer-links-align=original]:not([data-adjust~="footer_height"]) .landing-page .footer-inner{padding-block:18px;gap:10px}
+ html[data-footer-layout=split][data-footer-text-align=original][data-footer-links-align=original]:not([data-adjust~="footer_height"]) .landing-page .footer-inner nav{margin-top:10px}
+}
+
+/* R08.61 desktop: center the independent 47 px CTA against the bordered
+   calendar action; the original legal rail has 19 px gaps, not the generic
+   portal's 12 px legal-footer default. Custom element settings take priority. */
+@media(min-width:761px){
+ html[data-join-align=original][data-calendar-align=original] .landing-page .hero .actions{align-items:center}
+ .landing-page .footer-inner nav.public-legal{gap:19px}
 }
