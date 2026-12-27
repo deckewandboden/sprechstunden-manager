@@ -554,6 +554,27 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await details.getByRole('link',{name:'E-Mail-Vorschau · Teilnehmer',exact:true}).click();
  await page.locator('main').getByText('Nur Vorschau – nicht versendet',{exact:true}).waitFor();await page.getByRole('link',{name:'Zurück zum Termin',exact:true}).click();details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.equal(new URL(page.url()).searchParams.get('record'),'details');
  await details.getByRole('link',{name:'Schließen',exact:true}).last().click();
+ // Verify both visible close controls and Escape on the actual booked
+ // record, including all three mobile footer actions when jobs exist.
+ for(const [width,height] of [[320,700],[390,844]]){
+  await page.setViewportSize({width,height});
+  for(const method of ['header','escape','footer']){
+   await row.getByRole('link',{name:'Details',exact:true}).click();await details.waitFor();
+   const geometry=await details.locator('.booking-record-footer').evaluate(rail=>{
+    const r=rail.getBoundingClientRect(),buttons=[...rail.querySelectorAll('a.button')];
+    return {width:r.width,actions:buttons.map(b=>{const x=b.getBoundingClientRect(),s=getComputedStyle(b);return {name:b.textContent.trim(),x:x.left-r.left,y:x.top-r.top,w:x.width,h:x.height,radius:s.borderRadius,font:s.fontSize,clipped:b.scrollWidth>b.clientWidth+2};})};
+   });
+   assert.equal(geometry.actions.length,3,'real participant/organizer previews and close');
+   assert.ok(geometry.actions.every(b=>Math.abs(b.x)<1&&Math.abs(b.w-geometry.width)<1&&b.h>=36&&b.radius==='9px'&&b.font==='16px'&&!b.clipped),'mobile booking footer '+JSON.stringify(geometry));
+   for(let i=1;i<geometry.actions.length;i++)assert.ok(geometry.actions[i].y>=geometry.actions[i-1].y+geometry.actions[i-1].h+7,'mobile footer buttons overlap');
+   if(method==='header')await details.locator('header a[aria-label="Schließen"]').click();
+   else if(method==='escape')await page.keyboard.press('Escape');
+   else await details.locator('.booking-record-footer').getByRole('link',{name:'Schließen',exact:true}).click();
+   await page.waitForURL(u=>u.searchParams.get('page')==='bookings'&&!u.searchParams.has('record'));
+   assert.equal(await row.count(),1,'closing details must not change the booked record');
+  }
+ }
+ await page.setViewportSize({width:1920,height:1080});
  await row.getByRole('link',{name:'Löschen',exact:true}).click();
  let protectedRecord=page.locator('#booking-record-dialog[open]');await protectedRecord.waitFor();
  assert.match(await protectedRecord.innerText(),/Buchungs- und Auswertungshistorie/);
@@ -612,6 +633,18 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(await page.locator('.unified-month-cell').count(),42);
  await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();record=page.locator('#booking-record-dialog[open]');await record.waitFor();
  assert.match(page.url(),/page=calendar/);assert.equal(new URL(page.url()).searchParams.get('month'),f.date.slice(0,7));
+ await page.setViewportSize({width:390,height:844});
+ for(const method of ['header','escape','footer']){
+  if(method==='header')await record.locator('header a[aria-label="Schließen"]').click();
+  else if(method==='escape')await page.keyboard.press('Escape');
+  else await record.locator('.booking-record-footer').getByRole('link',{name:'Schließen',exact:true}).click();
+  await page.waitForURL(u=>u.searchParams.get('page')==='calendar'&&!u.searchParams.has('slot_edit'));
+  const back=new URL(page.url());
+  assert.equal(back.searchParams.get('month'),f.date.slice(0,7),'calendar month retained on close');
+  assert.equal(back.searchParams.get('advisor_filter'),String(f.admin),'calendar advisor filter retained on close');
+  await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();await record.waitFor();
+ }
+ await page.setViewportSize({width:1366,height:900});
  await record.getByRole('link',{name:'Absagen',exact:true}).click();await record.waitFor();
  await record.locator('form:has(input[name=action][value=slot_cancel]) input[name=reason]').fill('CI cancellation');
  await record.locator('form:has(input[name=action][value=slot_cancel]) button.danger').click();
