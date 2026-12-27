@@ -267,12 +267,13 @@ final class PortalController {
     }
     private function organization(array $filters=[]):string{
         $s=$this->s;$o=$s->organization();$b=Organization::settings($s->db,$s->org);
-        $company=V::field('name','Firmenname',$o['name']).V::field('brand_name','Anzeigename',$b['brand_name']??$o['name']).V::field('company_street','Straße',$b['company_street']??'','text',false).V::field('company_house_number','Hausnummer',$b['company_house_number']??'','text',false).V::field('company_postal_code','Postleitzahl',$b['company_postal_code']??'','text',false).V::field('company_city','Ort',$b['company_city']??'','text',false).V::field('company_country','Land',$b['company_country']??'Deutschland','text',false).V::field('company_region','Bundesland',$b['company_region']??'','text',false);
-        $contact=V::field('company_phone','Telefon',$b['company_phone']??'','tel',false).V::field('company_email','E-Mail',$b['company_email']??'','email',false).V::field('company_website','Website',$b['company_website']??'','url',false).V::field('timezone','Zeitzone (IANA)',$o['timezone']);
+        $wide=static fn(string $field):string=>str_replace('<label>','<label class="form-field-full">',$field);
+        $company=$wide(V::field('name','Firmenname',$o['name'])).V::field('company_street','Straße',$b['company_street']??'','text',false).V::field('company_house_number','Hausnummer',$b['company_house_number']??'','text',false).V::field('company_postal_code','PLZ',$b['company_postal_code']??'','text',false).V::field('company_city','Ort',$b['company_city']??'','text',false).V::field('company_country','Land',$b['company_country']??'Deutschland','text',false).V::field('company_region','Bundesland',$b['company_region']??'','text',false).$wide(V::field('brand_name','Anzeigename',$b['brand_name']??$o['name']));
+        $contact=V::field('company_phone','Telefon',$b['company_phone']??'','tel',false).V::field('company_email','E-Mail',$b['company_email']??'','email',false).V::field('company_website','Website',$b['company_website']??'','url',false).V::field('company_imprint','Impressum (HTTPS)',$b['company_imprint']??'','url',false).V::field('company_privacy','Datenschutz (HTTPS)',$b['company_privacy']??'','url',false).V::field('timezone','Zeitzone (IANA)',$o['timezone']);
         // One company record, one logo editor, one canonical color profile manager.
         // Old ?section=design deep links remain usable and render the same workspace.
         $logos='<div id="firm-logos" class="organization-logo-grid">'.PortalImages::form($s,'organization_logo',$s->org,'Standardlogo').PortalImages::form($s,'organization_logo_dark',$s->org,'Dark-Mode-Logo').'</div>';
-        return V::panel('Unternehmensinformationen',V::form('organization','<fieldset><legend>Unternehmen</legend><div class="theme-field-grid">'.$company.'</div></fieldset><fieldset><legend>Kontakt &amp; System</legend><div class="theme-field-grid">'.$contact.'</div></fieldset>','Unternehmensstammdaten speichern'),'<a class="button" href="?page=portal_design">Portal-Design &amp; Farbprofile</a>').V::panel('Firmenlogos',$logos);
+        return V::panel('Unternehmensdaten',V::form('organization','<fieldset class="r52-section"><legend>Unternehmen</legend><div class="structured-form-grid theme-field-grid">'.$company.'</div></fieldset><fieldset class="r52-section"><legend>Kontakt &amp; System</legend><div class="structured-form-grid theme-field-grid">'.$contact.'</div></fieldset>','Unternehmensdaten speichern'),'<a class="button" href="?page=portal_design">Portal-Design &amp; Farbprofile</a>').V::panel('Firmenlogos',$logos);
     }
     private function modules(array $filters=[]):string{
         $s=$this->s;$values=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');
@@ -404,7 +405,7 @@ final class PortalController {
         if(!$r){
             $company=Organization::settings($s->db,$s->org);
             $address=implode(' · ',array_filter([$s->organization()['name'],trim(($company['company_street']??'').' '.($company['company_house_number']??'')),trim(($company['company_postal_code']??'').' '.($company['company_city']??''))]));
-            $d=['lead'=>'','claim'=>'','join_label'=>'Zur Sprechstunde','header_phone'=>$company['company_phone']??'','header_email'=>$company['company_email']??'','header_site'=>$company['company_website']??'','footer_address'=>$address];
+            $d=['lead'=>'','claim'=>'','join_label'=>'Zur Sprechstunde','header_phone'=>$company['company_phone']??'','header_email'=>$company['company_email']??'','header_site'=>$company['company_website']??'','footer_address'=>$address,'privacy'=>$company['company_privacy']??'','imprint'=>$company['company_imprint']??''];
         }
         $submitted=$filters['landing_draft']??null;
         if(is_array($submitted)){
@@ -1125,10 +1126,10 @@ final class PortalController {
                 if($str('timezone')!==$s->organization()['timezone']&&($s->one("SELECT p.id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() LIMIT 1",[$org])||$s->one('SELECT id FROM working_hours WHERE organization_id=? LIMIT 1',[$org])||$s->one('SELECT id FROM calendar_blocks WHERE organization_id=? AND ends_at>UTC_TIMESTAMP() LIMIT 1',[$org])||$s->one('SELECT id FROM calendar_periods WHERE organization_id=? AND ends_at>UTC_TIMESTAMP() LIMIT 1',[$org])||$s->organizationHours()!==null||$s->one("SELECT id FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP() LIMIT 1",[$org])))throw new \InvalidArgumentException('Vor Zeitzonenwechsel Arbeitszeiten, künftige Termine und Sperren bereinigen.');
                 Organization::update($s->db,$org,$str('name'),$str('timezone'));
                 if(array_key_exists('brand_name',$f))Organization::saveBranding($s->db,$org,['brand_name'=>$str('brand_name')]);
-                foreach(['company_street','company_house_number','company_postal_code','company_city','company_country','company_region','company_phone','company_email','company_website'] as $key)if(array_key_exists($key,$f)){
-                    $v=PortalStore::text($str($key),254,false);
+                foreach(['company_street','company_house_number','company_postal_code','company_city','company_country','company_region','company_phone','company_email','company_website','company_imprint','company_privacy'] as $key)if(array_key_exists($key,$f)){
+                    $v=PortalStore::text($str($key),in_array($key,['company_imprint','company_privacy'],true)?2000:254,false);
                     if($v!==''&&$key==='company_email')$v=ContactInput::email($v);
-                    if($v!==''&&$key==='company_website')$v=PortalStore::legalUrl($v);
+                    if($v!==''&&in_array($key,['company_website','company_imprint','company_privacy'],true))$v=PortalStore::legalUrl($v);
                     $s->setting($key,$v);
                 }
                 $s->audit('organization.updated','organization',$org);});break;

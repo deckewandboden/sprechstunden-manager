@@ -167,6 +167,20 @@ function visualReview(label,reference,actual){
          structuralGeometry.cases.push({route:r+'-record-tabs',width:w,source,target,issues});
          if(issues.length)structuralGeometry.failures.push({route:r,width:w,component:'navigation-tabs',issues});
        }
+
+       if(r==='organization'){
+         const measure=page=>page.evaluate(()=>{
+           const input=document.querySelector('main .panel input[name=name]'),fieldset=input?.closest('fieldset'),grid=fieldset?.querySelector('.structured-form-grid');
+           if(!input||!grid)return null;
+           const a=input.getBoundingClientRect(),g=grid.getBoundingClientRect(),s=getComputedStyle(input);
+           return {inset:a.x-g.x,width:a.width,gridWidth:g.width,height:a.height,font:s.fontSize,weight:s.fontWeight,padding:s.padding,overflow:document.documentElement.scrollWidth>innerWidth+2};
+         });
+         const [source,target]=await Promise.all([measure(ref),measure(actual)]);
+         console.log('ORGANIZATION FIRST FIELD '+JSON.stringify({route:r,width:w,source,target}));
+         const bad=!source||!target||target.overflow||Math.abs(target.width-target.gridWidth)>1||Math.abs(target.inset)>1||Math.abs(source.height-target.height)>1||source.font!==target.font||source.weight!==target.weight;
+         structuralGeometry.cases.push({route:r+'-full-width-company-name',width:w,source,target});
+         if(bad)structuralGeometry.failures.push({route:r,width:w,component:'company-name-field',source,target});
+       }
        if(r==='organization-calendar'){
          const cards=async(page)=>page.locator('.calendar-policy-grid').first().evaluate(e=>{
            const g=e.getBoundingClientRect(),f=e.closest('form'),fs=getComputedStyle(f),fr=f.getBoundingClientRect();

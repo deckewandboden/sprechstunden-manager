@@ -16,7 +16,7 @@ final class ConfigurationTransfer {
     const V2='sprechstunden-manager/configuration/v2';
     const LEGACY='sprechstunden-manager/configuration/v1';
     const MAX_BYTES=1048576;
-    private const COMPANY=['company_street','company_house_number','company_postal_code','company_city','company_country','company_region','company_phone','company_email','company_website'];
+    private const COMPANY=['company_street','company_house_number','company_postal_code','company_city','company_country','company_region','company_phone','company_email','company_website','company_imprint','company_privacy'];
     private const BRANDING=['brand_name','primary_color','secondary_color','theme','density'];
     public function __construct(private PortalStore $s){}
     private function guard():void{$this->s->requireRole('administrator');}
@@ -70,7 +70,7 @@ final class ConfigurationTransfer {
             $templateNames[$nameKey]=true;$templates[]=$t;
         }
         $org=self::object($d['organization']);self::fields($org,['name','timezone',...array_keys(array_intersect_key($org,array_flip(self::COMPANY))),...($v6&&array_key_exists('calendar_default_hours',$org)?['calendar_default_hours']:[]),...($v6&&array_key_exists('calendar_policy',$org)?['calendar_policy']:[])]);
-        $company=[];foreach(self::COMPANY as $key)if(array_key_exists($key,$org)){$v=PortalStore::text(self::text($org[$key]),254,false);if($v!==''&&$key==='company_email')$v=ContactInput::email($v);if($v!==''&&$key==='company_website')$v=PortalStore::legalUrl($v);$company[$key]=$v;}
+        $company=[];foreach(self::COMPANY as $key)if(array_key_exists($key,$org)){$v=PortalStore::text(self::text($org[$key]),in_array($key,['company_imprint','company_privacy'],true)?2000:254,false);if($v!==''&&$key==='company_email')$v=ContactInput::email($v);if($v!==''&&in_array($key,['company_website','company_imprint','company_privacy'],true))$v=PortalStore::legalUrl($v);$company[$key]=$v;}
         if($v6&&array_key_exists('calendar_default_hours',$org)){
             if(!is_array($org['calendar_default_hours']))throw new \InvalidArgumentException('Ungültiger Arbeitszeitstandard.');
             $company['calendar_default_hours']=PortalStore::validatedOrganizationHours($org['calendar_default_hours']);

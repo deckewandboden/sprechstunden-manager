@@ -261,6 +261,34 @@ await check('Approved topbar activity shortcut opens the actual admin log',async
  await page.setViewportSize({width:390,height:844});assert(!(await shortcut.isVisible()));
  await page.setViewportSize({width:1920,height:1080});
 });
+await check('Organization legal defaults are validated, exported and inherited only by new landing drafts',async()=>{
+ await page.setViewportSize({width:1920,height:1080});
+ await page.goto(base+'?page=landing&edit='+f.published);
+ const original=[await page.locator('[name=imprint]').inputValue(),await page.locator('[name=privacy]').inputValue()];
+ await page.goto(base+'?page=organization');
+ const form=page.locator('form:has(>input[name=action][value=organization])');
+ const names=['company_imprint','company_privacy'],values=['https://example.invalid/impressum-test','https://example.invalid/datenschutz-test'];
+ const initial=await Promise.all(names.map(n=>form.locator('[name='+n+']').inputValue()));
+ const save=async vals=>{
+   for(let i=0;i<names.length;i++)await form.locator('[name='+names[i]+']').fill(vals[i]);
+   await form.locator('button.save').click();
+   await form.waitFor();
+ };
+ try{
+  await save(values);
+  for(let i=0;i<names.length;i++)assert.equal(await form.locator('[name='+names[i]+']').inputValue(),values[i]);
+  const exported=await page.request.get(base+'?export=configuration');assert.equal(exported.status(),200);
+  const config=await exported.json();for(let i=0;i<names.length;i++)assert.equal(config.organization[names[i]],values[i]);
+  const posted=await form.evaluate(e=>Object.fromEntries(new FormData(e)));
+  posted.company_privacy='http://example.invalid/insecure';
+  await page.request.post(base+'?page=organization',{form:posted});
+  await page.reload();assert.equal(await form.locator('[name=company_privacy]').inputValue(),values[1],'insecure URL does not replace stored setting');
+  await page.goto(base+'?page=landing&edit=new');
+  assert.deepEqual([await page.locator('[name=imprint]').inputValue(),await page.locator('[name=privacy]').inputValue()],values);
+  await page.goto(base+'?page=landing&edit='+f.published);
+  assert.deepEqual([await page.locator('[name=imprint]').inputValue(),await page.locator('[name=privacy]').inputValue()],original,'existing landing remains untouched');
+ }finally{await page.goto(base+'?page=organization');await save(initial);}
+});
 await check('One organization logo workspace, independent dark logo and immutable asset versions',async()=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=organization');
  const cards=page.locator('#firm-logos .dn-upload-card');

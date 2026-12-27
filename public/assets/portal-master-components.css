@@ -1626,3 +1626,14 @@ html[data-portal-palette] .app-shell .workspace .record-tabs[aria-label="Landing
 @media(max-width:720px){
  html[data-portal-palette] .app-shell .workspace .record-tabs[aria-label="Landingpage bearbeiten"]{margin-top:0}
 }
+
+/* R08.74jn: organization identity uses the same original record-form
+   component as the other editors. The company name spans the field grid;
+   the additional portal display name is retained as one full-width field. */
+html[data-portal-palette] .app-shell .workspace .form:has(>input[name=action][value=organization]) .structured-form-grid>label.form-field-full{grid-column:1/-1}
+html[data-portal-palette] .app-shell .workspace .form:has(>input[name=action][value=organization]) .structured-form-grid>label>input:not([type=hidden]){
+ height:36px;min-height:36px;padding-block:0!important
+}
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .form:has(>input[name=action][value=organization]) .structured-form-grid>label>input:not([type=hidden]){height:44px;min-height:44px}
+}
