@@ -1510,6 +1510,40 @@ await check('Independent landing creation in designer',async()=>{
  assert.equal(await page.locator('input[name=title]').inputValue(),'Browser eigenständige Landingpage');
  await page.goto(base+'?page=sessions&edit=new');
  assert.equal(await page.locator('#session-plan-dialog select[name=landing_id] option[value="'+pageId+'"]').innerText(),'Browser eigenständige Landingpage · intern');
+ // Independent content can be published, changed and restored without touching planning or the live version.
+ const editorUrl=base+'?page=landing&edit='+pageId;
+ await page.goto(editorUrl);
+ const editor=page.locator('form:has(input[name=action][value=landing_save])');
+ await editor.locator('textarea[name=intro]').fill('Erste veröffentlichte Fassung.');
+ await editor.locator('input[name=privacy]').fill('https://example.invalid/datenschutz');
+ await editor.locator('input[name=imprint]').fill('https://example.invalid/impressum');
+ await Promise.all([page.waitForNavigation(),editor.getByRole('button',{name:'Veröffentlichen',exact:true}).click()]);
+ await page.goto(editorUrl);
+ const history=page.locator('details').filter({has:page.locator('summary',{hasText:'Veröffentlichte Versionen'})});
+ await history.locator('summary').click();
+ const firstVersion=await history.locator('input[name=version]').first().inputValue();
+ await editor.locator('input[name=title]').fill('Zweite veröffentlichte Fassung');
+ await Promise.all([page.waitForNavigation(),editor.getByRole('button',{name:'Änderungen veröffentlichen',exact:true}).click()]);
+ await page.goto(editorUrl);
+ await history.locator('summary').click();
+ const restore=history.locator('form:has(input[name=version][value="'+firstVersion+'"])').getByRole('button',{name:'Als Entwurf übernehmen',exact:true});
+ await editor.locator('input[name=title]').fill('Noch ungespeicherte Eingabe');
+ await restore.click();
+ const confirmation=page.locator('.record-confirm-dialog');
+ assert.match(await confirmation.innerText(),/Die veröffentlichte Landingpage bleibt unverändert/);
+ assert.equal(await confirmation.evaluate(e=>e.classList.contains('is-destructive')),false);
+ await confirmation.getByRole('button',{name:'Abbrechen',exact:true}).click();
+ assert.equal(await editor.locator('input[name=title]').inputValue(),'Noch ungespeicherte Eingabe');
+ await restore.click();
+ await Promise.all([page.waitForNavigation(),confirmation.getByRole('button',{name:'Als Entwurf übernehmen',exact:true}).click()]);
+ await page.goto(editorUrl);
+ assert.equal(await editor.locator('input[name=title]').inputValue(),'Browser eigenständige Landingpage','restored first version as draft');
+ const live=await page.context().newPage();
+ try{
+  await live.goto(base+'?preview_frame='+pageId+'&variant=live');
+  assert.equal((await live.locator('#headline').innerText()).replace(/\s+/g,' '),'Zweite veröffentlichte Fassung','restoring a draft must not change the live landing page');
+ }finally{await live.close();}
+
 });
 await check('Landingpage designer sections and original reset safety dialog',async()=>{
  await page.goto(base+'?page=theme&theme_type='+f.published);

@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74ov
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74ow
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -63,3 +63,5 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74ol: alle acht technischen und Browserprüfungen erfolgreich (CI 52113538426), separate Rohpixel-/Abdeckungs-/Live-Freigabeschranke weiterhin nicht bestanden. R08.74os: PHP-Linter stoppte vor der fachlichen Regression wegen eines doppelt maskierten Namespace-Trennzeichens im neuen externen Graph-Test, Zeile 93. R08.74ou korrigiert die Testsyntax; erneute technische Abnahme erforderlich.
 
 - R08.74ov: echter Fehler der separaten Freigabeschranke gefunden – in `release_gate.py` und den Dokumentationsüberschriften fehlte ein `c` im 64-stelligen SHA-256. Der Browser verifiziert seit R08.74 den korrekten Originalhash `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`. Der Gate-Hash und die Dokumentation wurden auf genau diesen Wert korrigiert, ohne die Originaldatei oder Prüfbedingungen zu verändern. Der Gate-Integritätstest rekonstruiert jetzt die überlieferten Originalbytes unabhängig von der Gate-Konstante und vergleicht den SHA-256 direkt. Rohpixel-, Abdeckungs- und Live-Freigaben bleiben weiterhin zwingend.
+
+- R08.74ow: Browser-Regression für eigenständige Landingpages ergänzt: zweimal veröffentlichen, historischen Entwurf auswählen, Sicherheitsdialog abbrechen (ungespeicherte Eingabe erhalten), Wiederherstellung bestätigen (nur Entwurf ändern), veröffentlichte Fassung unverändert prüfen. Testausführung für diesen Commit noch offen. R08.74ov: alle sechs technischen CI-Jobs bestanden, Browserjobs noch ausstehend; keine visuelle Freigabe.
