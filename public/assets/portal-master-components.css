@@ -43,8 +43,11 @@ html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.fo
 html[data-portal-palette] .app-shell .workspace .panel:has(>.dn-theme-layout)>.theme-designer-bar{padding-top:18px}
 html[data-portal-palette] .app-shell .workspace .dn-element-section{display:grid;gap:6px;min-width:0}
 html[data-portal-palette] .app-shell .workspace .dn-element-section h3{margin:0 0 3px!important;font-size:12px!important;font-weight:650;color:var(--ref-muted)}
-html[data-portal-palette] .app-shell .workspace .dn-element-accordion summary{min-height:38px!important;padding:9px 12px!important}
-html[data-portal-palette] .app-shell .workspace .dn-element-accordion{margin-bottom:0!important}
+/* Computed original R08.61 metrics, including the older details rule
+   which wins in the original HTML cascade. Do not use the earlier nominal
+   38px/9px definition: the actual rendered summary is 39px/10px. */
+html[data-portal-palette] .app-shell .workspace .dn-element-accordion summary{min-height:39px!important;padding:10px 12px!important}
+html[data-portal-palette] .app-shell .workspace .dn-element-accordion{margin-bottom:7px!important;gap:normal}
 
 /* Checkbox rows must not inherit the fluid text field width or column layout.
  * The old theme-field-grid selectors stretched checkbox controls to 100%. */
@@ -1599,7 +1602,7 @@ html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-swi
  line-height:1.15;white-space:nowrap;
 }
 @media(max-width:850px){
- html[data-portal-palette] .app-shell .workspace .theme-studio{padding-inline:12px}
+ html[data-portal-palette] .app-shell .workspace .theme-studio{padding:12px}
 }
 @media(max-width:900px){
  html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-switch>button{padding-inline:16px;border-radius:9px}
@@ -1670,7 +1673,7 @@ html[data-portal-palette] .app-shell .workspace .r52-date-control button.r52-dat
 
 /* R08.74jz: element settings use the original two-column field block, with
    one full-width inline action rail. Restore the master 650px breakpoint
-   and remove double spacing introduced by the old form-wide margin. */
+   while retaining the rendered original 7px details margin. */
 html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields{
  grid-template-columns:repeat(2,minmax(0,1fr));
 }
@@ -1692,6 +1695,13 @@ html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-accord
 }
 @media(max-width:900px){
  html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields>.element-reset-actions>button{
-  padding:0 16px;font-size:16px;border-radius:9px;
+  padding:0 16px;font-size:13px;border-radius:9px;
  }
+}
+
+/* R08.74kc: original .content switches from 20px to 12px horizontal
+   gutters at 520px, not 850px. Reproduce the measured tablet geometry
+   without reintroducing the unrelated blank mobile heading area. */
+@media(min-width:521px) and (max-width:850px){
+ html[data-portal-palette] .app-shell .workspace #main{padding-inline:20px}
 }
