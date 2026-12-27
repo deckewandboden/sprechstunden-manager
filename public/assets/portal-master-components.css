@@ -1469,6 +1469,7 @@ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.repo
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>label>.r52-date-control{
  display:flex;align-items:center;gap:4px;width:100%;min-width:0;height:40px;min-height:40px;
  padding:0 6px 0 10px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);box-sizing:border-box;
+ font-size:13px;font-weight:400;color:var(--ref-text);
 }
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter .r52-date-control input.r52-date-display{
  flex:1 1 0;min-width:0;width:100%;height:100%!important;min-height:0!important;margin:0;padding:0!important;

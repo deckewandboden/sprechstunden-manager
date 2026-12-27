@@ -601,7 +601,7 @@ function visualReview(label,reference,actual){
          for(let i=0;i<source.boxes.length;i++){
            const a=source.boxes[i],b=target.boxes[i];
            if(a.label!==b.label||['x','y','w','h'].some(key=>Math.abs(a[key]-b[key])>1)||a.caption?.font!==b.caption?.font||a.caption?.weight!==b.caption?.weight||a.caption?.color!==b.caption?.color)issues.push({reason:'Shared report field positions or label typography',source:a,target:b});
-           if(['Von','Bis'].includes(a.label)&&['radius','borderWidth','padding','background'].some(key=>a[key]!==b[key]))issues.push({reason:'Shared report date control style',source:a,target:b});
+           if(['Von','Bis'].includes(a.label)&&['radius','borderWidth','padding','background','font','color'].some(key=>a[key]!==b[key]))issues.push({reason:'Shared report date control style',source:a,target:b});
          }
        }else if(source.boxes.length!==6)issues.push({reason:'Original report filter fields not measured',source});
 
