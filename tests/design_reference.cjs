@@ -509,6 +509,20 @@ function pixelDifference(reference,actual){
      componentResults.find(c=>c.route===paletteTitle).normalizedPixels=integerPixels;
      console.log('PALETTE INTEGER ORIGIN '+JSON.stringify({width:w,pixels:integerPixels}));
      const [imgA,imgB]=await Promise.all([fs.readFile(out+'/'+paletteTitle+'-reference.png'),fs.readFile(out+'/'+paletteTitle+'-actual.png')]).then(a=>a.map(b=>PNG.sync.read(b)));
+     // Identify an integer raster-origin shift without editing either PNG.
+     // This is diagnostic only; unchanged raw evidence is still mandatory.
+     const shifts=[];
+     for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+       let pixels=0,changed=0,abs=0;
+       for(let y=2;y<Math.min(imgA.height,imgB.height)-2;y++)for(let x=2;x<Math.min(imgA.width,imgB.width)-2;x++){
+         let a=(y*imgA.width+x)*4,b=((y+dy)*imgB.width+x+dx)*4;let d=0;
+         for(let c=0;c<4;c++)d+=Math.abs(imgA.data[a+c]-imgB.data[b+c]);
+         pixels++;if(d)changed++;abs+=d;
+       }
+       shifts.push({dx,dy,pixels,changed,percent:Math.round(changed/pixels*10000)/100,mean:Math.round(abs/pixels/4*1000)/1000});
+     }
+     shifts.sort((a,b)=>a.mean-b.mean);
+     console.log('PALETTE RASTER SHIFT '+JSON.stringify({width:w,best:shifts.slice(0,3),zero:shifts.find(x=>!x.dx&&!x.dy)}));
      if(imgA.width===imgB.width&&imgA.height===imgB.height){const histogram=new Map();for(let i=0;i<imgA.data.length;i+=4){const a=imgA.data.readUInt32BE(i),b=imgB.data.readUInt32BE(i);if(a!==b){const k=a.toString(16)+'→'+b.toString(16);histogram.set(k,(histogram.get(k)||0)+1);}}console.log('PALETTE PIXEL DELTAS '+JSON.stringify({width:w,colors:[...histogram].sort((a,b)=>b[1]-a[1]).slice(0,16)}));}
    }catch(e){componentResults.push({route:paletteTitle,width:w,status:'NOT_COMPARABLE',error:e.message});}
    for(const c of dialogCases.filter(c=>c.id.startsWith('delete-'))){
