@@ -833,7 +833,10 @@ function reviewPublicTiles(label,reference,actual){
            const source=referenceLayout.buttons.find(b=>b.label==='×'),target=actualLayout.buttons.find(b=>b.label==='×');
            const reference=m.dialogHeading,production=n.dialogHeading,issues=[];
            if(!reference||!production||Math.abs(reference.width-production.width)>1||Math.abs(reference.top-production.top)>1)issues.push({reason:'Reference tablet heading',reference,production});
-           if(!source||!target||Math.abs(source.w-target.w)>1||source.font!==target.font)issues.push({reason:'Reference tablet close control',source,target});
+           if(!source||!target)issues.push({reason:'Reference tablet close control missing'});
+           else for(const key of ['x','y','w','h','font','weight','padding','border','radius']){
+             if(typeof source[key]==='number'?Math.abs(source[key]-target[key])>1:source[key]!==target[key])issues.push({reason:'Reference tablet close '+key,source,target});
+           }
            structuralGeometry.cases.push({route:c.id,width:w,component:'booking-tablet-header',reference,production,source,target,issues});
            if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'booking-tablet-header',issues});
            console.log('BOOKING TABLET HEADER '+JSON.stringify({route:c.id,width:w,reference,production,source,target,issues}));
