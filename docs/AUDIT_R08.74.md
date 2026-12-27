@@ -638,3 +638,6 @@ Archivierte Kontakte besitzen eine zusätzliche Datumsspalte. Die frühere Prüf
 
 ### R08.74mf — Unternehmensdaten
 In der Referenz sind Bundesland und Zeitzone echte Auswahlfelder, in der PHP-Oberfläche waren es Freitextfelder. Auswahlfelder wiederhergestellt; alle gültigen IANA-Zeitzonen bleiben verfügbar, bestehende fremde/importierte Regionen werden nicht gelöscht. Die gemessene horizontale Differenz von 2 bzw. 4 px und der zu kleine mobile Abschnittstitel wurden im spezifischen Organisationsformular korrigiert. Der zusätzliche Portal-Design-Verweis bleibt erhalten. Browservergleich protokolliert alle Feld-, Label- und Fieldset-Maße und verlangt die originalen Auswahlfeldtypen; der vollständige Pixelvergleich bleibt unverändert.
+
+### R08.74mg — Schulferien-Notiz
+Die verschärfte, unveränderte Geometrieprüfung von R08.74mc meldete in Chromium genau zwei verbleibende Abweichungen: Notizfeld Schulferien, 5,81 px vertikal, bei 1920 und 390 px. Der nur in diesem Dialog vorhandene Hinweistext belegte durch seine 1,4-fache Zeilenhöhe 18,2 px statt 24 px. Die Höhe des Hinweistexts wird auf 24 px gebracht; die bestehende Prüfung bleibt unverändert. Die nächste Browserauswertung muss die Korrektur bestätigen.

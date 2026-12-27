@@ -1932,7 +1932,7 @@ html[data-portal-palette] .app-shell .workspace .current-session p.dn-muted{marg
 
 /* R08.61 calendar-period optional note and school notice span the full form. */
 html[data-portal-palette] .app-shell .workspace .period-editor-dialog .session-plan-body>.form>.form-field-full{grid-column:1/-1;min-width:0}
-html[data-portal-palette] .app-shell .workspace .period-editor-dialog .session-plan-body>.form>p.record-context{margin:0;color:var(--ref-muted);font-size:13px;line-height:1.4}
+html[data-portal-palette] .app-shell .workspace .period-editor-dialog .session-plan-body>.form>p.record-context{margin:0;color:var(--ref-muted);font-size:13px;line-height:24px}
 
 /* R08.61 record details: secondary actions have a single aligned action group. */
 html[data-portal-palette] .app-shell .workspace #profile-actions,
