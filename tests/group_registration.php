@@ -149,6 +149,24 @@ try {
  ck(count($after)===2&&$after[0]['status']==='cancelled'&&$after[1]['status']==='pending','same occurrence re-registration creates exactly one new row');
  ck($after[0]['id']===$previous['id']&&$after[0]['verified_at']===$previous['verified_at']&&$after[0]['privacy_url']===$previous['privacy_url']&&$after[0]['display_name']===$previous['display_name'],'all previous history fields retained');
  ck($groups->manage($new)['status']==='cancelled','old management token cannot access the new registration');
+ // Earlier occurrences with live holds are deliberately not changed by sweep.
+ // The 201st expired hold must nevertheless be processed in this worker run.
+ $seedDate=new DateTimeImmutable($nextDate.' 11:00:00',new DateTimeZone('Europe/Berlin'));
+ $firstBlocked=0;$lateOpen=0;
+ for($n=1;$n<=201;$n++){
+     $start=$seedDate->modify('+'.$n.' days');$utc=$start->setTimezone(new DateTimeZone('UTC'));
+     $s->run('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?)',[$plan4,$start->format('Y-m-d'),$utc->format('Y-m-d H:i:s'),$utc->modify('+1 hour')->format('Y-m-d H:i:s')]);
+     $id=$s->id();
+     if($n===1)$firstBlocked=$id;if($n===201)$lateOpen=$id;
+     $until=$n===201?gmdate('Y-m-d H:i:s',time()-60):gmdate('Y-m-d H:i:s',time()+3600);
+     $s->run("INSERT INTO group_registrations(occurrence_id,email,display_name,status,hold_seat,verify_until,privacy_url) VALUES(?,?,?,'pending',1,?,?)",[$id,'blocked-'.$n.'@example.invalid','Hold fixture',$until,'https://example.invalid/privacy']);
+ }
+ $groups->sweep();
+ ck($s->one('SELECT status FROM group_registrations WHERE occurrence_id=?',[$firstBlocked])['status']==='pending','valid early hold retained');
+ ck($s->one('SELECT status FROM group_registrations WHERE occurrence_id=?',[$lateOpen])['status']==='expired','expiry sweep reaches occurrences beyond first 200 unchanged holds');
+ $choices=$groups->screen('manage',$mw);
+ ck(str_contains($choices,'value="'.$lateOpen.'"'),'reschedule reaches available occurrence beyond 100 full earlier candidates');
+
 
 
 } finally {@unlink($dir.'/mfa.key');@unlink($path);@rmdir($dir);}

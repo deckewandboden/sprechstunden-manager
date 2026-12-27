@@ -82,14 +82,22 @@ final class GroupRegistration {
     private function moveOptions(array $r,array $e):array {
         $s=$this->s;if(!in_array($r['status'],['confirmed','waiting'],true)||!$this->available($e,false)||!$this->base()||!$r['contact_id']||!$r['verified_at'])return [];
         $out=[];
-        foreach($s->rows("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.type_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at>UTC_TIMESTAMP() AND NOT EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id AND g.active_email=?) ORDER BY o.starts_at,o.id LIMIT 100",[$s->org,$e['type_id'],$e['page_id'],$e['occurrence_id'],$r['email']]) as $candidate){
-            $target=$this->event((int)$candidate['id']);
-            if(!$this->available($target)||$this->occupied((int)$target['occurrence_id'])>=self::capacity(OpenSessionPlans::config($target)))continue;
-            if(PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy'])!==$r['privacy_url'])continue;
-            // Do not display a seat that belongs to a verified wait-list guest.
-            if($s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND status='waiting' LIMIT 1",[$target['occurrence_id']]))continue;
-            $out[(int)$target['occurrence_id']]=$this->date($target);
-        }
+        // Limit the displayed choices, not the candidates examined. Full or otherwise
+        // unavailable occurrences must not hide a later genuinely available seat.
+        $after=['1000-01-01 00:00:00',0];
+        do{
+            $batch=$s->rows("SELECT o.id,o.starts_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.type_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at>UTC_TIMESTAMP() AND NOT EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id AND g.active_email=?) AND (o.starts_at>? OR (o.starts_at=? AND o.id>?)) ORDER BY o.starts_at,o.id LIMIT 100",[$s->org,$e['type_id'],$e['page_id'],$e['occurrence_id'],$r['email'],$after[0],$after[0],$after[1]]);
+            foreach($batch as $candidate){
+                $after=[$candidate['starts_at'],(int)$candidate['id']];
+                $target=$this->event((int)$candidate['id']);
+                if(!$this->available($target)||$this->occupied((int)$target['occurrence_id'])>=self::capacity(OpenSessionPlans::config($target)))continue;
+                if(PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy'])!==$r['privacy_url'])continue;
+                // Do not display a seat that belongs to a verified wait-list guest.
+                if($s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND status='waiting' LIMIT 1",[$target['occurrence_id']]))continue;
+                $out[(int)$target['occurrence_id']]=$this->date($target);
+                if(count($out)>=100)break 2;
+            }
+        }while(count($batch)===100);
         return $out;
     }
     public function move(string $token,int $targetId):string {
@@ -129,7 +137,19 @@ final class GroupRegistration {
     }
     public function sweep():void {
         $s=$this->s;if(!$s->enabled('consultations')||!$s->enabled('contacts'))return;
-        $s->transaction(function()use($s){$rows=$s->rows("SELECT DISTINCT g.occurrence_id FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND (g.status='pending' OR (g.status='waiting' AND o.starts_at>UTC_TIMESTAMP())) ORDER BY g.occurrence_id LIMIT 200",[$s->org]);foreach($rows as $r)$this->promote($this->event((int)$r['occurrence_id']));});
+        // Take bounded batches under the organization lock. Waiting lists on
+        // full early occurrences may remain unchanged, so use a forward cursor
+        // instead of selecting the same first 200 on every worker run.
+        $after=0;
+        do{
+            $batch=$s->transaction(function()use($s,$after){
+                if(!$s->enabled('consultations')||!$s->enabled('contacts'))return [];
+                $rows=$s->rows("SELECT DISTINCT g.occurrence_id FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.occurrence_id>? AND (g.status='pending' OR (g.status='waiting' AND o.starts_at>UTC_TIMESTAMP())) ORDER BY g.occurrence_id LIMIT 200",[$s->org,$after]);
+                foreach($rows as $r)$this->promote($this->event((int)$r['occurrence_id']));
+                return $rows;
+            });
+            if($batch)$after=(int)end($batch)['occurrence_id'];
+        }while(count($batch)===200);
     }
     public static function label(string $state):string{return match($state){'pending'=>'Bestätigung ausstehend','confirmed'=>'Bestätigt','waiting'=>'Warteliste','cancelled'=>'Abgesagt','event_cancelled'=>'Termin abgesagt','expired'=>'Abgelaufen',default=>'Unbekannt'};}
     public function publicForm(array $d,int $page,bool $preview):string {
