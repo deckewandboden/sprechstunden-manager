@@ -1,4 +1,7 @@
 """Isolated gate logic test; synthetic metadata is NOT release evidence."""
+import base64
+import gzip
+import hashlib
 import copy
 import importlib.util
 import json
@@ -7,6 +10,18 @@ from tempfile import TemporaryDirectory
 
 spec=importlib.util.spec_from_file_location('release_gate',Path(__file__).resolve().parents[1]/'bin/release_gate.py')
 gate=importlib.util.module_from_spec(spec); spec.loader.exec_module(gate)
+# Verify the pinned release constant independently against the exact
+# original transfer bytes, rather than only testing it against itself.
+# Reconstruction is identical to design_reference.cjs (no master edits).
+root=Path(__file__).resolve().parent
+raw=gzip.decompress(base64.b64decode((root/'design_reference_r0861.html.gz.b64').read_bytes().strip()))
+parts=sorted((root/'reference_original_portrait').glob('[0-9][0-9].b64'))
+assert len(parts)==8,'original portrait transfer must contain all eight chunks'
+portrait=b''.join(part.read_bytes() for part in parts)
+original=raw.replace(b'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',b'data:image/png;base64,'+portrait)
+assert len(gate.MASTER_SHA256)==64 and hashlib.sha256(original).hexdigest()==gate.MASTER_SHA256,'pinned gate digest differs from original R08.61'
+print('PASS: pinned approved-master SHA256 verified against reconstructed original R08.61')
+
 commit='1'*40
 case={'status':'COMPONENT_MATCH','pixels':{'status':'IDENTICAL'}}
 sample={'sourceSHA256':gate.MASTER_SHA256,'commit':commit,'browser':'chromium',

@@ -291,7 +291,7 @@ CI 52014876268: alle sieben technischen Jobs bestanden; Freigabegate nicht besta
 
 ### R08.74gd–gp – weitere Designkorrekturen, Tabellen und vollständiger Zugriff auf das Änderungsprotokoll
 
-- Grundlage unverändert: R08.61 SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`. Keine Produktivänderungen.
+- Grundlage unverändert: R08.61 SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`. Keine Produktivänderungen.
 - CI 52041941914 (fz) und 52043039703 (gb): alle sieben technischen Jobs bestanden, die abschließende Freigabe nicht. Gleiche Daten/gleiche Komponenten für den separaten Vergleich.
 - CI 52044574895 (gi), Chromium 160921043836: Installation bei 320px korrigiert (die Strukturprüfung meldete keine weitere Überbreite). 81 abweichende und 5 vollständig übereinstimmende Seiten-/Zustandsvergleiche. Die tatsächliche Browserregression schlug wegen zu enger Landingpage-Textspalten sowie veralteter Testselektoren für die auf R08.61 geänderten Beschriftungen fehl. Diese Fehler nicht als bestanden zählen. Die nachfolgenden Stände gm–gp korrigieren diese Punkte; neue Browserläufe sind noch auszuwerten.
 - R08.74gj: persönliche Einstellungen, mobile Speichern-Schaltfläche über die volle Breite mit 42px Höhe; zusätzliche Hilfetexte bewusst erhalten.
@@ -548,7 +548,7 @@ Der Originalmaster enthält den vollbreiten Firmennamen und die zentralen Felder
 
 ### R08.74kv–lb – überprüfte Korrekturen und aktueller Freigabestatus
 
-**Verbindlicher Master:** R08.61-Original-HTML, SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`. Keine Änderung der Vorlage, keine Produktivänderung.
+**Verbindlicher Master:** R08.61-Original-HTML, SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`. Keine Änderung der Vorlage, keine Produktivänderung.
 
 | Bereich | Nachweis / Stand |
 | --- | --- |
@@ -824,7 +824,7 @@ Zwei weitere 200er-Limits entfallen. Serien und unveränderliche Terminrevisione
 ### R08.74ok – reale MariaDB-Kollation und Datumsvalidierung
 R08.74oh: acht Integrationsjobs inklusive beider Browser bestanden, strenger Release-Gate jedoch nicht. R08.74oj: Test advanced_workflows bestätigt Serien- und Revisionen-Paginierung bis zum Beraterfall; MariaDB 1267 für LOCATE auf gemischtem UTF8MB4-Resultat. Maskierung verwendet nun explizit konvertierte UTF8MB4-Ausdrücke mit einheitlicher Kollation, ohne das sichtbare oder berechtigte Datenfeld zu ändern. Falsche oder invertierte Zeiträume werden in allen neuen serverseitigen Tabellen wie in der Auditliste sichtbar gemeldet, statt still zu verwerfen. Weitere Regression erforderlich.
 
-### R08.74ou – Beratungstermine vollständig
+### R08.74ov – Beratungstermine vollständig
 Die 500er-Grenze in der Beratungsübersicht entfällt. Alle Datensätze im Mandanten/aktuellen Berater-Scope sind über 50er-Seiten, Vollsuche, Spalten- und Statusfilter, Datum und Sortierung zugänglich. Die sichtbaren lokalen Daten und Uhrzeiten werden in SQL mit den autorisierten Datensatzgrenzen und PHP-Zeitzonenübergängen ermittelt, damit auch Standard-Webspace ohne MariaDB-Zeitzonentabellen korrekt sucht; UTC-Buchungsdaten bleiben unverändert. Graph-Status bleibt persistenter Ereignisstatus oder die bisherige freigegebene Schreibkonfiguration; Staging-Empfänger exakt geprüft, keine API-Aufrufe oder Geheimnisse ausgegeben. Tests mit 505 Beratungsterminen, beiden Beratern, alter Seite 11, Datum/Uhrzeit, Graph-Status und DST, sowie echter MariaDB-Suche nach Schreibfreigabe in der Graph-Staging-Fixture. Keine Altdatenänderung. CI ausstehend.
 
 - R08.74ol: PHP-Regression bestanden. R08.74om: Korrektur tatsächlicher Rohvergleichsabweichung `questions/1` (Tabellenschrift 16 statt 13 px bei 390 px, Header-Padding 10 statt 16 px bei 1920 und 390 px). Messung gegen unveränderten Master in beiden Browsern ergänzt; kein Rohbildvergleich entfernt, keine Toleranz abgesenkt.
@@ -844,3 +844,5 @@ Die 500er-Grenze in der Beratungsübersicht entfällt. Alle Datensätze im Manda
 - R08.74ot: älteste veröffentlichte Landingpage-Versionen wieder erreichbar. Das bestehende Akkordeon und lokale Tabellenfilter bleiben, keine Navigation aus dem Editor. Wiederherstellungsdialog beschreibt die Auswirkung auf Entwurf und Live-Fassung eindeutig.
 
 - R08.74ol: 8/8 technische und integrierte Browserjobs bestanden; strikte separate Freigabeschranke nicht bestanden. R08.74ou: Testsyntax der neuen Graph-Falllistenregression korrigiert (doppelter Namespace-Separator); fachliche Regression noch ausstehend.
+
+- R08.74ov: Schreibfehler im 63-stelligen Gate-Hash und älteren Audittexten eindeutig anhand des browserseitig verifizierten Originalhashs behoben. Verbindlicher Master SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`. Neuer Python-Test rekonstruiert Original inklusive acht Porträt-Chunks und prüft diesen Hash unabhängig vom synthetischen Report-Test. Keine Lockerung der Freigabeschranke.

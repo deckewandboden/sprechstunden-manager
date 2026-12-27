@@ -1,6 +1,6 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74ou
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74ov
 
-**Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
+**Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
 | Nr. | Offener Punkt / Fehler | Status / nächste verbindliche Prüfung |
 | --- | --- | --- |
@@ -61,3 +61,5 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74or: alle sechs technischen Arbeitsabläufe einschließlich vollständiger Bereinigungsprotokolle bestanden (CI 52114774008). R08.74ot: veröffentlichte Landingpage-Versionen vollständig statt LIMIT 20. Metadaten ohne große Design-/Inhalts-Snapshots werden vollständig in der bestehenden lokal filter-/sortier-/paginierbaren Tabelle angezeigt, damit das Blättern keine ungespeicherten Bearbeitungen verwirft. Wiederherstellung erfordert eine gestaltete Bestätigung mit Version und Hinweis auf Ersetzen des Entwurfs, die Live-Fassung bleibt unberührt. 57 Versionen für Admin und Redakteur im neuen Testfall. CI ausstehend.
 
 - R08.74ol: alle acht technischen und Browserprüfungen erfolgreich (CI 52113538426), separate Rohpixel-/Abdeckungs-/Live-Freigabeschranke weiterhin nicht bestanden. R08.74os: PHP-Linter stoppte vor der fachlichen Regression wegen eines doppelt maskierten Namespace-Trennzeichens im neuen externen Graph-Test, Zeile 93. R08.74ou korrigiert die Testsyntax; erneute technische Abnahme erforderlich.
+
+- R08.74ov: echter Fehler der separaten Freigabeschranke gefunden – in `release_gate.py` und den Dokumentationsüberschriften fehlte ein `c` im 64-stelligen SHA-256. Der Browser verifiziert seit R08.74 den korrekten Originalhash `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`. Der Gate-Hash und die Dokumentation wurden auf genau diesen Wert korrigiert, ohne die Originaldatei oder Prüfbedingungen zu verändern. Der Gate-Integritätstest rekonstruiert jetzt die überlieferten Originalbytes unabhängig von der Gate-Konstante und vergleicht den SHA-256 direkt. Rohpixel-, Abdeckungs- und Live-Freigaben bleiben weiterhin zwingend.

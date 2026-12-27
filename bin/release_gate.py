@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-MASTER_SHA256='8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a'
+MASTER_SHA256='8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a'
 EXPECTED_BROWSERS={'chromium','firefox'}
 
 def evaluate(reports,evidence=None,expected_commit=None):
