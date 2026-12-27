@@ -476,6 +476,220 @@
           }
         }
       }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/events",
+        "method": "POST",
+        "bodyFragment": "\"transactionId\":\"00000000-0000-4000-8000-000000000011\""
+      },
+      "response": {
+        "statusCode": 201,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "ci-write-event",
+          "onlineMeeting": {
+            "joinUrl": "https://teams.microsoft.com/l/meetup-join/ci-write-only"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/events",
+        "method": "POST",
+        "bodyFragment": "\"address\":\"booking-ci@example.invalid\""
+      },
+      "response": {
+        "statusCode": 201,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "ci-booking-event",
+          "onlineMeeting": {
+            "joinUrl": "https://teams.microsoft.com/l/meetup-join/ci-write-only"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000012/events",
+        "method": "POST",
+        "bodyFragment": "\"transactionId\":\"00000000-0000-4000-8000-000000000012\""
+      },
+      "response": {
+        "statusCode": 201,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "ci-other-tenant",
+          "onlineMeeting": {
+            "joinUrl": "https://teams.microsoft.com/l/meetup-join/ci-write-only"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/events/ci-write-event?*",
+        "method": "GET"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "ci-write-event",
+          "onlineMeeting": {
+            "joinUrl": "https://teams.microsoft.com/l/meetup-join/ci-write-only"
+          },
+          "transactionId": "00000000-0000-4000-8000-000000000011",
+          "isOnlineMeeting": true,
+          "isCancelled": false,
+          "attendees": []
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/events/ci-missing?*",
+        "method": "GET"
+      },
+      "response": {
+        "statusCode": 404,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": {
+            "code": "ErrorItemNotFound",
+            "message": "Synthetic event absent"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/events/ci-write-event",
+        "method": "PATCH",
+        "bodyFragment": "\"subject\":\"CI moved event\""
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "ci-write-event",
+          "onlineMeeting": {
+            "joinUrl": "https://teams.microsoft.com/l/meetup-join/ci-write-only"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/events/ci-forbidden",
+        "method": "PATCH",
+        "bodyFragment": "\"subject\":\"CI moved event\""
+      },
+      "response": {
+        "statusCode": 403,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": {
+            "code": "ErrorAccessDenied",
+            "message": "NEVER-LEAK"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/events/ci-write-event",
+        "method": "DELETE"
+      },
+      "response": {
+        "statusCode": 204,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000011/events/ci-missing",
+        "method": "DELETE"
+      },
+      "response": {
+        "statusCode": 404,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "error": {
+            "code": "ErrorItemNotFound",
+            "message": "Synthetic event absent"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://graph.microsoft.com/v1.0/users/00000000-0000-0000-0000-000000000012/events",
+        "method": "POST",
+        "bodyFragment": "\"transactionId\":\"00000000-0000-4000-8000-000000000013\""
+      },
+      "response": {
+        "statusCode": 201,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "ci-bad-link",
+          "onlineMeeting": {
+            "joinUrl": "https://example.invalid/unsafe"
+          }
+        }
+      }
     }
   ]
 }

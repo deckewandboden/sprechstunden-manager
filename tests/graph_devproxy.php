@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
-use SprechstundenManager\{GraphAvailability as G,GraphConnectionError};
+use SprechstundenManager\{GraphAvailability as G,GraphConnectionError,GraphCalendarWriter as W};
 
 // Never use a real tenant or secret. Native production cURL transport only.
 if(getenv('CI')!=='true'||getenv('SM_GRAPH_MOCK_ONLY')!=='1')throw new RuntimeException('Isolated CI only');
@@ -50,4 +50,33 @@ $r2=$g->attendance(11,$link,new DateTimeImmutable('2027-01-22T10:00:00Z'),new Da
 ck($r2['records']===[] && $r2['key']!==$r['key'],'reused meeting link distinct report, zero participants valid');
 fail(fn()=>$g->attendance(11,$link,$t('12:00:00'),$t('13:00:00')),'Noch kein passender');
 fail(fn()=>$g->attendance(14,$link,$t('10:00:00'),$t('11:00:00')),'Teams-Zugriff');
+// The same fail-closed local proxy also exercises the actual native cURL
+// write adapter, not an injected transport. These are isolated mock-only
+// fixtures. No Microsoft tenant, user, event or invitation is touched.
+$writeCfg=['mode'=>'staging','graph'=>['connections'=>[$a,$b]],'graph_write'=>['enabled'=>true,'live_approved'=>true,'advisor_ids'=>[11,12],'booking_enabled'=>true,'booking_test_recipient'=>'booking-ci@example.invalid']];
+$denied=$writeCfg;$denied['graph_write']['live_approved']=false;
+fail(fn()=>new W($denied),'nicht freigegeben');
+$w=new W($writeCfg);
+ck($w->identity(11)!==$w->identity(12)&&$w->identity(14)===null,'write access isolated by advisor and tenant');
+ck($w->bookingAllowed(11,'booking-ci@example.invalid')&&!$w->bookingAllowed(11,'wrong@example.invalid'),'staging invitation recipient allowlist');
+$start='2027-01-15 10:00:00';$end='2027-01-15 11:00:00';
+$payload=W::payload('CI synthetic event',$start,$end,'Microsoft Teams',true);
+$txn='00000000-0000-4000-8000-000000000011';$txn2='00000000-0000-4000-8000-000000000012';$txn3='00000000-0000-4000-8000-000000000013';
+$join='https://teams.microsoft.com/l/meetup-join/ci-write-only';
+fail(fn()=>$w->create(14,$payload,$txn),'Kein freigegebenes Postfach');
+fail(fn()=>$w->create(11,W::bookingPayload('CI denied booking',$start,$end,'wrong@example.invalid'),$txn2),'Einladung nicht freigegeben');
+$created=$w->create(11,$payload,$txn);
+ck($created===['id'=>'ci-write-event','join'=>$join],'native Outlook POST returns Teams link and durable event ID');
+ck($w->inspectOwned(11,'ci-write-event',$txn,true)===$created,'native ownership GET verifies original transaction ID');
+fail(fn()=>$w->inspectOwned(11,'ci-write-event',$txn2,true),'Eigentum');
+ck($w->inspectOwned(11,'ci-missing',$txn,true)===null,'native known missing event is handled safely');
+$moved=W::payload('CI moved event','2027-01-15 11:00:00','2027-01-15 12:00:00','Microsoft Teams',true);
+ck($w->update(11,'ci-write-event',$moved)===$created,'native Outlook PATCH retains Teams join URL');
+fail(fn()=>$w->update(11,'ci-forbidden',$moved),'403');
+$booking=$w->create(11,W::bookingPayload('CI allowed booking',$start,$end,'booking-ci@example.invalid'),$txn3);
+ck($booking===['id'=>'ci-booking-event','join'=>$join],'native invitation POST uses allowed synthetic recipient');
+ck($w->create(12,$payload,$txn2)===['id'=>'ci-other-tenant','join'=>$join],'native separate tenant and mailbox POST');
+fail(fn()=>$w->create(12,$payload,$txn3),'Teilnahmelink ungültig');
+$w->delete(11,'ci-write-event');ck(true,'native Outlook DELETE accepts 204');
+$w->delete(11,'ci-missing');ck(true,'native repeated Outlook DELETE accepts 404');
 echo "Native Graph cURL via Dev Proxy: $n checks PASS\n";
