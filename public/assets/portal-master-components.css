@@ -1007,3 +1007,10 @@ html[data-portal-palette] .app-shell .workspace .badge{font-weight:700;}
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="aktiv"],[data-status="active"],[data-status="bestätigt"],[data-status="veröffentlicht"],[data-status="booked"],[data-status="closed"]){background:#e6f6ef;color:#126942;}
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="open"],[data-status="offen"],[data-status="link fehlt"]){background:#fff4df;color:#8a5908;}
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="in_progress"],[data-status="queued"],[data-status="sending"]){background:#e8f1ff;color:#2465bd;}
+
+/* R08.61 master only sets the compact body font from 901px onwards.
+ * On smaller viewports its topbar/panel containers inherit 16px, while
+ * explicitly sized controls and labels retain their approved typography. */
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell :is(.topbar,.workspace .panel){font-size:16px;}
+}
