@@ -1567,3 +1567,34 @@ html[data-portal-palette] .app-shell .workspace .panel:has(>.dn-data-table)>.pan
   padding-inline:21px;
  }
 }
+
+
+/* R08.74je: the personal card's child spans explicitly inherited an older
+   650 weight from portal-r0858.css, so restoring only the label was not
+   sufficient. Match both visible text and preview spans in the master. */
+html[data-portal-palette] .app-shell .workspace .personal-settings-form label.personal-choice span{
+ font-weight:700;
+}
+
+/* Restore the original preview toolbar controls and wrapping behavior.
+   The live preview itself retains its production data and safety rules. */
+html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-switch{
+ margin-bottom:10px;
+}
+html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-switch>label{
+ flex:0 0 auto;min-width:min(100px,100%);max-width:100%;font-size:13px;line-height:normal;gap:3px;
+}
+html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-switch>label>select{
+ width:auto;min-width:100%;height:40px;min-height:40px;
+ padding:9px 36px 9px 12px!important;font-size:13px;line-height:1.35;
+}
+html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-switch>button{
+ height:36px;min-height:36px;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;
+ line-height:1.15;white-space:nowrap;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .theme-studio{padding-inline:12px}
+}
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-switch>button{padding-inline:16px;border-radius:9px}
+}

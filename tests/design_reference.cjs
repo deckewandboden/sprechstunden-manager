@@ -313,6 +313,13 @@ function visualReview(label,reference,actual){
      if(source.columns===2&&production.preview.x+1<production.form.right)problems.push({reason:'Side-by-side designer overlaps',form:production.form,preview:production.preview});
      if(production.bodyOverflow>2)problems.push({reason:'Designer page horizontal overflow',overflow:production.bodyOverflow});
      if(source.controls.length!==production.controls.length||source.controls.some((c,i)=>c.label!==production.controls[i]?.label))problems.push({reason:'Shared preview control labels',source:source.controls,production:production.controls});
+     // Compare identical controls in their own toolbar coordinates, not the
+     // unrelated document height of the expanded production editor.
+     for(let i=0;i<Math.min(source.controls.length,production.controls.length);i++){
+       const a=source.controls[i],b=production.controls[i];
+       const delta={x:(b.x-production.toolbar.x)-(a.x-source.toolbar.x),y:(b.y-production.toolbar.y)-(a.y-source.toolbar.y),w:b.w-a.w,h:b.h-a.h};
+       if(a.font!==b.font||Object.values(delta).some(v=>Math.abs(v)>1.1))problems.push({reason:'Original preview control geometry',label:a.label,delta,sourceFont:a.font,productionFont:b.font});
+     }
      for(const c of production.controls)if(c.x<production.toolbar.x-1||c.right>production.toolbar.right+1||c.y<production.toolbar.y-1||c.bottom>production.toolbar.bottom+1)problems.push({reason:'Preview control outside its toolbar',control:c,toolbar:production.toolbar});
      structuralGeometry.cases.push({route,width:w,source,production,problems});
      if(problems.length)structuralGeometry.failures.push({route,width:w,problems});
