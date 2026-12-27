@@ -643,6 +643,10 @@ function visualReview(label,reference,actual){
              if(!b||['font','weight','margin','color'].some(k=>a[k]!==b[k])||Math.abs(a.h-b.h)>1)
                issues.push({reason:'Original booking detail section heading',source:a,target:b});
            }
+           const sourceOutlook=source.headings.find(h=>h.label==='Outlook & Teams'),targetOutlook=target.headings.find(h=>h.label==='Outlook & Teams');
+           if(!sourceOutlook||!targetOutlook||Math.abs(sourceOutlook.y-targetOutlook.y)>2)issues.push({reason:'Outlook / Teams must immediately follow the original appointment and participant cards',reference:sourceOutlook,target:targetOutlook});
+           const jobsHeading=target.headings.find(h=>h.label==='Versand- und Synchronisationsaufträge'),extensionHeading=target.headings.find(h=>h.label==='Weitere Termindaten');
+           if(!jobsHeading||!extensionHeading||extensionHeading.y<=jobsHeading.y)issues.push({reason:'Additional appointment metadata must follow the original workflow',target:target.headings});
            if(!target.footer?.buttons.some(b=>b.label==='Schließen'))issues.push({reason:'No close action'});
            else{
              for(const b of target.footer.buttons)if(b.x<target.footer.x-1||b.x+b.w>target.footer.x+target.footer.w+1||b.h<32)issues.push({reason:'Footer action outside visible rail',button:b,footer:target.footer});
@@ -660,7 +664,7 @@ function visualReview(label,reference,actual){
              const cancel=actions?.querySelector('.danger-outline'),edit=actions?.querySelector('.secondary-button');
              return {card:card?rect(card):null,fields:[...(card?.querySelectorAll('div')??[])].map(n=>({label:n.querySelector('dt')?.textContent,value:n.querySelector('dd')?.textContent,...rect(n),overflow:n.scrollWidth>n.clientWidth+1})),cancel:cancel?{color:getComputedStyle(cancel).color,background:getComputedStyle(cancel).backgroundColor,border:getComputedStyle(cancel).borderTopColor,...rect(cancel)}:null,edit:edit?{color:getComputedStyle(edit).color,background:getComputedStyle(edit).backgroundColor,...rect(edit)}:null};
            });
-           if(!extension.card||extension.fields.map(x=>x.label).join('|')!=='Sprechstundentyp|Ende|Terminpuffer'||extension.fields.some(f=>!f.value||f.overflow||f.x<extension.card.x-1||f.x+f.w>extension.card.x+extension.card.w+1))
+           if(!extension.card||extension.fields.map(x=>x.label).join('|')!=='Sprechstundentyp|Ende|Terminpuffer|Beratungsthema'||extension.fields.some(f=>!f.value||f.overflow||f.x<extension.card.x-1||f.x+f.w>extension.card.x+extension.card.w+1))
              issues.push({reason:'Booking metadata card missing, clipped or incomplete',extension});
            if(extension.cancel&&extension.edit){
              if(extension.cancel.color===extension.edit.color||extension.cancel.background!==extension.edit.background||extension.cancel.border===extension.edit.background)

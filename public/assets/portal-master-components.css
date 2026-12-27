@@ -1750,7 +1750,7 @@ html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child:ha
    not a run-on text paragraph. Destructive cancellation uses the same
    outlined danger tokens as the other record actions, including dark mode. */
 html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta{
- display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
  padding:12px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);margin:12px 0;
 }
 html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta>div{display:grid;align-content:start;gap:4px;min-width:0}
@@ -1762,9 +1762,11 @@ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-
 html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-detail-actions>a.button.danger-outline:hover{
  color:var(--ref-surface);border-color:var(--ref-danger-outline);background:var(--ref-danger-outline);
 }
-@media(max-width:600px){
+@media(max-width:900px){
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
- html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta>div:first-child{grid-column:1/-1}
+}
+@media(max-width:600px){
+ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta>div:is(:first-child,:last-child){grid-column:1/-1}
 }
 
 /* R08.74kj: the measured reference uses the full 322px title rail at

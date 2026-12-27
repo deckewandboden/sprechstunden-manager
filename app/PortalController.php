@@ -772,10 +772,12 @@ final class PortalController {
             if($s->enabled('calendar')&&$s->enabled('contacts')&&$r['status']==='booked'&&strtotime($r['starts_at'].' UTC')>time()&&!PrivacyRetention::placeholder($s,(int)$r['contact_id']))return $this->bookingEdit($r,$back,$return,$draft);
             $mode='details';
         }
-        $footer='';$previewContext=isset($return['return_booking_calendar'])?(!empty($return['return_week'])?'calendar-week':'calendar-month'):($mode==='details'?'details':'edit');$bookedView=$r['booking_id']&&in_array($mode,['details','edit'],true);
+        $footer='';$bookingMeta='';$bookingActions='';$previewContext=isset($return['return_booking_calendar'])?(!empty($return['return_week'])?'calendar-week':'calendar-month'):($mode==='details'?'details':'edit');$bookedView=$r['booking_id']&&in_array($mode,['details','edit'],true);
         if($bookedView){
             $minutes=intdiv(strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'),60);
-            $h='<div class="dn-booking-detail"><div class="dn-question-summary">'.V::badge($r['status']).'<span><small>Termin</small><strong>'.V::e($s->display($r['starts_at'])).' Uhr · '.$minutes.' Min.</strong></span><span><small>Beratungsthema</small><strong>'.V::e($r['topic_name']??'–').'</strong></span></div><div class="dn-detail-grid"><div><small>Berater</small><strong>'.V::e($r['advisor']).'</strong><span>'.V::e($r['advisor_email']).'</span></div><div><small>Teilnehmer</small><strong>'.($s->enabled('contacts')?V::e($r['display_name']??'–'):'–').'</strong><span>'.($s->enabled('contacts')?V::e($r['email']??''):'').'</span></div></div><dl class="booking-meta"><div><dt>Sprechstundentyp</dt><dd>'.V::e($r['type_name']).'</dd></div><div><dt>Ende</dt><dd>'.V::e($s->display($r['ends_at'])).' Uhr</dd></div><div><dt>Terminpuffer</dt><dd>'.(int)$r['buffer'].' Min.</dd></div></dl>';
+            $localStart=preg_replace('/^(\d{2}\.\d{2}\.\d{4}) /','$1 · ',$s->display($r['starts_at']));
+            $h='<div class="dn-booking-detail"><div class="dn-question-summary">'.V::badge($r['status']).'<span><small>Termin</small><strong>'.V::e($localStart).' Uhr · '.$minutes.' Min.</strong></span></div><div class="dn-detail-grid"><div><small>Berater</small><strong>'.V::e($r['advisor']).'</strong><span>'.V::e($r['advisor_email']).'</span></div><div><small>Teilnehmer</small><strong>'.($s->enabled('contacts')?V::e($r['display_name']??'–'):'–').'</strong><span>'.($s->enabled('contacts')?V::e($r['email']??''):'').'</span></div></div>';
+            $bookingMeta='<h3>Weitere Termindaten</h3><dl class="booking-meta"><div><dt>Sprechstundentyp</dt><dd>'.V::e($r['type_name']).'</dd></div><div><dt>Ende</dt><dd>'.V::e($s->display($r['ends_at'])).' Uhr</dd></div><div><dt>Terminpuffer</dt><dd>'.(int)$r['buffer'].' Min.</dd></div><div><dt>Beratungsthema</dt><dd>'.V::e($r['topic_name']??'–').'</dd></div></dl>';
         }else{
         $h='<dl class="booking-summary"><div><dt>Berater</dt><dd>'.V::e($r['advisor']).'</dd></div><div><dt>Kontakt</dt><dd>'.($s->enabled('contacts')?V::e($r['display_name']??'–').'<br>'.V::e($r['email']??''):'–').'</dd></div><div><dt>Sprechstundentyp</dt><dd>'.V::e($r['type_name']).'</dd></div><div><dt>Beratungsthema</dt><dd>'.V::e($r['topic_name']??'–').'</dd></div><div><dt>Beginn</dt><dd>'.V::e($s->display($r['starts_at'])).'</dd></div><div><dt>Ende</dt><dd>'.V::e($s->display($r['ends_at'])).'</dd></div><div><dt>Status</dt><dd>'.V::badge($r['status']).'</dd></div><div><dt>Terminpuffer</dt><dd>'.(int)$r['buffer'].' Min.</dd></div></dl>';
         }
@@ -798,9 +800,9 @@ final class PortalController {
         if($bookedView){
             $url=isset($return['return_booking_calendar'])?$back.'&slot_edit='.$id:'?page=bookings&edit='.$id;
             if($mode==='details'&&$future){
-                $h.='<div class="actions booking-detail-actions">';
-                if($s->enabled('calendar')&&$s->enabled('contacts')&&!PrivacyRetention::placeholder($s,(int)$r['contact_id']))$h.='<a class="button secondary-button" href="'.V::e($url.'&record=edit').'">Bearbeiten</a>';
-                $h.='<a class="button danger-outline" href="'.V::e($url.'&record=cancel').'">Absagen</a></div>';
+                $bookingActions='<div class="actions booking-detail-actions">';
+                if($s->enabled('calendar')&&$s->enabled('contacts')&&!PrivacyRetention::placeholder($s,(int)$r['contact_id']))$bookingActions.='<a class="button secondary-button" href="'.V::e($url.'&record=edit').'">Bearbeiten</a>';
+                $bookingActions.='<a class="button danger-outline" href="'.V::e($url.'&record=cancel').'">Absagen</a></div>';
             }
             $link=BookingGraphSync::link($s,(int)$r['booking_id']);$g=$s->one('SELECT state,error_code,updated_at FROM booking_graph_events WHERE organization_id=? AND booking_id=?',[$s->org,$r['booking_id']]);
             $graphState=$g['state']??(BookingGraphSync::configuredFor($s,(int)$r['advisor_id'],(string)$r['email'])?'pending':'not_configured');
@@ -830,7 +832,7 @@ final class PortalController {
                 $matches=array_values(array_filter($reminders,fn($j)=>$j['kind']===$kind&&$j['state']!=='cancelled'));
                 if($matches){$j=end($matches);$footer.='<a class="button secondary-button" href="?mail_preview='.(int)$j['id'].'&amp;return_booking='.$previewContext.'">E-Mail-Vorschau · '.$label.'</a>';}
             }
-            $h.='</div>';
+            $h.=$bookingMeta.$bookingActions.'</div>';
         }
         $modeLabel=match($mode){'details'=>'– Details','cancel'=>'absagen','delete'=>'löschen',default=>'bearbeiten'};
         return '<dialog class="r52-row-dialog session-plan-dialog booking-record-dialog" id="booking-record-dialog" aria-labelledby="booking-record-title" data-return="'.V::e($back).'"><header><h2 id="booking-record-title">'.($bookedView&&$mode==='details'?'Beratungstermin · '.V::e($r['topic_name']??$r['type_name']):($r['booking_id']?'Beratungstermin':'Zeitfenster').' '.$modeLabel).'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$h.'<div class="actions booking-record-footer">'.$footer.'<a class="button secondary-button" href="'.V::e($back).'">Schließen</a></div></div></dialog>';
