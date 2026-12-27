@@ -626,3 +626,6 @@ Compared the actual isolated holiday and school-period dialogs to R08.61: the de
 
 ### R08.74lz – linked topic deletion
 The reference shows an informational modal when a topic is already used by a session. Production previously offered a red delete confirmation and returned an error only after accepting. Now the existing row action opens a branded read-only explanation if the record is linked. The server-side transactional delete guard stays unchanged to cover stale views and concurrent edits. Unlinked topic deletion retains the real confirmation. The reference test opens the unchanged original information state rather than fabricating a destructive state.
+
+### R08.74mb – dashboard vertical spacing
+The measured desktop dashboard panel started at y=327 instead of the reference y=324, with the KPI grid height and heading component identical. Match the 3px vertical offset and the reference grid line-height. Keep the more legible muted text (the original muted KPI ink is lower-contrast); this remains recorded as a visual difference.
