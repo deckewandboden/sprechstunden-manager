@@ -1010,7 +1010,16 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .persona
 html[data-portal-palette] .app-shell .workspace .badge{font-weight:700;}
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="aktiv"],[data-status="active"],[data-status="bestätigt"],[data-status="veröffentlicht"],[data-status="booked"],[data-status="closed"]){background:#e6f6ef;color:#126942;}
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="open"],[data-status="offen"],[data-status="link fehlt"]){background:#fff4df;color:#8a5908;}
-html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="in_progress"],[data-status="queued"],[data-status="sending"]){background:#e8f1ff;color:#2465bd;}
+/* Original progress tint follows the configured corporate accent rather
+   than the legacy fixed blue. Foreground is contrast-checked in PHP. */
+html[data-portal-palette]{--ref-progress-tint:12%}
+html[data-portal-palette][data-theme=dark]{--ref-progress-tint:15%}
+@media(prefers-color-scheme:dark){
+ html[data-portal-palette][data-theme=system]{--ref-progress-tint:15%}
+}
+html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="in_progress"],[data-status="queued"],[data-status="sending"],[data-status="geplant"],[data-status="planned"],[data-status="scheduled"],[data-status="vorgemerkt"]){
+ background:color-mix(in srgb,var(--tp-accent,#4f8fdb) var(--ref-progress-tint),var(--ref-surface));color:var(--tp-progress-badge-text,#2465bd)
+}
 
 /* R08.61 master only sets the compact body font from 901px onwards.
  * On smaller viewports its topbar/panel containers inherit 16px, while
@@ -1125,7 +1134,7 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 /* R08.74fp: the original's in-progress blue distinguishes planned
    appointments from inactive records. Preserve its semantic palette
    with a foreground that meets 4.5:1 contrast. */
-html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="geplant"],[data-status="planned"],[data-status="scheduled"],[data-status="vorgemerkt"]){background:#e8f1ff;color:#2465bd}
+/* Planned records share the corporate progress tint above. */
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="durchgeführt"],[data-status="abgeschlossen"],[data-status="erledigt"],[data-status="bereit"],[data-status="frei"],[data-status="synchronisiert"],[data-status="synced"]){background:#e6f6ef;color:#126942}
 
 /* R08.74fq: original head() keeps a five-pixel description margin even

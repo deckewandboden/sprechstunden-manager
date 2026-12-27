@@ -43,6 +43,17 @@ final class PortalPalette {
                     for($c=1;$c<=5;$c+=2)$channels[]=(int)round(hexdec(substr($surface,$c,2))*.97+hexdec(substr($p['primary'],$c,2))*.03);
                     $dropzone=$mode==='light'&&strtolower($surface)==='#ffffff'&&strtolower($p['primary'])==='#1769d2'?'#f8fbff':sprintf('#%02x%02x%02x',...$channels);
                     $p['dropzone_surface']=ThemeDesign::contrast($dropzone,$p['text'])>=4.5&&ThemeDesign::contrast($dropzone,$p['text_secondary'])>=4.5?$dropzone:$surface;
+                    // R08.61 progress surface is the corporate accent mixed into
+                    // the card (12% light / 15% dark). Derive only its readable
+                    // foreground; the CSS uses the original unrounded color-mix.
+                    $amount=$mode==='light'?.12:.15;
+                    $channels=[];
+                    for($c=1;$c<=5;$c+=2)$channels[]=(int)round(hexdec(substr($surface,$c,2))*(1-$amount)+hexdec(substr($p['accent'],$c,2))*$amount);
+                    $progressSurface=sprintf('#%02x%02x%02x',...$channels);
+                    $p['progress_badge_text']=ThemeDesign::ink($progressSurface,$p['text']);
+                    foreach([$p['accent'],$p['primary'],$p['link'],$p['text']] as $candidate){
+                        if(ThemeDesign::contrast($progressSurface,$candidate)>=4.55){$p['progress_badge_text']=$candidate;break;}
+                    }
                 }
 
                 // Destructive outlined actions remain red where possible, and never sacrifice legibility for a custom surface.

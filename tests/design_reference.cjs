@@ -679,6 +679,8 @@ function visualReview(label,reference,actual){
          }return out;
        };
        const sourceStyles=await original.evaluate(inspect),targetStyles=await production.evaluate(inspect),differences=[];
+       if(key==='dated'&&sourceStyles.status?.backgroundColor!==targetStyles.status?.backgroundColor)
+         structuralGeometry.failures.push({route:title,width:w,component:'corporate-progress-badge-surface',expected:sourceStyles.status?.backgroundColor,actual:targetStyles.status?.backgroundColor});
        for(const [component,style] of Object.entries(sourceStyles))for(const [attribute,value] of Object.entries(style)){const other=targetStyles[component]?.[attribute];if(typeof value==='number'?typeof other!=='number'||Math.abs(value-other)>.5:value!==other)differences.push({component,attribute,reference:value,actual:other??null});}
        if(w===390&&key!=='empty'){
          const mobile=await production.evaluate(el=>{
