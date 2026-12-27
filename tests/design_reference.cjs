@@ -366,7 +366,7 @@ function pixelDifference(reference,actual){
            const differences=[];
            if(!reference||!production||Math.abs(reference.width-production.width)>1)differences.push('heading width');
            if(!source||!target)differences.push('close button missing');
-           else for(const key of ['x','w','h','font','weight','padding','border','radius']){
+           else for(const key of ['x','y','w','h','font','weight','padding','border','radius']){
              if(typeof source[key]==='number'?Math.abs(source[key]-target[key])>1:source[key]!==target[key])differences.push('close '+key);
            }
            structuralGeometry.cases.push({route:c.id,width:w,component:'dialog-header',reference,production,source,target});
@@ -760,6 +760,15 @@ function pixelDifference(reference,actual){
      componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,records:data.reduce((n,x)=>n+x.events.length,0)});
      const header=async(loc,selector)=>loc.locator(selector).first().evaluate(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return {width:r.width,height:r.height,font:s.fontSize,weight:s.fontWeight,lineHeight:s.lineHeight,padding:s.padding,border:s.borderWidth,background:s.backgroundColor,color:s.color};});
      const headers={source:await header(original,':scope > strong'),target:await header(production,'.unified-month-weekday')};
+     if(w===1920){
+       const differences=[];
+       for(const key of ['width','height','font','weight','lineHeight','padding','border','color']){
+         const a=headers.source[key],b=headers.target[key];
+         if(typeof a==='number'?Math.abs(a-b)>1:a!==b)differences.push(key);
+       }
+       structuralGeometry.cases.push({route:title,width:w,component:'calendar-weekday-header',headers});
+       if(differences.length)structuralGeometry.failures.push({route:title,width:w,component:'calendar-weekday-header',differences,headers});
+     }
      console.log('SAME DATA CALENDAR '+JSON.stringify({width:w,pixels,records:data.reduce((n,x)=>n+x.events.length,0),firstDay:{source:source[0],target:target[0]},headers,rowHeights:Array.from({length:6},(_,i)=>[source[i*7]?.height,target[i*7]?.height])}));
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
  }
