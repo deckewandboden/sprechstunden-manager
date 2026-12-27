@@ -615,7 +615,22 @@ function visualReview(label,reference,actual){
          const isolatedRef=await ref.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-reference.png',animations:'disabled'});
          const isolatedActual=await actual.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-actual.png',animations:'disabled'});
          const isolatedPixels=pixelDifference(isolatedRef,isolatedActual);
-         if(c.id==='booking-detail'&&(w===1920||w===390))visualReview(id,isolatedRef,isolatedActual);
+         if((c.id==='booking-detail'&&(w===1920||w===390))||(w===1920&&['color-picker','plan-new','absence-edit','hours-profile-new'].includes(c.id)))visualReview(id,isolatedRef,isolatedActual);
+         if(c.id==='color-picker'){
+           // The immutable master has dark-on-dark inherited heading ink on
+           // this dark picker. Keep actual text readable; record the raw
+           // mismatch and verify contrast rather than copying the defect.
+           const contrast=async page=>page.locator('dialog[open].sm-picker header').evaluate(header=>{
+             const fg=getComputedStyle(header.querySelector('strong,h2,h3')).color,bg=getComputedStyle(header).backgroundColor;
+             const lum=v=>v.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+             const a=lum(fg),b=lum(bg);return {foreground:fg,background:bg,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+           });
+           const [source,target]=await Promise.all([contrast(ref),contrast(actual)]);
+           const issues=target.ratio<4.5?[{reason:'Color picker title has insufficient contrast',source,target}]:[];
+           structuralGeometry.cases.push({route:c.id,width:w,component:'picker-heading-contrast',source,target,issues});
+           if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'picker-heading-contrast',issues});
+           console.log('PICKER HEADING CONTRAST '+JSON.stringify({width:w,source,target,issues}));
+         }
          dialogComponents.push({route:'isolated-dialog-'+id,width:w,status:isolatedPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:isolatedPixels,notes:'Real dialog only; values and historical extensions may differ; no masks applied.'});
          if(c.id==='booking-detail'||c.id==='calendar-booking-detail'){
            // Decompose the existing dialog after capturing the full raw pixels.
