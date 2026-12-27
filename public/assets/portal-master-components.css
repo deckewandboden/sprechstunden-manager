@@ -2135,3 +2135,7 @@ html[data-portal-palette] .app-shell .workspace .reminder-operations>summary{pad
 html[data-portal-palette] .app-shell .workspace .reminder-operations[open]>summary{border-bottom:1px solid var(--ref-line);}
 html[data-portal-palette] .app-shell .workspace .reminder-operations-content{display:grid;gap:20px;padding:16px;min-width:0;}
 @media(max-width:850px){html[data-portal-palette] .app-shell .workspace .reminder-operations>summary,html[data-portal-palette] .app-shell .workspace .reminder-operations-content{padding:12px;}}
+
+/* R08.61 has contextual meeting-mode guidance below the selector. The
+   real application reports mapping/readiness, without implying live success. */
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-meeting-hint{grid-column:1/-1;color:var(--ref-muted);font-size:12px;line-height:1.45;margin:-6px 0 0;overflow-wrap:anywhere;}

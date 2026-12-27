@@ -532,6 +532,15 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(manual)manual.textContent=onsite?'Keine automatische Anlage':'Eigener Link / keine Automatik';
    const automatic=meetingMode.querySelector('option[value="graph"]');
    if(automatic)automatic.textContent=onsite?'Outlook-Termin automatisch anlegen':'Neues Teams-Meeting je Termin';
+   const hint=meetingMode.form?.querySelector('.plan-meeting-hint');
+   if(hint){
+    const host=meetingMode.form.elements.open_host?.value||'',mapped=JSON.parse(hint.dataset.graphHosts||'[]');
+    if(meetingMode.value!=='graph')hint.textContent=onsite?'Keine automatische Outlook-Terminanlage.':'Ein vorhandener Teams-Link gilt für alle Termine der Serie. Ohne Link ist keine Online-Teilnahme möglich.';
+    else if(hint.dataset.graphModule!=='1')hint.textContent='Das Integrationsmodul ist nicht aktiv. Microsoft Graph kann noch nicht verwendet werden.';
+    else if(!host)hint.textContent='Bitte zuerst einen Berater auswählen.';
+    else if(!mapped.includes(host))hint.textContent='Zuerst Microsoft Graph für diesen Berater einrichten.';
+    else hint.textContent=onsite?'Outlook-Termin je Termin. Anlage erst nach Freigabe und erfolgreicher Synchronisierung.':'Separates Teams-Meeting je Termin. Der Link wird nach Freigabe und erfolgreicher Synchronisierung bereitgestellt.';
+   }
   }
  };
  // The single-occurrence editor shares the production location/link
@@ -543,7 +552,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const syncOccurrence=()=>{
     syncLocation(format,place,link,meetingMode);
    };
-   format.addEventListener('change',syncOccurrence);meetingMode?.addEventListener('change',syncOccurrence);syncOccurrence();
+   format.addEventListener('change',syncOccurrence);meetingMode?.addEventListener('change',syncOccurrence);occurrence.elements.open_host?.addEventListener('change',syncOccurrence);syncOccurrence();
   }
  }
  const form=document.querySelector('form:has(input[name=action][value=session_save])');if(!form)return;
