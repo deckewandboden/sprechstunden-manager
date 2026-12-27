@@ -256,6 +256,13 @@ try {
         if($post){if($input($_POST,'confirm')!=='1')throw new PortalDenied('Abnahmedaten bestätigen.');$seed->apply();$_SESSION['notice']='Abnahmedaten stehen zur Verfügung.';$redirect('?page=sessions&month=2027-01');}
         echo PortalView::shell('Abnahmedaten',$seed->page(),$s,$controller->nav());exit;
     }
+    if($post&&$action==='portal_design_save'&&$input($_POST,'operation')==='export'){
+        $controller->guard('portal_design');
+        $document=(new \SprechstundenManager\PortalDesignWorkspace($s))->exportProfile($_POST);
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="netstyle-farbprofil.json"');
+        echo json_encode($document,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT);exit;
+    }
     if($post&&$action==='session_plan_preview'){
         $controller->guard('sessions');$s->requireRole('administrator');
         $plan=$input($_POST,'id');$id=$plan==='0'?0:PortalStore::positive($plan);

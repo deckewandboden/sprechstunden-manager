@@ -20,6 +20,14 @@ $c->act('landing_delete',['id'=>(string)$disposable]);
 ck(!$s->one('SELECT id FROM landing_page_records WHERE id=?',[$disposable]),'Delete draft');
 $profile=array_intersect_key(ThemeDesigner::global($s),array_flip(PortalDesignWorkspace::SETTINGS)+PortalPalette::DEFAULT);
 $profile['portal_light_primary']='#164a80';$profile['portal_dark_primary']='#74a5de';$profile['portal_palette']='custom';
+$workspace=new PortalDesignWorkspace($s);
+$beforeExport=ThemeDesigner::global($s);
+$beforeSettings=$s->rows('SELECT setting_key,setting_value FROM organization_settings WHERE organization_id=? ORDER BY setting_key',[$org]);
+$beforeAudit=$s->one('SELECT COUNT(*) AS n FROM audit_events')['n'];
+$export=$workspace->exportProfile($profile+['operation'=>'export','profile_name'=>'unsaved export']);
+ck($export['format']==='sprechstunden-manager/portal-palette/v1'&&$export['values']['portal_light_primary']==='#164a80'&&count($export['values'])===count($profile)&&count(array_filter($export['values'],'is_string'))===count($profile),'Portal palette export returns complete unsaved editor values as importable strings');
+ck(ThemeDesigner::global($s)===$beforeExport&&$s->rows('SELECT setting_key,setting_value FROM organization_settings WHERE organization_id=? ORDER BY setting_key',[$org])===$beforeSettings&&$s->one('SELECT COUNT(*) AS n FROM audit_events')['n']===$beforeAudit,'Palette download never changes active design, stored profiles or audit log');
+try{$workspace->exportProfile(['portal_light_primary'=>'#164a80']);throw new RuntimeException('Partial palette export accepted');}catch(\InvalidArgumentException $expected){echo "PASS Incomplete palette export rejected\n";}
 $c->act('portal_design_save',$profile+['operation'=>'profile','profile_name'=>'CI Palette']);
 ck(str_contains($c->page('portal_design'),'CI Palette'),'Save named colour profile');
 $c->act('portal_design_save',$profile+['operation'=>'duplicate','selected_profile'=>'CI Palette','profile_name'=>'CI Palette copy']);

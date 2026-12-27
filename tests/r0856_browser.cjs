@@ -5,7 +5,7 @@ const sizes=[[1920,1080],[1366,900],[960,800],[768,800],[390,844],[320,760]];
 (async()=>{
 const engine=process.env.QA_BROWSER||'chromium';
 const browser=engine==='firefox'?await firefox.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
-const page=await browser.newPage({viewport:{width:1920,height:1080}});
+const page=await browser.newPage({viewport:{width:1920,height:1080},acceptDownloads:true});
 const failures=[],errors=[],results=[];
 page.on('pageerror',err=>errors.push(err.message));
 page.on('dialog',d=>d.accept());
@@ -271,7 +271,7 @@ await page.locator('input[name=colors][value=organization]').check();
 await page.locator('.personal-save button').click();
 await page.waitForLoadState('domcontentloaded');
 assert.equal(await page.locator('html').getAttribute('data-personal-colors'),'organization','organization mode restored');
-async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);failures.push(name+' '+e.stack+' URL: '+page.url());await page.screenshot({path:'/tmp/sm-r0856-browser/failure-'+slug+'.png',fullPage:true}).catch(()=>{});await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText().catch(()=>''));}}
+async function check(name,fn){console.log('START '+name);try{await fn();console.log('PASS '+name)}catch(e){const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);failures.push(name+' '+e.stack+' URL: '+page.url());await page.screenshot({path:'/tmp/sm-r0856-browser/failure-'+slug+'.png',fullPage:true}).catch(()=>{});await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText().catch(()=>''));}}
 await check('Approved topbar activity shortcut opens the actual admin log',async()=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=dashboard');
  const shortcut=page.locator('.topbar-audit-link');assert(await shortcut.isVisible());
@@ -1073,9 +1073,8 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  await identity.getByText('CI Firmenname C',{exact:true}).waitFor({state:'visible'});
  assert.equal(page.url(),contactUrl);
  await exp.locator('input[name=verified]').check();
- const dataPromise=page.waitForEvent('download');
- await exp.getByRole('button',{name:'Datenauszug (JSON)',exact:true}).click();
- const file=await dataPromise,data=JSON.parse(await fs.readFile(await file.path(),'utf8'));
+ const [file]=await Promise.all([page.waitForEvent('download',{timeout:15000}),exp.getByRole('button',{name:'Datenauszug (JSON)',exact:true}).click()]);
+ const data=JSON.parse(await fs.readFile(await file.path(),'utf8'));
  assert.equal(data.contact.company,'CI Firmenname C');assert.equal(data.contact.email,'company-browser@example.invalid');assert.equal(data.contact.first_name,'CI');assert.equal(data.contact.last_name,'Firmenkontakt');assert.equal(data.contact.source,'Manuell');assert.equal(data.contact.notes,'CI Kontaktvermerk');assert.equal(Number(data.contact.owner_user_id),Number(f.admin));
  // Verify server validation independently of required/checkbox constraints.
  const csrf=await exp.locator('input[name=csrf]').inputValue();
@@ -1269,8 +1268,8 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  assert(await form.locator('a[href="?page=portal_design"]').evaluate(e=>e.classList.contains('secondary-button')),'cancel is a secondary action');
  // Real JSON download, valid import, invalid import and restoration of the
  // original form values before saving the independent profile.
- const downloadPromise=page.waitForEvent('download');
- await form.locator('[data-profile-export]').click();const jsonDownload=await downloadPromise;
+ const [jsonDownload]=await Promise.all([page.waitForEvent('download',{timeout:15000}),form.locator('[data-profile-export]').click()]);
+ assert.equal(jsonDownload.suggestedFilename(),'netstyle-farbprofil.json');
  const exported=JSON.parse(await fs.readFile(await jsonDownload.path(),'utf8'));
  assert.equal(exported.format,'sprechstunden-manager/portal-palette/v1');
  const color=form.locator('input[name=portal_light_primary]'),originalColor=await color.inputValue();
@@ -1669,9 +1668,7 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  assert.equal(await form.locator('input[name=from]').inputValue(),'');
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),form.getByRole('button',{name:'Filtern',exact:true}).click()]);
  assert.match(page.url(),/year=all/);
- const downloadPromise=page.waitForEvent('download');
- await page.getByRole('link',{name:'CSV exportieren',exact:true}).last().click();
- const download=await downloadPromise;assert.equal(download.suggestedFilename(),'auswertung-participants.csv');
+ const [download]=await Promise.all([page.waitForEvent('download',{timeout:15000}),page.getByRole('link',{name:'CSV exportieren',exact:true}).last().click()]);assert.equal(download.suggestedFilename(),'auswertung-participants.csv');
  const csv=await fs.readFile(await download.path(),'utf8');assert.match(csv,/Teilnehmer;E-Mail;Teilnahmen/);
 
 });
