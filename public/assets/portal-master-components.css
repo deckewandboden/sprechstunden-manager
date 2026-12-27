@@ -1153,9 +1153,9 @@ html[data-portal-palette] .app-shell .workspace .calendar-policy-form{padding-in
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .workspace .report-tabs{margin-top:10px;margin-bottom:16px}
 }
-html[data-portal-palette] .app-shell .workspace .calendar-policy-form{margin:0!important;padding-block-end:0!important}
+html[data-portal-palette] .app-shell .workspace .calendar-policy-form{margin:0!important;padding-block-start:6px!important;padding-block-end:0!important}
 @media(max-width:850px){
- html[data-portal-palette] .app-shell .workspace .calendar-policy-form{padding-block-start:28px!important}
+ html[data-portal-palette] .app-shell .workspace .calendar-policy-form{padding-block-start:18px!important}
 }
 
 /* Installation belongs to the same authentication system as login and

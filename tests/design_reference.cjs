@@ -793,7 +793,10 @@ function pixelDifference(reference,actual){
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
  for(const d of dialogs.filter(d=>d.status==='DIFFERENT'))console.log('DIALOG GEOMETRY '+JSON.stringify({route:d.route,width:d.width,differences:d.differences}));
  for(const c of componentResults.filter(c=>/^worktime-|^personal-appearance-|^same-data-palette-/.test(c.route)))console.log('COMPONENT GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,source:c.source,target:c.target}));
- for(const c of componentResults.filter(c=>/^same-data-table-/.test(c.route)))console.log('TABLE GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,normalizedPixels:c.normalizedPixels,differences:c.differences?.filter(d=>['x','y','w','h','fontSize','fontWeight','padding','margin','gap','gridTemplateColumns','color','backgroundColor'].includes(d.attribute))}));
+ for(const c of componentResults.filter(c=>/^same-data-table-/.test(c.route))){
+   const differences=c.differences?.filter(d=>['x','y','w','h','fontSize','fontWeight','padding','margin','gap','gridTemplateColumns','color','backgroundColor'].includes(d.attribute))??[];
+   console.log('TABLE GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,normalizedPixels:c.normalizedPixels,differenceCount:differences.length,differences:differences.slice(0,24)}));
+ }
  // Review thumbnails are additional diagnostic images, not pixel acceptance.
  // Keep the original raw PNGs untouched in the private CI artifact. The small
  // side-by-side images make actual visual inspection possible even when the
