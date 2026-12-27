@@ -828,7 +828,15 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  assert.equal(await table.locator('thead th').filter({hasText:'Firma'}).getAttribute('aria-sort'),'ascending');
  const response=await page.request.get(base+'?export=contacts');
  assert(response.ok());assert.match(await response.text(),/"?CI Firmenkontakt"?;"?CI Firmenname B"?;company-browser@example.invalid/);
- await row.getByRole('link',{name:'Verlauf',exact:true}).click();assert(await page.getByText('CI Firmenname B',{exact:true}).isVisible());
+ const historyLink=row.getByRole('link',{name:'Verlauf',exact:true});
+ const historyTarget=new URL(await historyLink.getAttribute('href'),page.url());
+ // Firefox can finish the click before the document's first visible paint.
+ // Require the specific record URL and the persisted company in the real
+ // contact panel, rather than an immediate non-waiting visibility probe.
+ await Promise.all([page.waitForURL(url=>url.searchParams.get('contact')===historyTarget.searchParams.get('contact'),{waitUntil:'domcontentloaded'}),historyLink.click()]);
+ const identity=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Kontaktakte',exact:true})});
+ await identity.getByText('CI Firmenname B',{exact:true}).waitFor({state:'visible'});
+ assert.equal(await identity.getByText('CI Firmenname B',{exact:true}).innerText(),'CI Firmenname B');
  // Exercise the actual contact data-rights controls; the organization-wide
  // retention engine's destructive operations are covered by isolated PHP tests.
  const contactUrl=page.url(),form=action=>page.locator('form:has(input[name=action][value='+action+'])');
@@ -843,7 +851,7 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  await correct.getByRole('button',{name:'Daten berichtigen',exact:true}).click();
  await page.locator('.notice.error').filter({hasText:'Löschsperre'}).waitFor();
  assert.equal(await correct.locator('input[name=company]').inputValue(),'CI Firmenname C','invalid correction retains form draft');
- assert(await page.getByText('CI Firmenname B',{exact:true}).isVisible(),'stored identity remains unchanged');
+ await identity.getByText('CI Firmenname B',{exact:true}).waitFor({state:'visible'});assert.equal(await identity.getByText('CI Firmenname B',{exact:true}).innerText(),'CI Firmenname B','stored identity remains unchanged');
  await hold.getByRole('button',{name:'Löschsperre aufheben',exact:true}).click();
  const confirmation=page.locator('.record-confirm-dialog[open]');
  await confirmation.getByRole('button',{name:'Abbrechen',exact:true}).click();
@@ -855,7 +863,7 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  await correct.locator('input[name=company]').fill('CI Firmenname C');
  await correct.locator('input[name=verified]').check();
  await correct.getByRole('button',{name:'Daten berichtigen',exact:true}).click();
- await page.getByText('CI Firmenname C',{exact:true}).waitFor();
+ await identity.getByText('CI Firmenname C',{exact:true}).waitFor({state:'visible'});
  assert.equal(page.url(),contactUrl);
  await exp.locator('input[name=verified]').check();
  const dataPromise=page.waitForEvent('download');
