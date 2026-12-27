@@ -6,6 +6,7 @@ const sizes=[[1920,1080],[1366,900],[960,800],[768,800],[390,844],[320,760]];
 const engine=process.env.QA_BROWSER||'chromium';
 const browser=engine==='firefox'?await firefox.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
 const page=await browser.newPage({viewport:{width:1920,height:1080},acceptDownloads:true});
+page.context().setDefaultTimeout(30000);page.context().setDefaultNavigationTimeout(30000);
 const failures=[],errors=[],results=[];
 page.on('pageerror',err=>errors.push(err.message));
 page.on('dialog',d=>d.accept());
@@ -271,7 +272,27 @@ await page.locator('input[name=colors][value=organization]').check();
 await page.locator('.personal-save button').click();
 await page.waitForLoadState('domcontentloaded');
 assert.equal(await page.locator('html').getAttribute('data-personal-colors'),'organization','organization mode restored');
-async function check(name,fn){console.log('START '+name);try{await fn();console.log('PASS '+name)}catch(e){const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);failures.push(name+' '+e.stack+' URL: '+page.url());await page.screenshot({path:'/tmp/sm-r0856-browser/failure-'+slug+'.png',fullPage:true}).catch(()=>{});await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText().catch(()=>''));}}
+// Playwright library calls such as evaluate(), viewport changes or events can
+// wait indefinitely if the browser's protocol stops responding. A timeout is
+// a real failure, never a skipped case or an automatic retry of a mutation.
+async function check(name,fn){
+ console.log('START '+name);
+ let deadline;let expired=false;
+ try{
+  await Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{deadline=setTimeout(()=>{expired=true;reject(new Error('Case deadline exceeded (180 s): '+name));},180000);})]);
+  console.log('PASS '+name);
+ }catch(e){
+  const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);
+  failures.push(name+' '+e.stack+' URL: '+page.url());
+  console.error('FAIL '+name+' '+e.message+' URL: '+page.url());
+  if(expired){
+   await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results,aborted:true,failedCase:name},null,2));
+   throw e; // stop the run; an interrupted mutation must not continue in parallel
+  }
+  await page.screenshot({path:'/tmp/sm-r0856-browser/failure-'+slug+'.png',fullPage:true,timeout:5000}).catch(()=>{});
+  await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText({timeout:5000}).catch(()=>''));
+ }finally{clearTimeout(deadline);}
+}
 await check('Approved topbar activity shortcut opens the actual admin log',async()=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=dashboard');
  const shortcut=page.locator('.topbar-audit-link');assert(await shortcut.isVisible());
@@ -525,6 +546,7 @@ await check('Organization work hours reference grid and responsive alignment',as
  await page.setViewportSize({width:1920,height:1080});
 });
 await check('Organization calendar policy, annual filtering, school holiday CRUD and confirmation',async()=>{
+ console.log('STAGE calendar policy: responsive annual filter and school holiday dialog');
  const year=f.date.slice(0,4);await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=organization_calendar&year='+year);
  const policy=page.locator('.calendar-policy-grid');assert.equal(await policy.locator('input').count(),2);
  const yearForm=page.locator('.calendar-year-form');
@@ -539,17 +561,21 @@ await check('Organization calendar policy, annual filtering, school holiday CRUD
 
  assert.match(await periodDialog.locator('h2').innerText(),/Schulferien/);
  assert.equal(await periodDialog.getByRole('link',{name:'Abbrechen',exact:true}).getAttribute('href'),'?page=organization_calendar&year='+year);
+ console.log('STAGE calendar policy: create school holiday');
  const form=periodDialog.locator('form:has(input[name=action][value=calendar_period_save])');
  await form.locator('[name=label]').fill('Browser Ferien Test');await form.locator('[name=region]').selectOption('Nordrhein-Westfalen');await form.locator('[name=notes]').fill('CI interne Feriennotiz');
  for(const name of ['start','end'])await form.locator('label:has(input[name='+name+']) .r52-date-display').fill(f.date.split('-').reverse().join('.'));
  await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
  const row=page.locator('main tbody tr').filter({hasText:'Browser Ferien Test'});await row.waitFor();assert(await row.getByText('Nordrhein-Westfalen',{exact:true}).isVisible());
+ console.log('STAGE calendar policy: calendar hint and edit');
  await page.goto(base+'?page=calendar&month='+f.date.slice(0,7));
  const hint=page.locator('.unified-month-grid a.status-hint').filter({hasText:'Browser Ferien Test'}).first();
  await hint.click();await form.waitFor();assert.equal(await form.locator('[name=label]').inputValue(),'Browser Ferien Test');assert.equal(await form.locator('[name=region]').inputValue(),'Nordrhein-Westfalen');assert.equal(await form.locator('[name=notes]').inputValue(),'CI interne Feriennotiz');
  await form.locator('[name=label]').fill('Browser Ferien Test geändert');await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
+ console.log('STAGE calendar policy: cancel and confirm school holiday removal');
  await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
+ console.log('STAGE calendar policy: create and edit bridge day');
  await page.getByRole('link',{name:'+ Sondertag / Betriebsferien',exact:true}).click();await form.waitFor();
  assert.equal(await form.locator('[name=closed]').inputValue(),'1');
  await form.locator('[name=label]').fill('Browser Brückentag Test');await form.locator('[name=kind]').selectOption('bridge');
@@ -559,6 +585,7 @@ await check('Organization calendar policy, annual filtering, school holiday CRUD
  const bridge=page.locator('main tbody tr').filter({hasText:'Browser Brückentag Test'});await bridge.waitFor();assert(await bridge.getByText('Brückentag',{exact:true}).isVisible());assert(await bridge.getByText('Planungshinweis',{exact:true}).isVisible());
  await bridge.getByRole('link',{name:'Bearbeiten',exact:true}).click();await form.waitFor();assert.equal(await form.locator('[name=notes]').inputValue(),'Brückentag ohne Sperre');assert.equal(await form.locator('[name=region]').inputValue(),'Hessen');assert.equal(await form.locator('[name=kind]').inputValue(),'bridge');
  await page.setViewportSize({width:390,height:844});const note=await form.locator('[name=notes]').boundingBox(),dialog=await periodDialog.boundingBox();assert(note.x>=dialog.x-1&&note.x+note.width<=dialog.x+dialog.width+1);
+ console.log('STAGE calendar policy: final bridge day removal');
  await form.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.setViewportSize({width:1920,height:1080});await bridge.getByRole('button',{name:'Löschen',exact:true}).click();
  assert.match(await page.locator('.record-confirm-dialog .record-confirm-name').innerText(),/Browser Brückentag Test/);await page.locator('.record-confirm-dialog .danger').click();await bridge.waitFor({state:'detached'});
 });
@@ -1214,7 +1241,7 @@ await check('User management: own and other accounts, identity, roles, images, p
  await pic.locator('input[type=file]').setInputFiles({name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
  assert.equal(await pic.locator('input[type=file]').evaluate(e=>e.validity.valid),false);
  assert.match(await pic.locator('.image-upload-status').innerText(),/PNG, JPEG oder WebP/);
- const [chooser]=await Promise.all([page.waitForEvent('filechooser'),pic.getByRole('button',{name:'Datei auswählen',exact:true}).click()]);
+ const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:15000}),pic.getByRole('button',{name:'Datei auswählen',exact:true}).click()]);
  await chooser.setFiles({name:'portrait.webp',mimeType:'image/webp',buffer:bytes});
  await imageCard.locator('canvas.local-image-preview').waitFor({state:'visible'});
  assert.match(await pic.locator('.image-upload-status').innerText(),/portrait.webp/);
@@ -1811,7 +1838,7 @@ await check('Landingpage preview navigation, saved snapshots, responsive viewpor
   assert.equal(await link.getAttribute('target'),'_blank');
   assert((await link.getAttribute('rel')).split(/\s+/).includes('noopener'));
   const before=page.url();
-  const [preview]=await Promise.all([page.waitForEvent('popup'),link.click()]);
+  const [preview]=await Promise.all([page.waitForEvent('popup',{timeout:15000}),link.click()]);
   await preview.locator('#landing-preview-frame').waitFor();
   assert.equal(page.url(),before,'preview must leave its source page open');
   return preview;
