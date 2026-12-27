@@ -2075,3 +2075,21 @@ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .dn-workf
 html[data-theme=dark][data-portal-palette] .workspace .booking-record-dialog .dn-workflow>div{
  background:var(--ref-muted-surface);
 }
+
+/* R08.74mp — R08.61 places the weekday hint inside the worktime
+   component, directly below the scroll region. A separate form grid row
+   added 31px plus paragraph margins and moved the action footer down.
+   Keep the actual operational explanation and accessible foreground. */
+html[data-portal-palette] .app-shell .workspace .organization-hours-grid:has(>.organization-hours-hint){
+ gap:6px;
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-grid>.organization-hours-hint{
+ display:block;min-width:0;margin:0;font-size:12.48px;font-weight:400;
+ line-height:1.45;color:var(--ref-muted);overflow-wrap:anywhere;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .organization-hours-grid:has(>.organization-hours-hint){gap:5px}
+}
+html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-header{
+ background:var(--ref-muted-surface);
+}

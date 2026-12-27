@@ -642,7 +642,7 @@ final class PortalController {
                 }
                 $mode=$draft['mode']??($old?'individual':'standard');
                 $fields=V::select('advisor','Berater',$choices,$draft['advisor']??$id).V::select('mode','Arbeitszeitregel',['standard'=>'Organisationsstandard verwenden','individual'=>'Individuelle Arbeitszeiten'],$mode);
-                $fields.=$this->weekFields($days,$week);
+                $fields.=$this->weekFields($days,$week,'Individuelle Zeiten ersetzen die Organisationsvorgabe vollständig. Beim Wechsel zum Organisationsstandard werden individuelle Zeitfenster zurückgesetzt. Änderungen werden gegen bestehende Termine geprüft.');
                 if($extra){
                     $fields.='<fieldset><legend>Weitere Zeitfenster (bestehende individuelle Zeiten)</legend>';
                     foreach($extra as $n=>$r){
@@ -651,7 +651,6 @@ final class PortalController {
                     }
                     $fields.='</fieldset>';
                 }
-                $fields.='<p class="muted">Individuelle Zeiten ersetzen die Organisationsvorgabe vollständig. Beim Wechsel zum Organisationsstandard werden individuelle Zeitfenster zurückgesetzt. Änderungen werden gegen bestehende Termine geprüft.</p>';
                 $form=V::dialogForm($page,'hours_profile_save',$fields,'Speichern',$return+['profile_edit'=>$edit,'extra_count'=>count($extra),'expected'=>is_string($draft['expected']??null)?$draft['expected']:PortalStore::hoursProfileDigest($old)]);
                 return $this->hoursProfileDialog($page,$new?'Arbeitszeitprofil anlegen':'Arbeitszeitprofil bearbeiten',str_replace('class="form"','class="form hours-profile-form"',$form));
             }
@@ -674,7 +673,7 @@ final class PortalController {
                     if(is_array($filters['hours_draft']??null)){$draft=$filters['hours_draft'];$r['active']=($draft['work_active_'.$day]??null)==='1';foreach(['start','end','pause'] as $key){$value=$draft['work_'.$key.'_'.$day]??null;if(is_string($value)&&strlen($value)<=20)$r[$key]=$value;}}
                     $week[$day]=$r;
                 }
-                $fields=$this->weekFields($days,$week).'<p class="muted">'.($standard===null?'Noch keine Organisationsvorgabe gespeichert. Die dargestellten Werte werden erst beim Speichern wirksam. ':'').'Die Pause liegt mittig im Arbeitszeitfenster. Individuelle Arbeitszeiten ersetzen die Organisationsvorgabe vollständig.</p>';
+                $fields=$this->weekFields($days,$week,($standard===null?'Noch keine Organisationsvorgabe gespeichert. Die dargestellten Werte werden erst beim Speichern wirksam. ':'').'Die Pause liegt mittig im Arbeitszeitfenster. Individuelle Arbeitszeiten ersetzen die Organisationsvorgabe vollständig.');
                 $form=str_replace('<form method="post" class="form">','<form method="post" class="form organization-hours-form">',V::form('hours_org_save',$fields,'Arbeitszeiten speichern'));
                 $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
                 $standardPanel=V::panel('Wochenarbeitszeiten der Organisation',$form,'','Benutzer ohne individuelles Profil übernehmen diese Vorgabe.');
@@ -758,7 +757,7 @@ final class PortalController {
     private function hoursProfileDialog(string $page,string $title,string $body):string {
         return $this->calendarRecords($page,[]).'<dialog class="r52-row-dialog session-plan-dialog hours-profile-dialog" id="hours-profile-dialog" aria-labelledby="hours-profile-title" data-return="?page='.V::e($page).'"><header><h2 id="hours-profile-title">'.V::e($title).'</h2><a class="button cancel" href="?page='.V::e($page).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$body.'</div></dialog>';
     }
-    private function weekFields(array $days,array $week):string {
+    private function weekFields(array $days,array $week,string $hint=''):string {
         $fields='<fieldset class="organization-hours-grid"><legend>Arbeitstage und Zeiten</legend><div class="organization-hours-scroll dn-worktime-wrap" role="region" aria-label="Arbeitszeiten – bei Bedarf horizontal scrollen" tabindex="0"><div class="organization-hours-table dn-worktime-table"><div class="organization-hours-header worktime-row worktime-row--head" aria-hidden="true"><span>Wochentag</span><span>Beginn</span><span>Ende</span><span>Pause (Min.)</span></div>';
         foreach($days as $day=>$name){
             $r=$week[$day];
@@ -767,7 +766,7 @@ final class PortalController {
                 .'<label><span class="sr-only">Ende '.V::e($name).'</span><input type="time" name="work_end_'.$day.'" value="'.V::e($r['end']).'" required></label>'
                 .'<label><span class="sr-only">Pause '.V::e($name).'</span><input type="number" min="0" max="480" name="work_pause_'.$day.'" value="'.(int)$r['pause'].'" required></label></div>';
         }
-        return $fields.'</div></div></fieldset>';
+        return $fields.'</div></div>'.($hint!==''?'<small class="organization-hours-hint">'.V::e($hint).'</small>':'').'</fieldset>';
     }
     private function organizationCalendar(array $filters,string $edit):string {
         $s=$this->s;$zone=CalendarRules::timezone($s->organization()['timezone']);

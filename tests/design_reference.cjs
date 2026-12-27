@@ -610,6 +610,28 @@ function visualReview(label,reference,actual){
            return {fields,buttons};
          });
          const [referenceLayout,actualLayout]=await Promise.all([fieldLayout(ref),fieldLayout(actual)]);
+         if(c.id==='hours-profile-new'){
+           // The production hint must sit immediately under the week grid,
+           // as in the original form-field. Its longer truthful content is
+           // deliberately not replaced by the demo's outdated explanation.
+           const layout=(d,reference)=>{
+             const scroll=d.querySelector(reference?'.dn-worktime-wrap':'.organization-hours-scroll');
+             const note=d.querySelector(reference?'.dn-worktime-wrap+small':'.organization-hours-hint');
+             const footer=d.querySelector(reference?'.form-actions':'.hours-profile-form>.actions');
+             const rect=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,w:r.width,h:r.height,bottom:r.bottom,font:s.fontSize,line:s.lineHeight,color:s.color};};
+             if(!scroll||!note||!footer)throw Error('Missing worktime scroll, hint or action footer');
+             const a=rect(scroll),b=rect(note);return {scroll:a,note:b,footer:rect(footer),gap:b.y-a.bottom};
+           };
+           const [source,target]=await Promise.all([ref.locator('dialog[open]').first().evaluate(layout,true),actual.locator('dialog[open]').first().evaluate(layout,false)]);
+           const route='hours-profile-hint';
+           const issues=[];
+           if(Math.abs(source.gap-target.gap)>2)issues.push({reason:'Original adjacent hint spacing',source:source.gap,target:target.gap});
+           if(Math.abs(target.scroll.x-target.note.x)>1||Math.abs(target.scroll.w-target.note.w)>1)issues.push({reason:'Hint spans the worktime grid width'});
+           if(target.gap<0)issues.push({reason:'Hint overlaps scroll region'});
+           structuralGeometry.cases.push({route,width:w,source,target,issues});
+           if(issues.length)structuralGeometry.failures.push({route,width:w,source,target,issues});
+           console.log('WORKTIME HINT LAYOUT '+JSON.stringify({route,width:w,source,target,issues}));
+         }
          if(c.id.startsWith('delete-')||['retract-landing','publish-profile','retract-profile'].includes(c.id)){
            const actualConfirm=actual.locator('dialog.record-confirm-dialog[open]');
            await actualConfirm.waitFor({state:'visible',timeout:4000});
