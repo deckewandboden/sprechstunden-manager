@@ -151,4 +151,38 @@ $p->hold('attendance',$oid,false);$noticeReady=$p->preview();
 ck(isset($noticeReady['plan']['contacts'][$noticeContact],$noticeReady['plan']['messages'][$noticeId]),'released occurrence hold permits eligible historic correspondence');
 $p->apply($noticeReady['digest'],true);
 ck(!Contacts::find($db,$org,$noticeContact)&&str_ends_with($s->one('SELECT recipient FROM message_outbox WHERE id=?',[$noticeId])['recipient'],'@privacy.invalid'),'released contact and message anonymized');
+// Same email is not the same person across different tenants. Every preview,
+// operation and unattended cleanup must retain the other tenant's own records.
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Privacy CI second tenant','Europe/Berlin')");$orgB=(int)$db->lastInsertId();
+$adminB=Users::create($db,$orgB,'privacy-admin-b@example.invalid','CI-privacy-password-123!','administrator');
+$sB=new PortalStore($db,$orgB,['id'=>$adminB,'roles'=>PortalAuth::roles($db,$adminB)]);
+$pB=new PrivacyRetention($sB);$sB->setModules(PortalStore::MODULES);
+$sharedEmail='privacy-shared-across-tenants@example.invalid';
+$contactA=Contacts::createOrFind($db,$org,$sharedEmail,'Tenant A person');
+$contactB=Contacts::createOrFind($db,$orgB,$sharedEmail,'Tenant B person');
+foreach([[$s,$contactA,$admin],[$sB,$contactB,$adminB]] as [$store,$contactId,$actor]){
+    $store->run('INSERT INTO contact_archives(contact_id,actor_id,archived_at) VALUES(?,?,?)',[$contactId,$actor,$old]);
+}
+$typeB=ConsultationTypes::create($db,$orgB,'Tenant B consultation',60);
+$questionB=Questions::create($db,$orgB,$contactB,$typeB,'Tenant B confidential question','Tenant B private answer');
+$sB->run("UPDATE questions SET status='closed',created_at=? WHERE id=?",[$old,$questionB]);
+$sB->run("INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,guard_hash,state,created_at,updated_at) VALUES(?,'question_reply',?,?,?,?,?,'sent',?,?)",[$orgB,$questionB,hash('sha256','privacy-tenant-b-mail'),$sharedEmail,'Tenant B confidential mail',hash('sha256','privacy-tenant-b-guard'),$old,$old]);$mailB=$sB->id();
+$p->save($rules,false);$pB->save($rules,false);
+deny(fn()=>$p->exportContact($contactB,true),'other tenant contact export denied');
+deny(fn()=>$p->correct($contactB,'Forbidden change',$sharedEmail,true),'other tenant correction denied');
+deny(fn()=>$p->hold('contact',$contactB,true,'Forbidden hold'),'other tenant hold denied');
+$pB->hold('contact',$contactB,true,'Tenant B hold');
+$exportA=$p->exportContact($contactA,true);
+ck($exportA['contact']['name']==='Tenant A person'&&$exportA['messages']===[]&&$exportA['questions']===[],'identity export scopes equal email to own tenant');
+$previewA=$p->preview();$previewB=$pB->preview();
+ck(isset($previewA['plan']['contacts'][$contactA])&&!isset($previewA['plan']['contacts'][$contactB],$previewA['plan']['questions'][$questionB],$previewA['plan']['messages'][$mailB]),'retention preview only own tenant');
+deny(fn()=>$pB->apply($previewA['digest'],true),'foreign tenant preview token denied');
+$p->apply($previewA['digest'],true);
+ck(!Contacts::find($db,$org,$contactA)&&Contacts::find($db,$orgB,$contactB)['display_name']==='Tenant B person','approved cleanup erases only own archived contact');
+$pB->hold('contact',$contactB,false);
+$p->save($rules,true);(new PrivacyRetention(new PortalStore($db,$org)))->automatic();
+ck(Contacts::find($db,$orgB,$contactB)['email']===$sharedEmail&&$sB->one('SELECT recipient FROM message_outbox WHERE id=?',[$mailB])['recipient']===$sharedEmail,'automatic cleanup leaves foreign tenant data unchanged');
+$p->save(array_fill_keys(array_keys(PrivacyRetention::CATEGORIES),0),false);
+$pB->save(array_fill_keys(array_keys(PrivacyRetention::CATEGORIES),0),false);
+deny(fn()=>$pB->apply($p->preview()['digest'],true),'even empty retention preview token is tenant-bound');
 echo "Privacy retention PASS\n";
