@@ -358,6 +358,20 @@ function pixelDifference(reference,actual){
          if(c.id==='date-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.r52-date-picker[open] button[data-date="2027-01-02"]').isVisible(),'same calendar month rendered');}
          if(c.id==='color-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.sm-picker[open] .cp-code').isVisible(),'color editor is open');}
          const m=await measurements(ref,0),n=await measurements(actual,1),diffs=[];
+         // Reference header width and close control are measured independently
+         // from total dialog height, which can grow with additional fields.
+         if(w===1920&&/^(plan-new|plan-existing|booking-new|booking-edit|absence-new|absence-edit|topic-new|hours-profile-new)$/.test(c.id)){
+           const source=referenceLayout.buttons.find(b=>b.label==='×'),target=actualLayout.buttons.find(b=>b.label==='×');
+           const reference=m.dialogHeading,production=n.dialogHeading;
+           const differences=[];
+           if(!reference||!production||Math.abs(reference.width-production.width)>1)differences.push('heading width');
+           if(!source||!target)differences.push('close button missing');
+           else for(const key of ['x','w','h','font','weight','padding','border','radius']){
+             if(typeof source[key]==='number'?Math.abs(source[key]-target[key])>1:source[key]!==target[key])differences.push('close '+key);
+           }
+           structuralGeometry.cases.push({route:c.id,width:w,component:'dialog-header',reference,production,source,target});
+           if(differences.length)structuralGeometry.failures.push({route:c.id,width:w,component:'dialog-header',differences,reference,production,source,target});
+         }
          for(const name of ['dialog','dialogHeading']){
            for(const [key,value] of Object.entries(m[name]||{})){
              const other=n[name]?.[key];if(typeof value==='number'?typeof other!=='number'||Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:key,reference:value,actual:other??null});
@@ -712,7 +726,9 @@ function pixelDifference(reference,actual){
      const measure=(loc,selector)=>loc.evaluate((e,selector)=>[...e.querySelectorAll(selector)].map(cell=>{const r=cell.getBoundingClientRect();return {width:r.width,height:r.height};}),selector);
      const source=await measure(original,'.dn-cell'),target=await measure(production,'.unified-month-cell');
      componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,records:data.reduce((n,x)=>n+x.events.length,0)});
-     console.log('SAME DATA CALENDAR '+JSON.stringify({width:w,pixels,records:data.reduce((n,x)=>n+x.events.length,0),firstDay:{source:source[0],target:target[0]}}));
+     const header=async(loc,selector)=>loc.locator(selector).first().evaluate(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return {width:r.width,height:r.height,font:s.fontSize,weight:s.fontWeight,lineHeight:s.lineHeight,padding:s.padding,border:s.borderWidth,background:s.backgroundColor,color:s.color};});
+     const headers={source:await header(original,':scope > strong'),target:await header(production,'.unified-month-weekday')};
+     console.log('SAME DATA CALENDAR '+JSON.stringify({width:w,pixels,records:data.reduce((n,x)=>n+x.events.length,0),firstDay:{source:source[0],target:target[0]},headers,rowHeights:Array.from({length:6},(_,i)=>[source[i*7]?.height,target[i*7]?.height])}));
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
  }
  for(const [w,h] of [[1920,1080],[390,844]]){
