@@ -32,7 +32,7 @@ for(const [w,h] of sizes){
  const email=await page.locator('input[name=email]').boundingBox(),pass=await page.locator('input[name=password]').boundingBox(),submit=await page.locator('.auth-card button.save').boundingBox();
  assert(Math.abs(email.x-pass.x)<2&&Math.abs(email.width-pass.width)<2&&Math.abs(email.width-submit.width)<2&&pass.y>email.y+email.height,'stacked form controls');
  assert.equal(await page.locator('.auth-card button.cancel').count(),0);
- if((w===1920||w===390)&&(colors==='organization'||issues.length))await page.screenshot({path:'/tmp/sm-r0856-browser/auth-'+w+'.png',fullPage:true});
+ if(w===1920||w===390)await page.screenshot({path:'/tmp/sm-r0856-browser/auth-'+w+'.png',fullPage:true});
 }
 await page.setViewportSize({width:1920,height:1080});
 const initial=await page.locator('html').getAttribute('data-theme');await page.locator('.auth-theme-toggle').click();assert.notEqual(await page.locator('html').getAttribute('data-theme'),initial);
@@ -194,7 +194,7 @@ for(const colors of ['organization','monochrome','contrast']){
     });
     for(const i of issues)failures.push(label+' '+i);
     results.push({label,issues});
-    if(w===1920||w===390)await page.screenshot({path:'/tmp/sm-r0856-browser/'+label.replace(/[^\w-]/g,'_')+'.png',fullPage:true,timeout:10000});
+    if((w===1920||w===390)&&(colors==='organization'||issues.length))await page.screenshot({path:'/tmp/sm-r0856-browser/'+label.replace(/[^\w-]/g,'_')+'.png',fullPage:true,timeout:10000});
    }catch(e){failures.push(label+' '+e.message);continue}
   }
  }
