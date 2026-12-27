@@ -90,7 +90,11 @@ try{
  await resize(1366,900);await navigate('?page=reminders');
  check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?mail_preview='))"),'mail preview link');
  await shot('delivery-queue');
- check(await evaluate("document.body.innerText.includes('Letzter Cron-Aufruf') && document.body.innerText.includes('Lauf abgeschlossen')"),'Cron telemetry rendered');
+ check(await evaluate("document.querySelector('#main .panel-header h2').textContent.includes('Versandaufträge') && [...document.querySelectorAll('#main .dn-data-table thead th')].some(x=>x.textContent.includes('Empfänger (aktuell)')) && !document.getElementById('reminder-monitor').open"),'Reminder record overview first, recipient column present, operational diagnostics collapsed');
+ await evaluate("document.querySelector('#reminder-monitor>summary').click()");
+ check(await evaluate("document.getElementById('reminder-monitor').open && document.body.innerText.includes('Letzter Cron-Aufruf') && document.body.innerText.includes('Lauf abgeschlossen')"),'Cron telemetry rendered after opening operational diagnostics');
+ await evaluate("document.querySelector('#reminder-monitor>summary').click()");
+ check(await evaluate("!document.getElementById('reminder-monitor').open"),'Operational diagnostics close again');
  await navigate('?page=reports');
  check(await evaluate("document.querySelector('input[name=from]')!==null && document.querySelector('select[name=type_filter]')!==null"),'Report date and type filters rendered');
  check(await evaluate("[...document.links].some(a=>a.getAttribute('href').startsWith('?export=report_appointments'))"),'Report CSV action rendered');

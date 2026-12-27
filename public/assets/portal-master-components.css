@@ -2127,3 +2127,11 @@ html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organizat
  html[data-portal-palette] .app-shell .sidebar{width:248px}
  html[data-portal-palette] .app-shell #main{padding:32px}
 }
+
+/* Operational extension is available on demand rather than inserting ten
+   diagnostic cards into the record overview. Reuse the portal card tokens. */
+html[data-portal-palette] .app-shell .workspace .reminder-operations{min-width:0;border:1px solid var(--ref-line);border-radius:12px;background:var(--ref-card,var(--ref-surface));color:var(--ref-ink);}
+html[data-portal-palette] .app-shell .workspace .reminder-operations>summary{padding:18px 21px;font-size:15px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;}
+html[data-portal-palette] .app-shell .workspace .reminder-operations[open]>summary{border-bottom:1px solid var(--ref-line);}
+html[data-portal-palette] .app-shell .workspace .reminder-operations-content{display:grid;gap:20px;padding:16px;min-width:0;}
+@media(max-width:850px){html[data-portal-palette] .app-shell .workspace .reminder-operations>summary,html[data-portal-palette] .app-shell .workspace .reminder-operations-content{padding:12px;}}

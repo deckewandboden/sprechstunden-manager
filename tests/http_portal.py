@@ -206,6 +206,8 @@ post(admin,page,"slot_cancel",id=slot,reason="CI cancelled")
 status,canceled,_=get(admin,"?calendar_export="+slot)
 check(status==200 and "STATUS:CANCELLED" in canceled,"Cancelled calendar export")
 queue=get(admin,"?page=reminders")[1]
+check(queue.index("Beratungstermine · Versandaufträge") < queue.index("Separate Terminankündigungs-Einwilligungen") < queue.index("Nachrichten &amp; Versandhistorie") < queue.index('id="reminder-monitor"'),"Reminder record tables in approved workflow order; diagnostics separate")
+check("Empfänger (aktuell)" in queue and "Terminabsage" in queue and "webcontact@example.invalid" in queue,"Reminder delivery rows have action label and recipient")
 job=re.search(r'href="\?mail_preview=(\d+)"',queue).group(1)
 status,preview,_=get(admin,"?mail_preview="+job)
 check(status==200 and "Nur Vorschau" in preview and "Terminabsage" in preview,"Mail preview generated")
