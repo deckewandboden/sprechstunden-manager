@@ -525,6 +525,8 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(text)text.textContent=onsite?'Outlook-Termin erstellen':'Teams-Link erstellen';
    const manual=meetingMode.querySelector('option[value="manual"]');
    if(manual)manual.textContent=onsite?'Keine automatische Anlage':'Eigener Link / keine Automatik';
+   const automatic=meetingMode.querySelector('option[value="graph"]');
+   if(automatic)automatic.textContent=onsite?'Outlook-Termin automatisch anlegen':'Neues Teams-Meeting je Termin';
   }
  };
  // The single-occurrence editor shares the production location/link

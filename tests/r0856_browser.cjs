@@ -1347,7 +1347,7 @@ await check('Independent session planning: conflict, input retention, single occ
  await page.waitForURL(/page=sessions&edit=new/);
  assert.equal(await page.locator('.page-heading-actions a[href="?page=calendar"]').count(),1,'one calendar action, unchanged behind planning dialog');
  assert.equal(await page.locator('.page-heading-actions a[href="?page=sessions&edit=new"]').count(),1,'planning action remains on the underlying list');
- {const mode=form.locator('select[name=open_meeting_mode]'),link=form.locator('input[name=open_link]');await mode.selectOption('graph');assert.equal(await link.isVisible(),false);assert.equal(await link.isDisabled(),true);await mode.selectOption('manual');assert.equal(await link.isVisible(),true);assert.equal(await link.isDisabled(),false);}
+ {const mode=form.locator('select[name=open_meeting_mode]'),link=form.locator('input[name=open_link]');assert.equal(await mode.locator('option[value=graph]').textContent(),'Neues Teams-Meeting je Termin');await mode.selectOption('graph');assert.equal(await link.isVisible(),false);assert.equal(await link.isDisabled(),true);await mode.selectOption('manual');assert.equal(await link.isVisible(),true);assert.equal(await link.isDisabled(),false);}
  await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
  assert(await page.locator('#session-plan-dialog').evaluate(x=>x.open));
  await form.locator('select[name=type]').selectOption(String(f.type));await form.locator('select[name=landing_id]').selectOption(String(f.published));
@@ -1382,10 +1382,12 @@ await check('Independent session planning: conflict, input retention, single occ
  const format=edit.locator('select[name=open_format]'),previousFormat=await format.inputValue();
  await format.selectOption('onsite');assert(await edit.locator('input[name=open_place]').isVisible());assert(!(await edit.locator('input[name=open_link]').isVisible()));assert(await edit.locator('input[name=open_place]').evaluate(e=>e.required));
  assert.equal(await edit.locator('select[name=open_meeting_mode]').evaluate(e=>e.labels[0].firstChild.textContent),'Outlook-Termin erstellen');
+ assert.equal(await edit.locator('select[name=open_meeting_mode] option[value=graph]').textContent(),'Outlook-Termin automatisch anlegen');
  await edit.locator('input[name=open_place]').fill('CI old meeting room');
  await format.selectOption('online');assert(!(await edit.locator('input[name=open_place]').isVisible()));assert(!(await edit.locator('input[name=open_place]').evaluate(e=>e.required)));
  assert(await edit.locator('input[name=open_place]').isDisabled());
  assert.equal(await edit.locator('select[name=open_meeting_mode]').evaluate(e=>e.labels[0].firstChild.textContent),'Teams-Link erstellen');
+ assert.equal(await edit.locator('select[name=open_meeting_mode] option[value=graph]').textContent(),'Neues Teams-Meeting je Termin');
  assert.equal(await edit.evaluate(e=>new FormData(e).has('open_place')),false,'hidden venue is never submitted');
  await format.selectOption(previousFormat);await page.locator('#session-plan-dialog').getByRole('heading',{name:'Gruppenanmeldungen'}).waitFor();await edit.locator('input[name=start]').fill('13:00');await edit.locator('input[name=end]').fill('14:00');await edit.getByRole('button',{name:'Einzeltermin speichern'}).click();
  await page.locator('#session-occurrence-fields').getByText(/13:00 – 14:00/).waitFor();assert.equal(await page.locator('#session-plan-dialog').getByRole('link',{name:'Zurück zur Übersicht',exact:true}).count(),0);await page.locator('#session-plan-dialog form:has(input[name=action][value=session_edit_occurrence])').getByRole('link',{name:'Abbrechen',exact:true}).click();
