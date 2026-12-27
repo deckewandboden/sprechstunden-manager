@@ -1395,7 +1395,7 @@ function reviewPublicTiles(label,reference,actual){
      for(let i=0;i<Math.min(referenceButtons.length,actualButtons.length);i++){
        const a=referenceButtons[i],b=actualButtons[i];
        for(const k of ['label','font','weight','radius'])if(a[k]!==b[k])issues.push({action:i,attribute:k,reference:a[k],actual:b[k]});
-       for(const k of ['w','h','right'])if(Math.abs(a[k]-b[k])>1.5)issues.push({action:i,attribute:k,reference:a[k],actual:b[k]});
+       for(const k of ['w','h','right','y'])if(Math.abs(a[k]-b[k])>1.5)issues.push({action:i,attribute:k,reference:a[k],actual:b[k]});
        if(Math.abs((a.y-referenceButtons[0].y)-(b.y-actualButtons[0].y))>1.5)issues.push({action:i,attribute:'row-offset',reference:a.y-referenceButtons[0].y,actual:b.y-actualButtons[0].y});
      }
      console.log('DESIGNER TOOLBAR BUTTONS '+JSON.stringify({width:w,referenceButtons,actualButtons,issues}));
@@ -1941,6 +1941,17 @@ function reviewPublicTiles(label,reference,actual){
      const original=ref.locator('.dn-calendar');await original.waitFor();
      const sourceData=await original.evaluate(e=>[...e.querySelectorAll('.dn-cell')].map(cell=>({day:cell.querySelector('strong').textContent.trim(),events:[...cell.querySelectorAll('.dn-event')].map(event=>event.textContent.replace(/\s+/g,' ').trim())})));
      assert.deepEqual(sourceData,data.map(x=>({day:x.day,events:x.events.map(event=>event.text)})),'same calendar day/entry content as real application');
+     const spillover=async(loc,selector,eventSelector)=>loc.locator(selector).evaluateAll((cells,eventSelector)=>cells.map(e=>{
+       const style=getComputedStyle(e);
+       return {day:e.querySelector('strong').textContent.trim(),background:style.backgroundColor,opacity:style.opacity,eventOpacity:[...e.querySelectorAll(eventSelector)].map(x=>getComputedStyle(x).opacity)};
+     }),eventSelector);
+     const originalSpill=await spillover(original,'.dn-cell.dn-other','.dn-event'),actualSpill=await spillover(production,'.unified-month-cell.other-month','.calendar-event');
+     const spillIssues=[];
+     if(originalSpill.length!==actualSpill.length||originalSpill.some((x,i)=>x.day!==actualSpill[i]?.day||x.background!==actualSpill[i]?.background))spillIssues.push('Spillover day background and calendar order do not match R08.61');
+     if(actualSpill.some(x=>x.opacity!=='1'||x.eventOpacity.some(o=>o!=='1')))spillIssues.push('Spillover event must retain full contrast');
+     structuralGeometry.cases.push({route:title,width:w,component:'calendar-spillover',source:originalSpill,target:actualSpill,issues:spillIssues});
+     if(spillIssues.length)structuralGeometry.failures.push({route:title,width:w,component:'calendar-spillover',issues:spillIssues,source:originalSpill,target:actualSpill});
+     console.log('CALENDAR SPILLOVER '+JSON.stringify({width:w,source:originalSpill,target:actualSpill,issues:spillIssues}));
      const sourceShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'});
      const targetShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
      const pixels=pixelDifference(sourceShot,targetShot);

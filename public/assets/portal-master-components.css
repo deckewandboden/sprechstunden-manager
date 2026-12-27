@@ -44,7 +44,10 @@ html[data-portal-palette] .app-shell .workspace .panel:has(>.dn-theme-layout)>.t
 /* The original toolbar actions are 36px high; match their intrinsic widths
  * and text alignment without expanding the form wrapper or button row. */
 html[data-portal-palette] .app-shell .workspace .theme-designer-bar button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;height:auto;padding:7px 14px;line-height:1.15;border-radius:8px;white-space:normal;max-width:100%;box-sizing:border-box}
-@media(max-width:620px){html[data-portal-palette] .app-shell .workspace .theme-designer-bar button{padding-inline:16px;border-radius:9px}}
+@media(max-width:620px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.dn-theme-layout)>.theme-designer-bar{padding:12px 12px 0}
+ html[data-portal-palette] .app-shell .workspace .theme-designer-bar button{padding-inline:16px;border-radius:9px}
+}
 html[data-portal-palette] .app-shell .workspace .dn-element-list{display:grid;gap:16px;min-width:0}
 html[data-portal-palette] .app-shell .workspace .dn-element-section{display:grid;gap:6px;min-width:0}
 html[data-portal-palette] .app-shell .workspace .dn-element-section h3{margin:0 0 3px!important;font-size:12px!important;font-weight:650;color:var(--ref-heading)}
@@ -1272,6 +1275,9 @@ html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-
 /* R08.61 month-grid entries: one flowing text block; time in bold.
    Preserve semantic status colors and prevent the inherited tall stack. */
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event{display:block;line-height:normal;min-height:0;background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));color:var(--ref-ink)}
+/* The master uses a transparent spillover day, not a second background.
+   Keep the muted date but avoid reducing contrast of interactive events. */
+html[data-portal-palette] .app-shell .workspace .unified-month-grid .unified-month-cell.other-month{background:transparent}
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-entry-time{font-weight:700}
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-entry-status{color:inherit;font-size:inherit}
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event:is(.status-hint,.status-block){border-left-color:#b57823;background:color-mix(in srgb,var(--background) 58%,var(--ref-surface))}
