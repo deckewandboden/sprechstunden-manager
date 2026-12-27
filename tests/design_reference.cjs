@@ -331,6 +331,43 @@ function pixelDifference(reference,actual){
      await actual.locator('#theme-preview-dialog').click();await ref.locator('#approval-contact').click();
    }catch(e){dialogs.push({route:'contact-preview',width:w,status:'NOT_COMPARABLE',error:e.message});}
  }
+ // Match the real production tables with identical names, status values and
+ // action labels rendered by the immutable reference's table helper. The
+ // production table is never replaced, restyled, or reduced to a test fixture.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+   for(const [key,route] of Object.entries({'session-types':'types',topics:'topics',landingpages:'landing',profiles:'profiles',modules:'modules'})){
+     const name='live-data-table-'+w+'-'+key;
+     try{
+       await actual.goto(base+'?page='+route);await ref.goto('file://'+file+'#'+key);await ref.reload();
+       const production=actual.locator('.dn-data-table').first();await production.waitFor();
+       const data=await production.evaluate(root=>{
+         const read=e=>e.textContent.trim().replace(/\s+/g,' ');
+         const headers=[...root.querySelectorAll('thead th')].map(th=>{let copy=th.cloneNode(true);copy.querySelectorAll('[aria-hidden=true]').forEach(n=>n.remove());return read(copy).replace(/\s*[↕↑↓]$/,'');});
+         const rows=[...root.querySelectorAll('tbody tr:not([hidden]):not([data-empty])')].map(tr=>[...tr.cells].map(td=>{
+           const controls=td.matches('.action-cell,.dn-action-col')?[...td.querySelectorAll('a.button,button')].filter(x=>x.getClientRects().length).map(b=>({label:read(b),danger:b.matches('.danger,.dn-danger'),primary:b.matches('.save,.primary-button'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'})):[];
+           const badge=td.querySelector('.status-badge,.pill,.badge');
+           return {text:read(td),badge:badge?read(badge):null,controls};
+         }));
+         return {headers,rows};
+       });
+       assert.ok(data.headers.length&&data.rows.length,'real populated production table');
+       await ref.evaluate(({data,name,key})=>{
+         readRoute();pages[key]=()=>head('Komponentenvergleich','')+panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,'delete-fixture',index):button(a.label,'fixture',index,a.primary,a.disabled))):cell.badge===cell.text?badge(cell.text):e(cell.text))),{id:name}));render();
+         document.querySelectorAll('.dn-demo').forEach(n=>n.style.display='none');
+       },{data,name,key});
+       const original=ref.locator('.dn-data-table').first();await original.waitFor();
+       const read=el=>[...el.querySelectorAll('tbody tr:not([hidden])')].map(tr=>[...tr.cells].map(td=>td.textContent.trim().replace(/\s+/g,' ')));
+       const [referenceRows,actualRows]=await Promise.all([original.evaluate(read),production.evaluate(read)]);
+       assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
+       const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:n.textContent.trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor};});};
+       const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
+       const a=await original.screenshot({path:out+'/'+name+'-reference.png',animations:'disabled'}),b=await production.screenshot({path:out+'/'+name+'-actual.png',animations:'disabled'});
+       const pixels=pixelDifference(a,b);
+       headerComponents.push({route:name,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
+     }catch(e){headerComponents.push({route:name,width:w,status:'NOT_COMPARABLE',error:e.message});}
+   }
+ }
  // Independent same-data component comparison. It is additional evidence,
  // never a replacement for the real, unmodified full-page comparisons above.
  const componentResults=[...dialogComponents,...headerComponents];
