@@ -887,6 +887,8 @@ function visualReview(label,reference,actual){
              if(w===1920&&sourceCell.length&&targetCell.length===sourceCell.length&&Math.abs(sourceCell[0].height-targetCell[0].height)>1)
                issues.push({reason:'Original absence table row height',reference:sourceCell[0].height,actual:targetCell[0].height});
            }
+           if(w===1920&&key==='reports/sessions'&&refRegions.toolbar&&liveRegions.toolbar&&Math.abs((refRegions.toolbar.y-refRegions.panelHeader.y)-(liveRegions.toolbar.y-liveRegions.panelHeader.y))>1.5)
+             issues.push({reason:'Original report table toolbar immediately follows panel header',reference:refRegions.toolbar.y-refRegions.panelHeader.y,actual:liveRegions.toolbar.y-liveRegions.panelHeader.y});
            const a=refRegions.panelTitle,b=liveRegions.panelTitle,ah=refRegions.panelHeader,bh=liveRegions.panelHeader;
            if(!a||!b||!ah||!bh)issues.push({reason:'Shared list panel header missing',a,b,ah,bh});
            else{
