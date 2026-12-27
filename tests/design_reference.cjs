@@ -819,21 +819,36 @@ function pixelDifference(reference,actual){
  // Login/recovery are independent production views, not screens in the
  // reference workflow HTML. Capture genuine browser views for comparison
  // with the user-supplied NewsRadar branding screenshot; no fabricated pair.
- const guest=await browser.newPage({viewport:{width:1920,height:1080}});
+ const guest=await browser.newPage({viewport:{width:1920,height:1080},colorScheme:'light'});
  try{
-   for(const kind of ['login','recovery'])for(const [w,h] of [[1920,1080],[390,844]]){
+   for(const kind of ['login','recovery'])for(const [w,h] of [[1920,1080],[768,1024],[390,844],[320,700]]){
      await guest.setViewportSize({width:w,height:h});await guest.goto(base+(kind==='recovery'?'?recover=1':''));
      await guest.locator('.auth-card').waitFor();await guest.evaluate(()=>document.fonts.ready);
-     if(await guest.locator('html').getAttribute('data-theme')!=='light')await guest.locator('.auth-theme-toggle').click();
-     const raw=await guest.screenshot({path:out+'/review-auth-'+kind+'-'+w+'-actual.png',animations:'disabled'});
-     if(process.env.QA_BROWSER!=='firefox'){
-       const src=PNG.sync.read(raw),factor=w===1920?3:1,scaled=new PNG({width:Math.floor(src.width/factor),height:Math.floor(src.height/factor)});
-       for(let y=0;y<scaled.height;y++)for(let x=0;x<scaled.width;x++){
-         const sum=[0,0,0,0];for(let dy=0;dy<factor;dy++)for(let dx=0;dx<factor;dx++){const i=((y*factor+dy)*src.width+x*factor+dx)*4;for(let c=0;c<4;c++)sum[c]+=src.data[i+c];}
-         const i=(y*scaled.width+x)*4;for(let c=0;c<4;c++)scaled.data[i+c]=Math.round(sum[c]/(factor*factor));
+     const mode=()=>guest.evaluate(()=>document.documentElement.dataset.theme==='dark'||(document.documentElement.dataset.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');
+     for(const theme of ['light','dark']){
+       if(await mode()!==theme)await guest.locator('.auth-theme-toggle').click();
+       assert.equal(await mode(),theme,'Authentication theme toggle did not switch');
+       const measured=await guest.evaluate(()=>{
+         const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
+         const card=document.querySelector('.auth-card'),brand=document.querySelector('.auth-brand'),logo=document.querySelector('.auth-logo'),headline=document.querySelector('.auth-headline'),form=card.querySelector('form'),inputs=[...form.querySelectorAll('input:not([type=hidden])')],button=form.querySelector('.actions button');
+         return {viewport:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth+2,card:rect(card),brand:rect(brand),logo:logo?{...rect(logo),loaded:logo.complete&&logo.naturalWidth>0}:null,headline:getComputedStyle(headline).color,background:getComputedStyle(card).backgroundColor,inputs:inputs.map(rect),button:button?rect(button):null,buttonInk:button?getComputedStyle(button).color:null,buttonBackground:button?getComputedStyle(button).backgroundColor:null};
+       });
+       const route='auth-'+kind+'-'+theme;
+       structuralGeometry.cases.push({route,width:w,production:measured});
+       const {card,brand,logo,inputs,button}=measured;
+       if(measured.overflow||!logo?.loaded||measured.headline!=='rgb(255, 255, 255)'||!button||inputs.some(r=>r.width<200||Math.abs(r.x-button.x)>1||Math.abs(r.width-button.width)>1)||card.right>w+1||(w===1920?brand.right>card.x:brand.bottom>card.y))structuralGeometry.failures.push({route,width:w,production:measured});
+       console.log('AUTH LAYOUT '+JSON.stringify({route,width:w,production:measured}));
+       const label=kind+(theme==='dark'?'-dark':'');
+       const raw=await guest.screenshot({path:out+'/review-auth-'+label+'-'+w+'-actual.png',animations:'disabled'});
+       if(process.env.QA_BROWSER!=='firefox'&&(w===1920||w===390)){
+         const src=PNG.sync.read(raw),factor=w===1920?3:1,scaled=new PNG({width:Math.floor(src.width/factor),height:Math.floor(src.height/factor)});
+         for(let y=0;y<scaled.height;y++)for(let x=0;x<scaled.width;x++){
+           const sum=[0,0,0,0];for(let dy=0;dy<factor;dy++)for(let dx=0;dx<factor;dx++){const i=((y*factor+dy)*src.width+x*factor+dx)*4;for(let c=0;c<4;c++)sum[c]+=src.data[i+c];}
+           const i=(y*scaled.width+x)*4;for(let c=0;c<4;c++)scaled.data[i+c]=Math.round(sum[c]/(factor*factor));
+         }
+         const b64=PNG.sync.write(scaled).toString('base64'),chunks=b64.match(/.{1,7000}/g);
+         for(let n=0;n<chunks.length;n++)console.log('VISUAL_REVIEW auth-'+label+'-'+w+' '+n+'/'+chunks.length+' '+chunks[n]);
        }
-       const b64=PNG.sync.write(scaled).toString('base64'),chunks=b64.match(/.{1,7000}/g);
-       for(let n=0;n<chunks.length;n++)console.log('VISUAL_REVIEW auth-'+kind+'-'+w+' '+n+'/'+chunks.length+' '+chunks[n]);
      }
    }
  }finally{await guest.close();}
