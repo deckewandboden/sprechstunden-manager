@@ -308,9 +308,13 @@ function visualReview(label,reference,actual){
    {id:'plan-existing',reference:'sessions',trigger:'[data-action="r59-plan"][data-id]:not([data-id=""])',actual:'sessions',actualTrigger:'tr:has(form input[name=action][value=session_occurrence_delete]) a[href*="page=sessions&edit="][href*="occurrence="]'}
  ];
  const dialogs=[],dialogComponents=[];
- for(const [w,h] of [[1920,1080],[390,844]]){
+ for(const [w,h] of [[1920,1080],[1024,768],[768,1024],[390,844],[320,700]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
    for(const c of dialogCases){
+     // Run all original cases, plus the newly corrected common booking
+     // footer at intermediate and narrow viewport sizes. Keep both
+     // supported ways of opening the real dialog.
+     if(w!==1920&&w!==390&&!['booking-detail','calendar-booking-detail'].includes(c.id))continue;
      try{
        await ref.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()));
        await ref.goto('file://'+file+'#'+c.reference);await ref.reload();
@@ -406,7 +410,7 @@ function visualReview(label,reference,actual){
          const isolatedRef=await ref.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-reference.png',animations:'disabled'});
          const isolatedActual=await actual.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-actual.png',animations:'disabled'});
          const isolatedPixels=pixelDifference(isolatedRef,isolatedActual);
-         if(c.id==='booking-detail')visualReview(id,isolatedRef,isolatedActual);
+         if(c.id==='booking-detail'&&(w===1920||w===390))visualReview(id,isolatedRef,isolatedActual);
          dialogComponents.push({route:'isolated-dialog-'+id,width:w,status:isolatedPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:isolatedPixels,notes:'Real dialog only; values and historical extensions may differ; no masks applied.'});
          if(c.id==='booking-detail'||c.id==='calendar-booking-detail'){
            // Decompose the existing dialog after capturing the full raw pixels.

@@ -448,3 +448,6 @@ Die GitHub-Log-Schnittstelle liefert bei R08.74il maximal rund 4 MB, wodurch die
 
 ### R08.74ip – Nachtest der Mobil-Footer
 Aus den Chromium-Logs R08.74im/in: Desktop-Buchungs- und Kalenderdetail-Footer stimmen in allen gemessenen gemeinsamen Schaltflächenparametern überein. Mobil ist die bisherige Breite 93,42px auf 310px korrigiert, Höhe 39px auf 36px, Originalschrift 16px und Innenabstand 0/16px erreicht. Die CSS-Kaskade überschreibt den Radius dennoch mit 8px statt gemessenen 9px. Die exakt auf diesen Mobil-Dialogfooter begrenzte Regel erhält den notwendigen Vorrang. R08.74in bestätigt außerdem die bisher gemessenen Radio-Parameter (Schrift, Gewicht, Hintergrund, Farbe) für alle drei mobilen Erscheinungszustände. Reale Auftragsdaten und Fokusverhalten bleiben unverändert; erneuter vollständiger Nachweis erforderlich.
+
+### R08.74iq – Responsive Zwischenstufen bei Termin-Details
+Die neu korrigierten Footer-/Termindetailkomponenten werden nicht nur bei 1920/390px, sondern zusätzlich bei 1024×768, 768×1024 und 320×700 geprüft. Jeweils über den realen Buchungs- und Kalenderdialog. Die bestehenden Vergleichsfälle, Screenshots, strengen Vergleichsparameter sowie die allgemeine responsive Browserprüfung bleiben unverändert. Es werden keine neuen Referenzen, Masken oder Toleranzen eingeführt. Zusätzliche Nachweise sind Bestandteil des nächsten CI-Laufs.
