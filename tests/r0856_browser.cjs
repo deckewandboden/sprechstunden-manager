@@ -1226,6 +1226,40 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  assert(await preset.getByRole('link',{name:'Bearbeiten'}).isVisible());
  await page.getByRole('link',{name:'+ Farbprofil anlegen'}).click();
  const form=page.locator('.portal-profile-form');
+
+ // The related actions must stay with their fields at desktop and mobile
+ // widths, never drift into an otherwise empty column or clip at the edge.
+ for(const width of [1920,390,320]){
+   await page.setViewportSize({width,height:width===1920?1080:844});
+   const geometry=await form.evaluate(e=>{
+     const box=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};};
+     const name=e.querySelector('[name=profile_name]'),save=e.querySelector('button[value=profile]'),file=e.querySelector('[data-profile-import]'),exporter=e.querySelector('[data-profile-export]');
+     return {name:box(name),save:box(save),file:box(file),exporter:box(exporter),nameRow:box(name.closest('.branding-profile-name-row')),transfer:box(file.closest('.branding-profile-transfer')),statusHidden:getComputedStyle(e.querySelector('[data-profile-result]')).display==='none'};
+   });
+   assert(geometry.statusHidden,'empty status must not create vertical whitespace');
+   for(const [field,button,row] of [['name','save','nameRow'],['file','exporter','transfer']]){
+     assert(geometry[field].left>=geometry[row].left-1&&geometry[button].right<=geometry[row].right+1,'all profile controls inside their own row');
+     if(width===1920){assert(Math.abs(geometry[field].bottom-geometry[button].bottom)<=1,'desktop field and action bottom alignment');assert(geometry[button].left>=geometry[field].right,'desktop field and action on same row');}
+     else assert(geometry[button].top>=geometry[field].bottom-1,'mobile action follows its input without overlap');
+   }
+ }
+ await page.setViewportSize({width:1920,height:1080});
+ assert(await form.locator('a[href="?page=portal_design"]').evaluate(e=>e.classList.contains('secondary-button')),'cancel is a secondary action');
+ // Real JSON download, valid import, invalid import and restoration of the
+ // original form values before saving the independent profile.
+ const downloadPromise=page.waitForEvent('download');
+ await form.locator('[data-profile-export]').click();const jsonDownload=await downloadPromise;
+ const exported=JSON.parse(await fs.readFile(await jsonDownload.path(),'utf8'));
+ assert.equal(exported.format,'sprechstunden-manager/portal-palette/v1');
+ const color=form.locator('input[name=portal_light_primary]'),originalColor=await color.inputValue();
+ const candidate=structuredClone(exported);candidate.values.portal_light_primary='#234567';
+ const importInput=form.locator('[data-profile-import]');
+ async function importProfile(doc){await importInput.setInputFiles({name:'profil.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});}
+ await importProfile(candidate);await form.locator('[data-profile-result]').filter({hasText:'Profil geladen'}).waitFor();
+ assert.equal(await color.inputValue(),'#234567');
+ await importProfile({format:'invalid'});await form.locator('[data-profile-result]').filter({hasText:'Ungültiges Profilformat'}).waitFor();
+ assert.equal(await color.inputValue(),'#234567','invalid import leaves current values unchanged');
+ await importProfile(exported);await form.locator('[data-profile-result]').filter({hasText:'Profil geladen'}).waitFor();assert.equal(await color.inputValue(),originalColor);
  await form.locator('input[name=profile_name]').fill('CI Browser Palette');
  await form.getByRole('button',{name:'Farbprofil speichern',exact:true}).click();
  const row=page.locator('tbody tr').filter({hasText:'CI Browser Palette'});
