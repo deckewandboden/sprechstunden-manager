@@ -779,6 +779,14 @@ function pixelDifference(reference,actual){
      const measure=e=>{const root=e.getBoundingClientRect();return [e,...e.querySelectorAll('.kpi-card,.kpi-icon,.kpi-label,strong,small')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,text:n.textContent.trim().replace(/\s+/g,' ').slice(0,120),x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,font:s.fontSize,weight:s.fontWeight,line:s.lineHeight,background:s.backgroundColor,color:s.color,border:s.border,radius:s.borderRadius,padding:s.padding,gap:s.gap,shadow:s.boxShadow};});};
      const source=await original.evaluate(measure),target=await production.evaluate(measure);
      const problems=target.filter(c=>c.w<=0||c.h<=0);
+     // Compare the genuine positions; source KPI label color is deliberately
+     // not enforced because the actual muted token must remain legible.
+     for(const [i,a] of source.entries()){
+       const b=target[i];if(!b){problems.push({index:i,missing:true});continue;}
+       for(const key of ['x','y','w','h'])if(Math.abs(a[key]-b[key])>1)problems.push({index:i,tag:a.tag,key,source:a[key],target:b[key]});
+       if(a.radius!==b.radius)problems.push({index:i,key:'radius',source:a.radius,target:b.radius});
+     }
+     structuralGeometry.cases.push({route:title+'-kpi-geometry',width:w,problems});
      if(problems.length)structuralGeometry.failures.push({route:title,width:w,problems});
      console.log('SAME DATA DASHBOARD KPI '+JSON.stringify({width:w,pixels,source,target}));
      componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,data});
