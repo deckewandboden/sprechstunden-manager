@@ -740,6 +740,18 @@ function reviewPublicTiles(label,reference,actual){
            if(issues.length)structuralGeometry.failures.push({route,width:w,source,target,issues});
            console.log('WORKTIME HINT LAYOUT '+JSON.stringify({route,width:w,source,target,issues}));
          }
+         if(w===390&&['absence-new','absence-edit'].includes(c.id)){
+           const measure=page=>page.locator('dialog[open]').first().evaluate(d=>{
+             const r=d.getBoundingClientRect(),save=[...d.querySelectorAll('button')].find(e=>e.textContent.trim()==='Speichern'&&e.getClientRects().length);
+             const summary=d.querySelector('.absence-options summary')?.getBoundingClientRect(),replacement=d.querySelector('select[name=replacement]')?.getBoundingClientRect();
+             return {height:r.height,saveY:save?.getBoundingClientRect().top-r.top,summaryHeight:summary?.height,clearance:summary&&replacement?summary.top-replacement.bottom:null};
+           });
+           const [source,target]=await Promise.all([measure(ref),measure(actual)]),issues=[];
+           if(Math.abs(source.height-target.height)>2||!Number.isFinite(source.saveY)||!Number.isFinite(target.saveY)||Math.abs(source.saveY-target.saveY)>2||!(target.summaryHeight>=36)||target.clearance===null||target.clearance<0)issues.push({reason:'Mobile absence controls misplaced or unavailable'});
+           structuralGeometry.cases.push({route:c.id,width:w,component:'mobile-absence-footer',source,target,issues});
+           if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'mobile-absence-footer',source,target,issues});
+           console.log('ABSENCE FOOTER '+JSON.stringify({route:c.id,source,target,issues}));
+         }
          if(c.id.startsWith('delete-')||['retract-landing','publish-profile','retract-profile'].includes(c.id)){
            const actualConfirm=actual.locator('dialog.record-confirm-dialog[open]');
            await actualConfirm.waitFor({state:'visible',timeout:4000});

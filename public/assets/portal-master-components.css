@@ -2295,3 +2295,16 @@ html[data-portal-palette] .record-confirm-dialog.topic-blocked #record-confirm-m
 @media(max-width:480px){
  html[data-portal-palette] .record-confirm-dialog.account-delete #record-confirm-message{min-block-size:3lh}
 }
+
+/* Mobile absence editor: use the space between replacement and actions
+   for the disclosure. Expanded fields retain the regular grid rhythm. */
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace #absence-editor-dialog .session-plan-body>.form:has(>.absence-options:not([open])){row-gap:0}
+ html[data-portal-palette] .app-shell .workspace #absence-editor-dialog .session-plan-body>.form:has(>.absence-options:not([open]))>label+label{margin-top:31px}
+ html[data-portal-palette] .app-shell .workspace #absence-editor-dialog .absence-options:not([open]){margin-top:6px}
+ html[data-portal-palette] .app-shell .workspace #absence-editor-dialog .absence-options:not([open])>summary{
+  min-height:36px;padding:8px 10px;line-height:18px;border:0;background:transparent;
+ }
+ html[data-portal-palette] .app-shell .workspace #absence-editor-dialog .absence-options:not([open])>summary span{display:none}
+ html[data-portal-palette] .app-shell .workspace #absence-editor-dialog .session-plan-body>.form>.absence-options:not([open])~.actions{margin-top:0;padding-top:5px;border-top-width:1px}
+}
