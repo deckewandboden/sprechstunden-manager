@@ -1749,3 +1749,11 @@ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
  html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-meta>div:first-child{grid-column:1/-1}
 }
+
+/* R08.74kj: the measured reference uses the full 322px title rail at
+   390px. The empty action flex item consumed a 12px gap in the PHP
+   panel. Hide only the empty rail on narrow viewports; real actions
+   continue to wrap and desktop keeps the measured reference gap. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:empty{display:none}
+}
