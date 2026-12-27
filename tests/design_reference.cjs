@@ -769,6 +769,22 @@ function reviewPublicTiles(label,reference,actual){
            structuralGeometry.cases.push({route:c.id,width:w,component:'dialog-header',reference,production,source,target});
            if(differences.length)structuralGeometry.failures.push({route:c.id,width:w,component:'dialog-header',differences,reference,production,source,target});
          }
+         // The outlined neutral actions use the original primary-color
+         // contour on desktop and mobile, not the generic table-border gray.
+         // Compare rendered RGB values across native color representations.
+         if(/^(plan-new|plan-existing|booking-new|booking-edit|absence-new|absence-edit|topic-new|hours-profile-new|holiday-new|school-period-new|special-period-new|contact-new)$/.test(c.id)){
+           const neutralColors=page=>page.locator('dialog[open]').first().evaluate(d=>{
+             const cv=document.createElement('canvas');cv.width=cv.height=1;const ctx=cv.getContext('2d',{willReadFrequently:true});
+             const rgba=v=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=v;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data];};
+             return [...d.querySelectorAll('button,a.button')].filter(b=>['×','Abbrechen'].includes(b.textContent.trim())).map(b=>{const s=getComputedStyle(b);return {label:b.textContent.trim(),color:rgba(s.color),border:rgba(s.borderTopColor)};});
+           });
+           const [source,target]=await Promise.all([neutralColors(ref),neutralColors(actual)]),issues=[];
+           for(const a of source){const b=target.find(n=>n.label===a.label);if(!b||['color','border'].some(key=>a[key].some((v,i)=>Math.abs(v-b[key][i])>1)))issues.push({source:a,target:b??null});}
+           if(source.length!==2||target.length!==2)issues.push({reason:'Original neutral actions missing',source,target});
+           structuralGeometry.cases.push({route:c.id,width:w,component:'neutral-dialog-colors',source,target,issues});
+           if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'neutral-dialog-colors',issues});
+           console.log('NEUTRAL DIALOG COLORS '+JSON.stringify({route:c.id,width:w,source,target,issues}));
+         }
          for(const name of ['dialog','dialogHeading']){
            for(const [key,value] of Object.entries(m[name]||{})){
              const other=n[name]?.[key];if(typeof value==='number'?typeof other!=='number'||Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:key,reference:value,actual:other??null});

@@ -722,3 +722,7 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74nf – Einrahmige Tabellen-Datumsfilter
 
 - Native Ist-Aufnahme des Beratungsdetaildialogs zeigte einen unerwünschten zweiten Rahmen im Datumsvon-/Datumbis-Filter; Ursache ist die allgemeine Datumsfeldregel für Dialoge, welche auch die innere Filterkomponente traf. Der gemeinsame Tabellenfilter übernimmt jetzt den originalen 8px-Radius, 10px Innenabstand, 7px Gap, 40px Höhe und den genau einmal gerahmten Aufbau. Kalender-Button und Tastaturfokus bleiben verfügbar. Die CI prüft diese echten Filter im Termin-/Kalenderdialog einschließlich Rahmen, Höhe, Padding, Icon-Größe und Clipping. Browserbestätigung ausstehend.
+
+### R08.74ng – Einheitliche neutrale Dialogaktionen
+
+- Die isolierten Chromium-Aufnahmen (R08.74na) zeigen in Themen-, Kontakt- und Feiertagseditoren eine graue statt der originalen blauen Kontur für Abbrechen; das Schließsymbol im Desktop-Editor weicht ebenfalls ab. Der gemeinsame Editorstil verwendet nun dieselbe primärfarbige 42%-Kontur wie die Vorlage und die bereits korrekt dargestellte Bestätigung. Die Farbprüfung erfasst beide neutralen Aktionen in sämtlichen gemeinsamen Editordialogen. Zusätzlich ist der mobile Radius der Datumsauswahl nun auch für das Schließsymbol 9 px. Die sichtbare Fokusmarkierung bleibt unverändert. CI-Nachweis ausstehend.
