@@ -157,7 +157,14 @@ function pixelDifference(reference,actual){
        let logoPixels;
        if(standalone){
          const layout=page=>page.evaluate(()=>Object.fromEntries(['.ask','.ask-inner','.ask-form','.ask-form .field','.ask-form label','.ask-form textarea','.ask-form .form-help','.ask-form .form-submit','body > footer'].map(k=>{const e=document.querySelector(k);if(!e)return [k,null];const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [k,{x:r.x,y:r.y,width:r.width,height:r.height,display:c.display,padding:c.padding,border:c.border,margin:c.margin,gap:c.gap,lineHeight:c.lineHeight,font:c.fontSize,minHeight:c.minHeight,boxSizing:c.boxSizing}];})));
-         console.log('PUBLIC FLOW '+JSON.stringify({route:r,width:w,reference:await layout(refContent),actual:await layout(actualContent)}));
+         const [referenceFlow,actualFlow]=await Promise.all([layout(refContent),layout(actualContent)]);
+         console.log('PUBLIC FLOW '+JSON.stringify({route:r,width:w,reference:referenceFlow,actual:actualFlow}));
+         for(const [component,a] of Object.entries(referenceFlow)){
+           const b=actualFlow[component];
+           if(!a||!b||['x','y','width','height'].some(k=>Math.abs(a[k]-b[k])>1)||(component==='.ask-form label'&&(a.display!==b.display||a.lineHeight!==b.lineHeight))){
+             structuralGeometry.failures.push({route:r,width:w,component,reference:a,actual:b});
+           }
+         }
          const logo=actual.locator('.brand-mask');
          if(await logo.count()){
            const box=await logo.boundingBox();
