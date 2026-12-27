@@ -1640,3 +1640,21 @@ html[data-portal-palette] .app-shell .workspace .form:has(>input[name=action][va
 
 /* R08.61 active tab indicator uses its own reference token. */
 html[data-portal-palette] .app-shell .workspace :is(.report-tabs,.record-tabs[aria-label="Landingpage bearbeiten"]) a[aria-current=page]{border-bottom-color:var(--tp-tab-indicator,var(--ref-primary))}
+
+/* R08.74jx: the real availability controls use the original slot grid's
+   dimensions and responsive action type scale. The production availability
+   refresh remains a separate working control. */
+html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-time-grid>button{
+ height:36px;min-height:36px;min-width:0;width:100%;margin:0;padding:7px 14px;font-size:13px;font-weight:600;
+}
+html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .r52-date-control button.r52-date-toggle{
+ font-size:13px;font-weight:400;
+}
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-time-grid>button{
+  padding:0 16px;font-size:16px;border-radius:9px;
+ }
+ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .r52-date-control button.r52-date-toggle{
+  font-size:16px;font-weight:400;
+ }
+}

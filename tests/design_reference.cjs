@@ -82,7 +82,7 @@ function visualReview(label,reference,actual){
      const id=w+'-'+r.replaceAll('/','-');
      try{
        await actual.setViewportSize({width:w,height:h});
-       await ref.goto('file://'+file+'#'+r);await ref.evaluate(()=>{readRoute();render();document.querySelectorAll(".dn-demo").forEach(e=>e.style.display="none");});const standalone=r.endsWith('/original')||r.endsWith('/public');
+       await ref.goto('file://'+file+'#'+r);await ref.reload();await ref.evaluate(()=>{readRoute();render();document.querySelectorAll(".dn-demo").forEach(e=>e.style.display="none");});const standalone=r.endsWith('/original')||r.endsWith('/public');
        let refContent=ref,actualContent=actual;
        if(standalone){
          await ref.locator('#approval-frame').waitFor({state:'visible',timeout:4000});
@@ -222,8 +222,10 @@ function visualReview(label,reference,actual){
          });
          semanticActions.push({route:r,width:w,source:source.map(({label,role})=>({label,role})),target:target.map(({label,role})=>({label,role})),matches});
          if(w===1920&&r==='my-sessions'){
-           const sourceDescription=await refContent.locator('.page-heading p').innerText();
-           const liveDescription=await actualContent.locator('.page-heading p').innerText();
+           const sourceHeading=refContent.locator('#page .page-heading:visible').filter({has:refContent.getByRole('heading',{name:'Meine Sprechstunden',exact:true,level:1})});
+           const liveHeading=actualContent.locator('main > .page-heading:visible').filter({has:actualContent.getByRole('heading',{name:'Meine Sprechstunden',exact:true,level:1})});
+           const sourceDescription=await sourceHeading.locator('p').innerText();
+           const liveDescription=await liveHeading.locator('p').innerText();
            if(sourceDescription!==liveDescription)structuralGeometry.failures.push({route:r,width:w,component:'own-sessions-heading-description',sourceDescription,liveDescription});
            for(const match of matches)if(Object.keys(match.delta).length)structuralGeometry.failures.push({route:r,width:w,component:'own-sessions-header-action',label:match.label,delta:match.delta});
          }
@@ -478,6 +480,33 @@ function visualReview(label,reference,actual){
          }
          if(c.id==='date-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.r52-date-picker[open] button[data-date="2027-01-02"]').isVisible(),'same calendar month rendered');}
          if(c.id==='color-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.sm-picker[open] .cp-code').isVisible(),'color editor is open');}
+         if(['booking-new','booking-edit'].includes(c.id)){
+           const inspect=(page,selector)=>page.locator('dialog[open] '+selector).evaluate(grid=>{
+             const r=grid.getBoundingClientRect(),css=getComputedStyle(grid);
+             return {width:r.width,gap:css.gap,columns:css.gridTemplateColumns,
+               items:[...grid.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(b=>{
+                 const v=b.getBoundingClientRect(),s=getComputedStyle(b),range=document.createRange();range.selectNodeContents(b);const t=range.getBoundingClientRect();
+                 return {label:b.textContent.trim(),x:v.left-r.left,w:v.width,h:v.height,font:s.fontSize,weight:s.fontWeight,padding:s.padding,border:s.borderWidth,radius:s.borderRadius,
+                   clipped:v.left<r.left-1||v.right>r.right+1||t.left<v.left-1||t.right>v.right+1||t.top<v.top-1||t.bottom>v.bottom+1};
+               })};
+           });
+           const [source,target]=await Promise.all([inspect(ref,'#dn-slots .dn-slot-grid'),inspect(actual,'.booking-time-grid')]);
+           const issues=[];
+           if(!source.items.length||!target.items.length)issues.push('time grid empty');
+           if(Math.abs(source.width-target.width)>1||source.gap!==target.gap)issues.push({reason:'grid width/gap',source:{width:source.width,gap:source.gap},target:{width:target.width,gap:target.gap}});
+           const matched=source.items.flatMap(a=>{const b=target.items.find(x=>x.label===a.label);return b?[{a,b}]:[];});
+           if(!matched.length)issues.push('no shared time option');
+           for(const {a,b} of matched){
+             const keys=['font','weight','padding','border','radius'];
+             if(keys.some(k=>a[k]!==b[k])||Math.abs(a.h-b.h)>1||(source.items.length===target.items.length&&Math.abs(a.w-b.w)>1))issues.push({reason:'shared time button style',source:a,target:b});
+           }
+           for(const b of target.items)if(b.clipped)issues.push({reason:'time button clipped',button:b});
+           const dateSource=referenceLayout.buttons.find(b=>b.label===''&&b.w===26),dateTarget=actualLayout.buttons.find(b=>b.label===''&&b.w===26);
+           if(!dateSource||!dateTarget||['font','weight','padding','border'].some(k=>dateSource[k]!==dateTarget[k]))issues.push({reason:'date picker trigger',source:dateSource,target:dateTarget});
+           structuralGeometry.cases.push({route:c.id,width:w,component:'booking-slot-grid',source,target,issues});
+           console.log('BOOKING SLOT GRID '+JSON.stringify({route:c.id,width:w,matched:matched.length,source:source.items[0],target:target.items[0],issues}));
+           if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'booking-slot-grid',issues});
+         }
          const m=await measurements(ref,0),n=await measurements(actual,1),diffs=[];
          // Reference header width and close control are measured independently
          // from total dialog height, which can grow with additional fields.

@@ -543,7 +543,18 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   await d.locator('.r52-date-control input[type=text]').fill(f.date.split('-').reverse().join('.'));
   await d.locator('[name=time]').fill('15:00');
  };
- await fill();await d.locator('.booking-time-grid button[value="15:00"]').waitFor();await d.locator('.booking-time-grid button[value="15:00"]').click();
+ await fill();await d.locator('.booking-time-grid button[value="15:00"]').waitFor();
+ const originalViewport=page.viewportSize();
+ for(const width of [1920,1366,1024,768,390,320]){
+  await page.setViewportSize({width,height:900});
+  const geometry=await d.locator('.booking-time-grid').evaluate(e=>{
+   const r=e.getBoundingClientRect();
+   return [...e.querySelectorAll('button')].map(b=>{const q=b.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(b);const t=range.getBoundingClientRect();return {time:b.textContent.trim(),valid:q.height>=35&&q.left>=r.left-1&&q.right<=r.right+1&&t.left>=q.left-1&&t.right<=q.right+1&&t.top>=q.top-1&&t.bottom<=q.bottom+1};});
+  });
+  assert(geometry.length>0&&geometry.every(x=>x.valid),'Time choices contained and text readable at '+width+': '+JSON.stringify(geometry.filter(x=>!x.valid)));
+ }
+ await page.setViewportSize(originalViewport);
+ await d.locator('.booking-time-grid button[value="15:00"]').click();
  assert.equal(await d.locator('[name=time]').inputValue(),'15:00');assert.equal(await d.locator('.booking-time-grid button[value="15:00"]').getAttribute('aria-pressed'),'true');
  await d.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=bookings$/);
