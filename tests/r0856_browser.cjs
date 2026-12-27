@@ -745,13 +745,19 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  console.log("STAGE booking: real recipient preview");
  await details.getByRole('link',{name:'E-Mail-Vorschau · Teilnehmer',exact:true}).click();
  await page.locator('main').getByText('Nur Vorschau – nicht versendet',{exact:true}).waitFor();await page.getByRole('link',{name:'Zurück zum Termin',exact:true}).click();details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.equal(new URL(page.url()).searchParams.get('record'),'details');
- await details.getByRole('link',{name:'Schließen',exact:true}).last().click();
+ const returnedToBookingList=u=>u.searchParams.get('page')==='bookings'&&!u.searchParams.has('record')&&!u.searchParams.has('edit');
+ console.log('STAGE booking: close preview-linked record and wait for committed booking list');
+ await Promise.all([page.waitForURL(returnedToBookingList,{waitUntil:'load'}),details.getByRole('link',{name:'Schließen',exact:true}).last().click()]);
+ await row.waitFor({state:'visible'});
  // Verify both visible close controls and Escape on the actual booked
  // record, including all three mobile footer actions when jobs exist.
  console.log("STAGE booking: mobile details close controls");
  for(const [width,height] of [[320,700],[390,844]]){
+  console.log('STAGE booking: mobile details resize '+width);
   await page.setViewportSize({width,height});
+  console.log('STAGE booking: mobile details resized '+width);
   for(const method of ['header','escape','footer']){
+   console.log('STAGE booking: mobile details open '+width+' '+method);
    await row.getByRole('link',{name:'Details',exact:true}).click();await details.waitFor();
    const geometry=await details.locator('.booking-record-footer').evaluate(rail=>{
     const r=rail.getBoundingClientRect(),buttons=[...rail.querySelectorAll('a.button')];
@@ -760,11 +766,12 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
    assert.equal(geometry.actions.length,3,'real participant/organizer previews and close');
    assert.ok(geometry.actions.every(b=>Math.abs(b.x)<1&&Math.abs(b.w-geometry.width)<1&&b.h>=36&&b.radius==='9px'&&b.font==='16px'&&!b.clipped),'mobile booking footer '+JSON.stringify(geometry));
    for(let i=1;i<geometry.actions.length;i++)assert.ok(geometry.actions[i].y>=geometry.actions[i-1].y+geometry.actions[i-1].h+7,'mobile footer buttons overlap');
-   if(method==='header')await details.locator('header a[aria-label="Schließen"]').click();
-   else if(method==='escape')await page.keyboard.press('Escape');
-   else await details.locator('.booking-record-footer').getByRole('link',{name:'Schließen',exact:true}).click();
-   await page.waitForURL(u=>u.searchParams.get('page')==='bookings'&&!u.searchParams.has('record'));
+   console.log('STAGE booking: mobile details close '+width+' '+method);
+   const closing=()=>method==='header'?details.locator('header a[aria-label="Schließen"]').click():method==='escape'?page.keyboard.press('Escape'):details.locator('.booking-record-footer').getByRole('link',{name:'Schließen',exact:true}).click();
+   await Promise.all([page.waitForURL(returnedToBookingList,{waitUntil:'load'}),closing()]);
+   await row.waitFor({state:'visible'});
    assert.equal(await row.count(),1,'closing details must not change the booked record');
+   console.log('STAGE booking: mobile details closed '+width+' '+method);
   }
  }
  await page.setViewportSize({width:1920,height:1080});

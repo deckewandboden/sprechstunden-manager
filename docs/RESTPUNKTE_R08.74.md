@@ -149,3 +149,9 @@ R08.74pn Firefox (Job 161197310507): bisheriger Brückentag-Löschfall vollstän
 - [x] R08.74pt: sechs technische Einzeljobs, darunter alle 41 PHP-Testgruppen mit dem Datenschutz-UI-Test, erfolgreich (CI 52140102221). Browser noch im Lauf.
 - [x] Master erneut aus unverändertem Gzip gelesen; Organisationsformular bleibt an seiner Originalposition. Arbeitszeitübersicht mit Tageszeilen und tatsächlicher Pausenregel ergänzt, keine Datenmutation.
 - [ ] Neue Regression und vollständige Browserprüfung von pu; exakte Design- und externe Freigabepunkte weiter offen.
+
+
+### R08.74pv – Firefox-Navigation nach Termindetails
+- [x] R08.74ps: Chromium erfolgreich; Firefox-Timeout auf Rückkehr zur Buchungsliste nach Teilnehmer-E-Mail-Vorschau eingegrenzt. HTTP 200 für Liste und Ressourcen, kein weiterer Detail-GET vor Ablauf.
+- [x] Explizite Navigations- und Sichtbarkeitsbarriere sowie genaue Ablaufmarken für jede der geprüften Schließaktionen (Header, Escape, Footer) bei beiden mobilen Größen ergänzt.
+- [ ] Erneuter CI-Nachweis erforderlich, keine Abnahme durch Diagnose oder Änderung der Testschranke.
