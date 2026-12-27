@@ -108,6 +108,9 @@ document.addEventListener('submit',e=>{
  portalConfirm(button.dataset.confirm,button.textContent.trim(),()=>{confirmedForms.add(form);try{form.requestSubmit(button);}finally{confirmedForms.delete(form);}},button,record||'',(form.querySelector('input[name=action]')?.value||'')+(form.querySelector('input[name=operation]')?.value==='delete'?'_delete':''));
 });
 document.querySelectorAll('.table-tools').forEach(tools=>{
+  // Server-paginated tables submit the same toolbar to the server: search,
+  // dates and sorting always cover the complete authorized result set.
+  if(tools.hasAttribute?.('data-server-table'))return;
   const table=tools.nextElementSibling.querySelector('table'),search=tools.querySelector('.table-search'),col=tools.querySelector('.table-column'),value=tools.querySelector('.table-column-value'),counter=tools.querySelector('.table-counter');
   if(!table||!search)return;
   const originalRows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));
@@ -168,7 +171,7 @@ function sortKey(text){
   if(m)return m[3]+'-'+m[2]+'-'+m[1]+' '+(m[4]||'00')+':'+(m[5]||'00');
   return text;
 }
-document.querySelectorAll('th .sort').forEach(button=>button.addEventListener('click',()=>{const th=button.closest('th'),table=th.closest('table'),index=th.cellIndex,asc=th.getAttribute('aria-sort')!=='ascending';for(const h of table.querySelectorAll('th')){if(h.querySelector('.sort'))h.setAttribute('aria-sort','none');const arrow=h.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}th.setAttribute('aria-sort',asc?'ascending':'descending');button.querySelector('span').textContent=asc?'↑':'↓';button.classList.add('is-active');const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));rows.sort((a,b)=>(asc?1:-1)*sortKey(a.cells[index].textContent.trim()).localeCompare(sortKey(b.cells[index].textContent.trim()),'de',{numeric:true}));rows.forEach(r=>table.tBodies[0].append(r));const empty=table.querySelector('tbody tr[data-empty]');if(empty)table.tBodies[0].append(empty);table.dispatchEvent(new Event('table-sorted'));}));
+document.querySelectorAll('th .sort').forEach(button=>button.addEventListener('click',()=>{const th=button.closest('th'),table=th.closest('table');if(table.hasAttribute('data-server-table'))return;const index=th.cellIndex,asc=th.getAttribute('aria-sort')!=='ascending';for(const h of table.querySelectorAll('th')){if(h.querySelector('.sort'))h.setAttribute('aria-sort','none');const arrow=h.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}th.setAttribute('aria-sort',asc?'ascending':'descending');button.querySelector('span').textContent=asc?'↑':'↓';button.classList.add('is-active');const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));rows.sort((a,b)=>(asc?1:-1)*sortKey(a.cells[index].textContent.trim()).localeCompare(sortKey(b.cells[index].textContent.trim()),'de',{numeric:true}));rows.forEach(r=>table.tBodies[0].append(r));const empty=table.querySelector('tbody tr[data-empty]');if(empty)table.tBodies[0].append(empty);table.dispatchEvent(new Event('table-sorted'));}));
 const consentToken=document.querySelector('form input[name="token"], form input[name="reset_token"]');
 if(consentToken&&/^#[a-f0-9]{64}$/.test(location.hash)){
   consentToken.value=location.hash.slice(1);

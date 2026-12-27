@@ -1537,6 +1537,30 @@ await check('Management table pagination, filtering, sorting and responsive cont
   await pager.locator('.table-prev').click();
   assert.equal(await visibleRows.count(),50);
   await testPage.screenshot({path:'/tmp/sm-r0856-browser/pagination-mobile.png',fullPage:true});
+  // These real topic mutations produced more than 50 activity records.
+  // Audit search and ordering must address ALL records on the server, not
+  // merely the latest 200 or the currently visible client page.
+  await testPage.setViewportSize({width:1366,height:900});
+  await testPage.goto(base+'?page=audit&scope=mine');
+  const audit=testPage.locator('.dn-data-table').first(),auditForm=audit.locator('form[data-server-table]'),auditPager=audit.locator('.server-pagination');
+  await auditForm.locator('input[name=q]').fill('topic.created');await auditForm.getByRole('button',{name:'Filtern',exact:true}).click();
+  await testPage.waitForURL(/q=topic.created/);
+  assert.match(await auditPager.locator('.table-page-range').innerText(),/^1–50 von /);
+  assert.equal(await audit.locator('tbody tr:not([data-empty])').count(),50);
+  assert(await audit.locator('tbody tr:not([data-empty]) td[data-label=Ereignis]').evaluateAll(es=>es.every(e=>e.textContent==='topic.created')));
+  await auditPager.locator('.table-next').click();await testPage.waitForURL(/(?:\?|&)p=2/);
+  assert.match(await auditPager.locator('.table-page-range').innerText(),/^51–/);
+  assert((await audit.locator('tbody tr:not([data-empty])').count())>0);
+  await audit.locator('th').last().locator('button').click();
+  assert.equal(await audit.locator('th').last().getAttribute('aria-sort'),'ascending');
+  assert.match(await auditPager.locator('.table-page-range').innerText(),/^1–50 von /);
+  await auditForm.locator('select[name=column]').selectOption('2');await auditForm.locator('input[name=contains]').fill('CI-event-not-found-897');
+  await auditForm.getByRole('button',{name:'Anwenden',exact:true}).click();
+  await audit.getByText('Keine Einträge entsprechen den Filtern.',{exact:true}).waitFor();
+  assert(!(await auditPager.count()));
+  await auditForm.getByRole('button',{name:'Zurücksetzen',exact:true}).click();
+  assert.equal(await auditForm.locator('input[name=q]').inputValue(),'');
+  assert.equal(await auditForm.locator('input[name=scope]').inputValue(),'mine');
  }finally{await testPage.close();}
 });
 await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results},null,2));

@@ -109,7 +109,7 @@ final class PortalController {
             'mail'=>(new MailWorkspace($s))->render($filters),
             'integrations'=>(isset($filters['sync_kind'],$filters['sync_id'])?(new GraphRecovery($s))->editor(is_string($filters['sync_kind'])?$filters['sync_kind']:'',PortalStore::positive($filters['sync_id'])):($this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',is_string($filters['graph_advisor']??null)?(int)$filters['graph_advisor']:0):V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>')) . (empty($filters['graph_connection'])?(new GraphRecovery($s))->render():'')),
             'privacy'=>(new PrivacyRetention($s))->render(),
-            'audit'=>$this->auditPage(($filters['scope']??'')==='mine'),
+            'audit'=>$this->auditPage($filters),
             'account'=>$accountProfile?AccountSecurityView::account($s).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
         };
         $headingActions='';
@@ -173,14 +173,39 @@ final class PortalController {
         if($reporter&&$reporter->detailTitle!==null){$title=$reporter->detailTitle;$description=$reporter->detailDescription;$headingActions=$reporter->detailActions;}
         return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$description);
     }
-    private function auditPage(bool $mine):string {
-        $s=$this->s;
-        // Exactly one organisation is enforced by the application entrypoint.
-        // Public/system events have a NULL actor and appear only in the full view.
+    private function auditPage(array $filters):string {
+        $s=$this->s;$mine=($filters['scope']??'')==='mine';
+        $read=static fn(string $key):string=>is_string($filters[$key]??null)?trim($filters[$key]):'';
+        $reset=$read('reset')==='1';$get=static fn(string $key):string=>$reset?'':$read($key);
+        // Fixed SQL expressions, never raw column names or sort directions from a request.
+        $columns=['a.created_at',"COALESCE(u.email,'Öffentlich/System')",'a.event_code','a.entity_type','a.entity_id'];
         $where=$mine?'u.organization_id=? AND a.actor_id=?':'(u.organization_id=? OR a.actor_id IS NULL)';
         $args=$mine?[$s->org,$s->actor()]:[$s->org];
-        $rows=$s->rows("SELECT a.created_at,COALESCE(u.email,'Öffentlich/System'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE ".$where." ORDER BY a.id DESC LIMIT 200",$args);
-        return $this->list('Aktivitäten',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$rows));
+        $join=' FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE ';
+        $total=(int)$s->one('SELECT COUNT(*) n'.$join.$where,$args)['n'];
+        $query=mb_substr($get('q'),0,250);$column=$get('column');$contains=mb_substr($get('contains'),0,250);
+        if(!in_array($column,['0','1','2','3','4'],true))$column='';
+        $like=static fn(string $value):string=>'%'.strtr($value,['!'=>'!!','%'=>'!%','_'=>'!_']).'%';
+        if($query!==''){$where.=" AND CONCAT_WS(' ', ".implode(', ',$columns).") LIKE ? ESCAPE '!'";$args[]=$like($query);}
+        if($column!==''&&$contains!==''){$where.=" AND CAST(".$columns[(int)$column]." AS CHAR) LIKE ? ESCAPE '!'";$args[]=$like($contains);}
+        $validDate=static function(string $date):bool{
+            if(!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$m))return false;
+            return (int)$m[1]>=1000&&checkdate((int)$m[2],(int)$m[3],(int)$m[1]);
+        };
+        $from=$get('from');$to=$get('to');$error='';
+        if(($from!==''&&!$validDate($from))||($to!==''&&!$validDate($to))||($from!==''&&$to!==''&&$from>$to)){
+            $error='Bitte einen gültigen Zeitraum eingeben. Das Bis-Datum darf nicht vor dem Von-Datum liegen.';$from=$to='';
+        }
+        if($from!==''){$where.=' AND a.created_at>=?';$args[]=$from.' 00:00:00';}
+        if($to!==''){$where.=' AND a.created_at<=?';$args[]=$to.' 23:59:59';}
+        $sort=$get('sort');if(!in_array($sort,['0','1','2','3','4'],true))$sort='0';
+        $direction=$get('direction')==='asc'?'asc':'desc';
+        if(preg_match('/^([0-4])\.(asc|desc)$/D',$get('order'),$order)){$sort=$order[1];$direction=$order[2];}
+        $matched=(int)$s->one('SELECT COUNT(*) n'.$join.$where,$args)['n'];
+        $size=50;$pages=max(1,(int)ceil($matched/$size));$current=max(1,min($pages,(int)$get('p')));$offset=($current-1)*$size;
+        $rows=$s->rows('SELECT '.implode(',',$columns).$join.$where.' ORDER BY '.$columns[(int)$sort].' '.strtoupper($direction).', a.id DESC LIMIT '.$size.' OFFSET '.$offset,$args);
+        $server=['id'=>'audit','query'=>['page'=>'audit','scope'=>$mine?'mine':'','q'=>$query,'column'=>$column,'contains'=>$contains,'from'=>$from,'to'=>$to,'sort'=>$sort,'direction'=>$direction],'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
+        return V::panel('Aktivitäten',($error!==''?'<p class="notice error" role="alert">'.V::e($error).'</p>':'').V::table(['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$rows),$server));
     }
     private function dashboard(string $page):string {
         $s=$this->s;

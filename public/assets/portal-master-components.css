@@ -1210,3 +1210,7 @@ html[data-portal-palette] .table-pagination button:disabled{opacity:.55;cursor:d
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table:has(td[data-label="Standardtyp (Formulare)"]) .workorder-table td.data-cell:is([data-label="Landingpage"],[data-label="Überschrift"],[data-label="Standardtyp (Formulare)"]){min-width:176px!important}
 }
+
+/* Keep the server-backed activity filter visually identical to the normal
+   table toolbar; it is a native GET form for keyboard and no-JS operation. */
+html[data-portal-palette] .app-shell .workspace form.table-tools[data-server-table]{margin:0}
