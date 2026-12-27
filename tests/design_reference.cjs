@@ -815,6 +815,15 @@ function visualReview(label,reference,actual){
            }
            if(content.heading.description&&refRegions.headingTitle&&liveRegions.headingTitle&&refRegions.headingTitle.margin!==liveRegions.headingTitle.margin)
              issues.push({reason:'Original title margin',reference:refRegions.headingTitle.margin,actual:liveRegions.headingTitle.margin});
+           if(w===1920&&key==='integrations'&&Math.abs(refRegions.panel.y-liveRegions.panel.y)>1)
+             issues.push({reason:'Original Graph overview heading-to-panel spacing',reference:refRegions.panel.y,actual:liveRegions.panel.y});
+           // Preserve exact cell metrics for empty-state comparison, including
+           // line-height and box sizing; the original row itself is unmodified.
+           if(content.visiblePanels&&['absences','my-absences'].includes(key)){
+             const empty=main=>{const e=main.querySelector('.dn-data-table tbody tr>td[colspan]');if(!e)return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {height:r.height,padding:s.padding,font:s.fontSize,lineHeight:s.lineHeight,minHeight:s.minHeight,display:s.display,boxSizing:s.boxSizing,color:s.color,border:s.border};};
+             const [sourceCell,targetCell]=await Promise.all([refMain.evaluate(empty),liveMain.evaluate(empty)]);
+             console.log('EMPTY TABLE CELL '+JSON.stringify({route:composition,sourceCell,targetCell}));
+           }
            const a=refRegions.panelTitle,b=liveRegions.panelTitle,ah=refRegions.panelHeader,bh=liveRegions.panelHeader;
            if(!a||!b||!ah||!bh)issues.push({reason:'Shared list panel header missing',a,b,ah,bh});
            else{
