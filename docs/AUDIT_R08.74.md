@@ -337,3 +337,6 @@ Im Monatskalender waren Arbeitszeiten, Abwesenheiten und Wochenansicht auch bei 
 
 ### R08.74hb – Kalenderlink-Browserregression
 Ein im Browser tatsächlich gespeicherter Urlaub muss aus dem richtigen Kalendermonat in den korrekten Dialog mit derselben Datensatz-ID führen. Ein manuell angelegter Ferienhinweis muss aus dem Kalender in seinen zugehörigen Ferieneditor führen, dort gespeichert und anschließend sicher gelöscht werden können. Bestehende Tests für Abbrechen, Ändern und Löschbestätigung bleiben bestehen.
+
+### R08.74hc – Kalender bleibt hinter dem Abwesenheitsdialog
+Abwesenheiten öffnen nun den vorhandenen Dialog über dem ursprünglichen Monat oder der Woche (anstelle einer Navigation zur Stammdatenliste). Speichern, Abbrechen, Schließen und Validierungsfehler übernehmen den ursprünglichen Kalenderkontext; ausschließlich feste interne Routen, kein frei übergebbarer Ziel-URL. Die Datensatz- und Rollenprüfung verbleibt beim vorhandenen Abwesenheitseditor. Feiertags-/Ferien-Stammdaten öffnen weiterhin ihren fachlich zuständigen Editor. PHP- und Browserregression entsprechend ergänzt, einschließlich fehlerhafter Datumsangabe und persistierter Korrektur. Kein Produktivupload.

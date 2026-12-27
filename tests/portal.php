@@ -80,9 +80,13 @@ check($s->blockConflict($advisor,$s->local($leave.'T11:00'),$s->local($leave.'T1
 check(str_contains($ac->page('my_absences'),'CI vacation')&&str_contains($ac->page('my_absences'),'second-portal-advisor@example.invalid')&&!str_contains((new PortalController($make($other)))->page('my_absences'),'CI vacation'),'personal absence table with replacement and correct scope');
 check(str_contains($ac->page('my_absences','',false,['edit'=>(string)$leaveId]),'id="absence-editor-dialog"'),'absence editor is modal');
 $monthFilter=['month'=>substr($leave,0,7)];
-check(str_contains($c->page('calendar','',false,$monthFilter),'href="?page=absences&amp;edit='.$leaveId.'"'),'administrator can open absence editor directly from month');
-check(str_contains($ac->page('calendar','',false,$monthFilter),'href="?page=my_absences&amp;edit='.$leaveId.'"'),'advisor can open own absence editor directly from month');
-check(!str_contains((new PortalController($make($other)))->page('calendar','',false,$monthFilter),'edit='.$leaveId.'"'),'another advisor has no edit link for absence');
+check(str_contains($c->page('calendar','',false,$monthFilter),'&amp;block_edit='.$leaveId.'"'),'administrator can open absence editor directly from month');
+check(str_contains($ac->page('calendar','',false,$monthFilter),'&amp;block_edit='.$leaveId.'"'),'advisor can open own absence editor directly from month');
+check(!str_contains((new PortalController($make($other)))->page('calendar','',false,$monthFilter),'block_edit='.$leaveId.'"'),'another advisor has no edit link for absence');
+$calendarModal=$ac->page('calendar','',false,$monthFilter+['block_edit'=>(string)$leaveId]);
+check(str_contains($calendarModal,'id="absence-editor-dialog"')&&str_contains($calendarModal,'unified-month-grid')&&str_contains($calendarModal,'name="return_absence_calendar"'),'absence editor opens over calendar with return context');
+rejects(fn()=>(new PortalController($make($other)))->page('calendar','',false,$monthFilter+['block_edit'=>(string)$leaveId]),'foreign absence direct calendar link rejected');
+
 
 rejects(fn()=>$a->saveAbsence($advisor,'vacation','days',$leave,$last,'','','CI duplicate',0,$other),'overlapping absence rejected');
 rejects(fn()=>$a->saveAbsence($advisor,'sickness','days',$leave,$last,'','','Self',$leaveId,$advisor),'self substitution rejected');

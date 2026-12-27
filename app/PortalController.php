@@ -528,6 +528,13 @@ final class PortalController {
         $workspace=new CalendarWorkspace($s);
         $weekly=$date!=='';
         $view=$weekly?$workspace->render($date,$advisor):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1');
+        if(isset($filters['block_edit'])){
+            if(isset($filters['slot_edit']))throw new \InvalidArgumentException('Bitte nur einen Kalendereintrag bearbeiten.');
+            $id=(string)PortalStore::positive($filters['block_edit']);
+            $back='?page=calendar&'.($weekly?'week='.rawurlencode($date):'month='.rawurlencode($month)).'&advisor_filter='.rawurlencode($filter).(($filters['outlook']??'')==='1'&&!$weekly?'&outlook=1':'');
+            $origin=['back'=>$back,'return_absence_calendar'=>'1','return_week'=>$date,'return_month'=>$month,'return_advisor'=>$filter,'return_outlook'=>($filters['outlook']??'')==='1'&&!$weekly?'1':'0'];
+            $view.=$this->calendarRecords($s->role('administrator')?'absences':'my_absences',['edit'=>$id,'absence_draft'=>$filters['absence_draft']??[]],$origin);
+        }
         if(isset($filters['slot_edit'])){
             $id=PortalStore::positive($filters['slot_edit']);
             $back='?page=calendar&'.($weekly?'week='.rawurlencode($date):'month='.rawurlencode($month)).'&advisor_filter='.rawurlencode($filter);
@@ -535,7 +542,7 @@ final class PortalController {
         }
         return $view;
     }
-    private function calendarRecords(string $page,array $filters):string {
+    private function calendarRecords(string $page,array $filters,?array $calendarOrigin=null):string {
         $this->guard($page);$s=$this->s;
         $personal=in_array($page,['my_hours','my_absences'],true);
         $hours=in_array($page,['hours','my_hours'],true);
@@ -653,8 +660,11 @@ final class PortalController {
             $fields=V::select('advisor','Berater',$advisors,$values['advisor']).V::select('kind','Art',PortalStore::ABSENCE_REASONS+$choices,$values['kind']).V::field('start_day','Von',$values['start_day'],'date').V::field('end_day','Bis',$values['end_day'],'date').V::select('replacement','Vertretung',$substitutes,$values['replacement'])
                 .'<details class="absence-options"'.($moreOpen?' open':'').'><summary>Weitere Angaben <span>(Uhrzeiten, Bezeichnung)</span></summary><div class="absence-options-grid">'.V::select('absence_mode','Zeitraum',['days'=>'Ganze Tage','time'=>'Mit Uhrzeiten'],$values['absence_mode'])
                 .'<div class="absence-time-fields">'.V::field('start_time','Beginn',$values['start_time'],'time').V::field('end_time','Ende',$values['end_time'],'time').'</div>'.V::field('label','Bezeichnung (optional)',$values['label'],'text',false).'<p class="record-context">Die Abwesenheit sperrt den gewählten Zeitraum. Eine Vertretung ist eine Zuordnung; bestehende Termine müssen gezielt übertragen oder verschoben werden.</p></div></details>';
-            $form=V::dialogForm($page,'block_add',$fields,'Speichern',$return+['id'=>$r['id']??0]);
-            return $this->calendarRecords($page,[]).'<dialog class="r52-row-dialog session-plan-dialog absence-editor-dialog" id="absence-editor-dialog" aria-labelledby="absence-editor-title" data-return="?page='.V::e($page).'"><header><h2 id="absence-editor-title">'.($r?'Abwesenheit bearbeiten':'Abwesenheit anlegen').'</h2><a class="button cancel" href="?page='.V::e($page).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.'</div></dialog>';
+            $back=$calendarOrigin['back']??('?page='.$page);
+            $context=$calendarOrigin??[];unset($context['back']);
+            $form=V::dialogForm($page,'block_add',$fields,'Speichern',$return+$context+['id'=>$r['id']??0]);
+            if($calendarOrigin!==null)$form=str_replace('href="?page='.$page.'">Abbrechen','href="'.V::e($back).'">Abbrechen',$form);
+            return ($calendarOrigin===null?$this->calendarRecords($page,[]):'').'<dialog class="r52-row-dialog session-plan-dialog absence-editor-dialog" id="absence-editor-dialog" aria-labelledby="absence-editor-title" data-return="'.V::e($back).'"><header><h2 id="absence-editor-title">'.($r?'Abwesenheit bearbeiten':'Abwesenheit anlegen').'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.'</div></dialog>';
         }
         $zone=CalendarRules::timezone($s->organization()['timezone']);
         return $this->list('Abwesenheiten',['Berater','Von','Bis','Art','Vertretung','Aktionen'],array_map(function($r)use($s,$zone,$kinds,$return,$page){

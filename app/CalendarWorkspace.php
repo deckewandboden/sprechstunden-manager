@@ -56,15 +56,15 @@ final class CalendarWorkspace {
     }
     /** Edit only records the current actor is allowed to administer.
      * Outlook busy intervals are not records and never receive an edit link. */
-    private function blockElement(array $record,string $content,\DateTimeImmutable $date):string {
+    private function blockElement(array $record,string $content,\DateTimeImmutable $date,string $calendarUrl):string {
         $s=$this->s;$link='';
         if($s->enabled('calendar')){
             if($s->role('administrator')){
                 if($record['record_source']==='period')$link='?page=organization_calendar&year='.$date->format('Y').'&edit=period-'.(int)$record['id'];
                 elseif($record['kind']==='holiday')$link='?page=organization_calendar&year='.$date->format('Y').'&edit='.(int)$record['id'];
-                else $link='?page=absences&edit='.(int)$record['id'];
+                else $link=$calendarUrl.'&block_edit='.(int)$record['id'];
             }elseif($s->role('advisor')&&$record['record_source']==='block'&&$record['kind']!=='holiday'&&(int)$record['advisor_id']===$s->actor()){
-                $link='?page=my_absences&edit='.(int)$record['id'];
+                $link=$calendarUrl.'&block_edit='.(int)$record['id'];
             }
         }
         $attrs=' class="calendar-event '.($record['blocking']?'status-block':'status-hint').'"'.(!$record['blocking']?' title="Planungshinweis"':'');
@@ -91,7 +91,7 @@ final class CalendarWorkspace {
             foreach($day['hours'] as $r)$h.='<div class="calendar-hours">'.V::e(substr($r['start_time'],0,5).'–'.substr($r['end_time'],0,5).' '.$r['advisor']).'</div>';
             foreach($day['sessions'] as $e)$h.='<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'"><strong>'.V::e($e['start'].'–'.$e['end'].' Uhr').'</strong><div>'.V::e($e['name']).'</div><small>'.V::e($e['host']).'</small>'.V::badge($e['status']).'</a>';
             foreach($day['slots'] as $r)$h.=($s->enabled('appointments')?'<a href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='.$selected.'&amp;slot_edit='.(int)$r['id'].'" class="calendar-event status-'.V::e($r['status']).'">':'<div class="calendar-event status-block">').'<strong>'.V::e($s->display($r['starts_at'])).'</strong><div>'.V::e($r['type_name']).'</div><small>'.V::e($r['advisor']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').'</small>'.V::badge($r['status']).($s->enabled('appointments')?'</a>':'</div>');
-            foreach($day['blocks'] as $r)$h.=$this->blockElement($r,'<strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small>',$d);
+            foreach($day['blocks'] as $r)$h.=$this->blockElement($r,'<strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small>',$d,str_replace('&amp;','&',$url($m)));
             if(!$day['slots']&&!$day['blocks']&&!$day['sessions'])$h.='<p class="muted">Keine Termine oder Sperren</p>';
             $h.='</section>';
         }
@@ -158,7 +158,7 @@ final class CalendarWorkspace {
             }
             foreach($day['blocks'] as $r){
                 $label=($r['advisor_id']!==null?$r['advisor'].' · ':'').($r['kind']==='external'?'Belegt (manuell)':$r['label']);
-                $entries[]=['time'=>$localTime($r['starts_at']),'html'=>$this->blockElement($r,V::e($label).(!$r['blocking']?' · Hinweis':''),$d)];
+                $entries[]=['time'=>$localTime($r['starts_at']),'html'=>$this->blockElement($r,V::e($label).(!$r['blocking']?' · Hinweis':''),$d,str_replace('&amp;','&',$url($m)).($outlook?'&outlook=1':''))];
             }
             foreach($external as [$a,$b])if($a<$next&&$b>$d){
                 $start=max($a,$d)->setTimezone($m->getTimezone())->format('H:i');$end=min($b,$next)==$next?'24:00':$b->setTimezone($m->getTimezone())->format('H:i');
