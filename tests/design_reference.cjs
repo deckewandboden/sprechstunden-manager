@@ -1551,6 +1551,39 @@ function visualReview(label,reference,actual){
        if(w===390&&c.name==='worktime-active-row')visualReview(title,refShot,actualShot);
        componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'&&JSON.stringify(source.fields)===JSON.stringify(target.fields)?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,source,target});
        if(c.route==='branding')await actual.screenshot({path:out+'/portal-design-editor-'+w+'-actual.png',animations:'disabled',fullPage:true});
+       if(c.name==='worktime-active-row'){
+         // Independently apply matching display states to these actual and
+         // reference pages. Existing preference tests exercise real form saving;
+         // this matrix isolates presentation without changing saved preferences.
+         const prior=await Promise.all([ref,actual].map(p=>p.evaluate(()=>Object.fromEntries(['data-theme-mode','data-color-mode','data-theme','data-personal-colors'].map(k=>[k,document.documentElement.getAttribute(k)])))));
+         try{
+           for(const system of ['light','dark']){
+             await Promise.all([ref,actual].map(p=>p.emulateMedia({colorScheme:system})));
+             for(const mode of system==='light'?['light','dark','system']:['system']){
+               for(const [sourceColor,targetColor] of [['unternehmen','organization'],['monochrom','monochrome'],['kontrast','contrast']]){
+                 await ref.evaluate(([mode,sourceColor])=>{document.documentElement.dataset.themeMode=mode;document.documentElement.dataset.colorMode=sourceColor;},[mode,sourceColor]);
+                 await actual.evaluate(([mode,targetColor])=>{document.documentElement.dataset.theme=mode;document.documentElement.dataset.personalColors=targetColor;},[mode,targetColor]);
+                 const rgba=e=>{const s=getComputedStyle(e),canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d');ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);return {color:s.backgroundColor,rgba:[...ctx.getImageData(0,0,1,1).data]};};
+                 const [a,b]=await Promise.all([original.evaluate(rgba),production.evaluate(rgba)]);
+                 const route='worktime-surface-'+w+'-'+mode+'-'+targetColor+'-'+system;
+                 const result={route,width:w,reference:a,actual:b};
+                 structuralGeometry.cases.push(result);
+                 if(JSON.stringify(a.rgba)!==JSON.stringify(b.rgba))structuralGeometry.failures.push(result);
+                 console.log('WORKTIME PALETTE '+JSON.stringify(result));
+                 if(w===1920&&mode!=='system'){
+                   const pixels=pixelDifference(await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'}));
+                   componentResults.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,reference:a,actual:b});
+                 }
+               }
+             }
+           }
+         }finally{
+           for(const [i,p] of [ref,actual].entries()){
+             await p.emulateMedia({colorScheme:null});
+             await p.evaluate(attrs=>{for(const [k,v] of Object.entries(attrs)){if(v===null)document.documentElement.removeAttribute(k);else document.documentElement.setAttribute(k,v);}},prior[i]);
+           }
+         }
+       }
      }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
@@ -1898,7 +1931,7 @@ function visualReview(label,reference,actual){
  // Compact field-level evidence suitable for the GitHub log as well as the
  // complete raw comparison.json. Relative coordinates make the common fields
  // comparable even when required additional controls change dialog height.
- for(const d of dialogs.filter(d=>/^(absence-|plan-|booking-new|booking-edit)/.test(d.route)&&d.referenceLayout?.fields&&d.actualLayout?.fields)){
+ for(const d of dialogs.filter(d=>/^(absence-|plan-|booking-new|booking-edit|holiday-new|special-period-new|school-period-new|contact-new)/.test(d.route)&&d.referenceLayout?.fields&&d.actualLayout?.fields)){
    const compact=layout=>({fields:layout.fields.map(e=>[e.label,e.name,e.control.x,e.control.y,e.control.w,e.control.h,e.control.font,e.control.radius]),buttons:layout.buttons.map(e=>[e.label,e.x,e.y,e.w,e.h,e.font,e.weight,e.padding,e.border])});
    console.log('DIALOG FIELD LAYOUT '+JSON.stringify({route:d.route,width:d.width,reference:compact(d.referenceLayout),actual:compact(d.actualLayout)}));
  }

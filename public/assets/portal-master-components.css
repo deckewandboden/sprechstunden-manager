@@ -2050,3 +2050,28 @@ html[data-portal-palette] .app-shell .workspace .contact-editor-dialog .session-
 html[data-portal-palette] .app-shell .workspace .booking-record-dialog:has(.dn-booking-detail)>.session-plan-body{
  padding:20px;
 }
+
+/* R08.74mo: the R08.61 muted card surface is theme-dependent. Corporate
+   colours mix page/card at 58% in light and 50% in dark. Personal palettes
+   use their own muted surface, not a corporate blend. Applies to both the
+   worktime editor and the booking detail workflow, including system mode. */
+html[data-portal-palette]{
+ --ref-muted-surface:color-mix(in srgb,var(--background) 58%,var(--ref-surface));
+}
+html[data-portal-palette][data-theme=dark]{
+ --ref-muted-surface:color-mix(in srgb,var(--background) 50%,var(--ref-surface));
+}
+@media(prefers-color-scheme:dark){
+ html[data-portal-palette][data-theme=system]{
+  --ref-muted-surface:color-mix(in srgb,var(--background) 50%,var(--ref-surface));
+ }
+}
+html[data-portal-palette][data-personal-colors=monochrome]{--ref-muted-surface:var(--tp-surface-muted)}
+html[data-portal-palette][data-personal-colors=contrast]{--ref-muted-surface:var(--ref-surface)}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row,
+html[data-portal-palette] .app-shell .workspace .booking-record-dialog .dn-workflow>div{
+ background:var(--ref-muted-surface);
+}
+html[data-theme=dark][data-portal-palette] .workspace .booking-record-dialog .dn-workflow>div{
+ background:var(--ref-muted-surface);
+}
