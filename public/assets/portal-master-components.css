@@ -2146,7 +2146,7 @@ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-meeti
    Other palettes intentionally keep their configured field surface. */
 html[data-portal-palette][data-theme=dark][data-personal-colors=monochrome] .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){background-color:var(--tp-surface-card,var(--panel));}
 @media(prefers-color-scheme:dark){
- html[data-portal-palette][data-theme=system]:is([data-personal-colors=monochrome],[data-personal-colors=organization]) .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){background-color:color-mix(in srgb,var(--background) 58%,var(--ref-surface));}
+ html[data-portal-palette][data-theme=system]:is([data-personal-colors=monochrome],[data-personal-colors=organization]) .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){background-color:var(--ref-worktime-surface)!important;}
 }
 
 /* R08.74nf — the original table date filter has exactly one frame.

@@ -761,3 +761,8 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74no – Geometrie der Planungsaktion
 
 - Der abgeschlossene Chromium-Lauf 161111425721 (R08.74nj) bestätigt die echte Benutzerverwaltung inklusive Bild-/Profil-/Graph-Kontext, Datenschutzregeln, Farbauswahl und Vorschauen sowie die Löschdialoge an beiden Viewportgrößen. Bis zur Korrektur des dunklen Abbrechen-Kontrasts und der Systemmodus-Flächen war dieser Lauf dennoch rot. Außerdem misst er durch den Austausch des nicht darstellbaren Vollbreiten-Pluszeichens eine um 2,15px schmalere primäre Planungsaktion (167,41 statt 169,56px); hierdurch verschiebt sich auch die benachbarte Kalenderaktion. Desktop-Mindestbreite 170px stellt den gemessenen Original-Footprint wieder her, ohne das nicht darstellbare Zeichen oder die mobile Überbreite einzuführen. Die bestehende strenge Positions- und Größenprüfung wird unverändert ausgeführt.
+
+
+### R08.74np – System-Dunkelmodus: tatsächliche Eingabefläche
+
+- Der inzwischen abgeschlossene Chromium-Lauf R08.74nk (161112094409) meldet die vier identischen Arbeitszeiten-Flächenabweichungen erneut, obwohl der vorherige Mischwert gesetzt war. Die Originaleingabefläche entspricht in diesem Zustand exakt der bereits korrekt berechneten Zeilenfläche. Statt einer zweiten unabhängigen Farbmischung wird jetzt direkt derselbe `--ref-worktime-surface`-Token verwendet, mit einer eng auf System-Dunkel/Unternehmen bzw. Monochrom begrenzten, eindeutigen CSS-Überschreibung. Weitergehende Diagnose erfasst reale Dokumentattribute, OS-Media-Query, Token und Selector-Match in derselben Browserprüfung. Die bisherigen Fehler werden nicht als bestanden umgewertet.

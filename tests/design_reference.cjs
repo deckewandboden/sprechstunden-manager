@@ -1707,6 +1707,9 @@ function reviewPublicTiles(label,reference,actual){
                  const [fieldA,fieldB]=await Promise.all([original.locator('input[type=time]').first().evaluate(rgba),production.locator('input[type=time]').first().evaluate(rgba)]);
                  const route='worktime-surface-'+w+'-'+mode+'-'+targetColor+'-'+system;
                  const result={route,width:w,reference:a,actual:b,referenceField:fieldA,actualField:fieldB};
+                 if(mode==='system'&&system==='dark'){
+                   result.actualTheme=await production.locator('input[type=time]').first().evaluate(e=>{const h=document.documentElement,s=getComputedStyle(e);return {theme:h.dataset.theme,colors:h.dataset.personalColors,systemDark:matchMedia('(prefers-color-scheme: dark)').matches,worktimeSurface:s.getPropertyValue('--ref-worktime-surface').trim(),matchedSystemRule:e.matches('html[data-portal-palette][data-theme=system]:is([data-personal-colors=monochrome],[data-personal-colors=organization]) .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox])')};});
+                 }
                  if(targetColor==='organization'&&mode==='dark'){
                    const outline=e=>{const s=getComputedStyle(e),canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d');ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);ctx.fillStyle=s.borderTopColor;ctx.fillRect(0,0,1,1);return {border:s.borderTopColor,rgba:[...ctx.getImageData(0,0,1,1).data]};};
                    const [referenceRowBorder,actualRowBorder,referenceInputBorder,actualInputBorder]=await Promise.all([original.evaluate(outline),production.evaluate(outline),original.locator('input[type=time]').first().evaluate(outline),production.locator('input[type=time]').first().evaluate(outline)]);
