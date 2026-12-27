@@ -621,6 +621,9 @@ await check('Landingpage content/design reference tabs and copy control; calenda
  assert.equal(await page.locator('.unified-month-cell').count(),42);
  const monthly=page.locator('.unified-month-filter');const monthFields=await monthly.locator('select,input[type=month],button').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().bottom));
  assert(monthFields.length===3&&Math.max(...monthFields)-Math.min(...monthFields)<=3,'month calendar filter alignment');
+ const compactEvents=await page.locator('.unified-month-grid .calendar-event').evaluateAll(es=>es.map(e=>({display:getComputedStyle(e).display,text:e.textContent,weight:e.querySelector('.calendar-entry-time')?getComputedStyle(e.querySelector('.calendar-entry-time')).fontWeight:null,status:e.classList.contains('status-session'),hint:e.classList.contains('status-hint')})));
+ assert(compactEvents.every(e=>e.display==='block'&&(!e.status||(Number(e.weight)>=700&&e.text.includes('·')))&&(!e.hint||e.text.endsWith('· Hinweis'))),'Compact calendar entries retain time and status '+JSON.stringify(compactEvents));
+
  await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
  const filter=page.locator('.calendar-week-filter');
  await filter.locator('.r52-date-control .r52-date-display').waitFor();

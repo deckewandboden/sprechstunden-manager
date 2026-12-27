@@ -325,3 +325,6 @@ CI 52014876268: alle sieben technischen Jobs bestanden; Freigabegate nicht besta
 
 ### R08.74gx – Audit SQL
 Der GW-Regressionstest reproduziert MariaDB 1267 (gemischte Kollationen bei LIKE). Alle Suchspalten und Muster werden explizit auf utf8mb4_unicode_ci normalisiert; Suchzeichen bleiben parametrisiert und maskiert. Regression und Browserabnahme müssen erneut bestehen.
+
+### R08.74gy – kompakter Monatskalender
+Im realen GT-Bildvergleich sind Ferienhinweise und Terminkarten gegenüber R08.61 unnötig hoch. Übernommen wird die fließende Kalenderzeile mit fett gesetzter Uhrzeit, Gastgeber und Betreff; Status sowie Buchungspuffer bleiben sichtbar. Globale Ferienhinweise enthalten nicht zusätzlich den redundanten Gastgeber `Alle`. Zeit-, Berechtigungs- und Terminlinks unverändert. Browserprüfung für die tatsächlich vorhandenen Kalenderkarten ergänzt. Neue CI noch nicht ausgewertet.

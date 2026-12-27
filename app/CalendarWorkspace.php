@@ -129,16 +129,21 @@ final class CalendarWorkspace {
             $d=$day['date'];$date=$d->format('Y-m-d');$next=$d->modify('+1 day');
             $h.='<section class="unified-month-cell'.($d->format('Y-m')!==$m->format('Y-m')?' other-month':'').($date===$todayStr?' today':'').'" aria-label="'.V::e($d->format('d.m.Y')).'"><strong class="unified-month-day">'.$d->format('j').'</strong>';
             $entries=[];
-            foreach($day['sessions'] as $e)$entries[]=['time'=>$e['start'],'html'=>'<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'"><small>'.V::e($e['start'].'–'.$e['end']).'</small><strong>'.V::e($e['name']).'</strong><small>'.V::e($e['host']).' · '.V::e($e['status']).'</small></a>'];
+            // Use the compact inline calendar entry from R08.61. Keep the full
+            // time, host, subject and status visible without stacking label rows.
+            foreach($day['sessions'] as $e)$entries[]=['time'=>$e['start'],'html'=>'<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'"><strong class="calendar-entry-time">'.V::e($e['start'].'–'.$e['end']).'</strong> '.V::e($e['host'].' · '.$e['name']).' <span class="calendar-entry-status">· '.V::e($e['status']).'</span></a>'];
             foreach($day['slots'] as $r){
                 $start=$localTime($r['starts_at']);$end=$localTime($r['ends_at']);
                 $link=$s->enabled('appointments');
-                $entries[]=['time'=>$start,'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<small>'.V::e($start.'–'.$end).'</small><strong>'.V::e($r['type_name']).'</strong><small>'.V::e($r['advisor']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').'</small>'.V::badge($r['status']).($link?'</a>':'</div>')];
+                $entries[]=['time'=>$start,'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<strong class="calendar-entry-time">'.V::e($start.'–'.$end).'</strong> '.V::e($r['advisor'].' · '.$r['type_name']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').' '.V::badge($r['status']).($link?'</a>':'</div>')];
             }
-            foreach($day['blocks'] as $r)$entries[]=['time'=>$localTime($r['starts_at']),'html'=>'<div class="calendar-event '.($r['blocking']?'status-block':'status-hint').'"><strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($r['advisor']).'</small></div>'];
+            foreach($day['blocks'] as $r){
+                $label=($r['advisor_id']!==null?$r['advisor'].' · ':'').($r['kind']==='external'?'Belegt (manuell)':$r['label']);
+                $entries[]=['time'=>$localTime($r['starts_at']),'html'=>'<div class="calendar-event '.($r['blocking']?'status-block':'status-hint').'"'.(!$r['blocking']?' title="Planungshinweis"':'').'>'.V::e($label).(!$r['blocking']?' · Hinweis':'').'</div>'];
+            }
             foreach($external as [$a,$b])if($a<$next&&$b>$d){
                 $start=max($a,$d)->setTimezone($m->getTimezone())->format('H:i');$end=min($b,$next)==$next?'24:00':$b->setTimezone($m->getTimezone())->format('H:i');
-                $entries[]=['time'=>$start,'html'=>'<div class="calendar-event status-outlook"><small>'.V::e($start.'–'.$end).'</small><strong>Belegt (Outlook)</strong></div>'];
+                $entries[]=['time'=>$start,'html'=>'<div class="calendar-event status-outlook"><strong class="calendar-entry-time">'.V::e($start.'–'.$end).'</strong> Belegt (Outlook)</div>'];
             }
             usort($entries,static fn($a,$b)=>strcmp($a['time'],$b['time']));
             foreach($entries as $e)$h.=$e['html'];
