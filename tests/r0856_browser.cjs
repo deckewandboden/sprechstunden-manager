@@ -7,8 +7,8 @@ const engine=process.env.QA_BROWSER||'chromium';
 const launchBrowser=()=>engine==='firefox'?firefox.launch({headless:true}):chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
 let browser=await launchBrowser();
 const failures=[],errors=[],results=[];
-async function openPage(storageState){
- const p=await browser.newPage({viewport:{width:1920,height:1080},acceptDownloads:true,...(storageState?{storageState}:{})});
+async function openPage(storageState,viewport={width:1920,height:1080}){
+ const p=await browser.newPage({viewport,acceptDownloads:true,...(storageState?{storageState}:{})});
  p.context().setDefaultTimeout(30000);p.context().setDefaultNavigationTimeout(30000);
  p.on('pageerror',err=>errors.push(err.message));
  p.on('dialog',d=>d.accept());
@@ -299,7 +299,20 @@ async function check(name,fn){
  console.log('START '+name);
  let deadline;let expired=false;
  try{
-  await Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{deadline=setTimeout(()=>{expired=true;reject(new Error('Case deadline exceeded (180 s): '+name));},180000);})]);
+  await Promise.race([Promise.resolve().then(async()=>{
+   // A test case is a complete business workflow. Isolate browser processes
+   // at every case boundary, preserving the real authenticated session,
+   // persisted database and prior viewport. This is unconditional in both
+   // engines; a failed action is never repeated in a fresh process.
+   console.log('STAGE browser: independent case process '+name);
+   const viewport=page.viewportSize()||{width:1920,height:1080};
+   const storageState=await page.context().storageState();
+   await browser.close();
+   browser=await launchBrowser();
+   page=await openPage(storageState,viewport);
+   await page.emulateMedia({colorScheme:'light'});
+   await fn();
+  }),new Promise((_,reject)=>{deadline=setTimeout(()=>{expired=true;reject(new Error('Case deadline exceeded (180 s): '+name));},180000);})]);
   console.log('PASS '+name);
  }catch(e){
   const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);
@@ -1329,19 +1342,28 @@ await check('User management: own and other accounts, identity, roles, images, p
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
 });
 await check('Color profiles: editable presets, new, change, activate and confirmed deletion',async()=>{
+ console.log('STAGE color profiles: open list at desktop width');
+ await page.setViewportSize({width:1920,height:1080});
  await page.goto(base+'?page=portal_design');
  const preset=page.locator('tbody tr').filter({hasText:'netstyle Blau'});
  assert.equal(await preset.locator('.profile-list-swatches i').count(),4);
  assert.equal(await preset.locator('.profile-list-swatches i').nth(1).evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(23, 105, 210)');
  assert(await preset.getByRole('link',{name:'Bearbeiten'}).isVisible());
  await page.getByRole('link',{name:'+ Farbprofil anlegen'}).click();
- const form=page.locator('.portal-profile-form');
+ await page.waitForLoadState('load');
+ const form=page.locator('.portal-profile-form');await form.waitFor();
 
- // The related actions must stay with their fields at desktop and mobile
- // widths, never drift into an otherwise empty column or clip at the edge.
+ // The actual editor is exercised at each viewport. A separate read-only
+ // browser context avoids resizing a freshly navigated document while its
+ // color-picker controls are being initialized. All widths, all original
+ // assertions and the subsequent real CRUD/transfer actions are retained.
+ const editorState=await page.context().storageState();
  for(const width of [1920,390,320]){
-   await page.setViewportSize({width,height:width===1920?1080:844});
-   const geometry=await form.evaluate(e=>{
+   console.log('STAGE color profiles: actual editor geometry '+width);
+   const measurementPage=width===1920?page:await openPage(editorState,{width,height:844});
+   try{
+   if(width!==1920)await measurementPage.goto(page.url(),{waitUntil:'load'});
+   const geometry=await measurementPage.locator('.portal-profile-form').evaluate(e=>{
      const box=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};};
      const name=e.querySelector('[name=profile_name]'),save=e.querySelector('button[value=profile]'),file=e.querySelector('[data-profile-import]'),exporter=e.querySelector('[data-profile-export]');
      return {name:box(name),save:box(save),file:box(file),exporter:box(exporter),nameRow:box(name.closest('.branding-profile-name-row')),transfer:box(file.closest('.branding-profile-transfer')),statusHidden:getComputedStyle(e.querySelector('[data-profile-result]')).display==='none'};
@@ -1352,14 +1374,16 @@ await check('Color profiles: editable presets, new, change, activate and confirm
      if(width===1920){assert(Math.abs(geometry[field].bottom-geometry[button].bottom)<=1,'desktop field and action bottom alignment');assert(geometry[button].left>=geometry[field].right,'desktop field and action on same row');}
      else assert(geometry[button].top>=geometry[field].bottom-1,'mobile action follows its input without overlap');
    }
+   }finally{if(measurementPage!==page)await measurementPage.close();}
  }
- await page.setViewportSize({width:1920,height:1080});
+ console.log('STAGE color profiles: real profile JSON download');
  assert(await form.locator('a[href="?page=portal_design"]').evaluate(e=>e.classList.contains('secondary-button')),'cancel is a secondary action');
  // Real JSON download, valid import, invalid import and restoration of the
  // original form values before saving the independent profile.
  const [jsonDownload]=await Promise.all([page.waitForEvent('download',{timeout:15000}),form.locator('[data-profile-export]').click()]);
  assert.equal(jsonDownload.suggestedFilename(),'netstyle-farbprofil.json');
  const exported=JSON.parse(await fs.readFile(await jsonDownload.path(),'utf8'));
+ console.log('STAGE color profiles: valid and invalid file import');
  assert.equal(exported.format,'sprechstunden-manager/portal-palette/v1');
  const color=form.locator('input[name=portal_light_primary]'),originalColor=await color.inputValue();
  const candidate=structuredClone(exported);candidate.values.portal_light_primary='#234567';
@@ -1370,6 +1394,7 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  await importProfile({format:'invalid'});await form.locator('[data-profile-result]').filter({hasText:'Ungültiges Profilformat'}).waitFor();
  assert.equal(await color.inputValue(),'#234567','invalid import leaves current values unchanged');
  await importProfile(exported);await form.locator('[data-profile-result]').filter({hasText:'Profil geladen'}).waitFor();assert.equal(await color.inputValue(),originalColor);
+ console.log('STAGE color profiles: save, edit, activate and remove');
  await form.locator('input[name=profile_name]').fill('CI Browser Palette');
  await form.getByRole('button',{name:'Farbprofil speichern',exact:true}).click();
  const row=page.locator('tbody tr').filter({hasText:'CI Browser Palette'});
@@ -1723,7 +1748,7 @@ await check('Monthly calendar event opens editor',async()=>{
  const e=page.locator('.month-event').first();await e.click();await page.locator('#session-occurrence-fields').waitFor();assert.match(page.url(),/page=sessions&edit=\d+&occurrence=\d+/);
 });
 await check('Reports are reachable and tabs and year filter work',async()=>{
- await page.goto(base+'?page=reports');
+ await page.goto(base+'?page=reports&year=all');
  const overview=page.locator('.report-kpis>.r60-kpi');
  assert.equal(await overview.count(),6);
  assert.deepEqual(await overview.locator('span').allTextContents(),['Abgelaufene Sprechstunden','Beratungsthemen','Teilnahmen','Identifizierte Teilnehmer','Wiederkehrende Teilnehmer','Fehlende Berichte']);
@@ -1779,7 +1804,9 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  assert.equal(await form.locator('input[name=from]').inputValue(),'');
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),form.getByRole('button',{name:'Filtern',exact:true}).click()]);
  assert.match(page.url(),/year=all/);
- const [download]=await Promise.all([page.waitForEvent('download',{timeout:15000}),page.getByRole('link',{name:'CSV exportieren',exact:true}).last().click()]);assert.equal(download.suggestedFilename(),'auswertung-participants.csv');
+ const participantExport=page.locator('.page-heading-actions a[href*="export=report_participants"]');
+ assert.equal(await page.locator('a[href*="export=report_participants"]').count(),1,'one participant CSV action');
+ const [download]=await Promise.all([page.waitForEvent('download',{timeout:15000}),participantExport.click()]);assert.equal(download.suggestedFilename(),'auswertung-participants.csv');
  const csv=await fs.readFile(await download.path(),'utf8');assert.match(csv,/Teilnehmer;E-Mail;Teilnahmen/);
 
 });

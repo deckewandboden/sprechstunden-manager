@@ -131,7 +131,18 @@ final class Reporting {
         $classified=$registrationTotals['present']+$registrationTotals['absent'];
         $registrationTotals['attendance_coverage']=$registrationTotals['past_confirmed']?(int)round($classified*100/$registrationTotals['past_confirmed']):null;
         $registrationTotals['no_show_rate']=$classified?(int)round($registrationTotals['absent']*100/$classified):null;
-        return ['total'=>$tot,'meetings'=>$meetings,'participants'=>array_values($persons),'groups'=>$groups,'registration_meetings'=>$registrationMeetings,'registration_people'=>$registrationPeople,'registration_totals'=>$registrationTotals];
+        // The approved participant directory prioritizes recurring guests.
+        // Keep the chronological calculation above intact, then make the
+        // latest visits visible first in the actual history and its CSV.
+        $participants=array_values($persons);
+        foreach($participants as &$person){$person['history']=array_reverse($person['history']);$person['events']=array_reverse($person['events']);}unset($person);
+        $collator=class_exists(\Collator::class)?new \Collator('de_DE'):null;
+        usort($participants,static function($a,$b)use($collator){
+            $visits=$b['visits']<=>$a['visits'];if($visits!==0)return $visits;
+            $name=$collator?$collator->compare($a['name'],$b['name']):strnatcasecmp($a['name'],$b['name']);
+            return $name===false||$name===0?strcmp($a['id'],$b['id']):$name;
+        });
+        return ['total'=>$tot,'meetings'=>$meetings,'participants'=>$participants,'groups'=>$groups,'registration_meetings'=>$registrationMeetings,'registration_people'=>$registrationPeople,'registration_totals'=>$registrationTotals];
     }
     public function data(array $input):array {
         $f=$this->filters($input);$s=$this->s;

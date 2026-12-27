@@ -1252,7 +1252,12 @@ function reviewPublicTiles(label,reference,actual){
        if(labels.some(k=>!target.metrics.some(e=>e.label===k&&e.value.trim()!=='')))issues.push({reason:'Report detail fields missing',target});
        if(target.metrics.some(e=>e.x<0||e.x+e.w>target.root.w+1||e.overflow))issues.push({reason:'Report detail metric clipped',target});
        if(source.metrics.some((a,i)=>{const b=target.metrics[i];return !b||a.label!==b.label||['x','y','w','h'].some(k=>Math.abs(a[k]-b[k])>1.5)}))issues.push({reason:'Report summary shared reference columns',source:source.metrics,target:target.metrics});
-       if(route.includes('/person/')&&!target.metrics.some(e=>e.label==='Gesamtanwesenheit'&&e.value.endsWith(' Min.')))issues.push({reason:'Duration unit missing',target});
+       if(route.includes('/person/')){
+         if(!target.metrics.some(e=>e.label==='Gesamtanwesenheit'&&e.value.endsWith(' Min.')))issues.push({reason:'Duration unit missing',target});
+         const dates=async p=>p.locator('.panel').filter({has:p.getByRole('heading',{name:'Besuchte Sprechstunden',exact:true})}).locator('tbody td:first-child').allTextContents();
+         const sourceDates=await dates(ref),targetDates=await dates(actual);
+         if(sourceDates.length!==4||JSON.stringify(sourceDates)!==JSON.stringify(targetDates))issues.push({reason:'Participant history chronological order differs from identical historical fixture',sourceDates,targetDates});
+       }
        if(route.includes('/session/')){
          const status=target.metrics.find(e=>e.label==='Berichtsstatus'),page=target.metrics.find(e=>e.label==='Landingpage');
          if(status?.value!=='Importiert'||!page||/^Landingpage #/.test(page.value))issues.push({reason:'Imported fixture report must resolve its landingpage and report status',target});

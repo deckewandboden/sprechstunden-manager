@@ -95,6 +95,11 @@ ck($d['total']['repeat']===1&&$d['total']['unknown']===2,'repeat participants an
 ck(array_sum(array_column($d['groups']['month'],'sessions'))===2,'monthly session counts');
 $person=array_values(array_filter($d['participants'],fn($p)=>$p['email']==='person@example.invalid'))[0];
 ck(count($person['history'])===2&&$person['duration_lower_bound']&&$person['seconds']===2400,'individual participant history and conservative duration');
+ck(array_column($person['history'],'date')===[$date,$next],'participant history starts with the latest documented meeting');
+ck($d['participants'][0]['id']===$person['id'],'participant list prioritizes recurring guests');
+$personCsv=$r->csv('person',$f+['report_person'=>$person['id']]);
+$latestPos=strpos($personCsv,$date);$previousPos=strpos($personCsv,$next);
+ck($latestPos!==false&&$previousPos!==false&&$latestPos<$previousPos,'personal export follows the same newest-first history');
 $personDetail=$r->render($f+['report_tab'=>'participants','report_person'=>$person['id']]);
 ck($r->detailTitle==='CI Participant'&&str_contains($personDetail,'Teilnehmerhistorie')&&str_contains($personDetail,'Besuchte Sprechstunden'),'participant detail accessible with correct identity and approved heading');
 ck(array_column($d['meetings'],'report_status')===['Importiert','Importiert'],'imported report status independent of appointment status');
