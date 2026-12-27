@@ -992,7 +992,7 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-card>.panel-h
 html[data-portal-palette] .app-shell .workspace .personal-settings-card>.panel-header>h2{width:100%;line-height:18px;}
 html[data-portal-palette] .app-shell .workspace .personal-settings-card>.personal-settings-form{padding:12px 14px 18px;}
 html[data-portal-palette] .app-shell .workspace .personal-display{padding:17px 14px 14px;}
-html[data-portal-palette] .app-shell .workspace .personal-display>legend{line-height:18px;margin-bottom:11px;background:var(--ref-surface);color:var(--ref-text,var(--text));}
+html[data-portal-palette] .app-shell .workspace .personal-display>legend{line-height:18px;margin-bottom:11px;background:var(--ref-surface);color:var(--ref-ink,var(--text));}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form label.personal-choice{font-size:12px;line-height:normal;}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice-title{font-size:12px;line-height:14px;}
 @supports (-moz-appearance:none){
@@ -1461,7 +1461,7 @@ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter{font-
 /* The original field label is 12px/14px with a 7px bottom margin
    plus the field's 6px stack gap. The wrapped production label uses
    the same total 27px from its top to the control. */
-html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>label{font-size:12px;line-height:14px;font-weight:700;gap:13px;color:var(--tp-field-label,var(--ref-text))}
+html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>label{font-size:12px;line-height:14px;font-weight:700;gap:13px;color:var(--tp-field-label,var(--ref-ink))}
 
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>:is(button,a.button){
  min-height:36px;height:36px;padding:7px 14px;line-height:normal;border-radius:8px;font-size:13px
@@ -1478,7 +1478,7 @@ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.repo
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>label>.r52-date-control{
  display:flex;align-items:center;gap:4px;width:100%;min-width:0;height:40px;min-height:40px;
  padding:0 6px 0 10px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);box-sizing:border-box;
- font-size:13px;font-weight:400;color:var(--ref-text);
+ font-size:13px;font-weight:400;color:var(--ref-ink);
 }
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter .r52-date-control input.r52-date-display{
  flex:1 1 0;min-width:0;width:100%;height:100%!important;min-height:0!important;margin:0;padding:0!important;
@@ -1533,7 +1533,7 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .persona
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice>input[type=radio]{
  font-size:12px;font-weight:700;background-color:#fbfcfe;color:#000
 }
-html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-card>.panel-header>h2{color:var(--ref-text)}
+html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-card>.panel-header>h2{color:var(--ref-ink)}
 
 /* R08.74iu: Gecko's reference radio inherits the surrounding card's
    foreground. Chromium's reference uses the neutral native text color.
