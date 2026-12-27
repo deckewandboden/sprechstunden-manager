@@ -43,10 +43,12 @@ final class MailWorkspace {
             if($bookingTemplate&&in_array($filters['mail_preview_mode']??'', ['1','test'],true)){
                 $test=$filters['mail_preview_mode']==='test';$teams=($filters['calendar_attachment']??'')!=='1';
                 $url='?page=mail&amp;edit='.V::e($edit).'&amp;mail_preview_mode='.($test?'test':'1');
-                $back='<a class="button" href="'.$url.($teams?'&amp;calendar_attachment=1':'').'">'.($teams?'Ohne Teams-Link / Kalenderanhang':'Mit Teams-Link').'</a><a class="button" href="?page=mail&amp;edit='.V::e($edit).'">Zurück zur Vorlage</a>';
-                // Cancellations always use an ICS example. Do not offer a
-                // misleading Teams switch for those or for recipient-less advisor attachments.
-                if($edit==='cancellation'||$edit==='advisor_reminder')$back='<a class="button" href="?page=mail&amp;edit='.V::e($edit).'">Zurück zur Vorlage</a>';
+                $switch=match($edit){
+                    'cancellation'=>$teams?'Mit Kalenderanhang':'Ohne Kalenderanhang (Graph-Absage)',
+                    'advisor_reminder'=>$teams?'Ohne Teams-Link':'Mit Teams-Link',
+                    default=>$teams?'Ohne Teams-Link / Kalenderanhang':'Mit Teams-Link'
+                };
+                $back='<a class="button" href="'.$url.($teams?'&amp;calendar_attachment=1':'').'">'.V::e($switch).'</a><a class="button" href="?page=mail&amp;edit='.V::e($edit).'">Zurück zur Vorlage</a>';
                 return $this->previewPanel((new DeliveryQueue($s))->previewTemplate($edit,$teams),$test,$back);
             }
             $form=V::editorForm('mail','mail_template_save','<p>Die Platzhalter <code>{{betreff}}</code> und <code>{{inhalt}}</code> werden beim Versand durch den fachlichen Betreff und Inhalt ersetzt. Termine und Sicherheitslinks bleiben erhalten.</p>'.V::field('subject','Betreff',$t['subject']).V::area('body','Nachricht',$t['body']),'Speichern',['kind'=>$edit]);

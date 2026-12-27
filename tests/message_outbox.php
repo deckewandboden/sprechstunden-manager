@@ -86,6 +86,16 @@ $preview=$queue->previewTemplate('reminder');
 ck($preview->to==='teilnehmer@example.invalid'&&$preview->subject==='CI Terminerinnerung'&&str_contains($preview->text,'CI Gruß')&&str_contains($preview->text,'Beispiel-Beratungsthema')&&str_contains($preview->text,'Microsoft Teams: https://example.invalid/')&&$preview->calendar===null,'booking template uses actual formatter and example link');
 ck($queue->previewTemplate('reminder',false)->calendar!==null,'non-Teams preview contains calendar attachment');
 ck($queue->previewTemplate('advisor_reminder')->to==='berater@example.invalid'&&str_contains($queue->previewTemplate('advisor_reminder')->text,'Beispiel-Teilnehmer'),'advisor template preview isolation');
+ck($queue->previewTemplate('advisor_reminder')->calendar===null&&!str_contains($queue->previewTemplate('advisor_reminder',false)->text,'Microsoft Teams:'),'advisor reminder never attaches a participant calendar and permits non-Teams preview');
+ck($queue->previewTemplate('cancellation')->calendar===null&&str_contains($queue->previewTemplate('cancellation')->text,'Terminabsage'),'Graph cancellation preview never duplicates provider cancellation');
+$cancelIcs=$queue->previewTemplate('cancellation',false);
+ck($cancelIcs->calendar!==null&&str_contains($cancelIcs->calendar,'STATUS:CANCELLED'),'non-Graph cancellation preview uses actual cancel ICS');
+foreach(['confirmation'=>'Terminbestätigung','reschedule'=>'Terminänderung'] as $kind=>$expected){
+ $teamsPreview=$queue->previewTemplate($kind);$icsPreview=$queue->previewTemplate($kind,false);
+ ck($teamsPreview->subject===$expected&&$teamsPreview->calendar===null&&$icsPreview->subject===$expected&&$icsPreview->calendar!==null,'booking '.$kind.' preview supports both delivery modes');
+}
+try{(new \SprechstundenManager\DeliveryQueue($public))->previewTemplate('reminder');throw new RuntimeException('public booking preview accepted');}catch(SprechstundenManager\PortalDenied){ck(true,'booking template preview administrator only');}
+
 $before=$s->one('SELECT COUNT(*) n FROM delivery_jobs WHERE organization_id=?',[$org])['n'];
 ck(str_contains((new PortalController($s))->page('mail','',false,['edit'=>'reminder','mail_preview_mode'=>'test']),'MIME-Aufbereitung erfolgreich'),'booking MIME simulation available');
 ck($s->one('SELECT COUNT(*) n FROM delivery_jobs WHERE organization_id=?',[$org])['n']===$before,'booking simulation does not create jobs');

@@ -78,7 +78,7 @@ final class DeliveryQueue {
         $zone=new \DateTimeZone($this->s->organization()['timezone']);
         $start=new \DateTimeImmutable('2030-01-07 11:00',$zone);
         $fixture=['kind'=>$kind,'starts_at'=>PortalStore::utc($start),'ends_at'=>PortalStore::utc($start->modify('+30 minutes')),'type_name'=>'Beispiel-Beratungsthema','advisor_name'=>'Beispiel-Berater','advisor_active'=>true,'display_name'=>'Beispiel-Teilnehmer','email'=>'teilnehmer@example.invalid','advisor_email'=>'berater@example.invalid','revision'=>0];
-        return $this->renderMessage($fixture,str_repeat('a',64),$teams&&$kind!=='cancellation'?'https://example.invalid/teams-beispiel/':'');
+        return $this->renderMessage($fixture,str_repeat('a',64),$teams&&$kind!=='cancellation'?'https://example.invalid/teams-beispiel/':'',$teams&&$kind==='cancellation');
     }
     public function preview(int $id):MailMessage {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reminders');
