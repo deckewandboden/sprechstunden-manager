@@ -340,3 +340,6 @@ Ein im Browser tatsächlich gespeicherter Urlaub muss aus dem richtigen Kalender
 
 ### R08.74hc – Kalender bleibt hinter dem Abwesenheitsdialog
 Abwesenheiten öffnen nun den vorhandenen Dialog über dem ursprünglichen Monat oder der Woche (anstelle einer Navigation zur Stammdatenliste). Speichern, Abbrechen, Schließen und Validierungsfehler übernehmen den ursprünglichen Kalenderkontext; ausschließlich feste interne Routen, kein frei übergebbarer Ziel-URL. Die Datensatz- und Rollenprüfung verbleibt beim vorhandenen Abwesenheitseditor. Feiertags-/Ferien-Stammdaten öffnen weiterhin ihren fachlich zuständigen Editor. PHP- und Browserregression entsprechend ergänzt, einschließlich fehlerhafter Datumsangabe und persistierter Korrektur. Kein Produktivupload.
+
+### R08.74hd – Kalender-Typografie und Graph-Navigation
+Der R08.61-Master berechnet die Zeilenhöhe eines Kalendereintrags als `normal`; die Produktion verwendete `1.35`. Die Produktion übernimmt die Master-Zeilenhöhe. Messvergleich erkennt auch nichtnumerische CSS-Werte (kein NaN-Falschpass). Der Browser prüft nach Klick aus der Integrationsübersicht auf das Beraterprofil die vollständige Ziel-URL, sichtbaren Graph-Abschnitt und dessen tatsächlichen Leerzustand. Keine Abschwächung der Freigabekriterien; Ausführung in CI ausstehend.

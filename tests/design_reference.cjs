@@ -96,7 +96,7 @@ function pixelDifference(reference,actual){
          if(!reference||!production||production.display!=='block')structuralGeometry.failures.push({route:r,width:w,component:'calendar-entry',reference,production});
          else if(w===1920){
            const properties=['fontSize','lineHeight','paddingTop','paddingRight','paddingBottom','paddingLeft','borderLeftWidth','borderRadius'];
-           const differences=properties.filter(k=>Math.abs(parseFloat(reference[k])-parseFloat(production[k]))>0.5);
+           const differences=properties.filter(k=>{if(reference[k]===production[k])return false;const x=parseFloat(reference[k]),y=parseFloat(production[k]);return !Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x-y)>0.5;});
            if(differences.length)structuralGeometry.failures.push({route:r,width:w,component:'calendar-entry',differences,reference,production});
          }
        }

@@ -1237,7 +1237,7 @@ html[data-portal-palette] .app-shell .workspace .absence-editor-dialog .absence-
 
 /* R08.61 month-grid entries: one flowing text block; time in bold.
    Preserve semantic status colors and prevent the inherited tall stack. */
-html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event{display:block;line-height:1.35;min-height:0}
+html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event{display:block;line-height:normal;min-height:0}
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-entry-time{font-weight:700}
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-entry-status{color:var(--ref-muted);font-size:11px}
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event:is(.status-hint,.status-block){border-left-color:#b57823;background:color-mix(in srgb,var(--background) 65%,var(--ref-surface))}
