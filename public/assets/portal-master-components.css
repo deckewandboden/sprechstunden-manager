@@ -1490,3 +1490,9 @@ html[data-portal-palette][data-theme="dark"] .app-shell .workspace .personal-set
  html[data-portal-palette][data-theme="system"] .app-shell .workspace .personal-settings-form .personal-motion{filter:saturate(.9) brightness(.94)}
 }
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion input[type=checkbox]{font-weight:400;color:CanvasText}
+
+/* R08.61's day-toggle label has its 7px form-label bottom margin inside
+   the 51px worktime grid track. The native checkbox starts at the top
+   (11px from the row origin), unlike a centered 44px label. The separate
+   profile dialog has its own verified alignment and is not changed. */
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row>.organization-hours-day:not(.hours-profile-dialog *){margin-block:0 7px}
