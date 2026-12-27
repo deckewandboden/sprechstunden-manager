@@ -543,6 +543,17 @@ final class PortalController {
         }
         return $view;
     }
+    /** Existing generic absence records sometimes carry the exact canonical
+     * reason in their label rather than the newer absence_details row.
+     * Resolve only exact known labels; never rewrite stored legacy data. */
+    private static function absenceKind(array $row):string {
+        if(isset(PortalStore::ABSENCE_REASONS[$row['reason']??'']))return $row['reason'];
+        if($row['kind']==='absence'){
+            $known=array_search($row['label']??'',PortalStore::ABSENCE_REASONS,true);
+            if($known!==false)return $known;
+        }
+        return $row['kind'];
+    }
     private function calendarRecords(string $page,array $filters,?array $calendarOrigin=null):string {
         $this->guard($page);$s=$this->s;
         $personal=in_array($page,['my_hours','my_absences'],true);
@@ -648,7 +659,7 @@ final class PortalController {
             $start=$r?PortalStore::fromUtc($r['starts_at'])->setTimezone($zone):new \DateTimeImmutable('today',$zone);
             $end=$r?PortalStore::fromUtc($r['ends_at'])->setTimezone($zone):$start->modify('+1 day');
             $daysOnly=$start->format('H:i:s')==='00:00:00'&&$end->format('H:i:s')==='00:00:00';
-            $values=['advisor'=>$r['advisor_id']??(isset($advisors[$s->actor()])?$s->actor():array_key_first($adv)??0),'kind'=>$r?($r['reason']??$r['kind']):'vacation','absence_mode'=>$daysOnly?'days':'time','start_day'=>$start->format('Y-m-d'),'end_day'=>($daysOnly?$end->modify('-1 day'):$end)->format('Y-m-d'),'start_time'=>$daysOnly?'09:00':$start->format('H:i'),'end_time'=>$daysOnly?'17:00':$end->format('H:i'),'replacement'=>$r['replacement_id']??0,'label'=>$r['label']??''];
+            $values=['advisor'=>$r['advisor_id']??(isset($advisors[$s->actor()])?$s->actor():array_key_first($adv)??0),'kind'=>$r?self::absenceKind($r):'vacation','absence_mode'=>$daysOnly?'days':'time','start_day'=>$start->format('Y-m-d'),'end_day'=>($daysOnly?$end->modify('-1 day'):$end)->format('Y-m-d'),'start_time'=>$daysOnly?'09:00':$start->format('H:i'),'end_time'=>$daysOnly?'17:00':$end->format('H:i'),'replacement'=>$r['replacement_id']??0,'label'=>$r['label']??''];
             if($r&&$r['advisor_id']===null)$values['advisor']=0;
             $draft=$filters['absence_draft']??[];
             if(is_array($draft))foreach($values as $key=>$value)if(isset($draft[$key])&&is_string($draft[$key]))$values[$key]=$draft[$key];
@@ -671,7 +682,7 @@ final class PortalController {
         return $this->list('Abwesenheiten',['Berater','Von','Bis','Art','Vertretung','Aktionen'],array_map(function($r)use($s,$zone,$kinds,$return,$page){
             $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $whole=$a->format('H:i:s')==='00:00:00'&&$b->format('H:i:s')==='00:00:00';
-            $kind=PortalStore::ABSENCE_REASONS[$r['reason']??'']??($kinds[$r['kind']]??$r['kind']);
+            $reason=self::absenceKind($r);$kind=PortalStore::ABSENCE_REASONS[$reason]??($kinds[$reason]??$reason);
             $note=$r['label']!==''&&$r['label']!==$kind?'<small> · '.V::e($r['label']).'</small>':'';
             $replacement=$r['replacement_name']??'–';if($r['replacement_name']&&!$r['replacement_active'])$replacement.=' (inaktiv)';
             return [V::e($r['name']),V::e($whole?$a->format('d.m.Y'):$s->display($r['starts_at'])),V::e($whole?$b->modify('-1 day')->format('d.m.Y'):$s->display($r['ends_at'])),V::e($kind).$note,V::e($replacement),V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true,$kind.' für '.$r['name'].' vom '.$s->display($r['starts_at']).' bis '.$s->display($r['ends_at']).' wirklich löschen?').'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'];

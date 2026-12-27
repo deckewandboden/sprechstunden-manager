@@ -481,6 +481,12 @@ function visualReview(label,reference,actual){
          if(c.actualTrigger){await actual.goto(base+'?page='+c.actual);await prepare(actual);await actual.locator(c.actualTrigger).first().click({timeout:4000});}
          else await actual.goto(base+'?page='+c.actual);
          await Promise.all([ref.locator('dialog[open]').first().waitFor({timeout:4000}),actual.locator('dialog[open]').first().waitFor({timeout:4000})]);
+         if(c.id==='absence-edit'){
+           const editor=actual.locator('dialog[open]');
+           assert.equal(await editor.locator('select[name=kind]').inputValue(),'vacation','legacy canonical Urlaub label resolves to its original reason');
+           assert.equal(await editor.locator('input[name=label]').inputValue(),'Urlaub','original stored label survives');
+           assert.equal(await editor.locator('.absence-options').getAttribute('open'),null,'standard existing absence opens without expanded optional fields');
+         }
          // Populate both new-booking dialogs with the same explicit date and time
          // using their public editing controls. The original source bytes are unchanged.
          if(c.id==='booking-new'){
