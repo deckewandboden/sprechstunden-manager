@@ -336,7 +336,7 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(a.button,button):not(dialog *){text-align:center}
 /* The source detail dialog retains 19 px outer edge on narrow screens.
    Keep the same inner edge and font on recently added workflow cards. */
-@media(max-width:600px){
+@media(max-width:900px){
  html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail){width:min(920px,calc(100vw - 38px));font-size:16px}
  html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail)>header{padding-inline:21px}
  html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail) .session-plan-body{padding-inline:20px}
@@ -1504,10 +1504,16 @@ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-deta
  display:inline-flex;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;
  height:36px;min-height:36px;font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px;line-height:normal
 }
-@media(max-width:600px){
+/* R08.74iv: the master desktop typography starts at 901px; the
+   intermediate 768px layout uses its 16px controls without flex growth.
+   Only at <=600px do footer actions expand to the entire row. */
+@media(max-width:900px){
  html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail) .booking-record-footer>a.button{
-  flex:1 1 auto;height:auto;min-height:36px;font-size:16px;padding:0 16px;border-radius:9px!important
+  flex:0 0 auto;height:auto;min-height:36px;font-size:16px;padding:0 16px;border-radius:9px!important
  }
+}
+@media(max-width:600px){
+ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail) .booking-record-footer>a.button{flex:1 1 auto}
 }
 
 /* R08.74in: personal display controls use the source card's native radio

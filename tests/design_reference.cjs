@@ -308,7 +308,7 @@ function visualReview(label,reference,actual){
    {id:'plan-existing',reference:'sessions',trigger:'[data-action="r59-plan"][data-id]:not([data-id=""])',actual:'sessions',actualTrigger:'tr:has(form input[name=action][value=session_occurrence_delete]) a[href*="page=sessions&edit="][href*="occurrence="]'}
  ];
  const dialogs=[],dialogComponents=[];
- for(const [w,h] of [[1920,1080],[1024,768],[768,1024],[390,844],[320,700]]){
+ for(const [w,h] of [[1920,1080],[1024,768],[901,900],[900,900],[768,1024],[390,844],[320,700]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
    for(const c of dialogCases){
      // Run all original cases, plus the newly corrected common booking
