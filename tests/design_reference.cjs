@@ -1385,6 +1385,20 @@ function reviewPublicTiles(label,reference,actual){
        for(const k of ['label','color','font','weight'])if(a[k]!==b[k])issues.push({group:i,attribute:k,reference:a[k],actual:b[k]});
        if(i&&Math.abs(a.after-b.after)>1)issues.push({group:i,attribute:'gap',reference:a.after,actual:b.after});
      }
+     // The product intentionally fixes the original mobile page-heading
+     // blank space. Compare buttons relative to their own toolbar, with no
+     // raw screenshot masking or change to the full page comparisons.
+     const barRef=ref.locator('.r59-designer-bar').first(),barActual=actual.locator('.theme-designer-bar');
+     const buttonMetrics=e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll('button')].map(b=>{const q=b.getBoundingClientRect(),s=getComputedStyle(b);return {label:b.textContent.trim(),right:r.right-q.right,y:q.y-r.y,w:q.width,h:q.height,font:s.fontSize,weight:s.fontWeight,radius:s.borderTopLeftRadius};});};
+     const [referenceButtons,actualButtons]=await Promise.all([barRef.evaluate(buttonMetrics),barActual.evaluate(buttonMetrics)]);
+     if(referenceButtons.length!==actualButtons.length)issues.push({attribute:'toolbar-action-count',reference:referenceButtons.length,actual:actualButtons.length});
+     for(let i=0;i<Math.min(referenceButtons.length,actualButtons.length);i++){
+       const a=referenceButtons[i],b=actualButtons[i];
+       for(const k of ['label','font','weight','radius'])if(a[k]!==b[k])issues.push({action:i,attribute:k,reference:a[k],actual:b[k]});
+       for(const k of ['w','h','right'])if(Math.abs(a[k]-b[k])>1.5)issues.push({action:i,attribute:k,reference:a[k],actual:b[k]});
+       if(Math.abs((a.y-referenceButtons[0].y)-(b.y-actualButtons[0].y))>1.5)issues.push({action:i,attribute:'row-offset',reference:a.y-referenceButtons[0].y,actual:b.y-actualButtons[0].y});
+     }
+     console.log('DESIGNER TOOLBAR BUTTONS '+JSON.stringify({width:w,referenceButtons,actualButtons,issues}));
      componentResults.push({route:title,width:w,status:raw.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:raw,source,target});
      structuralGeometry.cases.push({route:title,width:w,source,target,issues});
      if(issues.length)structuralGeometry.failures.push({route:title,width:w,issues});

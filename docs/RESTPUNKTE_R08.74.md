@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74pd
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74pe
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -81,3 +81,6 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 
 
 - R08.74pd: direkter unverkleinerter R08.74ov-Chromium-Vergleich des Landingpage-Designers zeigt zwei tatsächliche Layoutfehler: Gruppenüberschriften erscheinen #667085 statt Original #101828; die Abstände der Gruppen sind 12 statt 16 px (der Header 4 px, der nächste Abschnitt 8 px zu früh). Originale `.dn-element-list`-Struktur mit 16-px-Raster wieder eingesetzt und Überschriften auf den Corporate-Heading-Token gesetzt. Alle Eingaben, Aktionen und zusätzlichen Funktionen bleiben erhalten. Direkter Vergleich der Gruppenzahl, Namen, Schriftmetriken, Farben und Abstände mit unverändertem R08.61 bei 1920 und 390 px, zusätzlicher unmaskierter Bildvergleich des Header-Abschnitts. CI ausstehend; keine Freigabe.
+
+
+- R08.74pe: R08.74oz Chromium und Firefox melden exakt zwei strukturelle Fehlerfälle in `Mein Arbeitsprofil` (beide Ansichtsbreiten), keine Record-/Shared-Geometriefehler. Originalwerte gemessen: Desktop h2 19,5 px statt 20 px, Aktionspadding 7/12 statt 7/15 px, Höhe 36 px; mobil h2 24 statt 20 px, Beschreibung und Aktionen 16 statt 13 px, zwei gleichbreite nebeneinander angeordnete Aktionen statt vertikaler Folge. Diese Werte wurden aus dem echten Originalmessbericht umgesetzt, der ursprüngliche strikte Test bleibt unverändert. Zusätzlich zeigt der unmaskierte Designer-Toolbar-Ausschnitt bei 1920 px jeweils 2 px zu breite und um 1 px tiefer gesetzte Aktionslabels, bei 390 px jeweils 2 px zu schmale Aktionen. Desktop-/Mobil-Padding und Zentrierung an Original angeglichen; neue echte Breiten-/Höhen-/Abstands-/Schrift-/Radiusprüfung ohne Änderung der Gesamt-Rohvergleichsschranke. R08.74pc: alle sechs technischen Workflows bestanden, detaillierte neue PHP-Regression bestätigt ältere gespeicherte Worker-Läufe, kombinierte lokale Datum-/Status-/Quellfilter, Navigation und Rücksetzung. R08.74oy: beide Browser und sechs technische Workflows bestanden, 0 Structural-/Record-/Shared-Geometriefehler; separate Release-Schranke weiterhin nicht bestanden. R08.74pe CI ausstehend; keine Freigabe.

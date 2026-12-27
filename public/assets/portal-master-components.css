@@ -41,6 +41,10 @@ html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.fo
 /* Original theme editor: actions are neutral outline actions; resetting a
  * draft still requires the separate confirmation dialog. */
 html[data-portal-palette] .app-shell .workspace .panel:has(>.dn-theme-layout)>.theme-designer-bar{padding-top:18px}
+/* The original toolbar actions are 36px high; match their intrinsic widths
+ * and text alignment without expanding the form wrapper or button row. */
+html[data-portal-palette] .app-shell .workspace .theme-designer-bar button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;height:auto;padding:7px 14px;line-height:1.15;border-radius:8px;white-space:normal;max-width:100%;box-sizing:border-box}
+@media(max-width:620px){html[data-portal-palette] .app-shell .workspace .theme-designer-bar button{padding-inline:16px;border-radius:9px}}
 html[data-portal-palette] .app-shell .workspace .dn-element-list{display:grid;gap:16px;min-width:0}
 html[data-portal-palette] .app-shell .workspace .dn-element-section{display:grid;gap:6px;min-width:0}
 html[data-portal-palette] .app-shell .workspace .dn-element-section h3{margin:0 0 3px!important;font-size:12px!important;font-weight:650;color:var(--ref-heading)}
