@@ -20,12 +20,12 @@ const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{
 function pixelDifference(reference,actual){
  const a=PNG.sync.read(reference),b=PNG.sync.read(actual);
  if(a.width!==b.width||a.height!==b.height)return {status:'DIFFERENT_SIZE',reference:[a.width,a.height],actual:[b.width,b.height]};
- let changed=0,absolute=0;
+ let changed=0,absolute=0;const bands=Array(10).fill(0);
  for(let i=0;i<a.data.length;i+=4){
    let different=false;for(let j=0;j<4;j++){const v=Math.abs(a.data[i+j]-b.data[i+j]);different||=v!==0;absolute+=v;}
-   if(different)changed++;
+   if(different){changed++;bands[Math.min(9,Math.floor(Math.floor(i/4/a.width)*10/a.height))]++;}
  }
- return {status:changed?'DIFFERENT':'IDENTICAL',pixels:a.width*a.height,changed,percent:Math.round(changed/(a.width*a.height)*10000)/100,meanAbsoluteChannelDifference:Math.round(absolute/a.data.length*1000)/1000};
+ return {status:changed?'DIFFERENT':'IDENTICAL',pixels:a.width*a.height,changed,percent:Math.round(changed/(a.width*a.height)*10000)/100,meanAbsoluteChannelDifference:Math.round(absolute/a.data.length*1000)/1000,bands};
 }
 (async()=>{
  await fs.mkdir(out,{recursive:true});
@@ -475,6 +475,13 @@ function pixelDifference(reference,actual){
      await ref.evaluate(data=>{const template=structuredClone(PALETTES.netstyle);for(const k of Object.keys(PALETTES))delete PALETTES[k];for(const d of data){const p=structuredClone(template);p.name=d.name;for(const [i,k] of ['nav_bg','primary','accent','surface_page'].entries())p.palette.light[k]='#'+(d.colors[i].match(/\d+/g)||[]).slice(0,3).map(n=>Number(n).toString(16).padStart(2,'0')).join('');PALETTES[d.key]=p;} portalTokens=structuredClone(template.palette);readRoute();render();for(const d of data){const b=document.querySelector('[data-preset="'+d.key+'"]');b?.classList.toggle('is-active',d.selected);}},data);
      const original=ref.locator('.dn-palettes').first();await original.waitFor();
      assert.deepEqual(await original.evaluate(e=>[...e.querySelectorAll('.dn-palette')].map(c=>({name:c.querySelector('strong').textContent.trim(),colors:[...c.querySelectorAll('i')].map(n=>getComputedStyle(n).backgroundColor)}))),data.map(({name,colors})=>({name,colors})),'identical palette labels and swatches');
+     // Place the whole palette in the visible scroll area as a user would.
+     // Locator screenshots otherwise may capture a sticky header over the first row.
+     for(const el of [original,production])await el.evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+     const visibility=async(el)=>el.evaluate(e=>{const r=e.getBoundingClientRect();return {rect:[r.x,r.y,r.width,r.height],viewport:[innerWidth,innerHeight],occluded:[...e.querySelectorAll('button')].map(b=>{const z=b.getBoundingClientRect(),x=z.left+z.width/2,y=z.top+z.height/2,hit=document.elementFromPoint(x,y);return {text:b.textContent.trim(),visible:!!hit&&b.contains(hit),hit:hit?.className?.toString().slice(0,120)};}).filter(b=>!b.visible)};});
+     const positions=[await visibility(original),await visibility(production)];
+     console.log('PALETTE VIEWPORT '+JSON.stringify({width:w,reference:positions[0],actual:positions[1]}));
+     if(positions[1].occluded.length)structuralGeometry.failures.push({route:paletteTitle,width:w,problems:[{occluded:positions[1].occluded}]});
      await compareComponent(paletteTitle,w,original,production);
    }catch(e){componentResults.push({route:paletteTitle,width:w,status:'NOT_COMPARABLE',error:e.message});}
    for(const c of dialogCases.filter(c=>c.id.startsWith('delete-'))){
