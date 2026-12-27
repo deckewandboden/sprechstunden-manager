@@ -169,6 +169,18 @@ function pixelDifference(reference,actual){
            const original=refContent.locator('.page-heading').first();
            const inspect=el=>{const root=el.getBoundingClientRect();return [el,...el.querySelectorAll('h1,p,.page-heading-actions,.dashboard-page-heading-actions,button,a')].map(n=>{const r=n.getBoundingClientRect(),css=getComputedStyle(n);return{tag:n.tagName,label:n.textContent.trim().replace(/\\s+/g,' '),x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,font:css.fontSize,weight:css.fontWeight,padding:css.padding,radius:css.borderRadius,color:css.color,bg:css.backgroundColor};});};
            const [source,target]=await Promise.all([original.evaluate(inspect),live.evaluate(inspect)]);
+           // Desktop reference header text and actions use exactly the same
+           // content. Check their actual geometry; the reference's defective
+           // mobile flex-basis is intentionally not copied.
+           if(w===1920){
+             const checks=[...source.filter(n=>['H1','P','A','BUTTON'].includes(n.tag)&&n.label)];
+             for(const a of checks){
+               const b=target.find(n=>n.tag===a.tag&&n.label===a.label);
+               const dimensions=['x','y','h',...(['A','BUTTON'].includes(a.tag)?['w']:[])];
+               const differences=b?Object.fromEntries(dimensions.map(k=>[k,Math.abs(a[k]-b[k])])):{missing:true};
+               if(!b||a.font!==b.font||a.weight!==b.weight||Object.values(differences).some(v=>v>1))structuralGeometry.failures.push({route:r,width:w,component:'same-content-heading',label:a.label,differences,sourceFont:a.font,targetFont:b?.font,sourceWeight:a.weight,targetWeight:b?.weight});
+             }
+           }
            const refImg=await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),actualImg=await live.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'});
            const pixels=pixelDifference(refImg,actualImg);
            headerComponents.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
