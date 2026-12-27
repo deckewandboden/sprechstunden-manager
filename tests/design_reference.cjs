@@ -467,6 +467,15 @@ function visualReview(label,reference,actual){
            return {fields,buttons};
          });
          const [referenceLayout,actualLayout]=await Promise.all([fieldLayout(ref),fieldLayout(actual)]);
+         if(['booking-detail','calendar-booking-detail'].includes(c.id)){
+           const detail=actual.locator('#booking-record-dialog[open]');
+           assert.equal(await detail.locator('.booking-record-footer a').count(),3,'both real queued recipient previews plus close');
+           const graphRow=detail.locator('tbody tr').filter({hasText:'Outlook-Kalendereintrag'});
+           assert.equal(await graphRow.count(),1,'persisted Graph retry is shown in the order table');
+           assert.equal(await graphRow.getByRole('link',{name:'E-Mail-Vorschau'}).count(),0,'a Graph job has no email preview');
+           assert.equal(await detail.getByRole('button',{name:'Teams-Besprechung öffnen'}).isDisabled(),true,'retry does not invent a Teams URL');
+           assert.match(await detail.locator('.dn-data-table').innerText(),/thomas@example\.invalid/,'current pending recipient is visible');
+         }
          if(c.id==='date-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.r52-date-picker[open] button[data-date="2027-01-02"]').isVisible(),'same calendar month rendered');}
          if(c.id==='color-picker'){for(const view of [ref,actual])assert(await view.locator('dialog.sm-picker[open] .cp-code').isVisible(),'color editor is open');}
          const m=await measurements(ref,0),n=await measurements(actual,1),diffs=[];

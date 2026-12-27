@@ -30,6 +30,12 @@ if(($argv[1]??'')==='cleanup'){
             $b=$x['booking'];
             foreach($b['fixtureHours']??[] as $hid)$db->prepare('DELETE FROM working_hours WHERE id=? AND organization_id=?')->execute([$hid,$x['org']]);
             foreach($b['previousHours']??[] as $w)$db->prepare('INSERT INTO working_hours(id,organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,?,?,?,?)')->execute([$w['id'],$w['organization_id'],$w['advisor_id'],$w['weekday'],$w['start_time'],$w['end_time']]);
+            foreach(['delivery_transmissions','delivery_attempts'] as $child){
+                $db->prepare('DELETE d FROM '.$child.' d JOIN delivery_jobs j ON j.id=d.job_id WHERE j.booking_id=? AND j.organization_id=?')->execute([$b['bookingId'],$x['org']]);
+            }
+            $db->prepare('DELETE FROM delivery_jobs WHERE booking_id=? AND organization_id=?')->execute([$b['bookingId'],$x['org']]);
+            $db->prepare('DELETE FROM booking_graph_events WHERE booking_id=? AND organization_id=?')->execute([$b['bookingId'],$x['org']]);
+            $db->prepare('DELETE FROM booking_calendar_identity WHERE booking_id=?')->execute([$b['bookingId']]);
             $db->prepare('DELETE FROM booking_details WHERE booking_id=?')->execute([$b['bookingId']]);
             $db->prepare('DELETE FROM bookings WHERE id=? AND slot_id=?')->execute([$b['bookingId'],$b['bookingSlot']]);
             $db->prepare('DELETE FROM consultation_slots WHERE id=? AND organization_id=?')->execute([$b['bookingSlot'],$x['org']]);
@@ -106,7 +112,7 @@ try{
     foreach($expected as $key=>$value)if($report['total'][$key]!==$value)throw new RuntimeException('Reference aggregate mismatch: '.$key);
     $question=Questions::create($db,$org,(int)$f['contact'],(int)$f['type'],'CI design reference question','Wie lassen sich KI-Werkzeuge sinnvoll einsetzen?');
     // Dedicated same-data booking/absence fixtures for real record dialogs.
-    // No dispatch jobs or external requests are created.
+    // Queue real local reminder records, but do not run the worker or send anything.
     $store->run('INSERT INTO contacts(organization_id,email,display_name) VALUES(?,?,?)',[$org,'thomas@example.invalid','Thomas Beispiel']);
     $bookingContact=$store->id();
     $store->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$f['type'],$advisors[0],PortalStore::utc($store->local('2027-01-13T16:00')),PortalStore::utc($store->local('2027-01-13T16:30'))]);
@@ -114,6 +120,13 @@ try{
     $store->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$bookingSlot,$bookingContact]);
     $bookingId=$store->id();
     $store->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,?,1)',[$bookingId,$topicIds[0],$topics[0],30]);
+    // Exercise the real queue producer. All recipients use .invalid, and
+    // neither dispatch() nor the external Graph connector is invoked.
+    \SprechstundenManager\DeliveryQueue::enqueue($store,$bookingId,'confirmation',PortalStore::utc($store->local('2027-01-12T09:00')));
+    \SprechstundenManager\DeliveryQueue::scheduleReminders($store,$bookingId,(new \SprechstundenManager\BookingPolicy($store))->get((int)$f['type']),$store->local('2027-01-13T16:00')->getTimestamp(),['reminder_minutes'=>30,'advisor_reminder'=>1]);
+    // A failed Graph transport with retry pending is represented honestly
+    // by its local record. No external event id or join URL is fabricated.
+    $store->run("INSERT INTO booking_graph_events(booking_id,organization_id,advisor_id,mapping_key,transaction_id,state,error_code) VALUES(?,?,?,?,?,'retry','ci_transport_fixture')",[$bookingId,$org,$advisors[0],str_repeat('a',64),'00000000-0000-4000-8000-000000000001']);
     $store->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,'absence',?)",[$org,$advisors[0],PortalStore::utc($store->local('2027-01-25T00:00')),PortalStore::utc($store->local('2027-01-30T00:00')),'Urlaub']);
     $absenceBlock=$store->id();
     // Match the reference edit dialog's Wednesday availability. Restore the original

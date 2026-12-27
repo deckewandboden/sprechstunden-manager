@@ -576,6 +576,8 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  }
  await page.setViewportSize({width:1920,height:1080});
  assert.equal(await details.locator('.booking-record-footer a').count(),3,'actual recipient-specific previews and close');
+ assert.match(await details.locator('.dn-workflow > div').last().innerText(),/30 Minuten vor Beginn · beide Teilnehmer/);
+ assert.match(await details.locator('.dn-data-table').innerText(),/@example\.invalid/,'pending job shows the actual current recipient rather than a generic role');
  assert.equal(await details.getByRole('button',{name:'Teams-Besprechung öffnen',exact:true}).isDisabled(),true,'no synthetic Teams link');
  const card=await details.locator('.booking-record-footer').boundingBox();
  for(const button of await details.locator('.booking-record-footer a').all()){const b=await button.boundingBox();assert.ok(b.x>=card.x-1&&b.x+b.width<=card.x+card.width+1,'footer action contained');}
