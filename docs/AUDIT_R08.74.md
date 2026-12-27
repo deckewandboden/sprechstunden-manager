@@ -726,3 +726,7 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74ng – Einheitliche neutrale Dialogaktionen
 
 - Die isolierten Chromium-Aufnahmen (R08.74na) zeigen in Themen-, Kontakt- und Feiertagseditoren eine graue statt der originalen blauen Kontur für Abbrechen; das Schließsymbol im Desktop-Editor weicht ebenfalls ab. Der gemeinsame Editorstil verwendet nun dieselbe primärfarbige 42%-Kontur wie die Vorlage und die bereits korrekt dargestellte Bestätigung. Die Farbprüfung erfasst beide neutralen Aktionen in sämtlichen gemeinsamen Editordialogen. Zusätzlich ist der mobile Radius der Datumsauswahl nun auch für das Schließsymbol 9 px. Die sichtbare Fokusmarkierung bleibt unverändert. CI-Nachweis ausstehend.
+
+### R08.74nh – Tabellenfilter: Eingabehöhe und Aktionsschrift
+
+- Original-/Ist-Screenshot mit identischen Tabellendaten bei 1920 und 390 px: Das direkte Suchfeld „Enthält …“ ist in der Vorlage 42 px hoch, im Ist 40 px; ein künstlicher 2px-Abstand am Ende verlegte dadurch die übrigen erweiterten Filter um 2 px nach oben (mobil die Datumsfilter, Desktop alle Felder). Der natürliche 42px-Feldaufbau ersetzt dieses Ausgleichspadding. „Anwenden“ erhält die Originalschriftgröße 13 px bzw. 16 px mobil, während Filtern/Zurücksetzen unverändert 11 px bleiben. Suchplatzhalter übernehmen die muted-Farbe der aktiven Palette. Die identischen Tabellenfixtures prüfen zusätzlich alle erweiterten Felder und die Anwenden-Schaltfläche (Position, Dimensionen, Schrift und Radius). Browsernachweis ausstehend.

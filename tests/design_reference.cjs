@@ -1257,7 +1257,7 @@ function reviewPublicTiles(label,reference,actual){
        // unrelated position of the surrounding page. Preserve pixel proof.
        const inspect=el=>{
          const root=el.getBoundingClientRect(),out={};
-         const selectors={root:':scope',toolbar:'.dn-data-toolbar',filterRow:'.dn-aligned-toolbar',fields:'.dn-toolbar-fields',search:'.enterprise-list-search .portal-input',quick:'.dn-toolbar-fields select',filterButton:'.enterprise-filter-button',resetButton:'.enterprise-reset-button',advanced:'.dn-advanced-toolbar',count:'.dn-table-count',table:'.workorder-table',th:'.workorder-table th',td:'.workorder-table td',status:'.workorder-table .dn-status-col span',actions:'.dn-row-action-wrap',edit:'.dn-row-action-wrap :is(button,a)',delete:'.dn-row-action-wrap :is(button,a):last-child'};
+         const selectors={root:':scope',toolbar:'.dn-data-toolbar',filterRow:'.dn-aligned-toolbar',fields:'.dn-toolbar-fields',search:'.enterprise-list-search .portal-input',quick:'.dn-toolbar-fields select',filterButton:'.enterprise-filter-button',resetButton:'.enterprise-reset-button',advanced:'.dn-advanced-toolbar',advancedSelect:'.dn-advanced-toolbar .dn-toolbar-fields>select',advancedValue:'.dn-advanced-toolbar .dn-toolbar-fields>input[type=search]',applyButton:'.dn-advanced-toolbar>button',dateFrom:'.dn-advanced-toolbar .dn-date-filter:nth-of-type(1)',dateTo:'.dn-advanced-toolbar .dn-date-filter:nth-of-type(2)',count:'.dn-table-count',table:'.workorder-table',th:'.workorder-table th',td:'.workorder-table td',status:'.workorder-table .dn-status-col span',actions:'.dn-row-action-wrap',edit:'.dn-row-action-wrap :is(button,a)',delete:'.dn-row-action-wrap :is(button,a):last-child'};
          for(const [key,selector] of Object.entries(selectors)){
            const node=key==='root'?el:key==='delete'?[...el.querySelectorAll('.dn-row-action-wrap :is(button,a)')].find(n=>n.textContent.trim()==='Löschen'):key==='status'?el.querySelector('tbody td.dn-status-col span'):el.querySelector(selector);if(!node)continue;
            const r=node.getBoundingClientRect(),css=getComputedStyle(node),style={x:Math.round((r.left-root.left)*100)/100,y:Math.round((r.top-root.top)*100)/100,w:Math.round(r.width*100)/100,h:Math.round(r.height*100)/100};
@@ -1266,6 +1266,14 @@ function reviewPublicTiles(label,reference,actual){
          }return out;
        };
        const sourceStyles=await original.evaluate(inspect),targetStyles=await production.evaluate(inspect),differences=[];
+       const filterIssues=[];
+       for(const component of ['advancedSelect','advancedValue','applyButton',...(key==='dated'?['dateFrom','dateTo']:[])]){
+         const a=sourceStyles[component],b=targetStyles[component];
+         if(!a||!b||['x','y','w','h'].some(k=>Math.abs(a[k]-b[k])>1.25)||['fontSize','fontWeight','borderRadius'].some(k=>a[k]!==b[k]))filterIssues.push({component,reference:a??null,actual:b??null});
+       }
+       structuralGeometry.cases.push({route:title,width:w,component:'advanced-filter-fields',filterIssues});
+       if(filterIssues.length)structuralGeometry.failures.push({route:title,width:w,component:'advanced-filter-fields',filterIssues});
+       console.log('ADVANCED TABLE FILTERS '+JSON.stringify({route:title,width:w,source:Object.fromEntries(['advancedSelect','advancedValue','applyButton','dateFrom','dateTo'].map(k=>[k,sourceStyles[k]])),target:Object.fromEntries(['advancedSelect','advancedValue','applyButton','dateFrom','dateTo'].map(k=>[k,targetStyles[k]])),issues:filterIssues}));
        if(key==='wide'){
          const actions=el=>[...el.querySelectorAll('tbody tr:first-child .dn-row-action-wrap :is(button,a)')].map(n=>{const r=n.getBoundingClientRect(),root=el.getBoundingClientRect();return {label:n.textContent.trim(),x:r.x-root.x,w:r.width,h:r.height};});
          const [referenceActions,actualActions]=await Promise.all([original.evaluate(actions),production.evaluate(actions)]);

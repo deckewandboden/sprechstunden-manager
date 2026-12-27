@@ -91,7 +91,7 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolb
 html[data-portal-palette] .app-shell .workspace .dn-data-table :is(.table-reset,.dn-advanced-toolbar>button,.dn-row-action-wrap a.button,.dn-row-action-wrap button:not(.danger)):not(dialog *){
  border-color:color-mix(in srgb,var(--ref-secondary-text) 42%,var(--ref-secondary));
 }
-html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-advanced-toolbar>.dn-toolbar-fields{padding-bottom:2px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-advanced-toolbar>.dn-toolbar-fields{padding-bottom:0!important}
 html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-table-count{
  justify-self:end;align-self:end;width:max-content;max-width:100%;height:40px;padding:4px;
 }
@@ -2154,7 +2154,7 @@ html[data-portal-palette][data-theme=dark][data-personal-colors=monochrome] .app
    around the date display inside a filter. Scope the same original layout
    to all list tables, including tables nested in modal detail views. */
 html[data-portal-palette] .app-shell .workspace .r55-table-tools .dn-date-filter{
- display:grid!important;grid-template-columns:max-content minmax(0,1fr)!important;align-items:center;gap:7px!important;padding:0 10px!important;height:40px!important;min-height:40px!important;box-sizing:border-box;min-width:0;overflow:hidden;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);
+ display:grid!important;grid-template-columns:max-content minmax(0,1fr)!important;align-items:center;gap:7px!important;padding:0 10px!important;height:40px!important;min-height:40px!important;box-sizing:border-box;min-width:0;overflow:hidden;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);font-size:12px;font-weight:400;color:var(--ref-muted);
 }
 html[data-portal-palette] .app-shell .workspace .r55-table-tools .dn-date-filter>span:first-child{font-size:12px;font-weight:400;color:var(--ref-muted);}
 html[data-portal-palette] .app-shell .workspace .r55-table-tools .dn-date-filter .r52-date-control{
@@ -2175,4 +2175,15 @@ html[data-portal-palette] .app-shell .workspace .r55-table-tools .dn-date-filter
    as its mobile dialog style and the separate safety confirmation dialog. */
 html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog,.contact-editor-dialog) :is(header>a.button.cancel,.session-plan-body>.form>.actions>.button.cancel){
  color:var(--ref-primary);border-color:color-mix(in srgb,var(--ref-primary) 42%,var(--ref-surface));font-weight:600;
+}
+
+
+/* R08.74nh — original advanced list-filter row. Unlike the 40px
+   quick search, the direct search input is 42px tall. Its intrinsic height
+   aligns the other 40px fields at the bottom without synthetic padding. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-advanced-toolbar>.dn-toolbar-fields>input.table-column-value{height:42px!important;min-height:42px!important;}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-advanced-toolbar>button.table-apply{font-size:13px!important;}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-toolbar-fields :is(input[type=search],input.r52-date-display)::placeholder{color:var(--ref-muted);opacity:1;}
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-advanced-toolbar>button.table-apply{font-size:16px!important;}
 }
