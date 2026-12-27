@@ -382,6 +382,12 @@ function pixelDifference(reference,actual){
        const original=ref.locator('.dn-data-table').first();await original.waitFor();
        const read=el=>[...el.querySelectorAll('tbody tr:not([hidden])')].map(tr=>[...tr.cells].map(td=>(td.querySelector('.dn-usercell strong')?.textContent??td.innerText??td.textContent).trim().replace(/\s+/g,' ')));
        const [referenceRows,actualRows]=await Promise.all([original.evaluate(read),production.evaluate(read)]);
+       if(key==='profiles'){
+         const initials=el=>[...el.querySelectorAll('.dn-usercell')].map(cell=>({name:cell.querySelector('strong')?.textContent.trim(),initials:cell.querySelector('.dn-mini-avatar img')?null:(cell.querySelector('.dn-mini-avatar').dataset.initials??cell.querySelector('.dn-mini-avatar').textContent.trim())}));
+         const [sourceInitials,targetInitials]=await Promise.all([original.evaluate(initials),production.evaluate(initials)]);
+         for(const person of sourceInitials){const target=targetInitials.find(x=>x.name===person.name);if(person.initials!==null&&target?.initials!==null)assert.equal(target?.initials,person.initials,'original initials for '+person.name);}
+       }
+
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
        const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);

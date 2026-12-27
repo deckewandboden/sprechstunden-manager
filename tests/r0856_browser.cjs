@@ -786,7 +786,8 @@ await check('User management: own and other accounts, identity, roles, images, p
  const row=page.locator('tbody tr').filter({hasText:'browser-crud@example.invalid'});
  assert.match(await row.innerText(),/CI Benutzer geändert/);
  assert.match(await row.innerText(),/Berater/);
- assert.equal(await row.locator('.dn-mini-avatar').getAttribute('data-initials'),'CG');
+ // Immutable R08.61 initials(u) uses the first two words, not first and last.
+ assert.equal(await row.locator('.dn-mini-avatar').getAttribute('data-initials'),'CB');
  assert.equal(await row.locator('.dn-mini-avatar img').count(),0);
  assert.equal(await row.locator('.dn-usercell').innerText(),'CI Benutzer geändert');
  const other=await browser.newPage();
