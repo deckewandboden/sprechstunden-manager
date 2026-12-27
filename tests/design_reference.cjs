@@ -818,6 +818,17 @@ function reviewPublicTiles(label,reference,actual){
            structuralGeometry.cases.push({route:c.id,width:w,component:'date-trigger',source,target,issues});
            if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'date-trigger',issues});
          }
+         if(['plan-new','plan-existing'].includes(c.id)){
+           const metrics=await actual.locator('#session-plan-dialog[open]').evaluate(d=>{
+             const r=d.getBoundingClientRect();
+             return [...d.querySelectorAll('.session-plan-body,.form:has(.plan-participation),.plan-participation,.plan-participation label,.plan-group:has(.plan-participation),.plan-meeting-hint,.form:has(.plan-participation)>.actions,.form:has(.plan-participation)>.actions button.save')].map(e=>{
+               const b=e.getBoundingClientRect(),s=getComputedStyle(e);
+               return [e.className,b.left-r.left,b.top-r.top,b.width,b.height,s.margin,s.padding,e.scrollWidth>e.clientWidth+1];
+             });
+           });
+           console.log('PLAN PARTICIPATION '+JSON.stringify({route:c.id,width:w,metrics}));
+           if(metrics.filter(m=>m[0]==='plan-participation').length!==1||metrics.some(m=>m[7]))structuralGeometry.failures.push({route:c.id,width:w,metrics});
+         }
          if(['booking-new','booking-edit'].includes(c.id)){
            const inspect=(page,selector)=>page.locator('dialog[open] '+selector).evaluate(grid=>{
              const r=grid.getBoundingClientRect(),css=getComputedStyle(grid);

@@ -2331,3 +2331,31 @@ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-ti
 @media(min-width:901px){
  html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-availability{padding-bottom:2px}
 }
+
+/* Pair the two short participation controls alongside the format. */
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-participation{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;min-width:0;align-items:end;
+}
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-participation>label{
+ display:flex;flex-direction:column;gap:12px;line-height:normal;font-weight:700;min-width:0;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-participation>label :is(input[type=number],select){
+ height:40px;min-height:40px;min-width:0;width:100%;font-weight:400;
+}
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .theme-field-grid>label:has([name=open_place]){grid-column:1/-1}
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-meeting-hint{line-height:17px}
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-group:has(.plan-participation){padding-bottom:7px}
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .session-plan-body>.form:has(.plan-participation)>.actions{
+  margin:0;padding:8px 0 4px;
+ }
+}
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-participation{grid-column:1/-1}
+}
+@media(max-width:500px){
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-participation{grid-template-columns:1fr}
+}
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-participation{order:1}
+}
