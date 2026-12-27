@@ -43,10 +43,14 @@ final class AnnouncementTemplates {
     }
     public function save(int $type,string $subject,string $body,string $time):void {
         $s=$this->s;$s->requireRole('administrator');$s->type($type);
+        $data=self::validated($subject,$body,$time);
+        $s->transaction(function()use($s,$type,$data){$s->setting('announcement_type_'.$type,json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));$s->audit('announcement_template.saved','type',$type);});
+    }
+    public static function validated(string $subject,string $body,string $time):array {
         $subject=PortalStore::text($subject,200);$body=PortalStore::text($body,4000,false);
         if(preg_match('/[\x00-\x1f\x7f]/u',$subject))throw new \InvalidArgumentException('Der Betreff darf keine Zeilenumbrüche enthalten.');
         if(!preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D',$time))throw new \InvalidArgumentException('Bitte eine gültige Versandzeit (HH:MM) eingeben.');
-        $s->transaction(function()use($s,$type,$subject,$body,$time){$s->setting('announcement_type_'.$type,json_encode(['subject'=>$subject,'body'=>$body,'send_at'=>$time],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));$s->audit('announcement_template.saved','type',$type);});
+        return ['subject'=>$subject,'body'=>$body,'send_at'=>$time];
     }
     public function reset(int $type):void {
         $s=$this->s;$s->requireRole('administrator');$s->type($type);

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
-use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,QuestionWorkflow,ReminderConsent,PasswordRecovery,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config,MailTemplates,MailMessage,AnnouncementTemplates};
+use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,QuestionWorkflow,ReminderConsent,PasswordRecovery,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config,MailTemplates,MailMessage,AnnouncementTemplates,OfferDemo};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
@@ -37,6 +37,9 @@ ck(str_contains((new PortalController($s))->page('mail','',false,['announcement'
 ck($s->one('SELECT COUNT(*) n FROM message_outbox WHERE organization_id=?',[$org])['n']===$beforePreview,'simulation does not enqueue messages');
 try{$ann->save($type,'Invalid','Body','25:00');throw new RuntimeException('invalid time accepted');}catch(InvalidArgumentException){ck(true,'invalid delivery time rejected');}
 try{(new AnnouncementTemplates($public))->save($type,'Forbidden','Body','08:00');throw new RuntimeException('public modification accepted');}catch(SprechstundenManager\PortalDenied){ck(true,'public cannot modify settings');}
+$copy=OfferDemo::duplicate($s,$type,'Mail CI copy');ck($ann->get($copy)['custom']&&$ann->get($copy)['subject']===$ann->get($type)['subject'],'duplicated type retains reminder settings');
+$ann->save($copy,'Only copy','Copy text','09:00');ck($ann->get($type)['subject']==='Individueller Betreff','duplicated type edits independent');
+OfferDemo::delete($s,$copy);ck(!$s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$org,'announcement_type_'.$copy]),'deleted type removes reminder configuration');
 $ann->reset($type);ck(!$ann->get($type)['custom'],'individual reset restores legacy delivery');
 $page=$s->saveLanding($type,['title'=>'Mail CI','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true);
 $consent=new ReminderConsent($public);$token=$consent->request($type,$email,'CI recipient');

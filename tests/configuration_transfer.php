@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
-use SprechstundenManager\{PortalStore,PortalAuth,PortalDenied,PortalController,Users,ConsultationTypes,Organization,BookingPolicy,ConfigurationTransfer,CalendarRules,ReminderConsent,Security};
+use SprechstundenManager\{PortalStore,PortalAuth,PortalDenied,PortalController,Users,ConsultationTypes,Organization,BookingPolicy,ConfigurationTransfer,CalendarRules,ReminderConsent,Security,AnnouncementTemplates};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 Security::start(false);
@@ -27,6 +27,7 @@ $s->run('INSERT INTO topic_defaults(topic_id,advisor_id,reminder_minutes) VALUES
 $topic2=$s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,0)',[$s->org,'CI archived topic'])?$s->id():0;
 $type=ConsultationTypes::create($db,$s->org,'CI active type',30);
 ConsultationTypes::saveDefaults($s,$type,ConsultationTypes::validatedDefaults('Standard für KI',1,'11:00','12:00',$advisor));
+(new AnnouncementTemplates($s))->save($type,'CI portable reminder','CI portable text','08:15');
 $archived=ConsultationTypes::create($db,$s->org,'CI archived type',45);
 ConsultationTypes::setActive($db,$s->org,$archived,false);
 $s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?),(?,?)',[$type,$topic1,$type,$topic2]);
@@ -47,13 +48,15 @@ $json=$source->export();$doc=ConfigurationTransfer::decode($json);
 ck($doc['format']===ConfigurationTransfer::FORMAT,'versioned portable file');
 ck($doc['organization']['calendar_default_hours']===$standard,'portable organization hours without advisor data');
 ck($doc['organization']['calendar_policy']===['holiday'=>false,'school'=>true],'portable calendar policy');
-$previous=$doc;$previous['format']=ConfigurationTransfer::V5;foreach($previous['types'] as &$legacyType)unset($legacyType['defaults']);unset($legacyType);foreach($previous['topics'] as &$topic)unset($topic['reminder']);unset($topic);unset($previous['organization']['calendar_default_hours'],$previous['organization']['calendar_policy']);ck(!isset(ConfigurationTransfer::validate($previous)['organization']['calendar_default_hours']),'v5 import does not silently activate hours');
+$previous=$doc;$previous['format']=ConfigurationTransfer::V5;foreach($previous['types'] as &$legacyType)unset($legacyType['defaults'],$legacyType['announcement']);unset($legacyType);foreach($previous['topics'] as &$topic)unset($topic['reminder']);unset($topic);unset($previous['organization']['calendar_default_hours'],$previous['organization']['calendar_policy']);ck(!isset(ConfigurationTransfer::validate($previous)['organization']['calendar_default_hours']),'v5 import does not silently activate hours');
 ck($doc['organization']['name']==='CI Source'&&$doc['organization']['timezone']==='Europe/Berlin','organization configuration');
 ck($doc['branding']['brand_name']==='CI Source Brand'&&$doc['branding']['theme']==='dark','branding configuration');
 ck(!in_array('integrations',$doc['modules'],true)&&in_array('appointments',$doc['modules'],true),'external integrations excluded');
 ck(count($doc['topics'])===2&&count($doc['types'])===2,'types and topics exported');
 $active=array_values(array_filter($doc['types'],fn($x)=>$x['active']))[0];
 ck($active['policy']===$policy,'booking rules portable');
+ck($active['announcement']===['subject'=>'CI portable reminder','body'=>'CI portable text','send_at'=>'08:15'],'individual announcement setting exported without IDs');
+$v8=$doc;$v8['format']=ConfigurationTransfer::V8;foreach($v8['types'] as &$legacyType)unset($legacyType['announcement']);unset($legacyType);ck(ConfigurationTransfer::validate($v8)['types'][0]['announcement']===null,'v8 preserves rolling default');
 ck($active['defaults']===['description'=>'Standard für KI','weekday'=>1,'start_time'=>'11:00','end_time'=>'12:00'],'portable type defaults without advisor ID');
 ck($active['landings'][0]['title']==='Latest editable draft','current draft selected rather than public history');
 ck($active['landings'][0]['sections']===$draft['sections'],'ordered landing sections preserved');
@@ -86,6 +89,8 @@ $bad=$doc;$bad['types'][$activeIndex]['topic_refs'][]=$bad['types'][$activeIndex
 $bad=$doc;$bad['types'][$activeIndex]['landings'][0]['privacy']='javascript:alert(1)';denied(fn()=>ConfigurationTransfer::validate($bad),'unsafe link rejected');
 $bad=$doc;$bad['types'][$activeIndex]['landings'][0]['sections']=['questions','questions'];denied(fn()=>ConfigurationTransfer::validate($bad),'duplicate sections rejected');
 $bad=$doc;$bad['types'][$activeIndex]['landings'][0]['published']=true;denied(fn()=>ConfigurationTransfer::validate($bad),'forged publication rejected');
+$bad=$doc;$bad['types'][$activeIndex]['announcement']['send_at']='25:00';denied(fn()=>ConfigurationTransfer::validate($bad),'invalid reminder time rejected');
+$bad=$doc;$bad['types'][$activeIndex]['announcement']['recipient']='secret@example.invalid';denied(fn()=>ConfigurationTransfer::validate($bad),'nonportable recipient rejected');
 $bad=$doc;$bad['types'][$activeIndex]['duration']=0;denied(fn()=>ConfigurationTransfer::validate($bad),'invalid duration rejected');
 $bad=$doc;$bad['types'][$activeIndex]['policy']['horizon_days']=0;denied(fn()=>ConfigurationTransfer::validate($bad),'invalid policy rejected');
 $bad=$doc;$bad['types'][$activeIndex]['active']='true';denied(fn()=>ConfigurationTransfer::validate($bad),'ambiguous boolean rejected');
@@ -104,6 +109,7 @@ ck(Organization::settings($db,$t->org)['primary_color']==='#123456','branding tr
 ck(!$t->enabled('integrations')&&$t->enabled('appointments'),'modules applied without integrations');
 $targetType=(int)$t->one('SELECT id FROM consultation_types WHERE organization_id=? AND name=?',[$t->org,'CI active type'])['id'];
 ck($targetType!==$type,'new target database identifiers');
+$imported=(new AnnouncementTemplates($t))->get($targetType);ck($imported['custom']&&$imported['send_at']==='08:15'&&$imported['subject']==='CI portable reminder','individual reminder restored on remapped target type');ck((new AnnouncementTemplates($s))->get($type)['custom'],'source setting unchanged');
 ck((new BookingPolicy($t))->get($targetType)===$policy,'target booking rules restored');
 ck($t->organizationHours()===$standard,'target default hours restored');
 $targetLanding=$t->one('SELECT draft_json,published_json FROM landing_page_records WHERE type_id=?',[$targetType]);
@@ -118,12 +124,12 @@ $importedTopic=(int)$t->one('SELECT id FROM consultation_topics WHERE organizati
 $importedDefaults=$t->topicDefaults($importedTopic);
 ck(ConsultationTypes::defaults($t,$targetType)===['description'=>'Standard für KI','weekday'=>1,'start_time'=>'11:00','end_time'=>'12:00','advisor_id'=>null],'type defaults transferred without nonportable advisor assignment');
 ck($importedDefaults['advisor_id']===null&&(int)$importedDefaults['reminder_minutes']===30,'topic reminder transferred without nonportable advisor assignment');
-$prior=$doc;$prior['format']=ConfigurationTransfer::V6;foreach($prior['types'] as &$legacyType)unset($legacyType['defaults']);unset($legacyType);foreach($prior['topics'] as &$topic)unset($topic['reminder']);unset($topic);
+$prior=$doc;$prior['format']=ConfigurationTransfer::V6;foreach($prior['types'] as &$legacyType)unset($legacyType['defaults'],$legacyType['announcement']);unset($legacyType);foreach($prior['topics'] as &$topic)unset($topic['reminder']);unset($topic);
 ck(ConfigurationTransfer::validate($prior)['topics'][0]['reminder']===null,'v6 import preserves legacy reminder behavior');
 $invalid=$doc;$invalid['topics'][0]['reminder']=123;denied(fn()=>ConfigurationTransfer::validate($invalid),'unsupported topic reminder rejected');
 $invalid=$doc;$invalid['topics'][0]['advisor_id']=$advisor;denied(fn()=>ConfigurationTransfer::validate($invalid),'nonportable advisor ID rejected');
 
-$old=$doc;$old['format']=ConfigurationTransfer::V4;foreach($old['types'] as &$legacyType)unset($legacyType['defaults']);unset($legacyType);unset($old['organization']['calendar_default_hours'],$old['organization']['calendar_policy']);foreach($old['topics'] as &$topic)unset($topic['duration'],$topic['reminder']);unset($topic);ck(ConfigurationTransfer::validate($old)['topics'][0]['duration']===null,'v4 topic without duration remains compatible');
+$old=$doc;$old['format']=ConfigurationTransfer::V4;foreach($old['types'] as &$legacyType)unset($legacyType['defaults'],$legacyType['announcement']);unset($legacyType);unset($old['organization']['calendar_default_hours'],$old['organization']['calendar_policy']);foreach($old['topics'] as &$topic)unset($topic['duration'],$topic['reminder']);unset($topic);ck(ConfigurationTransfer::validate($old)['topics'][0]['duration']===null,'v4 topic without duration remains compatible');
 ck(count($t->rows('SELECT id FROM users WHERE organization_id=?',[$t->org]))===1&&$t->actor()===$targetAdmin,'target administrator retained');
 ck(!$t->one('SELECT id FROM contacts WHERE organization_id=?',[$t->org])&&!$t->one('SELECT id FROM consultation_slots WHERE organization_id=?',[$t->org])&&!$t->one('SELECT id FROM delivery_jobs WHERE organization_id=?',[$t->org]),'no imported operational data');
 ck($target->preview()===null,'preview single use after commit');

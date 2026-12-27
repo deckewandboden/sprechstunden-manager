@@ -75,6 +75,8 @@ final class OfferDemo {
             $s->run('INSERT INTO consultation_type_defaults(type_id,description,weekday,start_time,end_time,advisor_id) SELECT ?,description,weekday,start_time,end_time,advisor_id FROM consultation_type_defaults WHERE type_id=?',[$new,$id]);
             $s->run('INSERT INTO type_topics(type_id,topic_id) SELECT ?,topic_id FROM type_topics WHERE type_id=?',[$new,$id]);
             $s->run('INSERT INTO type_booking_policies(type_id,lead_hours,horizon_days,buffer_minutes,reminder_hours) SELECT ?,lead_hours,horizon_days,buffer_minutes,reminder_hours FROM type_booking_policies WHERE type_id=?',[$new,$id]);
+            $announcement=$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'announcement_type_'.$id]);
+            if($announcement)$s->setting('announcement_type_'.$new,$announcement['setting_value']);
             $s->audit('offer.duplicated','type',$new);return $new;
         });
     }
@@ -87,6 +89,7 @@ final class OfferDemo {
             foreach(['landing_versions','landing_pages','type_topics','type_booking_policies'] as $table)$s->run('DELETE FROM '.$table.' WHERE type_id=?',[$id]);
             // Per-page overrides belong to independent page IDs, not type IDs.
             // Landing deletion removes them; deleting a type must not touch those keys.
+            $s->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'announcement_type_'.$id]);
             $s->run('DELETE FROM consultation_types WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('offer.deleted','type',$id);
         });
     }
