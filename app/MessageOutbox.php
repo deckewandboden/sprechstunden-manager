@@ -53,20 +53,23 @@ final class MessageOutbox {
     public function scheduleAnnouncements():void {
         $s=$this->s;$base=self::base($s->privateConfig());if(!$base||!$s->enabled('reminders')||!$s->enabled('consultations'))return;
         $s->transaction(function()use($s,$base){
-            $zone=new \DateTimeZone($s->organization()['timezone']);$after=['1970-01-01 00:00:00',0,0];$queued=0;$eligible=[];
+            $zone=new \DateTimeZone($s->organization()['timezone']);$after=['1970-01-01 00:00:00',0,0];$queued=0;$eligible=[];$typeTemplates=[];$templates=new AnnouncementTemplates($s);
             // Scan ordered candidates in bounded batches. Conflicting rows in
             // the first batch must not starve valid later events/subscribers.
             do{
-            $rows=$s->rows("SELECT r.id,r.token_hash,c.email,m.sealed_token,o.id occurrence_id,o.starts_at,o.ends_at,o.cancelled,p.page_id,p.advisor_id,p.status,p.legacy_kind,t.name FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id JOIN subscription_mail_tokens m ON m.subscription_id=r.id JOIN subscription_tokens k ON k.subscription_id=r.id AND k.purpose='revoke' AND k.expires_at>UTC_TIMESTAMP() JOIN consultation_types t ON t.id=r.type_id AND t.active=1 JOIN open_session_plans p ON p.type_id=r.type_id AND p.status='planned' AND p.organization_id=c.organization_id JOIN open_session_occurrences o ON o.plan_id=p.id AND o.cancelled=0 JOIN landing_page_records l ON l.id=p.page_id AND l.published_json IS NOT NULL JOIN users u ON u.id=p.advisor_id AND u.active=1 LEFT JOIN message_outbox n ON n.organization_id=c.organization_id AND n.kind='announcement' AND n.entity_id=r.id AND n.occurrence_id=o.id AND n.guard_hash=r.token_hash AND n.occurrence_start=o.starts_at WHERE c.organization_id=? AND r.status='active' AND o.starts_at>UTC_TIMESTAMP() AND o.starts_at<=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR) AND n.id IS NULL AND (o.starts_at>? OR (o.starts_at=? AND (r.id>? OR (r.id=? AND o.id>?)))) ORDER BY o.starts_at,r.id,o.id LIMIT 200",[$s->org,$after[0],$after[0],$after[1],$after[1],$after[2]]);
+            $rows=$s->rows("SELECT r.id,r.token_hash,c.email,m.sealed_token,o.id occurrence_id,o.starts_at,o.ends_at,o.cancelled,p.page_id,p.advisor_id,p.status,p.legacy_kind,t.id type_id,t.name FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id JOIN subscription_mail_tokens m ON m.subscription_id=r.id JOIN subscription_tokens k ON k.subscription_id=r.id AND k.purpose='revoke' AND k.expires_at>UTC_TIMESTAMP() JOIN consultation_types t ON t.id=r.type_id AND t.active=1 JOIN open_session_plans p ON p.type_id=r.type_id AND p.status='planned' AND p.organization_id=c.organization_id JOIN open_session_occurrences o ON o.plan_id=p.id AND o.cancelled=0 JOIN landing_page_records l ON l.id=p.page_id AND l.published_json IS NOT NULL JOIN users u ON u.id=p.advisor_id AND u.active=1 LEFT JOIN message_outbox n ON n.organization_id=c.organization_id AND n.kind='announcement' AND n.entity_id=r.id AND n.occurrence_id=o.id AND n.guard_hash=r.token_hash AND n.occurrence_start=o.starts_at WHERE c.organization_id=? AND r.status='active' AND o.starts_at>UTC_TIMESTAMP() AND o.starts_at<=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR) AND n.id IS NULL AND (o.starts_at>? OR (o.starts_at=? AND (r.id>? OR (r.id=? AND o.id>?)))) ORDER BY o.starts_at,r.id,o.id LIMIT 200",[$s->org,$after[0],$after[0],$after[1],$after[1],$after[2]]);
             foreach($rows as $r){
                 $after=[$r['starts_at'],(int)$r['id'],(int)$r['occurrence_id']];
+                $type=(int)$r['type_id'];$template=$typeTemplates[$type]??= $templates->get($type);
+                $start=PortalStore::fromUtc($r['starts_at']);
+                if(!AnnouncementTemplates::due($template,$start,new \DateTimeImmutable('now',new \DateTimeZone('UTC')),$zone))continue;
                 $oid=(int)$r['occurrence_id'];
                 if(!array_key_exists($oid,$eligible))$eligible[$oid]=(bool)OpenConsultation::host($s,(int)$r['advisor_id'])&&OpenConsultation::occurrenceConflict($s,$r)===null;
                 if(!$eligible[$oid])continue;
                 $token=$this->open($r['sealed_token'],$this->context('subscription:'.$r['id']));
                 if(!hash_equals($r['token_hash'],hash('sha256',$token)))continue;
-                $date=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone)->format('d.m.Y H:i');
-                if($this->queue('announcement',(int)$r['id'],$r['email'],'Nächste Sprechstunde: '.mb_substr($r['name'],0,180),$r['name']."\n".$date." Uhr (".$zone->getName().")\n".$base.'?public='.$r['page_id']."\n\nEinwilligung widerrufen: ".$base.'?consent=revoke#'.$token,$r['token_hash'],(int)$r['occurrence_id'],$r['starts_at'])&&++$queued>=200)break 2;
+                $mail=AnnouncementTemplates::message($template,$r['email'],$start,$zone,$base.'?public='.$r['page_id'],$base.'?consent=revoke#'.$token);
+                if($this->queue('announcement',(int)$r['id'],$r['email'],$mail->subject,$mail->text,$r['token_hash'],(int)$r['occurrence_id'],$r['starts_at'])&&++$queued>=200)break 2;
             }
             }while(count($rows)===200);
         });

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
-use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,QuestionWorkflow,ReminderConsent,PasswordRecovery,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config,MailTemplates,MailMessage};
+use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,QuestionWorkflow,ReminderConsent,PasswordRecovery,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config,MailTemplates,MailMessage,AnnouncementTemplates};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
@@ -20,6 +20,24 @@ try{
 $s=new PortalStore($db,$org,$user,null,$path);$public=new PortalStore($db,$org,null,null,$path);$out=new MessageOutbox($public);
 $s->setModules(PortalStore::MODULES);
 $type=ConsultationTypes::create($db,$org,'Mail CI',30);
+$ann=new AnnouncementTemplates($s);
+ck(!$ann->get($type)['custom'],'existing type retains legacy window');
+$secondType=ConsultationTypes::create($db,$org,'Mail CI second',30);
+(new PortalController($s))->act('mail_announcement_save',['type'=>(string)$type,'subject'=>'Individueller Betreff','body'=>'Individueller Text','send_at'=>'08:00']);
+ck($ann->get($type)['custom']&&$ann->get($type)['send_at']==='08:00'&&!$ann->get($secondType)['custom'],'per-type independent settings persisted');
+$zone=new DateTimeZone('Europe/Berlin');$event=new DateTimeImmutable('2030-07-08 11:00',$zone);
+ck(!AnnouncementTemplates::due($ann->get($type),$event,new DateTimeImmutable('2030-07-08 07:59',$zone),$zone),'no early dispatch');
+ck(AnnouncementTemplates::due($ann->get($type),$event,new DateTimeImmutable('2030-07-08 08:00',$zone),$zone),'due at configured local time');
+ck(!AnnouncementTemplates::due($ann->get($type),$event,$event,$zone),'no dispatch at or after start');
+ck(!AnnouncementTemplates::due($ann->get($type),new DateTimeImmutable('2030-07-08 07:00',$zone),new DateTimeImmutable('2030-07-08 06:00',$zone),$zone),'no premature fallback when start precedes send time');
+ck(AnnouncementTemplates::due($ann->get($secondType),$event,new DateTimeImmutable('2030-07-07 12:00',$zone),$zone),'unchanged rolling 24-hour default');
+$preview=$ann->preview($type);ck($preview->subject==='Individueller Betreff'&&str_contains($preview->text,'Individueller Text')&&str_contains($preview->text,'Einwilligung widerrufen:')&&str_contains($preview->text,'https://example.invalid/sprechstunde/'),'preview preserves mandatory date and links');
+$beforePreview=$s->one('SELECT COUNT(*) n FROM message_outbox WHERE organization_id=?',[$org])['n'];
+ck(str_contains((new PortalController($s))->page('mail','',false,['announcement'=>(string)$type,'mail_preview_mode'=>'test']),'MIME-Aufbereitung erfolgreich'),'simulation generates actual MIME without SMTP');
+ck($s->one('SELECT COUNT(*) n FROM message_outbox WHERE organization_id=?',[$org])['n']===$beforePreview,'simulation does not enqueue messages');
+try{$ann->save($type,'Invalid','Body','25:00');throw new RuntimeException('invalid time accepted');}catch(InvalidArgumentException){ck(true,'invalid delivery time rejected');}
+try{(new AnnouncementTemplates($public))->save($type,'Forbidden','Body','08:00');throw new RuntimeException('public modification accepted');}catch(SprechstundenManager\PortalDenied){ck(true,'public cannot modify settings');}
+$ann->reset($type);ck(!$ann->get($type)['custom'],'individual reset restores legacy delivery');
 $page=$s->saveLanding($type,['title'=>'Mail CI','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true);
 $consent=new ReminderConsent($public);$token=$consent->request($type,$email,'CI recipient');
 $r=$s->one("SELECT * FROM message_outbox WHERE organization_id=? AND kind='consent_confirm'",[$org]);
@@ -41,12 +59,21 @@ $importConflict=function()use($s,$org,$admin,$oid){$s->run("INSERT INTO calendar
 $block=$importConflict();
 ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'consent acknowledgement remains valid while occurrence conflicts');
 ck(!$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND kind='announcement'",[$org]),'conflicting session never creates new announcement');
-$s->run('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?',[$block,$org]);$out->scheduleAnnouncements();
+$s->run('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?',[$block,$org]);
+// Test custom delivery through the real scheduling/dispatch flow. If the
+// fixture crosses midnight the event is not due yet by definition.
+$sameDay=$start->format('Y-m-d')===(new DateTimeImmutable('now',$zone))->format('Y-m-d');
+$ann->save($type,'CI individuelle Erinnerung','CI Typtext','00:00');$out->scheduleAnnouncements();
+if(!$sameDay){ck(!$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND kind='announcement'",[$org]),'tomorrow reminder is not queued today');$ann->reset($type);$out->scheduleAnnouncements();}
+else{ck(($s->one("SELECT subject FROM message_outbox WHERE organization_id=? AND kind='announcement'",[$org])['subject']??'')==='CI individuelle Erinnerung','scheduled message uses type-specific subject');}
+
 $block=$importConflict();
 ck($out->dispatch($cfg,fn()=>throw new RuntimeException('conflicting announcement sent'))===0,'existing announcement held without SMTP');
 ck((bool)$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND kind='announcement' AND state='queued' AND error_code='schedule_conflict' AND sealed_body IS NOT NULL",[$org]),'deferred announcement retains encrypted payload');
 $s->run('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?',[$block,$org]);
-ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'resolved conflict sends original queued announcement');
+$annChannel=new NotificationChannel($reply);ck($out->dispatch($cfg,fn()=>$annChannel)===1,'resolved conflict sends original queued announcement');
+if($sameDay){$mime=implode('', $annChannel->writes);ck(str_contains($mime,substr(base64_encode("CI Typtext\n\n"),0,12)),'custom greeting reaches SMTP MIME');}
+$ann->reset($type);
 ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'announcement deduplicated');
 $consent->revoke($revoke);
 $templates=new MailTemplates($s);$templates->save('question_reply','CI {{betreff}}',"Hallo,\n{{inhalt}}\nCI Organisation");

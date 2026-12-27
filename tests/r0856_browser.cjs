@@ -845,6 +845,35 @@ await check('Personal settings reference layout and persisted choices, separate 
  await page.locator('input[name=mode][value=light]').check();await page.locator('input[name=colors][value=organization]').check();await page.locator('input[name=density][value=comfortable]').check();await page.locator('input[name=motion]').uncheck();await page.locator('.personal-save button').click();
  await page.goto(base+'?page=account&section=profile');assert(await page.locator('input[name=old]').isVisible());assert.equal(await page.locator('.personal-settings-form').count(),0);
 });
+await check('Sprechstundentyp reminder templates: edit, persistence, preview, simulation and safe reset',async()=>{
+ await page.goto(base+'?page=mail&announcement='+f.type);
+ const form=page.locator('form:has(input[name=action][value=mail_announcement_save])');
+ await form.locator('input[name=subject]').fill('CI individuelle Erinnerung');
+ await form.locator('input[name=send_at]').fill('08:15');
+ await form.locator('textarea[name=body]').fill('CI Typtext');
+ await form.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.waitForURL(/page=mail$/);
+ const row=page.locator('tbody tr').filter({hasText:'CI individuelle Erinnerung'});
+ assert(await row.isVisible());
+ assert(await row.getByText('08:15 Uhr am Termintag').isVisible());
+ await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ assert.equal(await form.locator('input[name=send_at]').inputValue(),'08:15');
+ await form.getByRole('link',{name:'HTML-Vorschau',exact:true}).click();
+ assert(await page.getByText('CI individuelle Erinnerung',{exact:true}).isVisible());
+ assert(await page.getByText(/Einwilligung widerrufen:/).isVisible());
+ await page.getByRole('link',{name:'Zurück zur Vorlage',exact:true}).click();
+ await form.getByRole('link',{name:'Testversand simulieren',exact:true}).click();
+ assert(await page.getByText(/MIME-Aufbereitung erfolgreich/).isVisible());
+ await page.goto(base+'?page=mail');
+ await row.getByRole('button',{name:'Löschen',exact:true}).click();
+ await page.locator('dialog[open]').getByRole('button',{name:'Abbrechen',exact:true}).click();
+ assert(await row.isVisible());
+ await row.getByRole('button',{name:'Löschen',exact:true}).click();
+ const d=page.locator('dialog[open]');await d.locator('footer button.danger').click();
+ await page.waitForURL(/page=mail$/);
+ await row.waitFor({state:'detached'});
+ await page.goto(base+'?page=reminders');assert(await page.getByText('Sprechstunden · Terminerinnerung',{exact:true}).isVisible());
+});
 await check('Mail templates and contact history: edit, save, reset, modal, return',async()=>{
  await page.goto(base+'?page=mail&edit=confirmation');
  const form=page.locator('form:has(input[name=action][value=mail_template_save])');

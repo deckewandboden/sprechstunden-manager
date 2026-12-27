@@ -30,3 +30,44 @@ final class MailTemplates {
         return new MailMessage($message->to,str_replace('{{betreff}}',$message->subject,$t['subject']),str_replace('{{inhalt}}',$message->text,$t['body']),$message->calendar);
     }
 }
+
+/** Individual Sprechstundentyp reminder settings. Existing types without a
+ * setting deliberately keep the original rolling 24-hour delivery window. */
+final class AnnouncementTemplates {
+    public function __construct(private PortalStore $s){}
+    public function get(int $type):array {
+        $s=$this->s;$t=$s->type($type);
+        $r=$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'announcement_type_'.$type]);
+        $defaults=['subject'=>'Nächste Sprechstunde: '.mb_substr($t['name'],0,180),'body'=>'','send_at'=>'08:00','custom'=>false,'name'=>$t['name']];
+        return $r?array_replace($defaults,json_decode($r['setting_value'],true,16,JSON_THROW_ON_ERROR),['custom'=>true,'name'=>$t['name']]):$defaults;
+    }
+    public function save(int $type,string $subject,string $body,string $time):void {
+        $s=$this->s;$s->requireRole('administrator');$s->type($type);
+        $subject=PortalStore::text($subject,200);$body=PortalStore::text($body,4000,false);
+        if(preg_match('/[\x00-\x1f\x7f]/u',$subject))throw new \InvalidArgumentException('Der Betreff darf keine Zeilenumbrüche enthalten.');
+        if(!preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D',$time))throw new \InvalidArgumentException('Bitte eine gültige Versandzeit (HH:MM) eingeben.');
+        $s->transaction(function()use($s,$type,$subject,$body,$time){$s->setting('announcement_type_'.$type,json_encode(['subject'=>$subject,'body'=>$body,'send_at'=>$time],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));$s->audit('announcement_template.saved','type',$type);});
+    }
+    public function reset(int $type):void {
+        $s=$this->s;$s->requireRole('administrator');$s->type($type);
+        $s->transaction(function()use($s,$type){$s->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'announcement_type_'.$type]);$s->audit('announcement_template.reset','type',$type);});
+    }
+    public static function due(array $t,\DateTimeImmutable $start,\DateTimeImmutable $now,\DateTimeZone $zone):bool {
+        if($start<=$now||$start->getTimestamp()-$now->getTimestamp()>86400)return false;
+        if(!$t['custom'])return true;
+        [$hour,$minute]=array_map('intval',explode(':',$t['send_at']));
+        $send=$start->setTimezone($zone)->setTime($hour,$minute);
+        return $send<$start&&$now>=$send;
+    }
+    /** The editable greeting is additive. Date, link and withdrawal information
+     * are always appended by the service; administrators cannot remove them. */
+    public static function message(array $t,string $recipient,\DateTimeImmutable $start,\DateTimeZone $zone,string $url,string $withdraw):MailMessage {
+        $date=$start->setTimezone($zone)->format('d.m.Y H:i');
+        $body=($t['body']!==''?$t['body']."\n\n":'').$t['name']."\n".$date." Uhr (".$zone->getName().")\n".$url."\n\nEinwilligung widerrufen: ".$withdraw;
+        return new MailMessage($recipient,$t['subject'],$body);
+    }
+    public function preview(int $type):MailMessage {
+        $t=$this->get($type);$zone=new \DateTimeZone($this->s->organization()['timezone']);
+        return (new MailTemplates($this->s))->apply('announcement',self::message($t,'vorschau@example.invalid',new \DateTimeImmutable('2030-01-07 11:00',$zone),$zone,'https://example.invalid/sprechstunde/','https://example.invalid/widerruf/'));
+    }
+}
