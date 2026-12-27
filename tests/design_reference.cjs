@@ -539,7 +539,7 @@ function visualReview(label,reference,actual){
    for(const [key,route] of Object.entries({'session-types':'types',topics:'topics',landingpages:'landing',profiles:'profiles',modules:'modules',
      dashboard:'dashboard',sessions:'sessions',bookings:'bookings',questions:'questions',contacts:'contacts',reminders:'reminders',users:'users',
      activities:'audit',integrations:'integrations',hours:'hours',absences:'absences','my-hours':'my_hours','my-absences':'my_absences',
-     'organization-calendar':'organization_calendar&year=2027','reports/sessions':'reports&year=all&report_tab=sessions','reports/participants':'reports&year=all&report_tab=participants','theme-designer':'theme'})){
+     'organization-calendar':'organization_calendar&year=2027','reports/sessions':'reports&year=all&report_tab=sessions','reports/participants':'reports&year=all&report_tab=participants','theme-designer':'theme',branding:'portal_design'})){
      const name='live-data-table-'+w+'-'+key.replaceAll('/','-');
      try{
        await actual.goto(base+'?page='+route);await ref.goto('file://'+file+'#'+key);await ref.reload();
@@ -548,7 +548,7 @@ function visualReview(label,reference,actual){
          const read=e=>(e.innerText??e.textContent).trim().replace(/\s+/g,' ');
          const headers=[...root.querySelectorAll('thead th')].map(th=>{let copy=th.cloneNode(true);copy.querySelectorAll('[aria-hidden=true]').forEach(n=>n.remove());return read(copy).replace(/\s*[↕↑↓]$/,'');});
          const rows=[...root.querySelectorAll('tbody tr:not([hidden]):not([data-empty])')].map(tr=>[...tr.cells].map(td=>{
-           const controls=td.matches('.action-cell,.dn-action-col')?[...td.querySelectorAll('a.button,button')].filter(x=>x.getClientRects().length).map(b=>({label:read(b),danger:b.matches('.danger,.dn-danger'),primary:b.matches('.save,.primary-button'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'})):[];
+           const controls=td.matches('.action-cell,.dn-action-col')?[...td.querySelectorAll('a.button,button')].filter(x=>x.getClientRects().length).map(b=>({label:read(b),danger:b.matches('.danger,.dn-danger'),primary:b.matches('.save,.primary-button'),toggle:/_(?:toggle|active)$/.test(b.closest('form')?.querySelector('input[name=action]')?.value??''),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'})):[];
            const badge=td.querySelector('.status-badge,.pill,.badge');
            const person=td.querySelector('.dn-usercell'),name=person?.querySelector('strong')?.textContent?.trim(),img=person?.querySelector('img');
            let photo=null;
@@ -559,7 +559,7 @@ function visualReview(label,reference,actual){
        });
        assert.ok(data.headers.length,'real production table, populated or empty');
        await ref.evaluate(({data,name,key})=>{
-         readRoute();pages[selectedPage]=()=>{const body=panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,'delete-fixture',index):button(a.label,'fixture',index,a.primary,a.disabled))):cell.person?r52UserCell(cell.person):cell.badge===cell.text?badge(cell.text,cell.text==='Entwurf'||cell.text==='Änderungen offen'?'offen':cell.text==='Veröffentlicht'||cell.text==='Zugeordnet'?'abgeschlossen':cell.text==='Nicht zugeordnet'?'archiviert':undefined):e(cell.text))),{id:name}));return head('Komponentenvergleich','')+(key==='dashboard'?'<div class="dashboard-main"><div class="dn-stack">'+body+'</div><div class="dashboard-side dn-stack"></div></div>':body);};render();
+         readRoute();pages[selectedPage]=()=>{const body=panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,a.toggle?'toggle-fixture':'delete-fixture',index):button(a.label,a.toggle?'toggle-fixture':'fixture',index,a.primary,a.disabled))):cell.person?r52UserCell(cell.person):cell.badge===cell.text?badge(cell.text,cell.text==='Entwurf'||cell.text==='Änderungen offen'?'offen':cell.text==='Veröffentlicht'||cell.text==='Zugeordnet'?'abgeschlossen':cell.text==='Nicht zugeordnet'?'archiviert':undefined):e(cell.text))),{id:name}));return head('Komponentenvergleich','')+(key==='dashboard'?'<div class="dashboard-main"><div class="dn-stack">'+body+'</div><div class="dashboard-side dn-stack"></div></div>':body);};render();
          document.querySelectorAll('.dn-demo').forEach(n=>n.style.display='none');
        },{data,name,key});
        const original=ref.locator('.dn-data-table').first();await original.waitFor();
@@ -600,7 +600,7 @@ function visualReview(label,reference,actual){
        // content and action labels. Render the original helpers together,
        // not a CSS clone. Keep all actual controls and visible content in
        // the screenshot, including additional production-only controls.
-       if(['session-types','topics','landingpages','profiles','modules','users'].includes(key)){
+       if(['session-types','topics','landingpages','profiles','modules','users','branding','theme-designer'].includes(key)){
          const composition='same-data-list-'+w+'-'+key;
          try{
            const liveMain=actual.locator('main#main'),refMain=ref.locator('main.content');
