@@ -786,3 +786,9 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74nt – Farbmessung nach echter CSS-Transition
 
 - Firefox-Lauf 161115287494 bestätigt den gelben Checkbox-Akzent 255/212/0 in allen vier expliziten/systemgesteuerten dunklen Hochkontrastzuständen und die exakte äußere Arbeitszeitenkontur 52/73/98 auf Desktop und Mobil. Der neue Eingaberahmen-Test lief während der 150-ms-Transition aus dem vorherigen Darstellungszustand: Desktop 77/88/103 und Mobil 94/105/121 statt 104/119/139, also gerade unterschiedlich weit auf dem Weg zum neuen RGB-Wert. Der Test wartet jetzt über die echte Web-Animations-API auf die natürlichen Transitionen der beiden Dokumente (maximal 2 Sekunden, danach Fehler), bevor er unverändert exakt die gerenderte Farbe vergleicht. Keine Änderung der Farbtoleranz, keine künstliche Deaktivierung von Transitionen, keine Änderung der Masterdatei.
+
+
+### R08.74nu – Herkunftssicherung der Freigabenachweise
+
+- Graph-Dev-Proxy-Lauf 161118355863 bestätigt **41/41 native TLS-/HTTP-Tests**, einschließlich echter Adaptermethoden POST/PATCH/DELETE gegen abgeschottete Fixtures, korrekter Transaktions-ID trotz abweichendem Payload, Eigentum, GET, Mandantentrennung und nur zugelassener Testeinladung. Alle sechs technischen CI-Jobs dieses Builds sind grün; die visuelle Abnahme läuft.
+- Audit der Freigabeschranke: Bislang konnte dieselbe Browserdatei zweimal oder ein Bericht eines älteren Commits eingereicht werden, obwohl die Anzahl zwei betrug. Die unveränderte strenge Pixel-/Abdeckungsprüfung wird deshalb zusätzlich an den exakten SHA-256-Master, zwei tatsächlich verschiedene Browser und denselben aktuellen Git-Commit gebunden. Ein separater Logiktest prüft doppelte/falsche/veraltete Referenzen, fehlende Zustände und Pixelabweichungen. Synthetische Unit-Testdaten sind keine Freigabenachweise; die Live-Gates bleiben unverändert gesperrt.
