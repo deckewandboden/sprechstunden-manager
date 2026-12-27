@@ -1725,6 +1725,14 @@ html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-l
  flex:1 1 260px;min-width:0;
 }
 
+/* The final R08.61 rule centers desktop panel headings on their action
+   rail. The earlier flex-start declaration is superseded in the master.
+   Apply the final rule only where the header is a horizontal rail; the
+   narrow stacked header retains its own measured top inset. */
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-list-heading-actions){align-items:center}
+}
+
 /* R08.74kf: the original page heading has native container line metrics
    and a 4px title margin. Keep the separate no-description/back-link
    spacing rules; use the original title/description margins together. */

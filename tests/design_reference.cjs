@@ -856,14 +856,15 @@ function visualReview(label,reference,actual){
            // Preserve exact cell metrics for empty-state comparison, including
            // line-height and box sizing; the original row itself is unmodified.
            if(content.visiblePanels&&['absences','my-absences'].includes(key)){
-             const empty=main=>{const e=main.querySelector('.dn-data-table tbody tr>td[colspan]');if(!e)return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {height:r.height,padding:s.padding,font:s.fontSize,lineHeight:s.lineHeight,minHeight:s.minHeight,display:s.display,boxSizing:s.boxSizing,color:s.color,border:s.border};};
+             const empty=main=>[...main.querySelectorAll('.dn-data-table tbody tr:first-child>td')].map(e=>{const metrics=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,text:n.textContent.trim().slice(0,80),height:r.height,width:r.width,padding:s.padding,font:s.fontSize,lineHeight:s.lineHeight,minHeight:s.minHeight,display:s.display,boxSizing:s.boxSizing,color:s.color,border:s.border};};return {...metrics(e),children:[...e.querySelectorAll('a,button,.badge,.status-badge')].map(metrics)};});
              const [sourceCell,targetCell]=await Promise.all([refMain.evaluate(empty),liveMain.evaluate(empty)]);
-             console.log('EMPTY TABLE CELL '+JSON.stringify({route:composition,sourceCell,targetCell}));
+             console.log('ABSENCE ROW CELLS '+JSON.stringify({route:composition,sourceCell,targetCell}));
            }
            const a=refRegions.panelTitle,b=liveRegions.panelTitle,ah=refRegions.panelHeader,bh=liveRegions.panelHeader;
            if(!a||!b||!ah||!bh)issues.push({reason:'Shared list panel header missing',a,b,ah,bh});
            else{
              for(const property of ['fontSize','fontWeight','lineHeight'])if(a[property]!==b[property])issues.push({reason:'Original list panel title typography',property,reference:a[property],actual:b[property]});
+             if(w===1920&&Math.abs((a.y-ah.y)-(b.y-bh.y))>1.5)issues.push({reason:'Original desktop panel title vertical alignment',reference:a.y-ah.y,actual:b.y-bh.y});
              if(Math.abs((a.x-ah.x)-(b.x-bh.x))>1)issues.push({reason:'Original list panel title inset',reference:a.x-ah.x,actual:b.x-bh.x});
              // The source helper has a flexible 260px title rail. For
              // headers with no actions, both complete rail widths must
