@@ -120,12 +120,12 @@ final class GroupRegistration {
             if($r['manage_hash'])$this->enqueue($r,$e,'group_event_cancelled','Sprechstunde abgesagt',$this->date($e)."\nDie Veranstaltung wurde abgesagt.",$r['manage_hash']);
         }
     }
-    public function guardMail(array $mail):bool {
+    public function guardMail(array $mail,bool $checkConflict=true):bool {
         $s=$this->s;$r=$s->one('SELECT g.* FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.id=?',[$s->org,$mail['entity_id']]);
         if(!$r||$r['email']!==$mail['recipient'])return false;$e=$this->event((int)$r['occurrence_id']);
-        if($mail['kind']==='group_verify')return $this->available($e)&&$r['status']==='pending'&&$r['verify_until']>gmdate('Y-m-d H:i:s')&&hash_equals((string)$r['verify_hash'],$mail['guard_hash'])&&$e['starts_at']===$mail['occurrence_start'];
+        if($mail['kind']==='group_verify')return $this->available($e,$checkConflict)&&$r['status']==='pending'&&$r['verify_until']>gmdate('Y-m-d H:i:s')&&hash_equals((string)$r['verify_hash'],$mail['guard_hash'])&&$e['starts_at']===$mail['occurrence_start'];
         if(!$r['manage_hash']||!hash_equals($r['manage_hash'],$mail['guard_hash']))return false;
-        return match($mail['kind']){'group_ack'=>in_array($r['status'],['confirmed','waiting'],true)&&$this->available($e),'group_promoted'=>$r['status']==='confirmed'&&$this->available($e),'group_cancelled'=>$r['status']==='cancelled','group_event_cancelled'=>$r['status']==='event_cancelled',default=>false};
+        return match($mail['kind']){'group_ack'=>in_array($r['status'],['confirmed','waiting'],true)&&$this->available($e,$checkConflict),'group_promoted'=>$r['status']==='confirmed'&&$this->available($e,$checkConflict),'group_cancelled'=>$r['status']==='cancelled','group_event_cancelled'=>$r['status']==='event_cancelled',default=>false};
     }
     public function sweep():void {
         $s=$this->s;if(!$s->enabled('consultations')||!$s->enabled('contacts'))return;
