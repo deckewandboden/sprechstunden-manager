@@ -2360,3 +2360,20 @@ html[data-portal-palette] .app-shell .workspace #session-plan-dialog .theme-fiel
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-participation{grid-row:1;grid-column:2}
  html[data-portal-palette] .app-shell .workspace #session-plan-dialog .session-plan-body>.form:has(.plan-participation){margin-bottom:0}
 }
+
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .occurrence-tools{
+ display:grid;gap:12px;min-width:0;font-size:13px;font-weight:700;line-height:normal;
+}
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .occurrence-tools>div{
+ display:flex;gap:8px;align-items:center;min-height:40px;flex-wrap:wrap;
+}
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .occurrence-tools :is(a,button){
+ display:inline-flex;align-items:center;justify-content:center;min-height:36px;margin:0;padding:7px 14px;
+}
+html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-meeting-hint .edit-saved-link{
+ display:inline;min-height:0;height:auto;margin:0;padding:0;border:none;background:transparent;
+ color:var(--ref-primary);text-decoration:underline;font:inherit;vertical-align:baseline;
+}
+@media(max-width:720px){
+ #session-plan-dialog .occurrence-tools>div>*{flex:1 1 165px}
+}

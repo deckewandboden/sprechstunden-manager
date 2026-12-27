@@ -1912,7 +1912,16 @@ await check('Independent session planning: conflict, input retention, single occ
  assert.equal(await edit.locator('select[name=open_meeting_mode] option[value=graph]').textContent(),'Neues Teams-Meeting je Termin');
  assert.equal(await edit.evaluate(e=>new FormData(e).has('open_place')),false,'hidden venue is never submitted');
  await format.selectOption(previousFormat);await page.locator('#session-plan-dialog').getByRole('heading',{name:'Gruppenanmeldungen'}).waitFor();await edit.locator('input[name=start]').fill('13:00');await edit.locator('input[name=end]').fill('14:00');await edit.getByRole('button',{name:'Einzeltermin speichern'}).click();
- await page.locator('#session-occurrence-fields').getByText(/13:00 – 14:00/).waitFor();assert.equal(await page.locator('#session-plan-dialog').getByRole('link',{name:'Zurück zur Übersicht',exact:true}).count(),0);await page.locator('#session-plan-dialog form:has(input[name=action][value=session_edit_occurrence])').getByRole('link',{name:'Abbrechen',exact:true}).click();
+ await page.locator('#session-occurrence-fields').getByText(/13:00 – 14:00/).waitFor();
+ const occurrenceTools=page.locator('#session-occurrence-fields');
+ assert(await occurrenceTools.getByRole('link',{name:'Serie bearbeiten'}).isVisible());
+ const cancelOne=occurrenceTools.getByRole('button',{name:'Einzeltermin absagen'});
+ assert.equal(await cancelOne.evaluate(e=>e.form.elements.action.value),'session_cancel_occurrence');
+ await cancelOne.click();
+ const confirmOne=page.locator('dialog[open]').filter({has:page.getByRole('heading',{name:'Einzeltermin absagen',exact:true})});
+ await confirmOne.getByRole('button',{name:'Abbrechen',exact:true}).click();
+ assert(await occurrenceTools.isVisible());
+ assert.equal(await page.locator('#session-plan-dialog').getByRole('link',{name:'Zurück zur Übersicht',exact:true}).count(),0);await page.locator('#session-plan-dialog form:has(input[name=action][value=session_edit_occurrence])').getByRole('link',{name:'Abbrechen',exact:true}).click();
  const changed=page.locator('tbody tr').filter({hasText:'13:00 – 14:00 Uhr'});
  await changed.waitFor();
  await page.goto(base+'?page=dashboard');

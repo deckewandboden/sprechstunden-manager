@@ -589,9 +589,21 @@ document.addEventListener('DOMContentLoaded',()=>{
  if(occurrence){
   const format=occurrence.elements.open_format,place=occurrence.elements.open_place,link=occurrence.elements.open_link,meetingMode=occurrence.elements.open_meeting_mode;
   if(format&&place&&link){
+   const hint=occurrence.querySelector('.plan-meeting-hint'),wrapper=link.closest('label');
+   let folded=!!link.value&&meetingMode?.value==='existing'&&link.validity.valid&&!dialog.querySelector('.plan-errors .error');
+   const reveal=()=>{
+    folded=false;wrapper.hidden=false;wrapper.style.display='';syncLocation(format,place,link,meetingMode);
+   };
    const syncOccurrence=()=>{
     syncLocation(format,place,link,meetingMode);
+    if(link.disabled||!hint||!folded)return;
+    wrapper.hidden=true;wrapper.style.display='none';
+    const edit=document.createElement('button');edit.type='button';edit.className='edit-saved-link';
+    edit.textContent='Teams-Link anzeigen und bearbeiten';
+    edit.addEventListener('click',()=>{reveal();link.focus();});
+    hint.replaceChildren('Für diesen Einzeltermin ist ein Link hinterlegt. ',edit);
    };
+   link.addEventListener('invalid',()=>{if(folded)reveal()});
    format.addEventListener('change',syncOccurrence);meetingMode?.addEventListener('change',syncOccurrence);occurrence.elements.open_host?.addEventListener('change',syncOccurrence);syncOccurrence();
   }
  }

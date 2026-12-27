@@ -115,9 +115,12 @@ final class SessionWorkspace {
             $selected=array_map('intval',array_column($s->rows('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$id]),'topic_id'));
             if($draft)$selected=is_array($draft['topics']??null)?array_map('intval',array_filter($draft['topics'],'is_string')):[];
             $fields='<fieldset class="plan-group"><legend>Zuordnung</legend><div class="theme-field-grid">'.V::select('type','Sprechstundentyp',[''=>'Bitte Sprechstundentyp auswählen']+$types,$value('type',$type)).V::select('landing_id','Landingpage',[''=>'Bitte Landingpage auswählen']+$pages,$value('landing_id',$page)).V::select('open_host','Berater / Gastgeber',[''=>'Bitte Berater auswählen']+OpenConsultation::hosts($s),$value('open_host',$cfg['host'])).$this->topicControl($selected).'</div></fieldset>';
-            $fields.='<fieldset class="plan-group"><legend>Termin</legend><div class="theme-field-grid">'.V::field('date','Datum',$value('date',$o['local_date']),'date').V::field('start','Beginn',$value('start',$a->format('H:i')),'time').V::field('end','Ende',$value('end',$b->format('H:i')),'time').'</div></fieldset>';
-            $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$value('open_format',$cfg['format'])).V::field('open_place','Veranstaltungsort',$value('open_place',$cfg['place']),'text',false).$this->meetingControls($value('open_host',$cfg['host']),$value('open_format',$cfg['format']),$value('open_meeting_mode',$cfg['meeting_mode']??'manual'),$value('open_link',$cfg['link']??'')).'<div class="plan-participation">'.V::field('open_capacity','Teilnehmerlimit (0 = offen)',$value('open_capacity',$cfg['capacity']??0),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$value('status',$r['status'])) .'</div></div></fieldset>';
             $editable=$future&&!$o['cancelled'];
+            $stamp=$a->format('d.m.Y H:i').' – '.$b->format('H:i').' Uhr';
+            $record=($types[$type]??'Sprechstunde').' · '.$stamp;
+            $tools=$editable?'<div id="session-occurrence-fields" class="occurrence-tools"><span>Einzeltermin · '.V::e($stamp).'</span><div>'.$series.'<button type="submit" class="danger" form="cancel-this-occurrence" data-confirm="Nur diesen Einzeltermin absagen? Weitere Termine bleiben erhalten." data-confirm-record="'.V::e($record).'">Einzeltermin absagen</button></div></div>':'';
+            $fields.='<fieldset class="plan-group"><legend>Termin</legend><div class="theme-field-grid">'.V::field('date','Datum',$value('date',$o['local_date']),'date').V::field('start','Beginn',$value('start',$a->format('H:i')),'time').V::field('end','Ende',$value('end',$b->format('H:i')),'time').$tools.'</div></fieldset>';
+            $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$value('open_format',$cfg['format'])).V::field('open_place','Veranstaltungsort',$value('open_place',$cfg['place']),'text',false).$this->meetingControls($value('open_host',$cfg['host']),$value('open_format',$cfg['format']),$value('open_meeting_mode',$cfg['meeting_mode']??'manual'),$value('open_link',$cfg['link']??'')).'<div class="plan-participation">'.V::field('open_capacity','Teilnehmerlimit (0 = offen)',$value('open_capacity',$cfg['capacity']??0),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$value('status',$r['status'])) .'</div></div></fieldset>';
             $conflict=OpenConsultation::occurrenceConflict($s,array_replace($r,$o,['occurrence_id'=>$oid]));
             // The editor remains available to resolve conflicts without deleting the plan.
             if($conflict!==null)$fields='<p class="form-field-full notice error" role="alert">'.V::e($conflict).'. Bitte Termin oder Berater korrigieren. Die öffentliche Teilnahme ist bis dahin gesperrt.</p>'.$fields;
@@ -153,10 +156,13 @@ final class SessionWorkspace {
                 }
                 $summary.='<a class="button" href="?page=reports&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">Zur Auswertung</a></div>';
             }
-            $actions=$series.($editable?V::form('session_cancel_occurrence','','Einzeltermin absagen',['id'=>$id,'occurrence'=>$oid],true):'');
-            // Future records use the original direct modal editor; history stays
-            // in a dedicated read-only panel. Do not nest or duplicate forms.
-            $detail=$editor.V::panel($editable?'Einzeltermin & Serie':'Einzeltermin','<div id="session-occurrence-fields">'.$summary.'</div>',$actions);
+            if($editable){
+                // Keep cancellation independent from validation and unsaved editor values.
+                $detail=$editor.'<form id="cancel-this-occurrence" hidden method="post"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="session_cancel_occurrence"><input type="hidden" name="id" value="'.$id.'"><input type="hidden" name="occurrence" value="'.$oid.'"></form>';
+                if(($cfg['meeting_mode']??'manual')==='graph')$detail.=V::panel('Synchronisierung',$summary);
+            }else{
+                $detail=V::panel('Einzeltermin','<div id="session-occurrence-fields">'.$summary.'</div>',$series);
+            }
             if(isset($report)&&$report){
                 $seen=[];$attendees=[];
                 foreach(OpenSessionAttendance::summaries($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$oid])) as $at){
