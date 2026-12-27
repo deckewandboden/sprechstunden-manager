@@ -974,3 +974,10 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .enterprise-filte
 @supports (-moz-appearance:none){
  html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-day input[type=checkbox]{padding:0 12px;border-radius:8px;}
 }
+
+/* On mobile the approved palette grid has a 12px panel body inset:
+   366px outer width -> 340px inner width, including the two panel borders. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.portal-profile-form){padding-inline:12px;}
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.portal-profile-form)>.panel-header{margin-inline:-12px;padding-inline:21px;}
+}
