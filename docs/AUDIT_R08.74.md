@@ -482,3 +482,7 @@ Die vollständigen, unveränderten Screenshot-Paare liegen bereits in den CI-Art
 ### Ergänzung: zusammenhängende Listenansichten
 
 Für Sprechstundentypen, Beratungsthemen, Landingpages, Beraterprofile, Module und Benutzer wird ergänzend zum unveränderten Rohbildvergleich das originale `head`-/`panel`-/`table`-Rendering mit identischen Überschriften, Datensätzen und Aktionsbeschriftungen der realen PHP-Ansicht aufgebaut. Die Produktionsansicht wird nicht umgebaut oder beschnitten; zusätzliche Funktionsbestandteile bleiben sichtbar. Regionen, Abweichungen und vollständige Screenshots werden bei 1920 und 390 Pixeln protokolliert. Kein Ersatz für die volle Freigabeprüfung; keine Vorwegnahme des Testergebnisses.
+
+### R08.74ja – einheitliche Typografie persönlicher Auswahlkarten
+
+Der Chromium-Messbericht 160988532746 weist für sämtliche 8 Modus-, Farb- und Dichtekarten in allen drei identisch gewählten Mobilzuständen Fontgewicht 650 statt 700 des Originals nach (Beschriftungs- und Miniatur-Container). Die echte Kartenregel übernimmt 700. Native Radios, sichtbare Dichtevorschau, semantische Farbprofile und barrierefreie Kontrastkorrekturen bleiben unverändert. Für Karten, Titel und Miniaturen wird das effektive Fontgewicht je Auswahlzustand nun auch auf dem Desktop strikt mit dem Original verglichen. CI-Nachweis folgt; keine Freigabe.

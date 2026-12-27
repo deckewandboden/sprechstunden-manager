@@ -814,10 +814,17 @@ function visualReview(label,reference,actual){
        // Record effective theme and selection geometry/styles independently;
        // a checked radio alone does not prove that the chosen theme was applied.
        const appearanceDetails=(e,reference)=>{
-         const html=document.documentElement,outer=e.getBoundingClientRect(),measure=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {x:r.x-outer.x,y:r.y-outer.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,background:s.backgroundColor,color:s.color,border:s.border,shadow:s.boxShadow,font:s.fontSize,line:s.lineHeight,gap:s.gap};};
+         const html=document.documentElement,outer=e.getBoundingClientRect(),measure=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {x:r.x-outer.x,y:r.y-outer.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,background:s.backgroundColor,color:s.color,border:s.border,shadow:s.boxShadow,font:s.fontSize,weight:s.fontWeight,line:s.lineHeight,gap:s.gap};};
          return {theme:html.dataset[reference?'themeMode':'theme'],palette:html.dataset[reference?'colorMode':'personalColors'],density:html.dataset.density,panel:measure(e),groups:[...e.querySelectorAll(reference?'.settings-choice-grid':'.personal-choice-grid')].map(g=>({frame:measure(g),cards:[...g.querySelectorAll('label:has(input[type=radio])')].map(n=>({selected:n.querySelector('input').checked,frame:measure(n),label:measure(n.querySelector('span:last-child')),radio:measure(n.querySelector('input')),preview:measure(n.querySelector('.dn-theme-mini,.dn-option-symbol'))}))})),save:measure(e.querySelector('button[type=submit],button.btn-primary,.personal-save button')||e.querySelector('button'))};
        };
        const sourceDetail=await original.evaluate(appearanceDetails,true),targetDetail=await production.evaluate(appearanceDetails,false);
+       const weightProblems=[];
+       for(let g=0;g<sourceDetail.groups.length;g++)for(let c=0;c<sourceDetail.groups[g].cards.length;c++){
+         const a=sourceDetail.groups[g].cards[c],b=targetDetail.groups[g]?.cards[c];
+         for(const part of ['frame','label','preview'])if(!b||a[part].weight!==b[part].weight)weightProblems.push({group:g,card:c,part,reference:a[part].weight,actual:b?.[part]?.weight});
+       }
+       structuralGeometry.cases.push({route:name+'-choice-weight',width:w,weightProblems});
+       if(weightProblems.length)structuralGeometry.failures.push({route:name+'-choice-weight',width:w,weightProblems});
        if(state[0]==='dark-monochrome-compact'){
          const problems=[];
          for(const key of ['background','color','border'])if(sourceDetail.panel[key]!==targetDetail.panel[key])problems.push({part:'panel',key,source:sourceDetail.panel[key],target:targetDetail.panel[key]});
