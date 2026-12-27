@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
-use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,OpenSessionPlans,OpenSessionAttendance,GraphAvailability,GraphConnectionError,ConsultationTypes,Users,Reporting};
+use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,OpenSessionPlans,OpenSessionAttendance,GraphAvailability,GraphConnectionError,ConsultationTypes,Users,Reporting,PrivacyRetention,Contacts};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 $n=0;function ck($v,$msg){global $n;if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.(++$n).' '.$msg.PHP_EOL;}
@@ -26,13 +26,16 @@ $reports=[$reportFor(0),$reportFor(1)];
 $records=[['id'=>'organizer','role'=>'Organizer','emailAddress'=>'host@example.invalid','identity'=>['displayName'=>'Host'],'totalAttendanceInSeconds'=>3600],['id'=>'visitor','role'=>'Attendee','emailAddress'=>'person@example.invalid','identity'=>['displayName'=>'CI Participant'],'totalAttendanceInSeconds'=>1200],['id'=>'anonymous','role'=>'Attendee','emailAddress'=>'','identity'=>['displayName'=>'Guest'],'totalAttendanceInSeconds'=>600],['id'=>'duplicate','role'=>'Attendee','emailAddress'=>'PERSON@example.invalid','identity'=>['displayName'=>'CI Participant'],'totalAttendanceInSeconds'=>400]];
 $records[1]['attendanceIntervals']=[['joinDateTime'=>$reports[0]['meetingStartDateTime'],'leaveDateTime'=>PortalStore::fromUtc($ids[0]['starts_at'])->modify('+20 minutes')->format(DATE_ATOM),'durationInSeconds'=>1200]];
 $config=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture-only','mailboxes'=>[$a=>'host@example.invalid'],'mailbox_users'=>[$a=>'00000000-0000-0000-0000-000000000003']];
-$requests=[];$ambiguous=false;$evil=false;
-$s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$requests,$reports,$records,&$ambiguous,&$evil){
+$requests=[];$ambiguous=false;$evil=false;$duringRecords=null;
+$s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$requests,$reports,$records,&$ambiguous,&$evil,&$duringRecords){
     $requests[]=[$url,$body];
     if(str_starts_with($url,'https://login.microsoftonline.com/'))return ['access_token'=>'mock-only'];
     if(str_contains($url,'?%24filter='))return ['value'=>[['id'=>'meeting']]];
     if(str_ends_with($url,'/attendanceReports'))return ['value'=>$ambiguous?[$reports[0],array_replace($reports[0],['id'=>'ambiguous']),$reports[1]]:$reports];
-    if(str_ends_with($url,'/attendanceRecords'))return $evil?['value'=>$records,'@odata.nextLink'=>'https://example.invalid/steal']:['value'=>$records];
+    if(str_ends_with($url,'/attendanceRecords')){
+        if($duringRecords!==null){$hook=$duringRecords;$duringRecords=null;$hook();}
+        return $evil?['value'=>$records,'@odata.nextLink'=>'https://example.invalid/steal']:['value'=>$records];
+    }
     throw new RuntimeException('Unexpected mocked URI');
 });
 $r=new Reporting($s);$f=['from'=>$next,'until'=>$date];
@@ -84,11 +87,35 @@ foreach(['2027-02-30T10:00:00Z','2027-01-15T24:00:00Z','2027-01-15T10:00:00+15:0
 deny(fn()=>$strictDates->attendance($a,$link,new DateTimeImmutable('2027-01-02'),new DateTimeImmutable('2027-01-01')),'reversed attendance interval rejected');
 $ambiguous=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'ambiguous overlapping reports fail closed');$ambiguous=false;
 $evil=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'foreign pagination denied');$evil=false;
-ck($att->fetch((int)$ids[0]['id'])===3,'organizer excluded from report');
+$privacy=new PrivacyRetention($s);
+$firstOccurrence=(int)$ids[0]['id'];$secondOccurrence=(int)$ids[1]['id'];
+$privacy->hold('attendance',$firstOccurrence,true,'CI preserve evidence');
+ck($att->fetch($firstOccurrence)===3,'first import adds evidence even when occurrence is already held');
+$storedReport=fn($id)=>[$s->one('SELECT * FROM open_session_reports WHERE occurrence_id=?',[$id]),$s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=? ORDER BY record_key',[$id])];
+$heldReport=$storedReport($firstOccurrence);$beforeRequests=count($requests);
+deny(fn()=>$att->fetch($firstOccurrence),'held occurrence report cannot be overwritten by manual refresh');
+deny(fn()=>$att->delete($firstOccurrence),'held occurrence report cannot be deleted');
+ck(count($requests)===$beforeRequests&&$storedReport($firstOccurrence)===$heldReport,'occurrence hold blocks before external request and preserves exact local evidence');
+$privacy->hold('attendance',$firstOccurrence,false);
 $interval=$s->one('SELECT first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? AND record_key=?',[$ids[0]['id'],hash('sha256','visitor')]);
 ck($interval['first_join_at']===$ids[0]['starts_at']&&count(json_decode($interval['intervals_json'],true))===1,'actual Microsoft attendance interval archived');
 ck($att->fetch((int)$ids[1]['id'])===3,'reused meeting link matched to correct occurrence');
-ck($att->fetch((int)$ids[1]['id'])===3,'same report import idempotent');
+ck($att->fetch($secondOccurrence)===3,'same report import idempotent');
+$contact=Contacts::createOrFind($db,$org,'person@example.invalid','CI Participant');
+$heldReport=$storedReport($secondOccurrence);
+$privacy->hold('contact',$contact,true,'CI participant evidence');
+$beforeRequests=count($requests);
+deny(fn()=>$att->fetch($secondOccurrence),'held participant prevents refresh of their attendance report');
+deny(fn()=>$att->delete($secondOccurrence),'held participant prevents report deletion');
+ck(count($requests)===$beforeRequests&&$storedReport($secondOccurrence)===$heldReport,'participant hold protects recorded identity, durations and intervals');
+$privacy->hold('contact',$contact,false);
+// A hold added after the external lookup but before the transaction commits
+// must also stop replacement; the report should be byte-for-byte unchanged.
+$duringRecords=function()use($privacy,$secondOccurrence){$privacy->hold('attendance',$secondOccurrence,true,'CI hold during Graph read');};
+deny(fn()=>$att->fetch($secondOccurrence),'concurrent retention hold prevents committing refreshed report');
+ck($storedReport($secondOccurrence)===$heldReport,'report unchanged when a hold is added during Graph request');
+$privacy->hold('attendance',$secondOccurrence,false);
+ck($att->fetch($secondOccurrence)===3,'authorized refresh works again after release of both holds');
 $d=$r->data($f)['sessions'];
 ck($d['total']['reports']===2&&$d['total']['missing']===0&&$d['total']['participations']===4&&$d['total']['identified']===1,'distinct email per meeting; repeat guests not merged');
 ck($d['total']['repeat']===1&&$d['total']['unknown']===2,'repeat participants and unidentifiable visits separately counted');

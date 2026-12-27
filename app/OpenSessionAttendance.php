@@ -89,11 +89,17 @@ final class OpenSessionAttendance {
         $s=$this->s;
         return $s->one("SELECT o.*,p.advisor_id,p.organization_id,p.status,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND o.id=? AND o.cancelled=0 AND p.status='planned' AND o.ends_at<=UTC_TIMESTAMP()",[$s->org,$id])??throw new \InvalidArgumentException('Nur abgeschlossene, nicht abgesagte Sprechstunden können abgefragt werden.');
     }
+    /** Replacing a stored report deletes its previous attendee rows just like explicit
+     * deletion. Both actions must respect the same occurrence and participant holds. */
+    private function assertReportMutable(int $id):void{
+        $s=$this->s;
+        PrivacyRetention::requireNoHold($s,'attendance',$id);
+        if($s->one("SELECT a.record_key FROM open_session_attendees a JOIN contacts c ON c.organization_id=? AND c.email=a.email JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE a.occurrence_id=? LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Teilnehmer unterliegt einer Löschsperre.');
+    }
     public function delete(int $id):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reports');$s->requireModule('consultations');
         $s->transaction(function()use($id,$s){
-            $this->target($id);PrivacyRetention::requireNoHold($s,'attendance',$id);
-            if($s->one("SELECT a.record_key FROM open_session_attendees a JOIN contacts c ON c.organization_id=? AND c.email=a.email JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE a.occurrence_id=? LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Teilnehmer unterliegt einer Löschsperre.');
+            $this->target($id);$this->assertReportMutable($id);
             if(!$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$id]))throw new \InvalidArgumentException('Kein gespeicherter Anwesenheitsbericht vorhanden.');
             $s->run('DELETE FROM open_session_reports WHERE occurrence_id=?',[$id]);
             $this->mark($id,'deleted');
@@ -129,6 +135,10 @@ final class OpenSessionAttendance {
         if(!$this->available()||($auto&&!$this->enabled()))throw new PortalDenied('Archivierung nicht verfügbar.');
         $r=$this->target($id);if($s->one('SELECT occurrence_id FROM privacy_attendance_locked WHERE organization_id=? AND occurrence_id=?',[$s->org,$id])){if($auto)return null;throw new \InvalidArgumentException('Dieser Bericht wurde datenschutzbedingt bereinigt und darf nicht erneut importiert werden.');}$cfg=OpenSessionPlans::config($r);$cfg['link']=OpenSessionGraphSync::link($s,$id,$cfg);$state=$this->state($id);
         if($auto&&($state['state']==='deleted'||$this->imported($id)||($state['next_attempt_at']!==null&&$state['next_attempt_at']>gmdate('Y-m-d H:i:s'))))return null;
+        // A first import only adds evidence, even for an already held occurrence.
+        // Refresh of an existing report would overwrite evidence. prepare() is
+        // evaluated again under the organization lock immediately before commit.
+        if(!$auto&&$this->imported($id))$this->assertReportMutable($id);
         if($cfg['format']==='onsite'||$cfg['link']==='')throw new \InvalidArgumentException('Kein Teams-Link für diesen Termin vorhanden.');
         $mapping=$s->graph?->attendanceIdentity((int)$r['advisor_id']);
         if($mapping===null)throw new \InvalidArgumentException('Microsoft Graph oder Entra-Objekt-ID für diesen Gastgeber fehlt.');

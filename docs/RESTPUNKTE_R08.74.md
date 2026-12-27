@@ -130,3 +130,9 @@ R08.74pn Firefox (Job 161197310507): bisheriger Brückentag-Löschfall vollstän
 - [x] R08.74pq: 8/8 technische CI-Jobs, 90/90 Browser-Fälle, 2280 Layoutprüfungen, 0 JS-Fehler, 0/1262 Geometriefehler. Korrigierter Urlaubstag im tatsächlichen Screenshot nachgewiesen. Unveränderte strenge Release-Schranke weiterhin nicht bestanden.
 - [x] Konkrete Restabweichung der Dashboard-Seitenkarten in pq erkannt und nach den Master-CSS-Regeln korrigiert; neue direkte Komponentenprüfung hinzugefügt (lokale JS-Syntax bestanden).
 - [ ] CI-Gesamtprüfung pr und Freigabe, ergänzende Referenz für Erweiterungen sowie externe Live-Prüfung offen.
+
+
+### R08.74ps – Datenschutzbedingte Änderungssperre bei gespeicherten Teams-Berichten
+- [x] Konkreter Fehler im Ersetzungsvorgang erkannt; identische Prüfung für Löschen und erneuten Abruf, mit erneuter Prüfung unmittelbar vor Commit.
+- [x] Regression für Erstimport unter Sperre, Abweisung bei Termin-/Kontaktsperre und während Graph-Abruf gesetzte Sperre hinzugefügt.
+- [ ] Vollständige CI des neuen Commits, exakte Rohbildfreigabe, ergänzende Referenz für Erweiterungen und externe Live-Nachweise weiterhin erforderlich. Keine Installationsfreigabe.
