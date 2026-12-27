@@ -34,6 +34,9 @@ final class PortalPalette {
                 // R08.61 light form labels use #263b57. Retain the user's
                 // own foreground for a different palette or surface.
                 $p['field_label']=$kind==='company'&&$mode==='light'&&strtolower($p['surface_card'])==='#ffffff'&&strtolower($p['text'])==='#172033'?'#263b57':$p['text'];
+                // R08.61 uses a distinct blue tab indicator, not the link colour.
+                // Keep other company profiles and accessibility palettes unchanged.
+                $p['tab_indicator']=$kind==='company'&&$mode==='light'&&strtolower($p['primary'])==='#1769d2'?'#1769c2':$p['primary'];
                 // The original netstyle light upload surface is #f8fbff.
                 // Derive the same subtle surface for custom company profiles,
                 // without forcing a near-white panel on a custom dark card.

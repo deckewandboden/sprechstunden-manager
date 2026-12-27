@@ -1637,3 +1637,6 @@ html[data-portal-palette] .app-shell .workspace .form:has(>input[name=action][va
 @media(max-width:900px){
  html[data-portal-palette] .app-shell .workspace .form:has(>input[name=action][value=organization]) .structured-form-grid>label>input:not([type=hidden]){height:44px;min-height:44px}
 }
+
+/* R08.61 active tab indicator uses its own reference token. */
+html[data-portal-palette] .app-shell .workspace :is(.report-tabs,.record-tabs[aria-label="Landingpage bearbeiten"]) a[aria-current=page]{border-bottom-color:var(--tp-tab-indicator,var(--ref-primary))}
