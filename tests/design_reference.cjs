@@ -485,7 +485,7 @@ function pixelDifference(reference,actual){
      // Both engines can render equal bounding boxes with different ink.
      // Preserve the raw comparison and identify exact style / RGBA deltas.
      await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
-     const inspectPaint=el=>[el,...el.querySelectorAll('*')].map(n=>{const cs=getComputedStyle(n);return {tag:n.tagName,style:Object.fromEntries([...cs].map(k=>[k,cs.getPropertyValue(k)])),className:n.className?.toString(),active:n.getAttribute('aria-pressed')};});
+     const inspectPaint=el=>[el,...el.querySelectorAll('*')].map(n=>{const cs=getComputedStyle(n);return {tag:n.tagName,style:Object.fromEntries(Array.from(cs).filter(k=>!k.startsWith('--')).map(k=>[k,cs.getPropertyValue(k)])),className:n.className?.toString(),active:n.getAttribute('aria-pressed')};});
      const paintSource=await original.evaluate(inspectPaint),paintTarget=await production.evaluate(inspectPaint);
      const paintDeltas=new Map();
      for(let i=0;i<paintSource.length;i++)for(const [key,value] of Object.entries(paintSource[i].style)){
@@ -493,6 +493,21 @@ function pixelDifference(reference,actual){
      }
      console.log('PALETTE PAINT DELTAS '+JSON.stringify({width:w,deltas:[...paintDeltas].sort((a,b)=>b[1]-a[1]).slice(0,60).map(([k,count])=>({values:JSON.parse(k),count}))}));
      await compareComponent(paletteTitle,w,original,production);
+     // Additional diagnostic: the two screenshots may start at different
+     // subpixel screen origins even when all relative CSS boxes coincide.
+     // Align the isolated component to a whole CSS pixel, and grab a
+     // viewport crop without Playwright scrolling the locator again.
+     const cropAtIntegerOrigin=async(page,el,name)=>{
+       const old=await el.evaluate(e=>{const r=e.getBoundingClientRect(),old=e.style.translate;e.style.translate=(Math.round(r.x)-r.x)+'px '+(Math.round(r.y)-r.y)+'px';return old;});
+       try{
+         const rect=await el.boundingBox();
+         assert.ok(rect&&rect.x>=0&&rect.y>=0&&rect.x+rect.width<=w&&rect.y+rect.height<=h,'palette fully in viewport');
+         return await page.screenshot({clip:{x:Math.round(rect.x),y:Math.round(rect.y),width:Math.round(rect.width),height:Math.round(rect.height)},animations:'disabled',path:out+'/'+paletteTitle+'-integer-origin-'+name+'.png'});
+       }finally{await el.evaluate((e,old)=>e.style.translate=old,old);}
+     };
+     const integerPixels=pixelDifference(await cropAtIntegerOrigin(ref,original,'reference'),await cropAtIntegerOrigin(actual,production,'actual'));
+     componentResults.find(c=>c.route===paletteTitle).normalizedPixels=integerPixels;
+     console.log('PALETTE INTEGER ORIGIN '+JSON.stringify({width:w,pixels:integerPixels}));
      const [imgA,imgB]=await Promise.all([fs.readFile(out+'/'+paletteTitle+'-reference.png'),fs.readFile(out+'/'+paletteTitle+'-actual.png')]).then(a=>a.map(b=>PNG.sync.read(b)));
      if(imgA.width===imgB.width&&imgA.height===imgB.height){const histogram=new Map();for(let i=0;i<imgA.data.length;i+=4){const a=imgA.data.readUInt32BE(i),b=imgB.data.readUInt32BE(i);if(a!==b){const k=a.toString(16)+'→'+b.toString(16);histogram.set(k,(histogram.get(k)||0)+1);}}console.log('PALETTE PIXEL DELTAS '+JSON.stringify({width:w,colors:[...histogram].sort((a,b)=>b[1]-a[1]).slice(0,16)}));}
    }catch(e){componentResults.push({route:paletteTitle,width:w,status:'NOT_COMPARABLE',error:e.message});}
