@@ -1038,3 +1038,14 @@ html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-palette
  position:static;align-items:normal;justify-content:normal;min-height:auto!important;
 }
 html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-swatches{flex-shrink:1;}
+
+/* Report filter already owns its inner gutter; do not add it again on
+ * the panel. The month filter is inside its toolbar, not a direct child.
+ * Both source controls span 340px inside a 366px panel at 390px. */
+@media(max-width:620px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.form.report-filter){padding-inline:0;}
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.form.report-filter)>.panel-header{margin-inline:0;padding-inline:12px;}
+ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter{padding-inline:12px;}
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.unified-month-toolbar>.unified-month-filter){padding-inline:12px;}
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.unified-month-toolbar>.unified-month-filter)>.panel-header{margin-inline:-12px;padding-inline:12px;}
+}
