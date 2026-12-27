@@ -413,6 +413,14 @@ await check('Absence modal: inclusive dates, substitute assignment, validation, 
  await form.locator('button.save').click();await page.waitForURL(/page=my_absences$/);
  const row=page.locator('main tbody tr').filter({hasText:'CI browser Urlaub'});await row.waitFor();
  assert.match(await row.innerText(),/21\.01\.2099/);assert.match(await row.innerText(),/23\.01\.2099/);assert((await row.innerText()).includes(replacement.name));
+ const absenceEdit=await row.getByRole('link',{name:'Bearbeiten',exact:true}).getAttribute('href');
+ const absenceId=new URL(absenceEdit,base).searchParams.get('edit');
+ await page.goto(base+'?page=calendar&month=2099-01');
+ const calendarAbsence=page.locator('.unified-month-grid a.status-block').filter({hasText:'CI browser Urlaub'}).first();
+ await calendarAbsence.click();await dialog.waitFor();assert.equal(await dialog.locator('input[name=id]').inputValue(),absenceId);
+ assert.equal(await dialog.locator('input[name=label]').inputValue(),'CI browser Urlaub');
+ await dialog.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.waitForURL(/page=absences$/);
+ await page.goto(base+'?page=my_absences');
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();await dialog.waitFor();
  assert(await more.getAttribute('open')!==null);await form.locator('[name=absence_mode]').selectOption('time');
  await form.locator('[name=start_time]').fill('09:00');await form.locator('[name=end_time]').fill('13:00');
@@ -466,7 +474,10 @@ await check('Organization calendar policy, annual filtering, school holiday CRUD
  for(const name of ['start','end'])await form.locator('label:has(input[name='+name+']) .r52-date-display').fill(f.date.split('-').reverse().join('.'));
  await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
  const row=page.locator('main tbody tr').filter({hasText:'Browser Ferien Test'});await row.waitFor();assert(await row.getByText('Browser Region').isVisible());
- await row.getByRole('link',{name:'Bearbeiten'}).click();await form.locator('[name=label]').fill('Browser Ferien Test geändert');await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
+ await page.goto(base+'?page=calendar&month='+f.date.slice(0,7));
+ const hint=page.locator('.unified-month-grid a.status-hint').filter({hasText:'Browser Ferien Test'}).first();
+ await hint.click();await form.waitFor();assert.equal(await form.locator('[name=label]').inputValue(),'Browser Ferien Test');
+ await form.locator('[name=label]').fill('Browser Ferien Test geändert');await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
  await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
 });

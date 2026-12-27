@@ -334,3 +334,6 @@ Der Browser misst im unveränderten Master und im tatsächlichen Monatskalender 
 
 ### R08.74ha – Kalenderaktionen nach tatsächlicher Berechtigung
 Im Monatskalender waren Arbeitszeiten, Abwesenheiten und Wochenansicht auch bei deaktiviertem Kalendermodul verlinkt; diese vorgelagerten Aktionen sind nun an dieselbe Modulfreigabe wie ihre Zielseiten gebunden. Lokale Sperrzeiten und Ferien öffnen den passenden vorhandenen Editor für berechtigte Administratoren bzw. die eigenen Abwesenheiten des Beraters. Outlook-Belegung bleibt anonym und nicht bearbeitbar. Die Quelle der Kalenderdatensätze wird explizit unterschieden, damit gleiche IDs verschiedener Tabellen nicht verwechselt werden. Der Editor speichert weiterhin über seinen Stammdatenbereich. Neue Regression für drei Rollen und den deaktivierten Modulzustand.
+
+### R08.74hb – Kalenderlink-Browserregression
+Ein im Browser tatsächlich gespeicherter Urlaub muss aus dem richtigen Kalendermonat in den korrekten Dialog mit derselben Datensatz-ID führen. Ein manuell angelegter Ferienhinweis muss aus dem Kalender in seinen zugehörigen Ferieneditor führen, dort gespeichert und anschließend sicher gelöscht werden können. Bestehende Tests für Abbrechen, Ändern und Löschbestätigung bleiben bestehen.
