@@ -439,6 +439,13 @@ function pixelDifference(reference,actual){
        await Promise.all([original.waitFor({timeout:5000}),production.waitFor({timeout:5000})]);
        const state=e=>{const style=n=>{const c=getComputedStyle(n),r=n.getBoundingClientRect();return {width:r.width,height:r.height,padding:c.padding,gap:c.gap,fontSize:c.fontSize,fontWeight:c.fontWeight,lineHeight:c.lineHeight,borderRadius:c.borderRadius,gridTemplateColumns:c.gridTemplateColumns,display:c.display,appearance:c.appearance,opacity:c.opacity,backgroundColor:c.backgroundColor,color:c.color};};return {text:e.innerText.replace(/\s+/g,' ').trim(),fields:[...e.querySelectorAll('input,select')].map(i=>({type:i.type,value:i.type==='checkbox'?(i.checked?'checked':'unchecked'):i.value,checked:i.checked,disabled:i.disabled})),width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height,style:style(e),controlGeometry:[...e.querySelectorAll('input,select,.dn-swatches,.branding-preset-swatches')].map(style)};};
        const source=await original.evaluate(state),target=await production.evaluate(state);
+       if(c.name.startsWith('worktime-')){
+         const problems=[];
+         if(JSON.stringify(source.fields)!==JSON.stringify(target.fields))problems.push({fields:[source.fields,target.fields]});
+         for(const key of ['width','height'])if(Math.abs(source[key]-target[key])>1)problems.push({key,reference:source[key],actual:target[key]});
+         for(let i=0;i<source.controlGeometry.length;i++)for(const key of ['width','height','fontSize','borderRadius','opacity']){const a=source.controlGeometry[i][key],b=target.controlGeometry[i]?.[key];if(typeof a==='number'?Math.abs(a-b)>1:a!==b)problems.push({control:i,key,reference:a,actual:b});}
+         if(problems.length)structuralGeometry.failures.push({route:title,width:w,problems});
+       }
        const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
        const pix=pixelDifference(refShot,actualShot);
        componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'&&JSON.stringify(source.fields)===JSON.stringify(target.fields)?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,source,target});
