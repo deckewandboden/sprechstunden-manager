@@ -620,3 +620,6 @@ Die Originaldatei bleibt unverändert. Die Rohvergleichsaufnahmen werden bei gle
 
 ### R08.74lx – valid reference fixture for Monday appointments
 The Wednesday-only isolated availability fixture became invalid once the imported-plan readiness check correctly enforced working hours. Add matching Monday availability, restore the touched rows after the visual audit, and assert that the next reference occurrence is actually eligible. Keep the real conflict guard and alerts enabled; no pixel threshold or original HTML changed.
+
+### R08.74ly – calendar record dialog layout
+Compared the actual isolated holiday and school-period dialogs to R08.61: the desktop fields were incorrectly stacked, labels and dates too bold or misaligned. Restore the original 2-column grid, 18px column gap, 31px row rhythm, 44px text / 40px select / 78px note controls; mobile remains a single column. Add browser assertion for both layouts. Retain real focus and accessible color contrast unlike the original dark picker.

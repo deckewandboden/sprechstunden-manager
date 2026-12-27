@@ -518,6 +518,11 @@ await check('Organization calendar policy, annual filtering, school holiday CRUD
  await page.setViewportSize({width:390,height:844});assert((await policy.boundingBox()).width<=390);
  await page.setViewportSize({width:1920,height:1080});await page.getByRole('link',{name:'+ Schulferien',exact:true}).click();
  const periodDialog=page.locator('#period-editor-dialog[open]');await periodDialog.waitFor();
+ const periodLayout=async()=>periodDialog.locator('form>.form-field-full,form>label').evaluateAll(es=>es.filter(e=>e.tagName==='LABEL').map(e=>({label:e.textContent.trim(),x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,w:e.getBoundingClientRect().width})));
+ let layout=await periodLayout();assert(Math.abs(layout[0].y-layout[1].y)<=1&&layout[1].x>layout[0].x&&Math.abs(layout[0].w-layout[1].w)<=1,'reference two-column period layout');
+ await page.setViewportSize({width:390,height:844});layout=await periodLayout();assert(Math.abs(layout[0].x-layout[1].x)<=1&&layout[1].y>layout[0].y,'mobile period fields stack');
+ await page.setViewportSize({width:1920,height:1080});
+
  assert.match(await periodDialog.locator('h2').innerText(),/Schulferien/);
  assert.equal(await periodDialog.getByRole('link',{name:'Abbrechen',exact:true}).getAttribute('href'),'?page=organization_calendar&year='+year);
  const form=periodDialog.locator('form:has(input[name=action][value=calendar_period_save])');

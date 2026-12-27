@@ -1952,3 +1952,29 @@ html[data-portal-palette] .workspace .topic-related-content>p{margin:12px 0;colo
 html[data-portal-palette] .workspace .topic-related-content>.profile-section-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 html[data-portal-palette] .workspace .topic-related-content>.profile-section-actions>form{display:flex;margin:0;padding:0;min-width:0}
 html[data-portal-palette] .workspace .topic-related-content>.profile-section-actions>form>.actions{display:flex;align-items:center;justify-content:flex-start;margin:0;padding:0;border:0}
+
+/* R08.74ly: calendar record editors share the exact reference two-column
+   form rather than the generic single-column session form. */
+html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;row-gap:31px;margin:0;padding:0;
+}
+html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>label{
+ display:flex;flex-direction:column;gap:15px;align-self:start;min-width:0;margin:0;font-size:13px;font-weight:700;line-height:normal;
+}
+html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>label>input:not([type=hidden],.r52-date-display){
+ height:44px;min-height:44px;font-weight:400;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace .period-editor-dialog .session-plan-body>.form>label>select{
+ height:40px;min-height:40px;font-weight:400;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form .r52-date-display{font-weight:400}
+html[data-portal-palette] .app-shell .workspace .period-editor-dialog .session-plan-body>.form>label>textarea{
+ height:78px;min-height:78px;font-weight:400;margin:0;resize:vertical;
+}
+html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>.actions{grid-column:1/-1}
+@media(min-width:651px){
+ html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog)>header{min-height:73px}
+}
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form{grid-template-columns:minmax(0,1fr)}
+}
