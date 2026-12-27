@@ -961,3 +961,10 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .dn-opti
  html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{justify-content:flex-end;}
  html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save>button{width:auto;}
 }
+
+/* Reference table container typography at the mobile breakpoint.
+   Individual filter controls and cells keep their explicit master sizes. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .enterprise-filter-button{gap:7px}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table{font-size:16px}
+}

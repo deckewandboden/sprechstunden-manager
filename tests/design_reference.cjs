@@ -328,7 +328,7 @@ function pixelDifference(reference,actual){
          const root=el.getBoundingClientRect(),out={};
          const selectors={root:':scope',toolbar:'.dn-data-toolbar',filterRow:'.dn-aligned-toolbar',fields:'.dn-toolbar-fields',search:'.enterprise-list-search .portal-input',quick:'.dn-toolbar-fields select',filterButton:'.enterprise-filter-button',resetButton:'.enterprise-reset-button',advanced:'.dn-advanced-toolbar',count:'.dn-table-count',table:'.workorder-table',th:'.workorder-table th',td:'.workorder-table td',status:'.workorder-table .dn-status-col span',actions:'.dn-row-action-wrap',edit:'.dn-row-action-wrap :is(button,a)',delete:'.dn-row-action-wrap :is(button,a):last-child'};
          for(const [key,selector] of Object.entries(selectors)){
-           const node=key==='root'?el:el.querySelector(selector);if(!node)continue;
+           const node=key==='root'?el:key==='delete'?[...el.querySelectorAll('.dn-row-action-wrap :is(button,a)')].find(n=>n.textContent.trim()==='Löschen'):key==='status'?el.querySelector('tbody td.dn-status-col span'):el.querySelector(selector);if(!node)continue;
            const r=node.getBoundingClientRect(),css=getComputedStyle(node),style={x:Math.round((r.left-root.left)*100)/100,y:Math.round((r.top-root.top)*100)/100,w:Math.round(r.width*100)/100,h:Math.round(r.height*100)/100};
            for(const prop of ['display','fontSize','fontWeight','fontFamily','lineHeight','padding','margin','border','borderRadius','gap','gridTemplateColumns','backgroundColor','color','boxSizing','alignItems','justifyContent','whiteSpace','textAlign','tableLayout','minWidth','maxWidth'])style[prop]=css[prop];
            out[key]=style;
