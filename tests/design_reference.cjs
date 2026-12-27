@@ -691,6 +691,22 @@ function pixelDifference(reference,actual){
            }
            const details=async(root)=>root.evaluate(n=>{const r=n.getBoundingClientRect();return [n,...n.querySelectorAll('h2,legend,strong,small,input,span,i,b')].filter(e=>e.getClientRects().length).map(e=>{const a=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:e.className,text:(e.tagName==='STRONG'||e.tagName==='SMALL'||e.tagName==='H2')?e.textContent.trim():undefined,x:a.x-r.x,y:a.y-r.y,w:a.width,h:a.height,font:s.fontSize,weight:s.fontWeight,color:s.color,background:s.background,border:s.border,radius:s.borderRadius,padding:s.padding,shadow:s.boxShadow};});});
            const source=await details(a),target=await details(b),colors=[...delta].sort((a,b)=>b[1]-a[1]).slice(0,12);
+           const problems=[];
+           if(part==='motion'){
+             const originalSmall=source.find(e=>e.tag==='SMALL'),actualSmall=target.find(e=>e.tag==='SMALL');
+             if(!originalSmall||!actualSmall||originalSmall.font!==actualSmall.font||['x','y','w','h'].some(k=>Math.abs(originalSmall[k]-actualSmall[k])>0.5))problems.push({reason:'Motion caption geometry',originalSmall,actualSmall});
+             if(name.includes('light-company')&&source[0].background!==target[0].background)problems.push({reason:'Motion surface',source:source[0].background,target:target[0].background});
+           }
+           if(part==='density'){
+             const bars=target.filter(e=>e.tag==='I');
+             if(bars.length!==6||bars.some(e=>!e.background.startsWith(e.color+' ')))problems.push({reason:'Density preview must use visible current label ink on every bar',bars});
+           }
+           if(part==='save'&&(source[0].h!==target[0].h||source[0].padding!==target[0].padding))problems.push({reason:'Save footer geometry',source:source[0],target:target[0]});
+           if(part==='heading'){
+             const a=source.find(e=>e.tag==='H2'),b=target.find(e=>e.tag==='H2');
+             if(!a||!b||['x','y','w','h'].some(k=>Math.abs(a[k]-b[k])>0.5))problems.push({reason:'Heading geometry',a,b});
+           }
+           if(problems.length)structuralGeometry.failures.push({route,width:w,problems});
            componentResults.push({route,width:w,status:subPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:subPixels,source,target,colors});
            console.log('PERSONAL MOBILE PART '+JSON.stringify({route,pixels:subPixels,colors,source,target}));
          }
