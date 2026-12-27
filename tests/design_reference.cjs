@@ -736,6 +736,10 @@ function reviewPublicTiles(label,reference,actual){
            if(Math.abs(source.gap-target.gap)>1)issues.push({reason:'Original adjacent hint spacing',source:source.gap,target:target.gap});
            if(Math.abs(target.scroll.x-target.note.x)>1||Math.abs(target.scroll.w-target.note.w)>1)issues.push({reason:'Hint spans the worktime grid width'});
            if(target.gap<0)issues.push({reason:'Hint overlaps scroll region'});
+           for(const [part,keys] of [['scroll',['x','y','w','h']],['note',['x','y','w']],['footer',['x','y','w','h']]]){
+             for(const key of keys)if(Math.abs(source[part][key]-target[part][key])>1.01)
+               issues.push({reason:'Worktime '+part+' '+key,source:source[part][key],target:target[part][key]});
+           }
            structuralGeometry.cases.push({route,width:w,source,target,issues});
            if(issues.length)structuralGeometry.failures.push({route,width:w,source,target,issues});
            console.log('WORKTIME HINT LAYOUT '+JSON.stringify({route,width:w,source,target,issues}));
