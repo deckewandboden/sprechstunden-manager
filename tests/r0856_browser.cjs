@@ -1487,6 +1487,15 @@ await check('Verified group reschedule through actual public form, confirmation 
   assert((await guest.locator('main').innerText()).includes('Status: Abgesagt'));assert.equal(await guest.locator('form:has(input[name=action][value=group_move])').count(),0);
  }finally{await guest.close();await fs.writeFile(configPath,original)}
 });
+await check('Own sessions exposes the approved planning shortcut to administrators',async()=>{
+ await page.goto(base+'?page=my_sessions');
+ const buttons=page.locator('.page-heading-actions');
+ assert.deepEqual(await buttons.locator('a').allTextContents(),['Kalender','＋ Sprechstunde planen']);
+ await buttons.getByRole('link',{name:'＋ Sprechstunde planen',exact:true}).click();
+ await page.locator('#session-plan-dialog[open]').waitFor();
+ assert.match(page.url(),/page=sessions&edit=new/);
+ assert.equal(await page.locator('#session-plan-dialog select[name=open_host]').count(),1);
+});
 await check('Management table pagination, filtering, sorting and responsive controls with real persisted records',async()=>{
  const ctx=page.context(),testPage=await ctx.newPage({viewport:{width:1366,height:900}}),prefix='CI Pagination ';
  try{

@@ -120,7 +120,7 @@ final class PortalController {
         if($p==='integrations'&&empty($filters['graph_connection'])&&!isset($filters['sync_id']))$headingActions='<a class="button primary-action" href="?page=profiles">Beraterprofile</a>';
         if(($p==='sessions'&&($s->role('administrator')||empty($filters['edit'])))||($p==='my_sessions'&&empty($filters['edit']))){
             $headingActions=$this->allowed('calendar')?'<a class="button secondary-button" href="?page=calendar">Kalender</a>':'';
-            if($p==='sessions'&&$s->role('administrator'))$headingActions.='<a class="button primary-action" href="?page=sessions&amp;edit=new">＋ Sprechstunde planen</a>';
+            if(in_array($p,['sessions','my_sessions'],true)&&$s->role('administrator'))$headingActions.='<a class="button primary-action" href="?page=sessions&amp;edit=new">＋ Sprechstunde planen</a>';
         }
         if($p==='types'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=types&amp;edit=new">＋ Sprechstundentyp anlegen</a>';
         if($p==='theme'&&!isset($filters['theme_type'])&&$s->enabled('consultations'))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new&amp;from=theme">＋ Landingpage anlegen</a>';
@@ -1245,7 +1245,7 @@ final class PortalController {
     }
     public function questionDetail(int $id,string $message='',bool $error=false):string {
         $this->guard('questions');$s=$this->s;$w=new QuestionWorkflow($s);$q=$w->question($id);$draft=$w->draft($id);
-        $back='<a class="button secondary-button record-back" href="?page=questions">‹ Zur Übersicht</a>';
+        $back='<a class="button secondary-button record-back" href="?page=questions">‹ Zurück zur Übersicht</a>';
         $title='Frage '.str_pad((string)$id,4,'0',STR_PAD_LEFT);
         $anonymous=PrivacyRetention::placeholder($s,(int)$q['contact_id']);
         $local=static fn(string $utc)=>PortalStore::fromUtc($utc)->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('d.m.Y, H:i');
