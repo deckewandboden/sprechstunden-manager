@@ -698,6 +698,41 @@ document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach(ca
   });
  }
  const existing=[...stage.children].filter(e=>e!==canvas);
+ const uploadBudget=Number(card.dataset.imageUploadLimit);
+ const canOptimize=typeof createImageBitmap==='function'&&typeof DataTransfer==='function'&&typeof File==='function'&&typeof HTMLCanvasElement.prototype.toBlob==='function'&&uploadBudget>=65536;
+ const sourceLimit=canOptimize?Number(card.dataset.imageSourceLimit)||uploadBudget:uploadBudget;
+ const limitLabel=card.querySelector('[data-image-limit-label]');
+ if(canOptimize&&limitLabel){
+  limitLabel.textContent='PNG, JPG, WebP · max. '+Math.floor(sourceLimit/1048576)+' MiB';
+  limitLabel.title='Große Bilder werden vor dem Upload im Browser optimiert; die serverseitigen Dateigrenzen bleiben erhalten.';
+ }
+ const imageSignature=async file=>{
+  const b=new Uint8Array(await file.slice(0,12).arrayBuffer());
+  if(b.length<12)return '';
+  if([137,80,78,71,13,10,26,10].every((n,i)=>b[i]===n))return 'image/png';
+  if(b[0]===255&&b[1]===216&&b[2]===255)return 'image/jpeg';
+  if(String.fromCharCode(...b.slice(0,4))==='RIFF'&&String.fromCharCode(...b.slice(8,12))==='WEBP')return 'image/webp';
+  return '';
+ };
+ const optimize=async(bitmap,original,mime)=>{
+  // The browser is permitted to decode a larger source; the server only
+  // ever receives its existing bounded PNG/JPEG input, preserving alpha.
+  const maxDim=card.dataset.imageKind==='internal_avatar'?768:2048;
+  let scale=Math.min(1,maxDim/Math.max(bitmap.width,bitmap.height),Math.sqrt(4000000/(bitmap.width*bitmap.height)));
+  const output=document.createElement('canvas'),type=mime==='image/jpeg'?'image/jpeg':'image/png';
+  for(let attempt=0;attempt<7;attempt++){
+   output.width=Math.max(1,Math.floor(bitmap.width*scale));output.height=Math.max(1,Math.floor(bitmap.height*scale));
+   const ctx=output.getContext('2d');if(!ctx)throw Error('Image canvas unavailable');
+   ctx.drawImage(bitmap,0,0,output.width,output.height);
+   const blob=await new Promise(resolve=>output.toBlob(resolve,type,.90));
+   if(!blob)throw Error('Image encoding failed');
+   if(blob.size<=uploadBudget){
+    const transfer=new DataTransfer();transfer.items.add(new File([blob],original.name.replace(/\.[^.]+$/,'')+(type==='image/jpeg'?'.jpg':'.png'),{type,lastModified:original.lastModified}));return transfer.files;
+   }
+   scale*=Math.min(.85,Math.sqrt(uploadBudget/blob.size)*.90);
+  }
+  throw Error('Image exceeds upload budget');
+ };
  let generation=0;
  const clear=()=>{generation++;canvas.hidden=true;existing.forEach(e=>e.hidden=false);input.setCustomValidity('');status.hidden=false;status.textContent='Keine neue Datei ausgewählt';if(remove)remove.hidden=true;};
  if(remove)remove.addEventListener('click',()=>{input.value='';clear();browse?.focus();});
@@ -706,31 +741,43 @@ document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach(ca
   clear();const file=input.files?.[0];if(!file)return;
   if(remove)remove.hidden=false;
   const ticket=generation;
-  if(file.size>Number(card.dataset.imageUploadLimit)||(file.type&&!['image/png','image/jpeg','image/webp'].includes(file.type))){
+  if(file.size>sourceLimit||(file.type&&!['image/png','image/jpeg','image/webp'].includes(file.type))){
    const message='Bitte PNG, JPEG oder WebP innerhalb des angegebenen Dateilimits auswählen.';
    input.setCustomValidity(message);show(message);return;
   }
   show('Ausgewählt: '+file.name);
   if(typeof createImageBitmap!=='function')return;
+  input.setCustomValidity('Das Bild wird vorbereitet. Bitte kurz warten.');
   try{
+   const mime=await imageSignature(file);
+   if(ticket!==generation)return;
+   if(!mime){const message='Bitte eine gültige PNG-, JPEG- oder WebP-Bilddatei auswählen.';input.setCustomValidity(message);show(message);return;}
    const bitmap=await createImageBitmap(file);
    try{
     if(ticket!==generation)return;
-    if(bitmap.width>4096||bitmap.height>4096||bitmap.width*bitmap.height>4000000){
-      const message='Das Bild überschreitet die zulässigen Abmessungen von 4 Megapixeln.';
-      input.setCustomValidity(message);show(message);return;
+    if(bitmap.width>12000||bitmap.height>12000||bitmap.width*bitmap.height>40000000){
+      const message='Das Originalbild überschreitet die zulässigen 40 Megapixel.';input.setCustomValidity(message);show(message);return;
+    }
+    const needsOptimization=file.size>uploadBudget||bitmap.width>4096||bitmap.height>4096||bitmap.width*bitmap.height>4000000;
+    if(needsOptimization){
+      if(!canOptimize){const message='Das Bild überschreitet das Uploadlimit oder die zulässigen 4 Megapixel.';input.setCustomValidity(message);show(message);return;}
+      show('Bild wird für den Upload optimiert: '+file.name);
+      const files=await optimize(bitmap,file,mime);
+      if(ticket!==generation)return;
+      input.files=files;
+      show('Ausgewählt: '+file.name+' · für Upload optimiert');
     }
     const scale=Math.min(1,300/Math.max(bitmap.width,bitmap.height));
     canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-    const context=canvas.getContext('2d');if(!context)return;
-    context.drawImage(bitmap,0,0,canvas.width,canvas.height);existing.forEach(e=>e.hidden=true);canvas.hidden=false;
+    const context=canvas.getContext('2d');if(context){context.drawImage(bitmap,0,0,canvas.width,canvas.height);existing.forEach(e=>e.hidden=true);canvas.hidden=false;}
+    input.setCustomValidity('');
    }finally{bitmap.close();}
   }catch{
-   if(ticket===generation){const message='Die Bilddatei konnte nicht gelesen werden.';input.setCustomValidity(message);show(message);}
+   if(ticket===generation){const message='Die Bilddatei konnte nicht gelesen oder für den Upload optimiert werden.';input.setCustomValidity(message);show(message);}
   }
  };
  input.addEventListener('change',select);
- form.addEventListener('reset',clear);
+ input.form?.addEventListener('reset',clear);
  card.addEventListener('dragover',event=>{if(Array.from(event.dataTransfer?.types||[]).includes('Files')){event.preventDefault();card.classList.add('is-dragover');}});
  card.addEventListener('dragleave',event=>{if(!card.contains(event.relatedTarget))card.classList.remove('is-dragover');});
  card.addEventListener('drop',event=>{

@@ -323,6 +323,7 @@ await check('One organization logo workspace, independent dark logo and immutabl
  await page.goto(base+'?page=organization&section=design');assert.equal(await cards.count(),2,'legacy route resolves to same company workspace');
  const bytes=Buffer.from((await fs.readFile('tests/reference_logo.webp.b64','utf8')).trim(),'base64');
  await dark.locator('input[type=file]').setInputFiles({name:'logo-dark.webp',mimeType:'image/webp',buffer:bytes});
+ await dark.locator('canvas:not([hidden])').waitFor();
  await dark.getByRole('button',{name:'Bild speichern',exact:true}).click();
  await page.waitForURL(/page=organization#firm-logos/);
  const darkURL=await dark.locator('img.preview-image').getAttribute('src');assert.match(darkURL,/image=organization_logo_dark/);
@@ -1228,7 +1229,21 @@ await check('Advisor invalid password stays on separate form; create, edit, publ
  await internal.locator('canvas:not([hidden])').waitFor();
  await internal.getByRole('button',{name:'Entfernen',exact:true}).click();
  assert.equal(await internal.locator('input[type=file]').evaluate(e=>e.files.length),0);
- await internal.locator('input[type=file]').setInputFiles({name:'profile.webp',mimeType:'image/webp',buffer:imageBytes});
+ // A source exceeding the existing server pixel cap and PHP request
+ // budget is optimized locally. Keep transparency and submit both real
+ // files together rather than bypassing the server upload restrictions.
+ const original=await internal.locator('input[type=file]').evaluate(async input=>{
+  const c=document.createElement('canvas');c.width=2600;c.height=1900;
+  const ctx=c.getContext('2d'),im=ctx.createImageData(c.width,c.height);
+  let state=1337;for(let i=0;i<im.data.length;i+=4){state=(Math.imul(state,1664525)+1013904223)>>>0;im.data[i]=state>>>24;im.data[i+1]=state>>>16;im.data[i+2]=state>>>8;im.data[i+3]=(i/4%c.width<250&&Math.floor(i/4/c.width)<250)?0:255;}
+  ctx.putImageData(im,0,0);const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
+  const transfer=new DataTransfer();transfer.items.add(new File([blob],'grosses-profilbild.png',{type:'image/png'}));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));return {size:blob.size,w:c.width,h:c.height};
+ });
+ assert(original.w*original.h>4000000&&original.size<20*1024*1024);
+ await internal.locator('canvas:not([hidden])').waitFor();
+ const optimized=await internal.locator('input[type=file]').evaluate(async input=>{const file=input.files[0],bm=await createImageBitmap(file),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const ctx=c.getContext('2d');ctx.drawImage(bm,0,0);const out={size:file.size,w:bm.width,h:bm.height,alpha:ctx.getImageData(0,0,1,1).data[3],budget:Number(input.closest('[data-image-upload-limit]').dataset.imageUploadLimit),valid:input.validity.valid};bm.close();return out;});
+ assert(optimized.size<=optimized.budget&&optimized.size<original.size&&optimized.w<=768&&optimized.h<=768&&optimized.alpha===0&&optimized.valid,'large source optimized within transfer budget with transparency');
+ assert.match(await internal.locator('.image-upload-status').innerText(),/für Upload optimiert/);
  await external.locator('input[type=file]').setInputFiles({name:'avatar.webp',mimeType:'image/webp',buffer:imageBytes});
  await external.locator('canvas:not([hidden])').waitFor();
  await d.locator('[name=password]').fill('CI-Browser-trainer-password-123!');
