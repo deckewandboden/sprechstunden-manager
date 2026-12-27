@@ -70,7 +70,9 @@ if(editor&&preview){
       if(ht)ht.textContent=get('header_text');if(ft)ft.textContent=get('footer_text')||ft.dataset.default;
     }
     for(const input of editor.querySelectorAll('.theme-pattern-scale input[type=range]')){const output=input.parentElement.querySelector('output');if(output)output.value=input.value+' %';}
-    preview.style.backgroundColor=bg;layout();
+    // The master preview viewport is a white neutral canvas. The actual
+    // landingpage background is applied to the iframe document above.
+    preview.style.removeProperty('background-color');layout();
     document.getElementById('theme-contrast-note').textContent=((contrast(bg,text)<4.5||contrast(panel,text)<4.5)?'Grundtext: zu wenig Kontrast, lesbare Grundtextfarbe wird eingesetzt.':'Grundtextkontrast im gewählten Modus ausreichend.')+' Individuell gewählte Bausteinfarben bleiben exakt erhalten.';
   };
   const selectMode=()=>{mode.value=get('theme')==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):get('theme');};
