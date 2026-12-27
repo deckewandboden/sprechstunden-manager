@@ -123,7 +123,7 @@ final class PortalController {
         if($p==='profiles'&&$s->role('administrator')&&empty($filters['advisor'])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=profiles&amp;edit=new">+ Berater anlegen</a>';
         $newLabels=['topics'=>'Thema anlegen','users'=>'Benutzer anlegen','contacts'=>'Kontakt anlegen','portal_design'=>'Farbprofil anlegen'];
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.$newLabels[$p].'</a>';
-        if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions.='<a class="button" href="?export=contacts">CSV exportieren</a>';
+        if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions='<a class="button secondary-button" href="?export=contacts">CSV exportieren</a>'.$headingActions;
         if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'||ctype_digit((string)$filters['edit'])))$headingActions=$s->enabled('contacts')?'<a class="button primary-action" href="?page=bookings&amp;edit=plan">+ Termin buchen</a>':'<a class="button primary-action" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a>';
         if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button secondary-button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action" href="?page=sessions&amp;edit=new">+ Sprechstunde planen</a>':'');
         if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){

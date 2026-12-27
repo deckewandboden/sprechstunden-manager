@@ -150,8 +150,8 @@ final class Reporting {
         $this->s->requireRole('administrator');
         $x=$data['sessions']??throw new PortalDenied('Bericht nicht verfügbar.');$f=$data['filters'];
         $r=array_values(array_filter($x['participants'],fn($p)=>$p['id']===$person))[0]??throw new \InvalidArgumentException('Teilnehmer im gewählten Zeitraum nicht gefunden.');
-        $q=V::e(self::query($f));$back='<a class="button" href="?page=reports&amp;report_tab=participants&amp;'.$q.'">‹ Zur Übersicht</a>';
-        $csv='<a class="button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.$q.'">CSV exportieren</a>';
+        $q=V::e(self::query($f));$back='<a class="button secondary-button" href="?page=reports&amp;report_tab=participants&amp;'.$q.'">‹ Zur Übersicht</a>';
+        $csv='<a class="button secondary-button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.$q.'">CSV exportieren</a>';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $this->detailTitle=$r['name'];$this->detailDescription=$r['email']??'Nicht identifizierbar';$this->detailActions=$back.$csv;
         $summary='<div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Anwesenheit (Min.)</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).'</strong></div></div>';
@@ -161,11 +161,11 @@ final class Reporting {
         $this->s->requireRole('administrator');
         $x=$data['sessions']??throw new PortalDenied('Bericht nicht verfügbar.');$f=$data['filters'];
         $r=array_values(array_filter($x['meetings'],fn($m)=>$m['id']===$id))[0]??throw new PortalDenied('Sprechstunde im gewählten Zeitraum nicht verfügbar.');
-        $q=V::e(self::query($f));$back='<a class="button" href="?page=reports&amp;report_tab=sessions&amp;'.$q.'">‹ Zur Übersicht</a>';
-        $csv=$r['report']?'<a class="button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
+        $q=V::e(self::query($f));$back='<a class="button secondary-button" href="?page=reports&amp;report_tab=sessions&amp;'.$q.'">‹ Zur Übersicht</a>';
+        $csv=$r['report']?'<a class="button secondary-button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($p['name']),V::e($p['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
-        $this->detailTitle=$r['type'];$this->detailDescription=$r['date'];$this->detailActions=$back.$csv.'<a class="button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'">Termin bearbeiten</a>';
+        $this->detailTitle=$r['type'];$this->detailDescription=$r['date'];$this->detailActions=$back.$csv.'<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'">Termin bearbeiten</a>';
         $summary='<div class="report-detail-info">';
         foreach(['Beratungsthemen'=>$r['topics']?:'–','Berater'=>$r['advisor'],'Status'=>$r['status'],'Teilnahmen'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
         $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div>');

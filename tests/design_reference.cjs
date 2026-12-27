@@ -180,13 +180,15 @@ function pixelDifference(reference,actual){
            // Desktop reference header text and actions use exactly the same
            // content. Check their actual geometry; the reference's defective
            // mobile flex-basis is intentionally not copied.
-           if(w===1920&&['dashboard','sessions','profiles','reports','organization-calendar','landingpages/new'].includes(r)){
+           if(w===1920){
              const checks=[...source.filter(n=>['H1','P','A','BUTTON'].includes(n.tag)&&n.label)];
              for(const a of checks){
                const b=target.find(n=>n.tag===a.tag&&n.label===a.label);
                const dimensions=['x','y','h',...(['A','BUTTON'].includes(a.tag)?['w']:[])];
                const differences=b?Object.fromEntries(dimensions.map(k=>[k,Math.abs(a[k]-b[k])])):{missing:true};
                if(!b||a.font!==b.font||a.weight!==b.weight||Object.values(differences).some(v=>v>1))structuralGeometry.failures.push({route:r,width:w,component:'same-content-heading',label:a.label,differences,sourceFont:a.font,targetFont:b?.font,sourceWeight:a.weight,targetWeight:b?.weight});
+               if(b&&['A','BUTTON'].includes(a.tag)&&(a.color!==b.color||a.bg!==b.bg||a.padding!==b.padding||a.radius!==b.radius))structuralGeometry.failures.push({route:r,width:w,component:'same-content-heading-action-style',label:a.label,reference:{color:a.color,bg:a.bg,padding:a.padding,radius:a.radius},actual:{color:b.color,bg:b.bg,padding:b.padding,radius:b.radius}});
+
              }
            }
            const refImg=await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),actualImg=await live.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'});

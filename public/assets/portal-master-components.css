@@ -1119,3 +1119,10 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
    with a foreground that meets 4.5:1 contrast. */
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="geplant"],[data-status="planned"],[data-status="scheduled"],[data-status="vorgemerkt"]){background:#e8f1ff;color:#2465bd}
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="durchgeführt"],[data-status="abgeschlossen"],[data-status="erledigt"],[data-status="bereit"],[data-status="frei"],[data-status="synchronisiert"],[data-status="synced"]){background:#e6f6ef;color:#126942}
+
+/* R08.74fq: original head() keeps a five-pixel description margin even
+   when its description is empty. Reproduce its title alignment without
+   inserting empty paragraphs into the live account and session views. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .page-heading:has(>.page-heading-actions)>div:first-child:not(:has(p)){padding-bottom:5px}
+}
