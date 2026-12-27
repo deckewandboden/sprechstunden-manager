@@ -138,6 +138,18 @@ for(const colors of ['organization','monochrome','contrast']){
        }
        if(label&&badge.clientWidth>0&&badge.scrollWidth>badge.clientWidth+t)out.push('status label clipped: '+label);
      }
+     // Header actions must sit with the associated page title, without
+     // the fixed-height blank mobile area present in the older demo.
+     for(const heading of document.querySelectorAll('.workspace .page-heading')){
+       if(!visible(heading))continue;
+       const title=heading.querySelector('h1'),group=heading.querySelector('.page-heading-actions');
+       if(!title||!group||!visible(group))continue;
+       const description=heading.querySelector('p'),textBottom=Math.max(r(title).bottom,description&&visible(description)?r(description).bottom:0),g=r(group);
+       const buttons=[...group.querySelectorAll('a,button')].filter(visible);
+       if(innerWidth<=620&&g.top-textBottom>32)out.push('page actions separated from heading by '+Math.round(g.top-textBottom)+'px');
+       if(innerWidth>=1366&&buttons.length>1&&Math.max(...buttons.map(b=>r(b).bottom))-Math.min(...buttons.map(b=>r(b).bottom))>t)out.push('page heading actions have different baselines');
+       if(buttons.length&&g.right>r(heading).right+t)out.push('page heading actions protrude from heading');
+     }
      for(const group of document.querySelectorAll('.workspace :is(.actions,.form-actions,.panel-actions,.r53-form-actions,.r53-link-actions,.calendar-year-actions,.theme-preview-switch,.report-filter-actions),dialog[open] :is(.actions,.form-actions)')){
        if(!visible(group)||group.closest('dialog:not([open])'))continue;
        const buttons=[...group.querySelectorAll(':scope > button,:scope > a.button,:scope > form > button,:scope > form > a.button')].filter(visible);
