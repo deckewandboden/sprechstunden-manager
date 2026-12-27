@@ -25,6 +25,8 @@ if(($argv[1]??'')==='cleanup'){
             $db->prepare('DELETE r FROM open_session_reports r JOIN open_session_occurrences o ON o.id=r.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.id=? AND p.organization_id=? AND p.legacy_kind IS NULL')->execute([$pid,$x['org']]);
             $db->prepare('DELETE FROM open_session_plans WHERE id=? AND organization_id=? AND legacy_kind IS NULL')->execute([$pid,$x['org']]);
         }
+        if(isset($x['fixture_holiday']))$db->prepare("DELETE FROM calendar_blocks WHERE id=? AND organization_id=? AND kind='holiday' AND label=?")->execute([$x['fixture_holiday'],$x['org'],'Neujahr (CI Referenz)']);
+        if(isset($x['fixture_subscription']))$db->prepare('DELETE FROM reminder_subscriptions WHERE id=? AND contact_id=?')->execute([$x['fixture_subscription'],$x['booking']['bookingContact']]);
         foreach($x['fixture_periods']??[] as $pid)$db->prepare('DELETE FROM calendar_periods WHERE id=? AND organization_id=?')->execute([$pid,$x['org']]);
         if(isset($x['booking'])) {
             $b=$x['booking'];
@@ -142,7 +144,8 @@ try{
     }
     $firstOpen=$store->one("SELECT p.*,o.id AS occurrence_id,o.starts_at,o.ends_at,o.cancelled FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.starts_at>UTC_TIMESTAMP() ORDER BY o.starts_at,o.id LIMIT 1",[$org,$f['published']]);
     if(!$firstOpen||\SprechstundenManager\OpenConsultation::occurrenceConflict($store,$firstOpen)!==null)throw new RuntimeException('Reference next appointment must be a valid, available occurrence');
-    $booking=compact('bookingContact','bookingSlot','bookingId','absenceBlock','previousHours','fixtureHours');
+    $advisorId=$advisors[0];
+    $booking=compact('bookingContact','bookingSlot','bookingId','absenceBlock','previousHours','fixtureHours','advisorId');
     $db->commit();
     $fixturePeriods=[];foreach([
         ['school','Beispiel-Schulferien','2027-01-01','2027-01-07',0],
@@ -151,5 +154,9 @@ try{
         $store->run('INSERT INTO calendar_periods (organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?,?,?,?,?,?,?)',[$org,PortalStore::utc($store->local($from.'T00:00')),PortalStore::utc($store->local($until.'T00:00')),$kind,$label,'Nordrhein-Westfalen',$closed]);
         $fixturePeriods[]=$store->id();
     }
-    file_put_contents($state,json_encode(['org'=>$org,'fixture_plans'=>$fixturePlans,'fixture_topics'=>$fixtureTopics,'fixture_periods'=>$fixturePeriods,'occurrence'=>$firstId,'person'=>hash('sha256',hash('sha256',$emails[0])),'question'=>$question,'booking'=>$booking],JSON_THROW_ON_ERROR));
+    $store->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,NULL,?,?,'holiday',?)",[$org,PortalStore::utc($store->local('2027-01-01T00:00')),PortalStore::utc($store->local('2027-01-02T00:00')),'Neujahr (CI Referenz)']);
+    $fixtureHoliday=$store->id();
+    $store->run("INSERT INTO reminder_subscriptions(contact_id,type_id,status,token_hash,consent_at) VALUES(?,?,'active',?,UTC_TIMESTAMP())",[$bookingContact,$f['type'],hash('sha256','ci-r0874-reference-confirmation-only')]);
+    $fixtureSubscription=$store->id();
+    file_put_contents($state,json_encode(['org'=>$org,'fixture_holiday'=>$fixtureHoliday,'fixture_subscription'=>$fixtureSubscription,'fixture_plans'=>$fixturePlans,'fixture_topics'=>$fixtureTopics,'fixture_periods'=>$fixturePeriods,'occurrence'=>$firstId,'person'=>hash('sha256',hash('sha256',$emails[0])),'question'=>$question,'booking'=>$booking],JSON_THROW_ON_ERROR));
 }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}

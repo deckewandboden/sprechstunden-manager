@@ -561,7 +561,19 @@ function reviewPublicTiles(label,reference,actual){
    {id:'contact-new',reference:'contacts',trigger:'[data-action="contact"][data-id=""]',actual:'contacts&edit=new'},
    {id:'delete-contact',reference:'contacts',trigger:'[data-action="delete-contact"]',actual:'contacts',actualTrigger:'form:has(input[name=action][value=contact_delete]) button[data-confirm]'},
    {id:'delete-question',reference:'questions',trigger:'[data-action="delete-question"]',actual:'questions',actualTrigger:'form:has(input[name=action][value=question_delete]) button[data-confirm]'},
+   {id:'delete-absence',reference:'absences',trigger:'[data-action="delete-absence"]',actual:'absences',actualTrigger:'form:has(input[name=action][value=block_remove]):has(input[name=id][value="'+history.booking.absenceBlock+'"]) button[data-confirm]',recordContains:['Urlaub','25.01.2027','29.01.2027']},
+   {id:'delete-holiday',reference:'organization-calendar',trigger:'[data-action="delete-holiday"]',actual:'organization_calendar&year=2027',actualTrigger:'form:has(input[name=action][value=block_remove]):has(input[name=id][value="'+history.fixture_holiday+'"]) button[data-confirm]',recordContains:['Neujahr (CI Referenz)','01.01.2027']},
    {id:'plan-existing',reference:'sessions',trigger:'[data-action="r59-plan"][data-id]:not([data-id=""])',actual:'sessions',actualTrigger:'tr:has(form input[name=action][value=session_occurrence_delete]) a[href*="page=sessions&edit="][href*="occurrence="]'}
+ ];
+ // R08.61 exposes these row actions but has no handler for them. Compare the
+ // real production dialog with the unchanged master confirmation component,
+ // not a fabricated successful reference click. Revoke has no destructive
+ // counterpart in the master; verify the actual semantic styling separately.
+ const additionalConfirmCases=[
+   {id:'delete-hours-profile',reference:'hours',actual:'hours',actualTrigger:'form:has(input[name=action][value=hours_profile_delete]):has(input[name=advisor][value="'+history.booking.advisorId+'"]) button[data-confirm]',recordContains:['Individuelles Arbeitszeitprofil']},
+   {id:'delete-hours-window',reference:'hours',actual:'hours&edit=windows-'+history.booking.advisorId,actualTrigger:'form:has(input[name=action][value=hours_remove]):has(input[name=id][value="'+history.booking.fixtureHours[0]+'"]) button[data-confirm]',recordContains:['09:00','17:00']},
+   {id:'delete-company-period',reference:'organization-calendar',actual:'organization_calendar&year=2027',actualTrigger:'form:has(input[name=action][value=calendar_period_delete]):has(input[name=id][value="'+history.fixture_periods[1]+'"]) button[data-confirm]',recordContains:['Betriebsferien (Beispiel)','27.12.2027','30.12.2027']},
+   {id:'delete-school-period',reference:'organization-calendar',actual:'organization_calendar&year=2027',actualTrigger:'form:has(input[name=action][value=calendar_period_delete]):has(input[name=id][value="'+history.fixture_periods[0]+'"]) button[data-confirm]',recordContains:['Beispiel-Schulferien','01.01.2027','06.01.2027']}
  ];
  const dialogs=[],dialogComponents=[];
  for(const [w,h] of [[1920,1080],[1024,768],[901,900],[900,900],[768,1024],[390,844],[320,700]]){
@@ -1945,7 +1957,7 @@ function reviewPublicTiles(label,reference,actual){
      console.log('PALETTE RASTER SHIFT '+JSON.stringify({width:w,best:shifts.slice(0,3),zero:shifts.find(x=>!x.dx&&!x.dy)}));
      if(imgA.width===imgB.width&&imgA.height===imgB.height){const histogram=new Map();for(let i=0;i<imgA.data.length;i+=4){const a=imgA.data.readUInt32BE(i),b=imgB.data.readUInt32BE(i);if(a!==b){const k=a.toString(16)+'→'+b.toString(16);histogram.set(k,(histogram.get(k)||0)+1);}}console.log('PALETTE PIXEL DELTAS '+JSON.stringify({width:w,colors:[...histogram].sort((a,b)=>b[1]-a[1]).slice(0,16)}));}
    }catch(e){componentResults.push({route:paletteTitle,width:w,status:'NOT_COMPARABLE',error:e.message});}
-   for(const c of dialogCases.filter(c=>c.id.startsWith('delete-'))){
+   for(const c of [...dialogCases.filter(c=>c.id.startsWith('delete-')),...additionalConfirmCases]){
      const title='same-data-confirm-'+c.id+'-'+w;
      try{
        await actual.goto(base+'?page='+c.actual);await actual.locator(c.actualTrigger).first().click();
@@ -1964,14 +1976,31 @@ function reviewPublicTiles(label,reference,actual){
        }
        const data=await production.evaluate(d=>({title:d.querySelector('h2').textContent,name:d.querySelector('.record-confirm-name').textContent,message:d.querySelector('#record-confirm-message').textContent,action:d.querySelector('.danger').textContent}));
        assert.ok(data.name&&data.message&&data.action==='Löschen','actual deletion confirmation with record and message');
+       for(const item of c.recordContains||[])assert.ok(data.name.includes(item),'confirmation identifies exact record: '+item);
+       assert.ok(await production.evaluate(d=>d.classList.contains('is-destructive')),'destructive styling');
        await ref.goto('file://'+file+'#'+c.reference);await ref.reload();
        await ref.evaluate(data=>{dialog(data.title,'<p class="form-field-full"><strong>'+e(data.name)+'</strong></p><p class="form-field-full">'+e(data.message)+'</p>',()=>{},data.action);},data);
        const original=ref.locator('dialog[open]').first();await original.waitFor();
        await compareComponent(title,w,original,production);
        await production.locator('.cancel').click();await original.locator('[data-action="close"]').last().click();
        assert.equal(await production.count(),0,'no deletion performed');
+       assert.equal(await actual.locator(c.actualTrigger).count()>0,true,'record action remains after cancel');
      }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
+   const revokeTitle='consent-withdrawal-confirm-'+w;
+   try{
+     await actual.goto(base+'?page=reminders');
+     const trigger=actual.locator('form:has(input[name=action][value=subscription_revoke]):has(input[name=id][value="'+history.fixture_subscription+'"]) button[data-confirm]');
+     await trigger.click();const modal=actual.locator('.record-confirm-dialog');await modal.waitFor();
+     assert.equal(await modal.locator('h2').textContent(),'Einwilligung widerrufen');
+     assert.match(await modal.locator('.record-confirm-name').textContent(),/Thomas Beispiel.*thomas@example\.invalid/);
+     assert.equal(await modal.locator('.danger').textContent(),'Widerrufen');
+     const style=await modal.evaluate(d=>{const b=d.getBoundingClientRect(),yes=d.querySelector('.danger'),no=d.querySelector('.cancel'),y=yes.getBoundingClientRect(),n=no.getBoundingClientRect(),css=getComputedStyle(yes),rgb=css.backgroundColor.match(/\d+/g).map(Number);return{destructive:d.classList.contains('is-destructive'),red:rgb[0]>rgb[1]*1.3&&rgb[0]>rgb[2]*1.3,inside:b.left>=0&&b.right<=innerWidth+1&&b.top>=0&&b.bottom<=innerHeight+1,buttonsSeparate:y.left>=n.right-1||y.top>=n.bottom-1};});
+     assert.ok(Object.values(style).every(Boolean),JSON.stringify(style));
+     await modal.screenshot({path:out+'/'+revokeTitle+'-actual.png',animations:'disabled'});
+     await modal.locator('.cancel').click();assert.equal(await trigger.count(),1,'withdrawal not performed on cancel');
+     console.log('CONSENT WITHDRAWAL CONFIRM '+JSON.stringify({width:w,...style}));
+   }catch(e){componentResults.push({route:revokeTitle,width:w,status:'NOT_COMPARABLE',error:e.message});}
  }
  // Real question record navigation: keep status and note actions within
  // the record, preserve server-side state and keep contact access scoped.
