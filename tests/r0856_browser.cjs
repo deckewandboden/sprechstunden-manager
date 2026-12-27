@@ -1296,32 +1296,53 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
 });
 await check('Landingpage preview navigation, saved snapshots, responsive viewport and read-only contact dialog',async()=>{
- await page.goto(base+'?page=landing&edit='+f.published);
- await page.getByRole('link',{name:'Vorschau öffnen',exact:true}).click();
- await page.locator('#landing-preview-frame').waitFor();
- const frame=page.frameLocator('#landing-preview-frame');
+ const listUrl=base+'?page=landing';
+ const editorUrl=base+'?page=landing&edit='+f.published;
+ async function openPreview(link){
+  assert.equal(await link.getAttribute('target'),'_blank');
+  assert((await link.getAttribute('rel')).split(/\s+/).includes('noopener'));
+  const before=page.url();
+  const [preview]=await Promise.all([page.waitForEvent('popup'),link.click()]);
+  await preview.locator('#landing-preview-frame').waitFor();
+  assert.equal(page.url(),before,'preview must leave its source page open');
+  return preview;
+ }
+ await page.goto(listUrl);
+ const tableLink=page.locator('a[href="?page=landing_preview&id='+f.published+'&variant=draft"]').first();
+ const fromList=await openPreview(tableLink);
+ await fromList.frameLocator('#landing-preview-frame').locator('h1#headline').waitFor();
+ await fromList.close();
+ await page.goto(editorUrl);
+ const preview=await openPreview(page.locator('.record-tabs a[href*="page=landing_preview"]'));
+ try {
+ const frame=preview.frameLocator('#landing-preview-frame');
  await frame.locator('h1#headline').waitFor();
- assert.equal(await page.locator('#landing-preview-frame').getAttribute('sandbox'),'allow-same-origin');
+ assert.equal(await preview.locator('#landing-preview-frame').getAttribute('sandbox'),'allow-same-origin');
  assert.equal(await frame.locator('script').count(),0);
- await page.locator('#landing-preview-width').selectOption('mobile');
- assert.equal(await page.locator('#landing-preview-frame').evaluate(e=>e.style.width),'390px');
- await page.locator('#landing-preview-mode').selectOption('dark');
+ await preview.locator('#landing-preview-width').selectOption('mobile');
+ assert.equal(await preview.locator('#landing-preview-frame').evaluate(e=>e.style.width),'390px');
+ await preview.locator('#landing-preview-mode').selectOption('dark');
  assert.equal(await frame.locator('html').getAttribute('data-theme'),'dark');
  if(await frame.locator('#theme-contact-preview').count()){
-  await page.locator('#landing-preview-dialog').click();
+  await preview.locator('#landing-preview-dialog').click();
   assert(await frame.locator('#theme-contact-preview').evaluate(e=>e.open));
   assert.equal(await frame.locator('#theme-contact-preview input:not(:disabled)').count(),0);
-  await page.locator('#landing-preview-dialog').click();
+  await preview.locator('#landing-preview-dialog').click();
   assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
- }else assert(await page.locator('#landing-preview-dialog').isDisabled());
- await page.locator('#landing-preview-footer').click();
- assert(await page.locator('#landing-preview-viewport').evaluate(e=>Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<=2));
- await page.locator('#landing-preview-header').click();
- assert.equal(await page.locator('#landing-preview-viewport').evaluate(e=>e.scrollTop),0);
- await page.getByRole('link',{name:'Zur Bearbeitung',exact:true}).click();
- await page.getByRole('link',{name:'Veröffentlichte Fassung',exact:true}).click();
- await frame.locator('h1#headline').waitFor();
- assert((await page.locator('h1').first().innerText()).includes('Veröffentlicht'));
+ }else assert(await preview.locator('#landing-preview-dialog').isDisabled());
+ await preview.locator('#landing-preview-footer').click();
+ assert(await preview.locator('#landing-preview-viewport').evaluate(e=>Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<=2));
+ await preview.locator('#landing-preview-header').click();
+ assert.equal(await preview.locator('#landing-preview-viewport').evaluate(e=>e.scrollTop),0);
+ await preview.getByRole('link',{name:'Zur Bearbeitung',exact:true}).click();
+ await preview.locator('.record-tabs').waitFor();
+ } finally {await preview.close();}
+ const draft=await openPreview(page.getByRole('link',{name:'Entwurf öffnen',exact:true}));
+ await draft.frameLocator('#landing-preview-frame').locator('h1#headline').waitFor();await draft.close();
+ const published=await openPreview(page.getByRole('link',{name:'Veröffentlichte Fassung',exact:true}));
+ await published.frameLocator('#landing-preview-frame').locator('h1#headline').waitFor();
+ assert((await published.locator('h1').first().innerText()).includes('Veröffentlicht'));
+ await published.close();
  const invalid=await page.request.get(base+'?page=landing_preview&id='+f.unassigned+'&variant=live');assert.equal(invalid.status(),403);
  const guest=await browser.newPage();const unauthorized=await guest.goto(base+'?preview_frame='+f.published+'&variant=draft');
  assert(!(await guest.locator('#headline').count()),'anonymous visitor cannot inspect a draft');await guest.close();
