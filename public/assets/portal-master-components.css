@@ -1832,3 +1832,32 @@ html[data-portal-palette] .app-shell .workspace .landing-link-bar>.inline-action
  html[data-portal-palette] .app-shell .workspace .landing-link-bar>.inline-actions>:is(a.button,form){max-width:100%}
  html[data-portal-palette] .app-shell .workspace .landing-link-bar>.inline-actions>form>.actions{max-width:100%}
 }
+
+/* R08.74lb: match the original holiday/leave rule cards and their save
+   row, including the wrapping caption at mobile widths. */
+html[data-portal-palette] .app-shell .workspace .calendar-policy-form .calendar-toggle-card{
+ background:color-mix(in srgb,var(--background) 58%,var(--ref-surface));
+}
+html[data-portal-palette] .app-shell .workspace .calendar-policy-form .calendar-toggle-card small{
+ font-size:10.833333px;line-height:1.45;
+}
+html[data-portal-palette] .app-shell .workspace .calendar-policy-form>.actions{
+ border-top:0;
+}
+html[data-portal-palette] .app-shell .workspace .calendar-policy-form>.actions>button.save{
+ min-height:36px;height:36px;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.calendar-policy-form){
+  padding-inline:12px;padding-bottom:12px;
+ }
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.calendar-policy-form)>.panel-header{
+  margin-inline:-12px;padding-inline:12px;
+ }
+ html[data-portal-palette] .app-shell .workspace .calendar-policy-form>.actions{
+  padding-block-start:17px;
+ }
+ html[data-portal-palette] .app-shell .workspace .calendar-policy-form>.actions>button.save{
+  min-height:42px;height:42px;
+ }
+}

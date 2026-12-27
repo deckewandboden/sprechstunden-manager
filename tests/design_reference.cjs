@@ -213,7 +213,9 @@ function visualReview(label,reference,actual){
          const mobileFull=w>520||productionCards.cards.every(c=>Math.abs(c.width-productionCards.width)<=2);
          structuralGeometry.cases.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
          console.log('CALENDAR POLICY FLOW '+JSON.stringify({width:w,reference:referenceCards,actual:productionCards}));
-         if(!fullWidth||!sameDesktop||!mobileFull||Math.abs(referenceCards.headerGap-productionCards.headerGap)>2||Math.abs(referenceCards.panelHeight-productionCards.panelHeight)>2||productionCards.cards.length!==2)structuralGeometry.failures.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
+         const spacingMatches=['gridInsetX','gridInsetY','buttonInsetY','buttonGap','buttonHeight','width'].every(k=>Math.abs(referenceCards[k]-productionCards[k])<=1);
+         const cardsMatch=referenceCards.cards.length===productionCards.cards.length&&referenceCards.cards.every((c,i)=>['x','y','width','height'].every(k=>Math.abs(c[k]-productionCards.cards[i][k])<=1));
+         if(!spacingMatches||!cardsMatch||!fullWidth||!sameDesktop||!mobileFull||Math.abs(referenceCards.headerGap-productionCards.headerGap)>2||Math.abs(referenceCards.panelHeight-productionCards.panelHeight)>2||productionCards.cards.length!==2)structuralGeometry.failures.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
          const v=await actual.locator('.calendar-year-form').evaluate(e=>{
            const input=e.querySelector('input[name=year]').getBoundingClientRect(),button=e.querySelector('button').getBoundingClientRect(),form=e.getBoundingClientRect();
            return {inputWidth:input.width,formWidth:form.width,centerDifference:Math.abs(input.top+input.height/2-button.top-button.height/2),inputBottom:input.bottom,buttonTop:button.top,overflow:document.documentElement.scrollWidth>innerWidth+2};
