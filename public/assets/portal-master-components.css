@@ -1242,3 +1242,11 @@ html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-en
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-entry-status{color:var(--ref-muted);font-size:11px}
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event:is(.status-hint,.status-block){border-left-color:#b57823;background:color-mix(in srgb,var(--background) 65%,var(--ref-surface))}
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event .badge{display:inline-block;vertical-align:baseline}
+
+/* Match the desktop calendar's seven-column grid to the source: each
+   cell has its own border. Mobile keeps readable, locally scrollable cells. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .unified-month-grid>:is(.unified-month-cell,.unified-month-weekday){border:1px solid var(--ref-line)}
+ html[data-portal-palette] .app-shell .workspace .unified-month-grid>:is(.unified-month-cell,.unified-month-weekday):nth-child(7n){border-right:1px solid var(--ref-line)}
+ html[data-portal-palette] .app-shell .workspace .unified-month-grid>.unified-month-cell:nth-last-child(-n+7){border-bottom:1px solid var(--ref-line)}
+}

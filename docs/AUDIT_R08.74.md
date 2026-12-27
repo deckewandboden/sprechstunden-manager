@@ -343,3 +343,6 @@ Abwesenheiten öffnen nun den vorhandenen Dialog über dem ursprünglichen Monat
 
 ### R08.74hd – Kalender-Typografie und Graph-Navigation
 Der R08.61-Master berechnet die Zeilenhöhe eines Kalendereintrags als `normal`; die Produktion verwendete `1.35`. Die Produktion übernimmt die Master-Zeilenhöhe. Messvergleich erkennt auch nichtnumerische CSS-Werte (kein NaN-Falschpass). Der Browser prüft nach Klick aus der Integrationsübersicht auf das Beraterprofil die vollständige Ziel-URL, sichtbaren Graph-Abschnitt und dessen tatsächlichen Leerzustand. Keine Abschwächung der Freigabekriterien; Ausführung in CI ausstehend.
+
+### R08.74he – Raster und Zeittypografie des Monatskalenders
+Der vorherige Produktionsvergleich zeigte 1 px Mehrbreite je Terminkarte bei 1920 px. Das Original setzt einen vollständigen Rahmen an jede Zelle; die Produktion hatte zuvor nur den rechten und unteren Rahmen. Desktop-Raster auf Master-Rahmen korrigiert. Mobiles lokales Scrollen bleibt zugunsten lesbarer Inhalte erhalten. Der Geometrievergleich misst zusätzlich die Kartenbreite und die Schriftstärke des ersten tatsächlichen Zeiteintrags statt des Holiday-Hinweises (ohne Zeit). CI-Nachweis ausstehend.

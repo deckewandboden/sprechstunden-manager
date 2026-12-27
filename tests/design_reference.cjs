@@ -87,7 +87,7 @@ function pixelDifference(reference,actual){
            const items=[...document.querySelectorAll(source?'.dn-calendar .dn-event':'.unified-month-grid .calendar-event')].filter(e=>e.getClientRects().length);
            const e=items[0];if(!e)return null;
            const cs=getComputedStyle(e),rect=e.getBoundingClientRect();
-           const time=e.querySelector(source?'.dn-event-time':'.calendar-entry-time');
+           const time=items.map(item=>item.querySelector(source?'.dn-event-time':'.calendar-entry-time')).find(Boolean);
            return {count:items.length,display:cs.display,width:rect.width,height:rect.height,fontSize:cs.fontSize,lineHeight:cs.lineHeight,paddingTop:cs.paddingTop,paddingRight:cs.paddingRight,paddingBottom:cs.paddingBottom,paddingLeft:cs.paddingLeft,borderLeftWidth:cs.borderLeftWidth,borderRadius:cs.borderRadius,timeWeight:time?getComputedStyle(time).fontWeight:null};
          },source);
          const [reference,production]=await Promise.all([eventStyle(ref,true),eventStyle(actual,false)]);
@@ -97,6 +97,8 @@ function pixelDifference(reference,actual){
          else if(w===1920){
            const properties=['fontSize','lineHeight','paddingTop','paddingRight','paddingBottom','paddingLeft','borderLeftWidth','borderRadius'];
            const differences=properties.filter(k=>{if(reference[k]===production[k])return false;const x=parseFloat(reference[k]),y=parseFloat(production[k]);return !Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x-y)>0.5;});
+           if(Math.abs(reference.width-production.width)>0.5)differences.push('width');
+           if(reference.timeWeight!==production.timeWeight||production.timeWeight!=='700')differences.push('timeWeight');
            if(differences.length)structuralGeometry.failures.push({route:r,width:w,component:'calendar-entry',differences,reference,production});
          }
        }
