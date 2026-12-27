@@ -110,6 +110,7 @@ for(const scheme of ['light','dark']){
      for(const button of document.querySelectorAll('.workspace :is(button,a.button),dialog[open] :is(button,a.button)')){
        if(!visible(button)||button.closest('dialog:not([open])'))continue;
        const rect=r(button),label=button.textContent.trim(),style=getComputedStyle(button);
+       if(/^(Löschen|Bild entfernen|Schrift entfernen|Farbprofil löschen|Verbindung löschen)$/i.test(label)&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&!button.hasAttribute('data-confirm')&&!button.closest('[data-confirm]'))out.push('destructive action lacks confirmation: '+label);
        if(label.length>1&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&style.backgroundImage==='none'&&Number(style.opacity)===1){const surface=solidBackground(button);if(surface){const fg=luminance(blend(rgba(style.color),surface)),bg=luminance(surface);const ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);if(ratio<4.5)out.push('action text contrast: '+label+' '+ratio.toFixed(2)+' '+style.color+' / '+style.backgroundColor+' (effective '+surface.slice(0,3).map(x=>Math.round(x)).join(',')+')');}}
        if(rect.width>0&&rect.height>0&&button.scrollWidth>button.clientWidth+t&&button.textContent.trim())out.push('visible action label clipped: '+button.textContent.trim());
      }
@@ -1139,6 +1140,34 @@ await check('Table search, clear, date validation, calendar picker and sort',asy
  assert.equal(await table.locator('tbody tr[hidden]').evaluateAll(rs=>rs.every(r=>getComputedStyle(r).display==='none')),true);
  assert(await table.locator('tbody tr[data-empty]').isVisible());
  await tools.locator('.table-reset').click();assert.equal(await table.locator('tbody tr:not([hidden]):not([data-empty])').count(),count);
+ await page.setViewportSize({width:1920,height:1080});
+});
+await check('Every distinct visible destructive record action opens a branded confirmation and cancels without mutation',async()=>{
+ const routes=['sessions','types','topics','landing','profiles','users','contacts','questions','bookings','calendar','hours','absences','my_hours','my_absences','organization_calendar','portal_design','modules','integrations','theme&theme_type='+f.published,'account&section=profile','mail','configuration','reports'];
+ for(const width of [1920,390]){
+  await page.setViewportSize({width,height:width===1920?1080:844});
+  const seen=new Set();
+  for(const route of routes){
+   await page.goto(base+'?page='+route);
+   const buttons=page.locator('.workspace button[data-confirm]:visible,.workspace a.button[data-confirm]:visible');
+   for(let i=0;i<await buttons.count();i++){
+    const b=buttons.nth(i);
+    const meta=await b.evaluate(e=>({label:e.textContent.trim(),action:e.name==='action'?e.value:e.closest('form')?.querySelector('input[name=action]')?.value||e.getAttribute('href')||e.dataset.confirm,disabled:e.disabled||e.getAttribute('aria-disabled')==='true'}));
+    if(meta.disabled||!/löschen|entfernen|deaktivieren|archivieren|zurückziehen/i.test(meta.label)||seen.has(meta.action))continue;
+    seen.add(meta.action);
+    const before=page.url();await b.click();
+    const d=page.locator('.record-confirm-dialog[open]');await d.waitFor({timeout:3000});
+    const geometry=await d.evaluate(e=>{const r=e.getBoundingClientRect(),buttons=[...e.querySelectorAll('footer button')];return {inside:r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,clipped:buttons.some(b=>b.scrollWidth>b.clientWidth+3),count:buttons.length};});
+    assert(geometry.inside&&!geometry.clipped&&geometry.count>=2,meta.action+' '+JSON.stringify(geometry));
+    await d.getByRole('button',{name:'Abbrechen',exact:true}).click();
+    assert.equal(page.url(),before,meta.action+' cancelled without navigation');
+    assert.equal(await d.count(),0,meta.action+' confirmation closed');
+    assert(await b.isVisible(),meta.action+' record action retained');
+   }
+  }
+  assert(seen.size>=8,'expected broad distinct record confirmation coverage, got '+seen.size);
+  console.log('PASS '+width+'px destructive confirmations '+JSON.stringify([...seen]));
+ }
  await page.setViewportSize({width:1920,height:1080});
 });
 await check('Date and color pickers: responsive bounds, legibility and actual selection',async()=>{
