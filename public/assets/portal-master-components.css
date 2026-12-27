@@ -1779,3 +1779,15 @@ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:empty{display:none}
 }
+
+/* R08.74kw: original appearance-panel field labels and subtle divider
+   tokens. Accessibility and custom surface border colors remain palette-driven. */
+html[data-portal-palette] .app-shell .workspace .personal-settings-card>.panel-header{
+ border-bottom-color:var(--tp-personal-header-line,var(--ref-line));
+}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{
+ border-top-color:var(--tp-personal-save-line,var(--ref-line));
+}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form label.personal-choice .personal-choice-title{
+ display:flex;flex-direction:column;gap:3px;line-height:normal;min-width:0
+}

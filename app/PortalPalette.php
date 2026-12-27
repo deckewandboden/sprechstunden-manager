@@ -34,6 +34,12 @@ final class PortalPalette {
                 // R08.61 light form labels use #263b57. Retain the user's
                 // own foreground for a different palette or surface.
                 $p['field_label']=$kind==='company'&&$mode==='light'&&strtolower($p['surface_card'])==='#ffffff'&&strtolower($p['text'])==='#172033'?'#263b57':$p['text'];
+                // The approved light appearance panel uses two subtler
+                // separators, distinct from the general component border.
+                // Custom surfaces and accessibility palettes keep their own border.
+                $referenceLight=$kind==='company'&&$mode==='light'&&strtolower($p['surface_card'])==='#ffffff'&&strtolower($p['border'])==='#d7e1ee';
+                $p['personal_header_line']=$referenceLight?'#e6ebf2':$p['border'];
+                $p['personal_save_line']=$referenceLight?'#e2e8f0':$p['border'];
                 // R08.61 uses a distinct blue tab indicator, not the link colour.
                 // Keep other company profiles and accessibility palettes unchanged.
                 $p['tab_indicator']=$kind==='company'&&$mode==='light'&&strtolower($p['primary'])==='#1769d2'?'#1769c2':$p['primary'];

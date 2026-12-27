@@ -1235,6 +1235,11 @@ function visualReview(label,reference,actual){
              const sourceBars=source.filter(e=>e.tag==='I'),bars=target.filter(e=>e.tag==='I');
              if(sourceBars.length!==6||bars.length!==6||bars.some((e,i)=>e.background!==sourceBars[i].background))problems.push({reason:'Density decorative bars differ from the unchanged reference rendering',sourceBars,bars});
            }
+           if((part==='save'||part==='heading')&&name.includes('light-company')){
+             const side=part==='save'?'Top':'Bottom';
+             const [sourceColor,targetColor]=await Promise.all([a.evaluate((n,k)=>getComputedStyle(n)['border'+k+'Color'],side),b.evaluate((n,k)=>getComputedStyle(n)['border'+k+'Color'],side)]);
+             if(sourceColor!==targetColor)problems.push({reason:'Appearance separator color',sourceColor,targetColor});
+           }
            if(part==='save'&&(source[0].h!==target[0].h||source[0].padding!==target[0].padding))problems.push({reason:'Save footer geometry',source:source[0],target:target[0]});
            if(part==='heading'){
              const a=source.find(e=>e.tag==='H2'),b=target.find(e=>e.tag==='H2');
