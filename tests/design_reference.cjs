@@ -642,7 +642,7 @@ function visualReview(label,reference,actual){
            const [source,target]=await Promise.all([ref.locator('dialog[open]').first().evaluate(layout,true),actual.locator('dialog[open]').first().evaluate(layout,false)]);
            const route='hours-profile-hint';
            const issues=[];
-           if(Math.abs(source.gap-target.gap)>2)issues.push({reason:'Original adjacent hint spacing',source:source.gap,target:target.gap});
+           if(Math.abs(source.gap-target.gap)>1)issues.push({reason:'Original adjacent hint spacing',source:source.gap,target:target.gap});
            if(Math.abs(target.scroll.x-target.note.x)>1||Math.abs(target.scroll.w-target.note.w)>1)issues.push({reason:'Hint spans the worktime grid width'});
            if(target.gap<0)issues.push({reason:'Hint overlaps scroll region'});
            structuralGeometry.cases.push({route,width:w,source,target,issues});

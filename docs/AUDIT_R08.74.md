@@ -678,3 +678,6 @@ Die neue R08.74mo-Prüfmatrix meldete in beiden Browsern exakt acht Abweichungen
 
 ### R08.74ms – Konsistente Dialog-Aktionsleiste
 Firefox-Feldmessungen zeigen für Feiertag, Sonderzeitraum, Schulferien und Kontakt im Desktop denselben 2-px-Versatz der abschließenden Buttons; die Eingabefelder stimmen bereits überein. Ursache ist der generische zusätzliche 6-px-Rand der Aktionsgruppe im Raster. Auf 4 px korrigiert, ohne den Feldabstand zu verändern. Neue verbindliche Positions- und Größenprüfung der beiden Aktionsbuttons bei 1920 und 390 px, Toleranz 1 px. Ergänzter PHP-Test prüft die drei Nacht-Oberflächen und den Erhalt einer individuell definierten angehobenen Oberfläche samt Kontrast.
+
+### R08.74mt – Arbeitszeithinweis in beiden Ansichten
+Die R08.74mp-Browserprotokolle weisen den unveränderten Masterabstand von 8 px bei beiden Breiten nach. Istwerte 6 px am Desktop und 5 px mobil. Einheitlicher 8-px-Abstand ohne Mobilüberschreibung; die Prüfung wird auf 1 px Toleranz verschärft. Der vom Master abweichende, fachlich notwendige Hinweistext bleibt vollständig erhalten.
