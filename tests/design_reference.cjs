@@ -869,6 +869,15 @@ function reviewPublicTiles(label,reference,actual){
            structuralGeometry.cases.push({route:c.id,width:w,component:'picker-heading-contrast',source,target,issues});
            if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'picker-heading-contrast',issues});
            console.log('PICKER HEADING CONTRAST '+JSON.stringify({width:w,source,target,issues}));
+           const hexGeometry=page=>page.locator('dialog[open].sm-picker').evaluate(dialog=>{
+             const field=dialog.querySelector('.cp-code').getBoundingClientRect(),row=dialog.querySelector('.cp-hex').getBoundingClientRect(),sample=dialog.querySelector('.cp-sample').getBoundingClientRect(),sv=dialog.querySelector('.cp-sv').getBoundingClientRect();
+             return {width:field.width,rowWidth:row.width,rightInset:row.right-field.right,gap:field.left-sample.right,svRightInset:sv.right-field.right};
+           });
+           const [sourceHex,targetHex]=await Promise.all([hexGeometry(ref),hexGeometry(actual)]);
+           const hexIssues=Object.keys(sourceHex).filter(k=>Math.abs(sourceHex[k]-targetHex[k])>1).map(k=>({reason:k,reference:sourceHex[k],actual:targetHex[k]}));
+           structuralGeometry.cases.push({route:c.id,width:w,component:'picker-hex-field',source:sourceHex,target:targetHex,issues:hexIssues});
+           if(hexIssues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'picker-hex-field',issues:hexIssues});
+           console.log('PICKER HEX FIELD '+JSON.stringify({width:w,source:sourceHex,target:targetHex,issues:hexIssues}));
          }
          dialogComponents.push({route:'isolated-dialog-'+id,width:w,status:isolatedPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:isolatedPixels,notes:'Real dialog only; values and historical extensions may differ; no masks applied.'});
          if(c.id==='booking-detail'||c.id==='calendar-booking-detail'){
