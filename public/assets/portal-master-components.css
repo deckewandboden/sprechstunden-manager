@@ -1913,3 +1913,13 @@ html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-up
  }
  html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-upload-form>.actions>button{padding:0 16px;border-radius:9px}
 }
+
+/* Shared R08.61 mobile editor footer: secondary and primary buttons have
+   different intrinsic padding; the primary has no border in the master. */
+@media(max-width:520px){
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog)>header>a.button.cancel{
+  width:auto;min-width:0;padding:0 16px!important
+ }
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions>.button.cancel{padding:0 16px!important}
+ html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog) .session-plan-body>.form>.actions>button.save{padding:0 17px!important;border:0!important}
+}

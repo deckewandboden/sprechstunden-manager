@@ -1731,6 +1731,13 @@ function visualReview(label,reference,actual){
      if(Object.values(differences).some(v=>!Number.isFinite(v)||v>1))sharedGeometry.failures.push({route,width,i,field:source.label,differences});
      compared++;
    }
+   if(width===390&&['plan-new','booking-new','booking-edit'].includes(route)){
+     for(const label of ['×','Abbrechen','Speichern']){
+       const source=d.referenceLayout.buttons.find(e=>e.label===label),target=d.actualLayout.buttons.find(e=>e.label===label);
+       if(!source||!target||['x','y','w','h'].some(k=>Math.abs(source[k]-target[k])>1.01)||['font','weight','padding','border'].some(k=>source[k]!==target[k]))sharedGeometry.failures.push({route,width,button:label,source,target});
+       else compared++;
+     }
+   }
    sharedGeometry.compared+=compared;sharedGeometry.cases.push({route,width,compared,expected:n});
  }
  const recordGeometry={compared:0,cases:[],failures:[]};
