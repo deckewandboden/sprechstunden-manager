@@ -114,6 +114,18 @@ for(const scheme of ['light','dark']){
        if(label.length>1&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&style.backgroundImage==='none'&&Number(style.opacity)===1){const surface=solidBackground(button);if(surface){const fg=luminance(blend(rgba(style.color),surface)),bg=luminance(surface);const ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);if(ratio<4.5)out.push('action text contrast: '+label+' '+ratio.toFixed(2)+' '+style.color+' / '+style.backgroundColor+' (effective '+surface.slice(0,3).map(x=>Math.round(x)).join(',')+')');}}
        if(rect.width>0&&rect.height>0&&button.scrollWidth>button.clientWidth+t&&button.textContent.trim())out.push('visible action label clipped: '+button.textContent.trim());
      }
+     // Status text is information, not decoration. Check its contrast under
+     // the effective palette, monochrome and high-contrast settings, and
+     // verify that long state labels remain contained.
+     for(const badge of document.querySelectorAll('.workspace .badge,dialog[open] .badge')){
+       if(!visible(badge)||badge.closest('dialog:not([open])'))continue;
+       const label=badge.textContent.trim(),style=getComputedStyle(badge),surface=solidBackground(badge);
+       if(label&&surface&&style.backgroundImage==='none'&&Number(style.opacity)===1){
+         const fg=luminance(blend(rgba(style.color),surface)),bg=luminance(surface),ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);
+         if(ratio<4.5)out.push('status text contrast: '+label+' '+ratio.toFixed(2)+' '+style.color+' / '+style.backgroundColor);
+       }
+       if(label&&badge.clientWidth>0&&badge.scrollWidth>badge.clientWidth+t)out.push('status label clipped: '+label);
+     }
      for(const group of document.querySelectorAll('.workspace :is(.actions,.form-actions,.panel-actions,.r53-form-actions,.r53-link-actions,.calendar-year-actions,.theme-preview-switch,.report-filter-actions),dialog[open] :is(.actions,.form-actions)')){
        if(!visible(group)||group.closest('dialog:not([open])'))continue;
        const buttons=[...group.querySelectorAll(':scope > button,:scope > a.button,:scope > form > button,:scope > form > a.button')].filter(visible);
