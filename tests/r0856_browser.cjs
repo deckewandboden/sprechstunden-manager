@@ -1497,7 +1497,8 @@ await check('Own sessions exposes the approved planning shortcut to administrato
  assert.equal(await page.locator('#session-plan-dialog select[name=open_host]').count(),1);
 });
 await check('Management table pagination, filtering, sorting and responsive controls with real persisted records',async()=>{
- const ctx=page.context(),testPage=await ctx.newPage({viewport:{width:1366,height:900}}),prefix='CI Pagination ';
+ const ctx=await browser.newContext({viewport:{width:1366,height:900},storageState:await page.context().storageState()}),testPage=await ctx.newPage(),prefix='CI Pagination ';
+ testPage.on('pageerror',err=>errors.push(err.message));
  try{
   await testPage.goto(base+'?page=topics');
   const list=testPage.locator('.dn-data-table').first(),token=await list.locator('input[name=csrf]').first().inputValue();
@@ -1561,7 +1562,7 @@ await check('Management table pagination, filtering, sorting and responsive cont
   await auditForm.getByRole('button',{name:'Zurücksetzen',exact:true}).click();
   assert.equal(await auditForm.locator('input[name=q]').inputValue(),'');
   assert.equal(await auditForm.locator('input[name=scope]').inputValue(),'mine');
- }finally{await testPage.close();}
+ }finally{await ctx.close();}
 });
 await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results},null,2));
 console.log(JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors},null,2));

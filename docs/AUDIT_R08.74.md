@@ -303,3 +303,6 @@ CI 52014876268: alle sieben technischen Jobs bestanden; Freigabegate nicht besta
 
 ### R08.74gq – Kontaktdatensatz unabhängig von Listenbegrenzung öffnen
 - Fehler im Kontakteditor: Die Detailmaske suchte die ID innerhalb der auf 500 Treffer begrenzten und möglicherweise gefilterten Liste. Direkter, organisationsgebundener ID-Zugriff auf den Kontakt; bereits anonymisierte und archivierte Kontakte bleiben geschützt. Regression mit 502 temporären Kontakten und nicht passendem Suchbegriff; vollständiger Rollback des Testdatensatzes. Die übrigen Historienlimits bleiben gesondert offen.
+
+### R08.74gr – Browser-Testkontext
+- CI 52046124310: beide Browser scheiterten im neuen Paginierungstest beim Öffnen einer zweiten Seite aus einem impliziten Playwright-Kontext (`browser.newPage`). Separater expliziter Kontext mit authentifiziertem Storage-State, Fehlerlistener und garantiertem Schließen. Prüfung der realen 55 Themen und der serverseitigen Audit-Historie unverändert; kein Umgehen der funktionalen Assertions. Fünf übrige technische Jobs bestanden. Freigabe bleibt gesperrt.
