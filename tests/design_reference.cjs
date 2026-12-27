@@ -863,6 +863,58 @@ function pixelDifference(reference,actual){
      }
    }
  }finally{await guest.close();}
+ // Fresh installation is a separate, non-production instance. Exercise its
+ // actual PHP GET and failed POST without access to the running fixture DB.
+ const installRoot=await fs.mkdtemp('/tmp/sm-install-layout-');
+ let installerServer,installerGuest;
+ try{
+   await fs.cp(path.resolve(__dirname,'../app'),path.join(installRoot,'app'),{recursive:true});
+   await fs.cp(path.resolve(__dirname,'../public'),path.join(installRoot,'public'),{recursive:true});
+   await fs.mkdir(path.join(installRoot,'private'),{mode:0o700});
+   await fs.writeFile(path.join(installRoot,'private','setup.key'),'temporary-test-key-not-a-real-secret-'+crypto.randomBytes(16).toString('hex'),{mode:0o600});
+   installerServer=require('node:child_process').spawn('php',['-S','127.0.0.1:8766','-t',path.join(installRoot,'public')],{env:{...process.env,SM_TEST_HTTP:'1'},stdio:'ignore'});
+   const url='http://127.0.0.1:8766/';
+   installerGuest=await browser.newPage({viewport:{width:1920,height:1080},colorScheme:'light'});
+   let response;
+   for(let attempt=0;attempt<40;attempt++){
+     try{response=await installerGuest.goto(url);break;}catch{await new Promise(resolve=>setTimeout(resolve,200));}
+   }
+   assert.equal(response?.status(),200,'Fresh webspace installer could not load');
+   const expected=['setup_key','db_host','db_port','db_name','db_user','db_password','organization','admin_email','admin_password','confirm_password'];
+   const measureInstall=()=>installerGuest.evaluate(()=>{
+     const form=document.querySelector('.installation-form'),rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
+     const inputs=[...form.querySelectorAll('input:not([type=hidden])')].map(e=>({name:e.name,required:e.required,rect:rect(e)}));
+     return {theme:document.documentElement.dataset.theme,overflow:document.documentElement.scrollWidth>innerWidth+2,card:rect(document.querySelector('.auth-card')),brand:rect(document.querySelector('.auth-brand')),button:rect(form.querySelector('button[type=submit]')),headline:getComputedStyle(document.querySelector('.auth-headline')).color,inputs};
+   });
+   for(const [w,h] of [[1920,1080],[1024,768],[768,1024],[390,844],[320,700]]){
+     await installerGuest.setViewportSize({width:w,height:h});await installerGuest.locator('.installation-form').waitFor();await installerGuest.evaluate(()=>document.fonts.ready);
+     for(const theme of ['light','dark']){
+       const effective=()=>installerGuest.evaluate(()=>document.documentElement.dataset.theme==='dark'||(document.documentElement.dataset.theme==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light');
+       if(await effective()!==theme)await installerGuest.locator('.auth-theme-toggle').click();
+       assert.equal(await effective(),theme);
+       const m=await measureInstall(),route='auth-installation-'+theme;
+       structuralGeometry.cases.push({route,width:w,production:m});
+       if(m.overflow||m.headline!=='rgb(255, 255, 255)'||m.card.right>w+1||m.inputs.map(x=>x.name).join(',')!==expected.join(',')||m.inputs.some(x=>!x.required||x.rect.height!==44||x.rect.width<100||x.rect.x<m.card.x||x.rect.right>m.card.right)||m.button.right>m.card.right||(w>850?m.brand.right>m.card.x:m.brand.bottom>m.card.y))structuralGeometry.failures.push({route,width:w,production:m});
+       console.log('INSTALLATION LAYOUT '+JSON.stringify({route,width:w,production:m}));
+       await installerGuest.screenshot({path:out+'/review-installation-'+theme+'-'+w+'-actual.png',animations:'disabled',fullPage:true});
+     }
+   }
+   for(const name of expected){
+     if(name==='db_port')continue;
+     await installerGuest.locator('[name="'+name+'"]').fill(name==='admin_email'?'qa@example.invalid':name==='setup_key'?'wrong-test-key':name==='admin_password'||name==='confirm_password'?'test-password-not-real':'qa-test');
+   }
+   const [invalid]=await Promise.all([installerGuest.waitForNavigation(),installerGuest.locator('.installation-form button[type=submit]').click()]);
+   assert.equal(invalid.status(),422);
+   assert.match(await installerGuest.locator('.auth-card [role=alert]').innerText(),/Installationsschlüssel ungültig/);
+   assert.equal(await installerGuest.locator('.installation-form [name=setup_key]').inputValue(),'');
+   assert.equal(await installerGuest.locator('.installation-form [name=admin_password]').inputValue(),'');
+   await assert.rejects(fs.access(path.join(installRoot,'private','config.json')));
+   console.log('PASS invalid installation stays in branded form and creates no configuration');
+ }finally{
+   if(installerGuest)await installerGuest.close();
+   if(installerServer)installerServer.kill();
+   await fs.rm(installRoot,{recursive:true,force:true});
+ }
  // Persist the authentication geometry checks in the same evidence report.
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));
  // Aggregate genuine per-route computed-style deltas so remote CI logs remain actionable.

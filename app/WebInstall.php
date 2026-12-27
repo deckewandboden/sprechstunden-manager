@@ -75,9 +75,26 @@ final class WebInstall {
         return implode(' ',$parts);
     }
     public static function form(string $error=''):string {
-        $fields=['setup_key'=>['Installationsschlüssel','password'],'db_host'=>['Datenbankserver','text'],'db_port'=>['Port','number'],'db_name'=>['Datenbankname','text'],'db_user'=>['Datenbankbenutzer','text'],'db_password'=>['Datenbankpasswort','password'],'organization'=>['Organisation','text'],'admin_email'=>['Administrator-E-Mail','email'],'admin_password'=>['Administrator-Passwort (mind. 14 Zeichen)','password'],'confirm_password'=>['Passwort bestätigen','password']];
-        $html='<div class="panel"><p>Einrichtung einer separaten Staging-Installation mit leerer Datenbank. Kein E-Mail-Versand.</p>'.($error?'<p role="alert" class="error">'.PortalView::e($error).'</p>':'').'<form method="post"><input type="hidden" name="action" value="install"><input type="hidden" name="csrf" value="'.PortalView::e(Security::csrf()).'">';
-        foreach($fields as $name=>[$label,$type]){$html.='<label>'.PortalView::e($label).'<input name="'.$name.'" type="'.$type.'"'.($name==='db_port'?' value="3306"':'').' required autocomplete="off"></label>';}
-        return PortalView::shell('Installation',$html.'<button>Installation starten</button></form></div>');
+        $field=static function(string $name,string $label,string $type='text',string $attributes=''):string {
+            return '<label>'.PortalView::e($label).'<input name="'.$name.'" type="'.$type.'" required '.$attributes.'></label>';
+        };
+        $html='<form method="post" class="form installation-form"><input type="hidden" name="action" value="install"><input type="hidden" name="csrf" value="'.PortalView::e(Security::csrf()).'">'
+            .'<fieldset><legend>Installationsschlüssel</legend>'.$field('setup_key','Installationsschlüssel','password','autocomplete="off"').'</fieldset>'
+            .'<fieldset><legend>Datenbank (MariaDB)</legend><div class="installation-grid">'
+            .$field('db_host','Datenbankserver','text','autocomplete="off"')
+            .$field('db_port','Port','number','value="3306" min="1" max="65535"')
+            .$field('db_name','Datenbankname','text','autocomplete="off"')
+            .$field('db_user','Datenbankbenutzer','text','autocomplete="off"')
+            .'<div class="installation-wide">'.$field('db_password','Datenbankpasswort','password','autocomplete="off"').'</div>'
+            .'</div></fieldset>'
+            .'<fieldset><legend>Organisation und Administrator</legend><div class="installation-grid">'
+            .$field('organization','Organisation','text','autocomplete="organization"')
+            .$field('admin_email','Administrator-E-Mail','email','autocomplete="email"')
+            .$field('admin_password','Administrator-Passwort','password','autocomplete="new-password" aria-describedby="installation-password-help"')
+            .$field('confirm_password','Passwort bestätigen','password','autocomplete="new-password"')
+            .'<p class="installation-wide installation-hint" id="installation-password-help">14–72 Byte ohne Nullzeichen. Beide Passwörter müssen übereinstimmen.</p>'
+            .'</div></fieldset>'
+            .'<div class="actions"><button type="submit">Installation starten</button></div></form>';
+        return PortalView::auth('Installation',$html,null,$error,'Einrichtung einer separaten Staging-Installation mit leerer Datenbank. Kein E-Mail-Versand.');
     }
 }
