@@ -6,6 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
+  package-integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify deterministic candidate ZIP, full manifest and excluded stale files
+        run: python3 tests/package_integrity.py
   php-regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -313,7 +320,7 @@ jobs:
           sudo tail -100 /var/log/apache2/error.log || true
   release-readiness:
     name: Exact design and complete functionality release gate
-    needs: [integrated-browser, php-regression, graph-proxy, upgrade-preservation, smtp-native, apache-webspace]
+    needs: [integrated-browser, php-regression, graph-proxy, upgrade-preservation, smtp-native, apache-webspace, package-integrity]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -337,6 +344,7 @@ jobs:
           check_job upgrade-preservation '${{ needs.upgrade-preservation.result }}'
           check_job smtp-native '${{ needs.smtp-native.result }}'
           check_job apache-webspace '${{ needs.apache-webspace.result }}'
+          check_job package-integrity '${{ needs.package-integrity.result }}'
           evidence=()
           if test -f qa/release-evidence.json; then evidence=(--evidence qa/release-evidence.json); fi
           # Evaluate every available visual report even when a previous job fails.
