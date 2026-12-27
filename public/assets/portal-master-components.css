@@ -2277,3 +2277,15 @@ html[data-portal-palette] .workspace .plan-series-dates label>span{min-width:0;o
 /* R08.61 publication dialogs contain one visible paragraph for the record. */
 html[data-portal-palette] .record-confirm-dialog.publication-confirm #record-confirm-message[hidden]{display:none!important}
 html[data-portal-palette] .record-confirm-dialog.publication-confirm .record-confirm-name{font-weight:400!important;overflow-wrap:anywhere}
+
+/* Single text block in the R08.61 generic deletion prompt. Keep the actual
+   record and its specific warning on separate lines, growing for long names. */
+html[data-portal-palette] .record-confirm-dialog.compact-record-delete .record-confirm-copy{
+ display:block;padding-block:1em;line-height:normal;
+}
+html[data-portal-palette] .record-confirm-dialog.compact-record-delete .record-confirm-copy p{margin:0}
+@media(max-width:480px){
+ html[data-portal-palette] .record-confirm-dialog.compact-record-delete .record-confirm-copy{
+  box-sizing:content-box;min-block-size:5lh;
+ }
+}

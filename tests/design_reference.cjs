@@ -764,6 +764,13 @@ function reviewPublicTiles(label,reference,actual){
              if(c.id==='publish-profile'&&await actualConfirm.evaluate(e=>e.classList.contains('is-destructive')))issues.push({reason:'Publishing is not a destructive action'});
              if(c.id!=='publish-profile'&&!await actualConfirm.evaluate(e=>e.classList.contains('is-destructive')))issues.push({reason:'Destructive action not marked'});
            }
+           if(['delete-session','delete-contact','delete-question','delete-absence','delete-holiday','delete-user-account','delete-advisor','delete-topic'].includes(c.id)){
+             const [source,target]=await Promise.all([ref.locator('dialog[open]').first(),actualConfirm].map(d=>d.boundingBox()));
+             if(!await actualConfirm.locator('#record-confirm-message').isVisible()||!await actualConfirm.locator('#record-confirm-message').innerText())issues.push({reason:'Missing specific deletion warning'});
+             if(c.id!=='delete-topic'&&(!await actualConfirm.locator('.record-confirm-name').isVisible()||!(await actualConfirm.locator('.record-confirm-name').innerText()).trim()))issues.push({reason:'Missing target of deletion'});
+             if(!source||!target||['x','y','width','height'].some(k=>Math.abs(source[k]-target[k])>1))issues.push({reason:'Deletion dialog geometry differs from R08.61',source,target});
+             console.log('DELETE DIALOG LAYOUT '+JSON.stringify({route:c.id,width:w,source,target,issues}));
+           }
            if(c.id==='delete-topic'){
              if(!controls.buttons.some(b=>b.label==='Schließen')||danger||!await actualConfirm.evaluate(e=>e.classList.contains('is-blocked')))issues.push({reason:'Linked topic requires a read-only explanation, not a destructive action'});
            }else if(!cancel||!danger||cancel.background===danger.background&&cancel.color===danger.color)issues.push({reason:'Confirmation requires distinct safe and destructive actions'});

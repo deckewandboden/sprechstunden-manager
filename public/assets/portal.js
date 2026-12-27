@@ -94,6 +94,7 @@ function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',actio
  if(record&&!blockedReason){
   dialog.setAttribute('aria-describedby','record-confirm-name record-confirm-message');
   // Publication state is already explicit in the heading and action.
+  if(['session_occurrence_delete','question_delete','contact_delete','block_remove'].includes(action))dialog.classList.add('compact-record-delete');
   if(action==='profile_state'||action==='landing_unpublish'){
    dialog.classList.add('publication-confirm');
    dialog.querySelector('#record-confirm-message').hidden=true;
