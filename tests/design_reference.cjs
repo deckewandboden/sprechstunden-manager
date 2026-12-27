@@ -91,16 +91,25 @@ function pixelDifference(reference,actual){
          structuralGeometry.cases.push({route:r,width:w,reference,production});
          if(!reference||!production||reference.length!==3||production.length!==3||reference.some((n,i)=>Math.abs(n-production[i])>1))structuralGeometry.failures.push({route:r,width:w,reference,production});
        }
+       if(r==='reports'||r.startsWith('reports/')){
+         const measureTabs=page=>page.evaluate(()=>{
+           const tabs=document.querySelector('.r59-tabs,.report-tabs'),panel=document.querySelector('.workspace .panel,main .panel'),heading=document.querySelector('.page-heading'),rect=e=>{if(!e)return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,width:r.width,height:r.height,margin:s.margin,padding:s.padding,color:s.color};};
+           return {heading:rect(heading),tabs:rect(tabs),links:tabs?[...tabs.querySelectorAll('a')].map(rect):[],panel:rect(panel)};
+         });
+         console.log('REPORT TAB FLOW '+JSON.stringify({route:r,width:w,reference:await measureTabs(ref),actual:await measureTabs(actual)}));
+       }
        if(r==='organization-calendar'){
          const cards=async(page)=>page.locator('.calendar-policy-grid').first().evaluate(e=>{
            const g=e.getBoundingClientRect(),f=e.closest('form'),fs=getComputedStyle(f),fr=f.getBoundingClientRect();
-           return {width:g.width,formContentWidth:fr.width-parseFloat(fs.paddingLeft)-parseFloat(fs.paddingRight)-parseFloat(fs.borderLeftWidth)-parseFloat(fs.borderRightWidth),cards:[...e.querySelectorAll('.calendar-toggle-card')].map(c=>{const r=c.getBoundingClientRect();return {x:r.x-g.x,y:r.y-g.y,width:r.width,height:r.height};})};
+           const panel=e.closest('.panel'),header=panel.querySelector('.panel-header,.panel-head'),button=f.querySelector('button[type=submit]'),pr=panel.getBoundingClientRect(),hr=header?.getBoundingClientRect(),br=button?.getBoundingClientRect();
+           return {panelHeight:pr.height,gridInsetX:g.x-pr.x,gridInsetY:g.y-pr.y,headerGap:hr?g.y-hr.bottom:null,buttonInsetY:br?pr.bottom-br.bottom:null,width:g.width,formContentWidth:fr.width-parseFloat(fs.paddingLeft)-parseFloat(fs.paddingRight)-parseFloat(fs.borderLeftWidth)-parseFloat(fs.borderRightWidth),cards:[...e.querySelectorAll('.calendar-toggle-card')].map(c=>{const r=c.getBoundingClientRect();return {x:r.x-g.x,y:r.y-g.y,width:r.width,height:r.height};})};
          });
          const [referenceCards,productionCards]=await Promise.all([cards(ref),cards(actual)]);
          const fullWidth=Math.abs(productionCards.width-productionCards.formContentWidth)<=2&&Math.abs(referenceCards.width-productionCards.width)<=2;
          const sameDesktop=w!==1920||referenceCards.cards.every((c,i)=>Math.abs(c.width/referenceCards.width-productionCards.cards[i].width/productionCards.width)<.025&&Math.abs(c.height-productionCards.cards[i].height)<=2);
          const mobileFull=w>520||productionCards.cards.every(c=>Math.abs(c.width-productionCards.width)<=2);
          structuralGeometry.cases.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
+         console.log('CALENDAR POLICY FLOW '+JSON.stringify({width:w,reference:referenceCards,actual:productionCards}));
          if(!fullWidth||!sameDesktop||!mobileFull||productionCards.cards.length!==2)structuralGeometry.failures.push({route:'calendar-policy-cards',width:w,reference:referenceCards,production:productionCards});
          const v=await actual.locator('.calendar-year-form').evaluate(e=>{
            const input=e.querySelector('input[name=year]').getBoundingClientRect(),button=e.querySelector('button').getBoundingClientRect(),form=e.getBoundingClientRect();
@@ -129,7 +138,7 @@ function pixelDifference(reference,actual){
            return [{label:a.label,role:a.role,delta}];
          });
          semanticActions.push({route:r,width:w,source:source.map(({label,role})=>({label,role})),target:target.map(({label,role})=>({label,role})),matches});
-         if(w===1920&&['sessions','users','session-types','topics','landingpages','profiles','modules'].includes(r)){
+         if(w===1920&&['sessions','users','session-types','topics','landingpages','profiles','modules','reports','reports/sessions','reports/participants','reports/person/p1','reports/session/6'].includes(r)){
            const a=m.panel,b=n.panel;
            if(!a||!b||Math.abs(a.top-b.top)>1)structuralGeometry.failures.push({route:r,width:w,component:'list-panel-baseline',reference:a?.top,actual:b?.top});
          }

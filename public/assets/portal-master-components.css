@@ -1138,3 +1138,10 @@ html[data-portal-palette][data-personal-colors=organization] .app-shell .workspa
  html[data-portal-palette] .app-shell .workspace .page-heading-actions>:is(a,button){min-width:112px!important}
 }
 html[data-portal-palette] .app-shell .workspace .calendar-policy-form{padding-inline:0!important}
+
+/* R08.74ga: the report filter/data panel starts four pixels too early
+   in both browser engines. Preserve mobile reflow and match the source
+   desktop section baseline. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .report-tabs{margin-bottom:26px}
+}
