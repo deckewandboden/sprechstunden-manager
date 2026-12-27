@@ -784,6 +784,27 @@ function reviewPublicTiles(label,reference,actual){
          const isolatedActual=await actual.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-actual.png',animations:'disabled'});
          const isolatedPixels=pixelDifference(isolatedRef,isolatedActual);
          if((c.id==='booking-detail'&&(w===1920||w===390))||(w===1920&&['color-picker','date-picker','plan-new','absence-edit','hours-profile-new'].includes(c.id)))visualReview(id,isolatedRef,isolatedActual);
+         if(c.id==='date-picker'){
+           // Compare the actual native month/year controls and every button to
+           // the immutable master. The accessible focus indicator is intentionally
+           // retained, and is not treated as a geometry error.
+           const issues=[];
+           if(referenceLayout.buttons.length!==actualLayout.buttons.length)issues.push('button count');
+           for(const [index,a] of referenceLayout.buttons.entries()){
+             const b=actualLayout.buttons[index];if(!b||a.label!==b.label){issues.push({reason:'button label',a,b});continue;}
+             for(const key of ['x','y','w','h','radius','padding','font','weight']){
+               if(typeof a[key]==='number'?Math.abs(a[key]-b[key])>1:a[key]!==b[key])issues.push({reason:key,label:a.label,reference:a[key],actual:b[key]});
+             }
+           }
+           const styles=page=>page.locator('dialog.r52-date-picker .r52-date-nav').evaluate(el=>Object.fromEntries(['select','input'].map(tag=>{
+             const s=getComputedStyle(el.querySelector(tag));return [tag,{appearance:s.appearance,borderStyle:s.borderTopStyle,borderWidth:s.borderTopWidth,backgroundImage:s.backgroundImage}];
+           })));
+           const [source,target]=await Promise.all([styles(ref),styles(actual)]);
+           for(const tag of ['select','input'])for(const key of Object.keys(source[tag]))if(source[tag][key]!==target[tag][key])issues.push({reason:tag+' '+key,reference:source[tag][key],actual:target[tag][key]});
+           structuralGeometry.cases.push({route:c.id,width:w,component:'date-picker-controls',source,target,issues});
+           console.log('DATE PICKER CONTROLS '+JSON.stringify({width:w,source,target,issues}));
+           if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'date-picker-controls',issues});
+         }
          if(c.id==='color-picker'){
            // The immutable master has dark-on-dark inherited heading ink on
            // this dark picker. Keep actual text readable; record the raw

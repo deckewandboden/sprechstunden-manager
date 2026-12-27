@@ -710,3 +710,7 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 
 - Der tatsächliche Desktop-Vergleich der Auswertungen zeigte einen gegenüber der Vorlage unnötig hohen Datenbasis-Block (drei Textabsätze). Die vorhandenen Aussagen über Zeitzone, Datumsbezug, Zuordnung, Berichterfassung, Mindestdauer und fehlende Berichte wurden in zwei kompakte Zeilen zusammengefasst. Keine Änderung an Kennzahlen oder Filtern.
 - PHP-Regression prüft die erhaltenen fachlichen Aussagen. Der echte Datumsauswahldialog wird zusätzlich im unveränderten Quell-/Ziel-Bildvergleich ausgegeben. Rohbildvergleich und Freigabeschranke bleiben unverändert.
+
+### R08.74nd – Datumsauswahl aus dem Originalbild
+
+- Lokal ausgewertete Original-/Ist-Screenshots aus R08.74na (Chromium): 1920 px 3,21 % und 390 px 3,29 % isolierte Pixelabweichung. Abweichungen u. a. native Monatsauswahl, eingelassener Jahresrahmen, Radius der Monatsschalter sowie Breite/Position der Fußschaltflächen (2 px). Die CSS-Regeln wurden ausschließlich am Datumsauswahldialog anhand seiner gemessenen Originalmaße korrigiert; Tastaturfokus bleibt sichtbar. Die neue Kontrolle prüft alle Schaltflächen und die nativen Eingabestile in beiden Browsern. Ergebnis des neuen CI-Laufs noch offen.
