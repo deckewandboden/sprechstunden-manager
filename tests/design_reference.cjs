@@ -718,6 +718,41 @@ function pixelDifference(reference,actual){
  for(const d of dialogs.filter(d=>d.status==='DIFFERENT'))console.log('DIALOG GEOMETRY '+JSON.stringify({route:d.route,width:d.width,differences:d.differences}));
  for(const c of componentResults.filter(c=>/^worktime-|^personal-appearance-|^same-data-palette-/.test(c.route)))console.log('COMPONENT GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,source:c.source,target:c.target}));
  for(const c of componentResults.filter(c=>/^same-data-table-/.test(c.route)))console.log('TABLE GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,normalizedPixels:c.normalizedPixels,differences:c.differences?.filter(d=>['x','y','w','h','fontSize','fontWeight','padding','margin','gap','gridTemplateColumns','color','backgroundColor'].includes(d.attribute))}));
+ // Review thumbnails are additional diagnostic images, not pixel acceptance.
+ // Keep the original raw PNGs untouched in the private CI artifact. The small
+ // side-by-side images make actual visual inspection possible even when the
+ // local development executor is disconnected.
+ for(const group of [
+   {name:'core-desktop',ids:['1920-dashboard','1920-landingpages','1920-profiles'],width:768,height:432},
+   {name:'core-mobile',ids:['390-landingpages','390-profiles'],width:390,height:844},
+   {name:'plan-desktop',ids:['1920-dialog-plan-new','1920-reports'],width:768,height:432}
+ ]){
+   try{
+     const sheet=new PNG({width:group.width*2,height:(group.height+5)*group.ids.length});
+     sheet.data.fill(255);
+     for(let row=0;row<group.ids.length;row++)for(let col=0;col<2;col++){
+       const image=PNG.sync.read(await fs.readFile(out+'/'+group.ids[row]+'-'+(col?'actual':'reference')+'.png'));
+       const scale=Math.min(group.width/image.width,group.height/image.height);
+       const width=Math.floor(image.width*scale),height=Math.floor(image.height*scale);
+       const dx=col*group.width,dy=row*(group.height+5);
+       // Area average, not an alteration to the production screenshots.
+       for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+         const l=Math.floor(x/scale),r=Math.min(image.width,Math.max(l+1,Math.ceil((x+1)/scale)));
+         const t=Math.floor(y/scale),b=Math.min(image.height,Math.max(t+1,Math.ceil((y+1)/scale)));
+         const sum=[0,0,0,0];let n=0;
+         for(let yy=t;yy<b;yy++)for(let xx=l;xx<r;xx++){const i=(yy*image.width+xx)*4;for(let c=0;c<4;c++)sum[c]+=image.data[i+c];n++;}
+         const k=((dy+y)*sheet.width+dx+x)*4;for(let c=0;c<4;c++)sheet.data[k+c]=Math.round(sum[c]/n);
+       }
+     }
+     const raw=PNG.sync.write(sheet);
+     await fs.writeFile(out+'/review-'+group.name+'.png',raw);
+     // Bounded output, chromium only; the saved images exist for both engines.
+     if(process.env.QA_BROWSER!=='firefox'){
+       const b64=raw.toString('base64'),chunks=b64.match(/.{1,7000}/g);
+       for(let n=0;n<chunks.length;n++)console.log('VISUAL_REVIEW '+group.name+' '+n+'/'+chunks.length+' '+chunks[n]);
+     }
+   }catch(error){console.log('VISUAL_REVIEW ERROR '+group.name+' '+error.message);}
+ }
  // Aggregate genuine per-route computed-style deltas so remote CI logs remain actionable.
  const routeDeltas=new Map();
  for(const result of results)for(const d of result.differences??[]){
