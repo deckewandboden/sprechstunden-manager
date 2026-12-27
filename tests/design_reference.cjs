@@ -156,6 +156,8 @@ function pixelDifference(reference,actual){
        const actualShot=await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
        let logoPixels;
        if(standalone){
+         const layout=page=>page.evaluate(()=>Object.fromEntries(['.ask','.ask-inner','.ask-form','.ask-form .field','.ask-form label','.ask-form textarea','.ask-form .form-help','.ask-form .form-submit','body > footer'].map(k=>{const e=document.querySelector(k);if(!e)return [k,null];const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [k,{x:r.x,y:r.y,width:r.width,height:r.height,display:c.display,padding:c.padding,border:c.border,margin:c.margin,gap:c.gap,lineHeight:c.lineHeight,font:c.fontSize,minHeight:c.minHeight,boxSizing:c.boxSizing}];})));
+         console.log('PUBLIC FLOW '+JSON.stringify({route:r,width:w,reference:await layout(refContent),actual:await layout(actualContent)}));
          const logo=actual.locator('.brand-mask');
          if(await logo.count()){
            const box=await logo.boundingBox();
@@ -201,6 +203,13 @@ function pixelDifference(reference,actual){
 
              }
            }
+           // Avoid a sticky header covering a crop after navigation to an
+           // account subsection. Keep the untouched route image above.
+           const location=el=>el.evaluate(e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {x:r.x,y:r.y,w:r.width,h:r.height,scrollY:scrollY,hit:hit?.className?.toString().slice(0,100),visible:!!hit&&e.contains(hit),background:[e,e.parentElement,e.parentElement.parentElement].map(n=>getComputedStyle(n).backgroundColor)};});
+           const prior=[await location(original),await location(live)];
+           if(prior.some(p=>!p.visible))for(const e of [original,live])await e.evaluate(n=>n.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+           const viewing=[await location(original),await location(live)];
+           if(r==='settings'||viewing.some(p=>!p.visible))console.log('HEADER VIEWPORT '+JSON.stringify({route,width:w,prior,viewing}));
            const refImg=await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),actualImg=await live.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'});
            const pixels=pixelDifference(refImg,actualImg);
            headerComponents.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
@@ -391,7 +400,7 @@ function pixelDifference(reference,actual){
        });
        assert.ok(data.headers.length,'real production table, populated or empty');
        await ref.evaluate(({data,name,key})=>{
-         readRoute();pages[selectedPage]=()=>head('Komponentenvergleich','')+panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,'delete-fixture',index):button(a.label,'fixture',index,a.primary,a.disabled))):cell.person?r52UserCell(cell.person):cell.badge===cell.text?badge(cell.text,cell.text==='Entwurf'||cell.text==='Änderungen offen'?'offen':cell.text==='Veröffentlicht'||cell.text==='Zugeordnet'?'abgeschlossen':cell.text==='Nicht zugeordnet'?'archiviert':undefined):e(cell.text))),{id:name}));render();
+         readRoute();pages[selectedPage]=()=>{const body=panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,'delete-fixture',index):button(a.label,'fixture',index,a.primary,a.disabled))):cell.person?r52UserCell(cell.person):cell.badge===cell.text?badge(cell.text,cell.text==='Entwurf'||cell.text==='Änderungen offen'?'offen':cell.text==='Veröffentlicht'||cell.text==='Zugeordnet'?'abgeschlossen':cell.text==='Nicht zugeordnet'?'archiviert':undefined):e(cell.text))),{id:name}));return head('Komponentenvergleich','')+(key==='dashboard'?'<div class="dashboard-main"><div class="dn-stack">'+body+'</div><div class="dashboard-side dn-stack"></div></div>':body);};render();
          document.querySelectorAll('.dn-demo').forEach(n=>n.style.display='none');
        },{data,name,key});
        const original=ref.locator('.dn-data-table').first();await original.waitFor();
@@ -406,7 +415,7 @@ function pixelDifference(reference,actual){
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
        const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
-       if(w===1920&&['session-types','topics','landingpages','profiles','modules'].includes(key)){
+       if(w===1920&&['session-types','topics','landingpages','profiles','modules','dashboard','sessions','contacts','users','hours','my-hours','reports/sessions','reports/participants','theme-designer'].includes(key)){
          const sourceHeaders=source.filter(e=>e.tag==='TH'),targetHeaders=target.filter(e=>e.tag==='TH');
          assert.equal(sourceHeaders.length,targetHeaders.length,'same column count');
          for(let i=0;i<sourceHeaders.length;i++){
@@ -800,6 +809,27 @@ function pixelDifference(reference,actual){
      }
    }catch(error){console.log('VISUAL_REVIEW ERROR '+group.name+' '+error.message);}
  }
+ // Login/recovery are independent production views, not screens in the
+ // reference workflow HTML. Capture genuine browser views for comparison
+ // with the user-supplied NewsRadar branding screenshot; no fabricated pair.
+ const guest=await browser.newPage({viewport:{width:1920,height:1080}});
+ try{
+   for(const kind of ['login','recovery'])for(const [w,h] of [[1920,1080],[390,844]]){
+     await guest.setViewportSize({width:w,height:h});await guest.goto(base+(kind==='recovery'?'?recover=1':''));
+     await guest.locator('.auth-card').waitFor();await guest.evaluate(()=>document.fonts.ready);
+     if(await guest.locator('html').getAttribute('data-theme')!=='light')await guest.locator('.auth-theme-toggle').click();
+     const raw=await guest.screenshot({path:out+'/review-auth-'+kind+'-'+w+'-actual.png',animations:'disabled'});
+     if(process.env.QA_BROWSER!=='firefox'){
+       const src=PNG.sync.read(raw),factor=w===1920?3:1,scaled=new PNG({width:Math.floor(src.width/factor),height:Math.floor(src.height/factor)});
+       for(let y=0;y<scaled.height;y++)for(let x=0;x<scaled.width;x++){
+         const sum=[0,0,0,0];for(let dy=0;dy<factor;dy++)for(let dx=0;dx<factor;dx++){const i=((y*factor+dy)*src.width+x*factor+dx)*4;for(let c=0;c<4;c++)sum[c]+=src.data[i+c];}
+         const i=(y*scaled.width+x)*4;for(let c=0;c<4;c++)scaled.data[i+c]=Math.round(sum[c]/(factor*factor));
+       }
+       const b64=PNG.sync.write(scaled).toString('base64'),chunks=b64.match(/.{1,7000}/g);
+       for(let n=0;n<chunks.length;n++)console.log('VISUAL_REVIEW auth-'+kind+'-'+w+' '+n+'/'+chunks.length+' '+chunks[n]);
+     }
+   }
+ }finally{await guest.close();}
  // Aggregate genuine per-route computed-style deltas so remote CI logs remain actionable.
  const routeDeltas=new Map();
  for(const result of results)for(const d of result.differences??[]){
