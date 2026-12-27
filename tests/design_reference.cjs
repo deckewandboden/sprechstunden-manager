@@ -508,7 +508,13 @@ function pixelDifference(reference,actual){
      await Promise.all([original.waitFor(),production.waitFor()]);
      const measure=async(root)=>root.evaluate(n=>{
        const base=n.getBoundingClientRect(),rect=e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:b.x-base.x,y:b.y-base.y,w:b.width,h:b.height,font:s.fontSize,radius:s.borderRadius,padding:s.padding,color:s.color,background:s.backgroundColor,overflow:e.scrollWidth>e.clientWidth+3};};
-       const boxes=[...n.querySelectorAll('label')].map(l=>{const control=[...l.querySelectorAll('input:not([type=hidden]),select')].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');return control?{label:l.childNodes[0]?.textContent?.trim(),...rect(control)}:null}).filter(Boolean);
+       // The reference uses separate label/control siblings; production wraps
+       // each control in its label. Measure the six actual visible controls in
+       // both DOMs, including the reference text/date wrapper.
+       const boxes=[...n.querySelectorAll('input:not([type=hidden]),select')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&e.getBoundingClientRect().width>=30&&e.getBoundingClientRect().height>=20).map(e=>{
+         const l=e.labels?.[0]||e.closest('label')||e.parentElement?.querySelector('label')||e.parentElement?.parentElement?.querySelector('label');
+         return {label:l?.childNodes[0]?.textContent?.trim()||e.getAttribute('aria-label')||e.name||'',...rect(e)};
+       });
        const actions=[...n.querySelectorAll('button,a.button')].filter(e=>e.getClientRects().length&&['Filtern','Zurücksetzen'].includes(e.textContent.trim())).map(e=>({label:e.textContent.trim(),...rect(e)}));
        const metrics=[...n.children].filter(e=>e.querySelector('small')&&e.querySelector('strong,.badge,.status-badge')).map(e=>({label:e.querySelector('small').textContent.trim(),value:e.querySelector('strong,.badge,.status-badge').textContent.trim(),...rect(e)}));
        return {root:rect(n),boxes,actions,metrics};
@@ -518,6 +524,10 @@ function pixelDifference(reference,actual){
        if(target.boxes.length!==6||target.actions.length!==2)issues.push({reason:'Report filter controls missing',target});
        if([...target.boxes,...target.actions].some(e=>e.x<0||e.x+e.w>target.root.w+1||e.w<50||e.h<32))issues.push({reason:'Report filter bounds',target});
        if(target.actions.length===2&&Math.abs(target.actions[0].y-target.actions[1].y)>1)issues.push({reason:'Report filter footer actions not aligned',target});
+       if(source.actions.length===2&&target.actions.length===2){
+         if(target.actions.some((e,i)=>e.radius!==source.actions[i].radius||Math.abs(e.w-source.actions[i].w)>1||e.h!==(w<=650?42:36)))issues.push({reason:'Report filter action metrics',source:source.actions,target:target.actions});
+       }
+
      }else{
        const labels=route.includes('/session/')?['Beratungsthema','Berater / Gastgeber','Landingpage','Teilnehmer','Berichtsstatus','Terminstatus']:['Teilnahmen im gewählten Zeitraum','Gesamtanwesenheit (Min.)'];
        if(labels.some(k=>!target.metrics.some(e=>e.label===k&&e.value.trim()!=='')))issues.push({reason:'Report detail fields missing',target});

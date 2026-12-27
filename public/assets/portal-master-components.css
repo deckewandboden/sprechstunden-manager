@@ -1443,3 +1443,17 @@ html[data-portal-palette] .app-shell .workspace .report-detail-info .badge{justi
 @media(max-width:650px){
  html[data-portal-palette] .app-shell .workspace .report-detail-info{padding:12px 13px}
 }
+
+/* R08.61 report filter: original secondary/primary actions share the bottom
+   of the last filter row. Use the measured 36px desktop control and the
+   original radius. At mobile widths both are 42px (the source's 36px
+   reset link sat three pixels below the primary action). */
+html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter{font-size:13px;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .report-filter-actions>:is(button,a.button){
+ min-height:36px;height:36px;padding:7px 14px;line-height:normal;border-radius:8px;font-size:13px
+}
+html[data-portal-palette] .app-shell .workspace .report-filter-actions>button{border:0}
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace .report-filter-actions>:is(button,a.button){height:42px;min-height:42px;padding:0 16px;border-radius:9px}
+ html[data-portal-palette] .app-shell .workspace .report-filter-actions>button{padding-inline:17px}
+}
