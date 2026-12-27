@@ -293,6 +293,11 @@ function visualReview(label,reference,actual){
          }
        }
        results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,logicalViewports,logoPixels,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
+       // Expose important live viewport pairs while they are still available
+       // early in the remote log. These are the same unmodified buffers that
+       // are also saved as the primary full-resolution pixel evidence.
+       if(w===1920&&process.env.QA_BROWSER!=='firefox'&&['theme-designer/offer/1','landingpages/1','reports'].includes(r))
+         visualReview('live-viewport-'+id,refShot,actualShot);
        // Exercise the original generic heading renderer with the exact
        // title, description and action labels of the real PHP header.
        // The untouched full route screenshots above remain primary evidence.
@@ -1935,27 +1940,31 @@ function visualReview(label,reference,actual){
  // results, not assumptions about which component still differs.
  const rawRanking=results.map(({route,width,status,pixels,error,differences})=>({route,width,status,pixels,error,geometryDifferences:differences?.length??null}));
  for(const entry of rawRanking)console.log('ROUTE PIXELS '+JSON.stringify(entry));
+ console.log('REFERENCE GEOMETRY FAILURES '+JSON.stringify({structural:structuralGeometry.failures.length,record:recordGeometry.failures.length,shared:sharedGeometry.failures.length}));
+ // Expose all failures in remote logs as well as the unabridged artifact.
+ for(const [kind,geometry] of Object.entries({structural:structuralGeometry,record:recordGeometry,shared:sharedGeometry})){
+   for(const failure of geometry.failures)console.log('REFERENCE GEOMETRY FAILURE '+kind+' '+JSON.stringify(failure));
+ }
+
+ console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));
+ console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));
  if(process.env.QA_BROWSER!=='firefox'){
    const worst=rawRanking.filter(x=>x.width===1920&&!x.route.endsWith('/original')&&!x.route.endsWith('/public')&&Number.isFinite(x.pixels?.meanAbsoluteChannelDifference)).sort((a,b)=>b.pixels.meanAbsoluteChannelDifference-a.pixels.meanAbsoluteChannelDifference)[0];
    if(worst){
      const id=worst.width+'-'+worst.route.replaceAll('/','-');
      console.log('RAW REVIEW TARGET '+JSON.stringify(worst));
      visualReview('raw-worst-desktop-'+id,await fs.readFile(out+'/'+id+'-reference.png'),await fs.readFile(out+'/'+id+'-actual.png'));
-     // Keep fixed high-priority pages visible in the remote review log as
-     // well as the changing worst case. Complete unmasked PNGs remain in CI.
-     for(const route of ['1920-branding','1920-settings','1920-calendar','1920-theme-designer-offer-1','1920-landingpages-1','1920-dashboard','1920-reports','1920-configuration','1920-mail','390-branding','390-organization-calendar']){
-       if(route===id)continue;
-       visualReview('raw-review-'+route,await fs.readFile(out+'/'+route+'-reference.png'),await fs.readFile(out+'/'+route+'-actual.png'));
+     // The raw viewport pairs for all routes are retained in the artifact.
+     // Additional log images are opt-in so the default remote log does not
+     // exceed the connector's output limit before reporting failed assertions.
+     if(process.env.QA_VERBOSE_REFERENCE==='1'){
+       for(const route of ['1920-branding','1920-settings','1920-calendar','1920-theme-designer-offer-1','1920-landingpages-1','1920-dashboard','1920-reports','1920-configuration','1920-mail','390-branding','390-organization-calendar']){
+         if(route===id)continue;
+         visualReview('raw-review-'+route,await fs.readFile(out+'/'+route+'-reference.png'),await fs.readFile(out+'/'+route+'-actual.png'));
+       }
      }
 
    }
- }
- console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));
- console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));
- console.log('REFERENCE GEOMETRY FAILURES '+JSON.stringify({structural:structuralGeometry.failures.length,record:recordGeometry.failures.length,shared:sharedGeometry.failures.length}));
- // Expose all failures in remote logs as well as the unabridged artifact.
- for(const [kind,geometry] of Object.entries({structural:structuralGeometry,record:recordGeometry,shared:sharedGeometry})){
-   for(const failure of geometry.failures)console.log('REFERENCE GEOMETRY FAILURE '+kind+' '+JSON.stringify(failure));
  }
 
  for(const c of headerComponents){
