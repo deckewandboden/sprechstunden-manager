@@ -746,3 +746,8 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74nl – Kontrastprüfung der neutralen Dialogaktionen
 
 - Die neue Originalkontur für Abbrechen bestand die hellen Bild-/Geometriechecks. Der vollständige Firefox-Audit meldete aber 24 Kontrastfehler in den dunklen Editoransichten (4,12:1). Ursache war die Verwendung der dunkleren primären Aktionsfläche als Textfarbe. Die gemeinsame Regel nutzt jetzt den dafür vorgesehenen, kontrastgeprüften Sekundär-Aktionstext-Token; bei heller Palette sind beide Tokens identisch und die Referenzkontur bleibt erhalten. Der bestehende Kontrast-Audit bleibt unverändert verpflichtend.
+
+
+### R08.74nm – Primärakzent im dunklen Hochkontrastmodus
+
+- Direkte Prüfung der unveränderten R08.61 zeigt `--portal-brand-primary: #FFD400` im expliziten und systemgesteuerten dunklen Hochkontrastmodus. Das PHP-Farbprofil hatte stattdessen `#66B3FF` und zeichnete dadurch aktivierte native Kontrollkästchen blau. Der Primärtoken ist jetzt Gelb; die separate Linkfarbe bleibt unverändert. Der browserbasierte Arbeitszeitenvergleich prüft zusätzlich den tatsächlich berechneten Checkbox-Akzent beider Dokumente in allen dunklen Hochkontrastzuständen. Die bewusst kontraststärkeren Feldrahmen bleiben erhalten. CI-Bestätigung ausstehend.

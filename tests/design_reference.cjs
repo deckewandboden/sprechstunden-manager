@@ -1707,6 +1707,12 @@ function reviewPublicTiles(label,reference,actual){
                  const [fieldA,fieldB]=await Promise.all([original.locator('input[type=time]').first().evaluate(rgba),production.locator('input[type=time]').first().evaluate(rgba)]);
                  const route='worktime-surface-'+w+'-'+mode+'-'+targetColor+'-'+system;
                  const result={route,width:w,reference:a,actual:b,referenceField:fieldA,actualField:fieldB};
+                 if(targetColor==='contrast'&&(mode==='dark'||(mode==='system'&&system==='dark'))){
+                   const checkboxAccent=e=>getComputedStyle(e).accentColor;
+                   const [referenceAccent,actualAccent]=await Promise.all([original.locator('input[type=checkbox]').first().evaluate(checkboxAccent),production.locator('input[type=checkbox]').first().evaluate(checkboxAccent)]);
+                   result.referenceAccent=referenceAccent;result.actualAccent=actualAccent;
+                   if(referenceAccent!==actualAccent)structuralGeometry.failures.push({route,width:w,component:'worktime-checkbox-accent',referenceAccent,actualAccent});
+                 }
                  structuralGeometry.cases.push(result);
                  if(JSON.stringify(a.rgba)!==JSON.stringify(b.rgba)||JSON.stringify(fieldA.rgba)!==JSON.stringify(fieldB.rgba))structuralGeometry.failures.push(result);
                  console.log('WORKTIME PALETTE '+JSON.stringify(result));
