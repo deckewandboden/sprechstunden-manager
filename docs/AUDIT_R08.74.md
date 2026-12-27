@@ -806,3 +806,7 @@ Der direkte Sichtvergleich E-Mail-Versand und Erinnerungen mit R08.61 zeigt eine
 
 ### R08.74of – Sicherheitsabfragen
 Arbeitszeitprofil/-zeitfenster, Abwesenheit und Einwilligungswiderruf identifizieren den konkreten Datensatz. Bei ganztägiger Abwesenheit erscheint der letzte tatsächliche Abwesenheitstag, nicht die exklusive Speichergrenze. Widerrufen erhält den destruktiven visuellen Zustand. Echte Browserklicks für Feiertag und Abwesenheit werden direkt gegen den R08.61-Master geprüft, zusätzliche Löschdialoge gegen die unveränderte generische Masterkomponente (die Originalaktionen delete-hours und delete-period haben keinen Handler). Der Widerruf ist eine eigenständige Produktprüfung ohne vorgetäuschten Originalvergleich. Nachweis durch CI ausstehend.
+
+
+### R08.74og – letzte gemessene Strukturabweichung des R08.74oc-Chromium-Laufs
+R08.74oc: Browser-Funktionstest ohne Fehler (`failures: []`), 0 Record- und 0 Shared-Geometry-Fehler, genau 1 Strukturabweichung: datierte Tabelle bei 390 px, Original 765,27 px, Produktion 841,47 px, 75-px-Grenze um 1,20 px überschritten. Alle Aktionen erreichbar. Auf mobilen Tabellen wird die bewusst lesbare Personen-Spalten-Mindestbreite einheitlich auf 128 px (8-px-Raster) statt 132 px gesetzt. Desktop, ungeteilte Datumstoken und Aktionen bleiben unverändert. Kein Eingriff in die Prüfgrenze oder Masterdatei; erneuter Browser-Nachweis erforderlich. Der exakte vollständige Pixelvergleich bleibt unabhängig davon offen.

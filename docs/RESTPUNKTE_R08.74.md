@@ -28,3 +28,5 @@
 - Herkunftssicherung der Freigabenachweise: R08.74nu, Logiktest gegen falschen Master, alten Commit, doppelte Browserberichte, fehlende Ansichten und Pixelabweichungen bestanden.
 
 Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahmeblocker. Jeder neu gefundene Fehler wird ergänzt; unbekannte Fehler können nicht im Voraus als behoben erklärt werden. Ein Punkt bleibt offen, bis sein tatsächlicher Prüfnachweis erfolgreich ist.
+
+- R08.74oc Chromium: 0 Fehler im Funktionstest, 0 Record-/Shared-Geometriefehler, eine verbleibende mobile Tabellenbreite. R08.74og korrigiert die Mindestbreite der Personen-Spalten auf 128 px im mobilen Raster, ohne die Prüfgrenze zu verändern; erneuter Nachweis erforderlich.
