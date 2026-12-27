@@ -1113,3 +1113,9 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 @media(max-width:620px){
  html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child{padding-inline:0}
 }
+
+/* R08.74fp: the original's in-progress blue distinguishes planned
+   appointments from inactive records. Preserve its semantic palette
+   with a foreground that meets 4.5:1 contrast. */
+html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="geplant"],[data-status="planned"],[data-status="scheduled"],[data-status="vorgemerkt"]){background:#e8f1ff;color:#2465bd}
+html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="durchgeführt"],[data-status="abgeschlossen"],[data-status="erledigt"],[data-status="bereit"],[data-status="frei"],[data-status="synchronisiert"],[data-status="synced"]){background:#e6f6ef;color:#126942}
