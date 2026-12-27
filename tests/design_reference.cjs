@@ -831,6 +831,13 @@ function visualReview(label,reference,actual){
              const origStrong=source.find(e=>e.tag==='STRONG'),actualStrong=target.find(e=>e.tag==='STRONG');
              if(origStrong?.weight!==actualStrong?.weight||originalSmall?.color!==actualSmall?.color)problems.push({reason:'Motion heading weight or caption color',origStrong,actualStrong,originalSmall,actualSmall});
            }
+           if(['mode','colors','density'].includes(part)){
+             const a=source.filter(e=>e.tag==='INPUT'),b=target.filter(e=>e.tag==='INPUT');
+             if(a.length!==b.length)problems.push({reason:'Appearance choice radio count',source:a.length,target:b.length});
+             else for(let i=0;i<a.length;i++){
+               if(['font','weight','background','color'].some(k=>a[i][k]!==b[i][k]))problems.push({reason:'Appearance radio typography or surface',source:a[i],target:b[i]});
+             }
+           }
            if(part==='density'){
              const bars=target.filter(e=>e.tag==='I');
              if(bars.length!==6||bars.some(e=>e.background!==e.color&&!e.background.startsWith(e.color+' ')))problems.push({reason:'Density preview must use visible current label ink on every bar',bars});

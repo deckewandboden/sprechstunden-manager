@@ -1509,3 +1509,12 @@ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-deta
   flex:1 1 auto;font-size:16px;padding:0 16px;border-radius:9px
  }
 }
+
+/* R08.74in: personal display controls use the source card's native radio
+   typography and neutral control surface in every supported palette.
+   Keep the native appearance and palette-specific accessible accent. */
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice-grid{font-size:13px}
+html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choice>input[type=radio]{
+ font-size:12px;font-weight:700;background-color:#fbfcfe;color:#000
+}
+html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-card>.panel-header>h2{color:var(--ref-text)}
