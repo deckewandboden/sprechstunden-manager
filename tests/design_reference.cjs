@@ -47,6 +47,27 @@ function visualReview(label,reference,actual){
  if(encoded.length>160000){console.log('VISUAL_REVIEW_SKIP '+label+' size='+encoded.length);return;}
  const chunks=encoded.match(/.{1,2048}/g)||[];for(let i=0;i<chunks.length;i++)console.log('VISUAL_REVIEW '+label+' '+(i+1)+'/'+chunks.length+' '+chunks[i]);
 }
+// Diagnose genuine raw public-page pixel deltas at native scale. Keep
+// the original unmodified screenshots and the exact same pixel gate.
+function reviewPublicTiles(label,reference,actual){
+ const a=PNG.sync.read(reference),b=PNG.sync.read(actual);
+ if(a.width!==b.width||a.height!==b.height)return;
+ const regions=[];
+ for(let y=0;y<a.height;y+=200)for(let x=0;x<a.width;x+=320){
+   const w=Math.min(320,a.width-x),h=Math.min(200,a.height-y);
+   let changed=0,absolute=0;
+   for(let j=y;j<y+h;j++)for(let k=x;k<x+w;k++){
+     const pos=(j*a.width+k)*4;let delta=0;
+     for(let c=0;c<4;c++)delta+=Math.abs(a.data[pos+c]-b.data[pos+c]);
+     if(delta){changed++;absolute+=delta;}
+   }
+   if(changed)regions.push({x,y,w,h,changed,absolute});
+ }
+ regions.sort((a,b)=>b.absolute-a.absolute);
+ console.log('PUBLIC PIXEL REGIONS '+JSON.stringify({label,regions:regions.slice(0,12)}));
+ const crop=(im,r)=>{const c=new PNG({width:r.w,height:r.h});PNG.bitblt(im,c,r.x,r.y,r.w,r.h,0,0);return PNG.sync.write(c);};
+ for(const [i,r] of regions.slice(0,3).entries())visualReview(label+'-tile-'+i+'-'+r.x+'-'+r.y,crop(a,r),crop(b,r));
+}
 (async()=>{
  await fs.mkdir(out,{recursive:true});
  const source=await fs.readFile(path.join(__dirname,'design_reference_r0861.html.gz.b64'),'utf8');
@@ -356,6 +377,7 @@ function visualReview(label,reference,actual){
        // are also saved as the primary full-resolution pixel evidence.
        if(w===1920&&process.env.QA_BROWSER!=='firefox'&&['theme-designer/offer/1','landingpages/1','reports'].includes(r))
          visualReview('live-viewport-'+id,refShot,actualShot);
+       if(r==='landing-preview/1/public'&&process.env.QA_BROWSER!=='firefox')reviewPublicTiles('public-'+w,refShot,actualShot);
        // Exercise the original generic heading renderer with the exact
        // title, description and action labels of the real PHP header.
        // The untouched full route screenshots above remain primary evidence.
