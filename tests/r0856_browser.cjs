@@ -1707,11 +1707,12 @@ await check('Independent session planning: conflict, input retention, single occ
  const date=f.date.split('-').reverse().join('.');
  await form.locator('label:has(input[name=open_first]) .r52-date-display').fill(date);
  await form.locator('input[name=open_start]').fill('11:00');await form.locator('input[name=open_end]').fill('12:00');
+ await form.locator('.session-plan-preview[data-preflight=complete]').getByText(/Berater belegt · Sprechstunde/).waitFor();
  await form.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.getByText(/bereits für eine andere Sprechstunde eingeplant/).waitFor();
  assert.equal(await form.locator('select[name=landing_id]').inputValue(),String(f.published));
  assert.equal(await form.locator('input[name=open_first]').inputValue(),f.date);
- await form.locator('input[name=open_start]').fill('12:00');await form.locator('input[name=open_end]').fill('13:00');await form.locator('input[name=open_capacity]').fill('5');await form.locator('input[name=open_link]').fill('');await form.locator('select[name=status]').selectOption('planned');await form.getByRole('button',{name:'Speichern',exact:true}).click();
+ await form.locator('input[name=open_start]').fill('12:00');await form.locator('input[name=open_end]').fill('13:00');await page.waitForFunction(()=>{const e=document.querySelector('.session-plan-preview');return e?.dataset.preflight==='complete'&&e.hidden;});await form.locator('input[name=open_capacity]').fill('5');await form.locator('input[name=open_link]').fill('');await form.locator('select[name=status]').selectOption('planned');await form.getByRole('button',{name:'Speichern',exact:true}).click();
  const row=page.locator('tbody tr').filter({hasText:'12:00 – 13:00 Uhr'});await row.waitFor();assert(await row.getByText('Link fehlt',{exact:true}).isVisible());await row.getByRole('link',{name:'Bearbeiten'}).click();
  await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
  const edit=page.locator('form:has(input[name=action][value=session_edit_occurrence])');assert.equal(await edit.locator('input[name=open_capacity]').inputValue(),'5');

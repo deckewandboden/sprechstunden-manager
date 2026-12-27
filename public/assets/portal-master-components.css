@@ -2252,3 +2252,11 @@ html[data-portal-palette] .app-shell .workspace .mail-preview-actions{justify-co
 /* A light email is previewed as received, even when the portal is dark. */
 html[data-portal-palette] .app-shell .workspace .sm-mail-html h2{color:#101828!important;font:700 22px/1.3 Arial,sans-serif!important;margin:0 0 18px!important}
 html[data-portal-palette] .app-shell .workspace .sm-mail-html .sm-mail-text{color:#172033!important;font:15px/1.6 Arial,sans-serif!important}
+
+
+/* Series preflight labels can carry longer, anonymised local conflict
+ * reasons. Preserve the responsive grid and prevent overflow at 320px. */
+html[data-portal-palette] .workspace .plan-series-dates{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+html[data-portal-palette] .workspace .plan-series-dates label{min-width:0}
+html[data-portal-palette] .workspace .plan-series-dates label>input{flex:0 0 auto}
+html[data-portal-palette] .workspace .plan-series-dates label>span{min-width:0;overflow-wrap:anywhere}

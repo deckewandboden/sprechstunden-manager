@@ -559,9 +559,45 @@ document.addEventListener('DOMContentLoaded',()=>{
  const first=form.elements.open_first,last=form.elements.open_last,repeat=form.elements.open_repeat,format=form.elements.open_format,place=form.elements.open_place,link=form.elements.open_link,meetingMode=form.elements.open_meeting_mode,exceptions=form.elements.open_exceptions,preview=form.querySelector('.session-plan-preview');
  if(!first||!last||!repeat||!format||!place||!link)return;
  const excluded=new Set((exceptions?.value||'').split(/[\s,;]+/).filter(Boolean));
- const reservations=JSON.parse(preview?.dataset.reservations||'[]');
  const day=86400000,iso=d=>d.toISOString().slice(0,10),parse=v=>new Date(v+'T00:00:00Z');
+ let previewTimer=null,previewRequest=null,previewSequence=0;
+ const preflight=(dates,statuses,single)=>{
+  const seq=previewSequence;
+  const keys=['csrf','id','type','landing_id','open_host','open_first','open_last','open_repeat','open_start','open_end'];
+  const query=new URLSearchParams({action:'session_plan_preview'});
+  for(const key of keys)query.set(key,form.elements[key]?.value||'');
+  if(!['type','landing_id','open_host'].every(k=>/^[1-9]\d*$/.test(query.get(k))))return;
+  if(!['open_start','open_end'].every(k=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(query.get(k)))||query.get('open_start')>=query.get('open_end'))return;
+  const showError=()=>{
+   if(seq!==previewSequence)return;
+   preview.dataset.preflight='error';
+   if(single){preview.hidden=false;preview.textContent='Lokale Vorprüfung nicht möglich. Der Termin wird beim Speichern verbindlich geprüft.';}
+   else for(const status of statuses.values()){status.textContent='Nicht geprüft';status.className='muted';}
+  };
+  previewTimer=setTimeout(async()=>{
+   if(seq!==previewSequence||!form.isConnected)return;
+   const controller=new AbortController();previewRequest=controller;
+   try{
+    const response=await fetch(location.pathname,{method:'POST',body:query,credentials:'same-origin',cache:'no-store',signal:controller.signal});
+    if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('preview unavailable');
+    const {conflicts}=await response.json();
+    if(seq!==previewSequence||!form.isConnected)return;
+    if(!conflicts||dates.some(d=>!Object.hasOwn(conflicts,d)||(conflicts[d]!==null&&typeof conflicts[d]!=='string')))throw Error('incomplete preview');
+    preview.dataset.preflight='complete';
+    if(single){
+     const reason=conflicts[dates[0]];
+     if(reason){const alert=document.createElement('p');alert.className='plan-conflict';alert.textContent=reason+' · wird beim Speichern verbindlich geprüft.';preview.replaceChildren(alert);preview.hidden=false;}
+    }else{
+     for(const [d,status] of statuses){
+      status.className=conflicts[d]?'plan-conflict':'muted';
+      status.textContent=conflicts[d]||'Lokal frei';
+     }
+    }
+   }catch(error){if(error.name!=='AbortError')showError();}
+  },220);
+ };
  const sync=()=>{
+  clearTimeout(previewTimer);previewRequest?.abort();previewRequest=null;previewSequence++;
   const single=repeat.value==='once';
   if(single){last.value=first.value;last.r52Sync?.(true);excluded.clear();}
   const endLabel=last.closest('label');if(endLabel){endLabel.hidden=single;endLabel.style.display=single?'none':'';}
@@ -569,10 +605,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   else last.required=!single;
   syncLocation(format,place,link,meetingMode);
   if(!preview)return;
-  preview.hidden=single;preview.replaceChildren();
-  if(single){exceptions.value='';return;}
+  preview.hidden=single;preview.replaceChildren();delete preview.dataset.preflight;
   const a=parse(first.value),b=parse(last.value);
-  if(!Number.isFinite(+a)||!Number.isFinite(+b)||b<a||(+b-+a)/day>730){preview.textContent='Bitte einen gültigen Zeitraum von höchstens 730 Tagen wählen.';return;}
+  if(!Number.isFinite(+a)||!Number.isFinite(+b)||b<a||(+b-+a)/day>730){if(!single)preview.textContent='Bitte einen gültigen Zeitraum von höchstens 730 Tagen wählen.';return;}
+  if(single){exceptions.value='';preflight([first.value],new Map(),true);return;}
   const dates=[],originalDay=a.getUTCDate();
   for(let d=new Date(a);d<=b;){
    dates.push(iso(d));
@@ -581,9 +617,16 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   for(const x of excluded)if(!dates.includes(x))excluded.delete(x);
   exceptions.value=[...excluded].join('\n');
-  const summary=document.createElement('p');summary.textContent=(dates.length-excluded.size)+' von '+dates.length+' Terminen ausgewählt. Überschneidungen werden beim Speichern verbindlich geprüft.';preview.append(summary);
+  const summary=document.createElement('p');summary.textContent=(dates.length-excluded.size)+' von '+dates.length+' Terminen ausgewählt. Lokale Vorprüfung; Outlook und Überschneidungen werden beim Speichern verbindlich geprüft.';preview.append(summary);
   const list=document.createElement('div');list.className='plan-series-dates';preview.append(list);
-  for(const d of dates){const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=!excluded.has(d);check.dataset.planDate=d;const txt=document.createElement('span');txt.textContent=new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'}).format(parse(d));label.append(check,txt);const host=Number(form.elements.open_host.value),page=Number(form.elements.landing_id.value),begin=d+' '+form.elements.open_start.value,end=d+' '+form.elements.open_end.value;const conflict=reservations.find(r=>(r.host===host||r.page===page)&&r.start<end&&r.end>begin);if(conflict){const status=document.createElement('span');status.className='plan-conflict';status.textContent=conflict.host===host?'Berater belegt':'Landingpage belegt';label.append(status);}list.append(label);check.addEventListener('change',()=>{check.checked?excluded.delete(d):excluded.add(d);sync();list.querySelector('[data-plan-date="'+d+'"]')?.focus();});}
+  const statuses=new Map();
+  for(const d of dates){
+   const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=!excluded.has(d);check.dataset.planDate=d;
+   const txt=document.createElement('span');txt.textContent=new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'}).format(parse(d));label.append(check,txt);
+   const status=document.createElement('span');status.className='muted';status.textContent='Nicht geprüft';label.append(status);statuses.set(d,status);
+   list.append(label);check.addEventListener('change',()=>{check.checked?excluded.delete(d):excluded.add(d);sync();preview.querySelector('[data-plan-date="'+d+'"]')?.focus();});
+  }
+  preflight(dates,statuses,false);
  };
  first.addEventListener('change',()=>{if(repeat.value!=='once'&&last.value<first.value){last.value=first.value;last.r52Sync?.(true);}sync();});
  // Type standards are suggestions for unmodified fields in a new plan only.
@@ -600,7 +643,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    sync();
   });
  }
- last.addEventListener('change',sync);repeat.addEventListener('change',sync);format.addEventListener('change',sync);meetingMode?.addEventListener('change',sync);for(const n of ['open_host','landing_id','open_start','open_end'])form.elements[n]?.addEventListener('change',sync);sync();
+ last.addEventListener('change',sync);repeat.addEventListener('change',sync);format.addEventListener('change',sync);meetingMode?.addEventListener('change',sync);for(const n of ['type','open_host','landing_id','open_start','open_end'])form.elements[n]?.addEventListener('change',sync);sync();
 });
 document.addEventListener('DOMContentLoaded',()=>{
  const form=document.querySelector('.report-filter');if(!form)return;const year=form.elements.year,from=form.elements.from,until=form.elements.until;

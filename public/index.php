@@ -256,6 +256,12 @@ try {
         if($post){if($input($_POST,'confirm')!=='1')throw new PortalDenied('Abnahmedaten bestätigen.');$seed->apply();$_SESSION['notice']='Abnahmedaten stehen zur Verfügung.';$redirect('?page=sessions&month=2027-01');}
         echo PortalView::shell('Abnahmedaten',$seed->page(),$s,$controller->nav());exit;
     }
+    if($post&&$action==='session_plan_preview'){
+        $controller->guard('sessions');$s->requireRole('administrator');
+        $plan=$input($_POST,'id');$id=$plan==='0'?0:PortalStore::positive($plan);
+        $conflicts=(new \SprechstundenManager\OpenSessionPlans($s))->previewConflicts($id,PortalStore::positive($input($_POST,'type')),PortalStore::positive($input($_POST,'landing_id')),PortalStore::positive($input($_POST,'open_host')),$input($_POST,'open_first'),$input($_POST,'open_last'),$input($_POST,'open_repeat'),$input($_POST,'open_start'),$input($_POST,'open_end'));
+        header('Content-Type: application/json; charset=UTF-8');echo json_encode(['conflicts'=>$conflicts],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);exit;
+    }
     if($post&&in_array($action,['graph_save','graph_test','graph_test_directory','graph_disable','graph_remove','graph_unassign'],true)){
         $controller->guard('integrations');$advisor=$input($_POST,'return_advisor')!==''?PortalStore::positive($input($_POST,'return_advisor')):0;
         $return=$input($_POST,'return_page');$target=$advisor?(in_array($return,['users','account'],true)?$return:'profiles'):'integrations';

@@ -26,6 +26,7 @@ $standalone=$s->saveLanding(0,['title'=>'Independent public page','intro'=>'Stan
 $guest->publicPageId=$standalone;ck($guest->landingType($standalone,true)===0&&$guest->publicLanding(0)['title']==='Independent public page','standalone published page without planning or default type');$guest->publicPageId=0;
 $closure=$s->saveCalendarPeriod('company','CI company close',$date,$date,'',true);
 deny(fn()=>$plans->save(0,$type,$page,$f,'planned'),'company closure blocks open session planning');
+ck($plans->previewConflicts(0,$type,$page,$a,$date,$date,'once','11:00','12:00')===[$date=>'Sperrzeit / Abwesenheit'],'preflight detects company closure');
 $s->deleteCalendarPeriod($closure);
 $hint=$s->saveCalendarPeriod('school','CI nonblocking school holiday',$date,$date,'CI Region',false);
 $id=$plans->save(0,$type,$page,$f,'planned');
@@ -41,6 +42,25 @@ deny(fn()=>$plans->save(0,$other,$page,$f,'planned'),'same page and host overlap
 deny(fn()=>(new OpenSessionPlans($make($b)))->save(0,$type,$page,$f,'planned'),'advisor cannot create plans');
 deny(fn()=>(new OpenSessionPlans($make($b)))->find($id),'advisor cannot access other plan');
 ck(count((new SessionWorkspace($make($b)))->events())===1,'own calendar scoped');
+$preview=fn($id,$host,$landing,$from,$until,$repeat,$start,$end)=>$plans->previewConflicts($id,$type,$landing,$host,$from,$until,$repeat,$start,$end);
+$attemptsBefore=(int)$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=?',[$org])['n'];
+ck($preview(0,$a,$page,$date,$next,'weekly','11:00','12:00')===[$date=>'Berater belegt · Sprechstunde',$next=>'Landingpage belegt'],'series preflight distinguishes host and landingpage conflict');
+ck($preview($id,$a,$page,$date,$date,'once','11:00','12:00')===[$date=>null],'editing excludes only its own plan');
+ck($preview(0,$b,$page2,$date,$date,'once','11:00','12:00')===[$date=>null],'different advisor and page remain locally free');
+deny(fn()=>(new OpenSessionPlans($make($b)))->previewConflicts(0,$type,$page,$a,$date,$date,'once','11:00','12:00'),'non-admin preflight denied');
+deny(fn()=>$preview(0,$a,2147483647,$date,$date,'once','11:00','12:00'),'invalid landing scope denied');
+deny(fn()=>$preview(0,$a,$page,$date,$date,'once','12:00','11:00'),'preflight rejects invalid time interval');
+$slotStart=$s->local($date.'T13:00');
+$s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$type,$a,PortalStore::utc($slotStart),PortalStore::utc($slotStart->modify('+30 minutes'))]);$previewSlot=$s->id();
+$s->run('INSERT INTO slot_buffers(slot_id,minutes) VALUES(?,?)',[$previewSlot,15]);
+ck($preview(0,$a,$page2,$date,$date,'once','13:30','13:45')===[$date=>'Berater belegt · Beratungstermin'],'preview detects individual booking buffer');
+deny(fn()=>$plans->save(0,$type,$page2,array_replace($f,['start'=>'13:30','end'=>'13:45']),'planned'),'save rejects same individual booking buffer');
+ck($preview(0,$a,$page2,$date,$date,'once','13:45','14:00')===[$date=>null],'half-open interval permits exact buffer boundary');
+$s->run("UPDATE consultation_slots SET status='cancelled' WHERE organization_id=? AND id=?",[$org,$previewSlot]);
+ck($preview(0,$a,$page2,$date,$date,'once','13:30','13:45')===[$date=>null],'cancelled booking releases preflight conflict');
+$s->run('DELETE FROM slot_buffers WHERE slot_id=?',[$previewSlot]);$s->run('DELETE FROM consultation_slots WHERE organization_id=? AND id=?',[$org,$previewSlot]);
+ck((int)$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=?',[$org])['n']===$attemptsBefore,'local preflight and rejected save do not create plans');
+
 $base=['title'=>'Independent landing','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']];
 $s->saveLanding($type,$base,true,$page);$guest->publicPageId=$page;
 ck($guest->publicLanding($type)['open']['first']===$date,'public page resolves next planned occurrence');
