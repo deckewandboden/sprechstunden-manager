@@ -1971,7 +1971,7 @@ html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.peri
 html[data-portal-palette] .app-shell .workspace :is(.period-editor-dialog,.contact-editor-dialog) .session-plan-body>.form>label>textarea{
  height:78px;min-height:78px;font-weight:400;margin:0;resize:vertical;
 }
-html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog,.contact-editor-dialog) .session-plan-body>.form>.actions{grid-column:1/-1}
+html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog,.contact-editor-dialog) .session-plan-body>.form>.actions{grid-column:1/-1;margin-top:4px}
 @media(min-width:651px){
  html[data-portal-palette] .app-shell .workspace :is(.holiday-editor-dialog,.period-editor-dialog,.contact-editor-dialog)>header{min-height:73px}
 }

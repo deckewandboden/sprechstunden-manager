@@ -617,6 +617,16 @@ function visualReview(label,reference,actual){
            return {fields,buttons};
          });
          const [referenceLayout,actualLayout]=await Promise.all([fieldLayout(ref),fieldLayout(actual)]);
+         if(['holiday-new','special-period-new','school-period-new','contact-new'].includes(c.id)){
+           const footer=layout=>layout.buttons.filter(b=>['Abbrechen','Speichern'].includes(b.label));
+           const source=footer(referenceLayout),target=footer(actualLayout),issues=[];
+           if(source.length!==2||target.length!==2)issues.push({reason:'Missing dialog footer controls'});
+           else for(let i=0;i<2;i++)for(const key of ['x','y','w','h'])if(Math.abs(source[i][key]-target[i][key])>1)issues.push({reason:'Reference dialog footer geometry',button:source[i].label,key,source:source[i][key],target:target[i][key]});
+           const route='dialog-footer-'+c.id;
+           structuralGeometry.cases.push({route,width:w,source,target,issues});
+           if(issues.length)structuralGeometry.failures.push({route,width:w,source,target,issues});
+           console.log('MASTER EDITOR FOOTER '+JSON.stringify({route,width:w,issues}));
+         }
          if(c.id==='hours-profile-new'){
            // The production hint must sit immediately under the week grid,
            // as in the original form-field. Its longer truthful content is

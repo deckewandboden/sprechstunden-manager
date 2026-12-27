@@ -41,6 +41,10 @@ ck($effective['primary_color']==='#123456','public branding left unchanged by po
 $violet=array_replace($effective,\SprechstundenManager\PortalPalette::PROFILES['violett']['values']);
 ck(\SprechstundenManager\PortalPalette::effective($violet)===$violet,'saved custom portal palette preserved');
 $portalCSS=\SprechstundenManager\PortalPalette::css($effective);
+ck(str_contains($portalCSS,'--tp-worktime-surface:#15253b;')&&str_contains($portalCSS,'--tp-worktime-surface:#202020;')&&str_contains($portalCSS,'--tp-worktime-surface:#090909;'),'Reference night surfaces for company, monochrome and high contrast worktime');
+$customNight=array_replace($effective,['portal_dark_surface_raised'=>'#eeeeee']);
+$customNightCSS=\SprechstundenManager\PortalPalette::css($customNight);
+ck(preg_match('/--tp-worktime-surface:#eeeeee;--tp-worktime-ink:(#[0-9a-f]{6});/i',$customNightCSS,$worktimeInk)===1&&ThemeDesign::contrast('#eeeeee',$worktimeInk[1])>=4.5,'Customized worktime raised surface preserved and readable');
 ck(str_contains($portalCSS,'--tp-dropzone-surface:#f8fbff;'),'original netstyle light logo dropzone');
 $customUpload=array_replace($effective,['portal_light_surface_card'=>'#101010','portal_light_primary'=>'#efaa22','portal_light_text'=>'#ffffff','portal_light_text_secondary'=>'#ffffff']);
 foreach([$customUpload,...array_map(fn($profile)=>array_replace($effective,$profile['values']),\SprechstundenManager\PortalPalette::PROFILES)] as $uploadDesign){
