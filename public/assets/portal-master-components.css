@@ -1177,3 +1177,9 @@ html[data-portal-palette] .app-shell .workspace .calendar-policy-form{margin:0!i
  html[data-portal-palette] .app-shell .workspace .page-heading-actions>:is(a.button,button){min-width:112px;max-width:100%;white-space:normal}
  html[data-portal-palette] .app-shell .workspace .page-heading-actions>:is(a.secondary-button,button.secondary-button){font-size:16px;line-height:1.2;padding:9px 14px;border-radius:9px;min-height:39px;height:auto}
 }
+
+/* A fresh instance has a text wordmark instead of an uploaded logo.
+   Long organization names and setup legends must wrap at phone widths;
+   never mask an overflowing component with overflow-x:hidden. */
+.auth-brand .auth-wordmark,.auth-card h1,.auth-card .auth-intro,.auth-card .installation-form legend,.auth-card .installation-form label{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.auth-card .installation-form fieldset,.auth-card .installation-grid{min-width:0;max-width:100%}

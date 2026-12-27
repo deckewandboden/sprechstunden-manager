@@ -928,7 +928,8 @@ function pixelDifference(reference,actual){
    const measureInstall=()=>installerGuest.evaluate(()=>{
      const form=document.querySelector('.installation-form'),rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
      const inputs=[...form.querySelectorAll('input:not([type=hidden])')].map(e=>({name:e.name,required:e.required,rect:rect(e)}));
-     return {theme:document.documentElement.dataset.theme,overflow:document.documentElement.scrollWidth>innerWidth+2,card:rect(document.querySelector('.auth-card')),brand:rect(document.querySelector('.auth-brand')),button:rect(form.querySelector('button[type=submit]')),headline:getComputedStyle(document.querySelector('.auth-headline')).color,inputs};
+     const overflowElements=[...document.querySelectorAll('body *')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>innerWidth+2).map(e=>({tag:e.tagName,className:String(e.className),right:e.getBoundingClientRect().right,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth}));
+     return {theme:document.documentElement.dataset.theme,overflow:document.documentElement.scrollWidth>innerWidth+2,overflowElements,card:rect(document.querySelector('.auth-card')),brand:rect(document.querySelector('.auth-brand')),button:rect(form.querySelector('button[type=submit]')),headline:getComputedStyle(document.querySelector('.auth-headline')).color,inputs};
    });
    for(const [w,h] of [[1920,1080],[1024,768],[768,1024],[390,844],[320,700]]){
      await installerGuest.setViewportSize({width:w,height:h});await installerGuest.locator('.installation-form').waitFor();await installerGuest.evaluate(()=>document.fonts.ready);
