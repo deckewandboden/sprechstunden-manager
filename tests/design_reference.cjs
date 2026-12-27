@@ -752,6 +752,18 @@ function visualReview(label,reference,actual){
          }return out;
        };
        const sourceStyles=await original.evaluate(inspect),targetStyles=await production.evaluate(inspect),differences=[];
+       if(key==='wide'){
+         const actions=el=>[...el.querySelectorAll('tbody tr:first-child .dn-row-action-wrap :is(button,a)')].map(n=>{const r=n.getBoundingClientRect(),root=el.getBoundingClientRect();return {label:n.textContent.trim(),x:r.x-root.x,w:r.width,h:r.height};});
+         const [referenceActions,actualActions]=await Promise.all([original.evaluate(actions),production.evaluate(actions)]);
+         const issues=[];
+         const toggle=referenceActions.find(a=>a.label==='Deaktivieren'),actualToggle=actualActions.find(a=>a.label==='Deaktivieren');
+         if(!toggle||!actualToggle||Math.abs(toggle.w-actualToggle.w)>1)issues.push({reason:'Original status-toggle width',reference:toggle,actual:actualToggle});
+         if(w===1920){
+           for(const a of referenceActions){const b=actualActions.find(x=>x.label===a.label);if(!b||Math.abs(a.x-b.x)>1||Math.abs(a.w-b.w)>1||Math.abs(a.h-b.h)>1)issues.push({reason:'Original wide-table action rail position/size',reference:a,actual:b});}
+         }
+         structuralGeometry.cases.push({route:title+'-wide-action-rail',width:w,referenceActions,actualActions,issues});
+         if(issues.length)structuralGeometry.failures.push({route:title+'-wide-action-rail',width:w,issues});
+       }
        if(key==='dated'&&sourceStyles.status?.backgroundColor!==targetStyles.status?.backgroundColor)
          structuralGeometry.failures.push({route:title,width:w,component:'corporate-progress-badge-surface',expected:sourceStyles.status?.backgroundColor,actual:targetStyles.status?.backgroundColor});
        for(const [component,style] of Object.entries(sourceStyles))for(const [attribute,value] of Object.entries(style)){const other=targetStyles[component]?.[attribute];if(typeof value==='number'?typeof other!=='number'||Math.abs(value-other)>.5:value!==other)differences.push({component,attribute,reference:value,actual:other??null});}

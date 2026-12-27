@@ -264,7 +264,7 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
  min-width:80px!important;
 }
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(button.danger,a.danger):not(dialog *){min-width:82px!important}
-html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap form:has(input[name=action][value$="_toggle"])>button{min-width:112px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap form:has(input[name=action]:is([value$="_toggle"],[value$="_active"]))>button{min-width:112px!important}
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-status-col{width:auto!important}
 }
