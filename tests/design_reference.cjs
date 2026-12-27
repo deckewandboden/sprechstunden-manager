@@ -1427,6 +1427,7 @@ function visualReview(label,reference,actual){
  await actual.goto(base+'?question_detail='+history.question);
  assert.equal(await actual.locator('.dn-question-summary').count(),1);
  assert.deepEqual((await actual.locator('.question-detail-workspace .panel-header h2').allTextContents()).slice(0,4),['Fragestellung','Interne Notizen','Kontakt','Bearbeitung']);
+ assert.deepEqual(await actual.locator('.question-contact th').allTextContents(),['Name','Unternehmen','E-Mail']);assert.equal(await actual.locator('.question-contact tbody td').nth(1).innerText(),'CI Beispiel GmbH');
  const qform=actual.locator('form:has(input[name=action][value=question])');
  const originalStatus=await qform.locator('[name=status]').inputValue();
  const currentType=await qform.locator('[name=type]').inputValue();

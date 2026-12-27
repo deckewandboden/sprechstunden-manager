@@ -256,17 +256,17 @@ final class PrivacyRetention {
         $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Aufbewahrungsdienst.');
         return $s->transaction(fn()=>$this->policy()['automatic']?$this->execute($this->collect()):[]);
     }
-    public function correct(int $id,string $name,string $email,bool $verified):void {
+    public function correct(int $id,string $name,string $email,bool $verified,?string $company=null):void {
         $s=$this->s;$s->requireRole('administrator');if(!$verified)throw new \InvalidArgumentException('Identität und neue Angaben bestätigen.');
-        $name=ContactInput::name($name);$email=ContactInput::email($email);
-        $s->transaction(function()use($s,$id,$name,$email){
+        $name=ContactInput::name($name);$email=ContactInput::email($email);if($company!==null)$company=ContactInput::company($company);
+        $s->transaction(function()use($s,$id,$name,$email,$company){
             $c=$this->target('contact',$id);self::requireNoHold($s,'contact',$id);
             if($email!==$c['email']){
                 $d=$this->caseData($c);
                 if(array_sum(array_map('count',$d)))throw new \InvalidArgumentException('E-Mail-Änderung bei verknüpften Vorgängen erfordert eine manuelle Identitätsprüfung und Auflösung der Verknüpfungen; keine Historie wird überschrieben.');
                 if($s->one('SELECT id FROM contacts WHERE organization_id=? AND email=? AND id<>?',[$s->org,$email,$id]))throw new \InvalidArgumentException('Diese E-Mail existiert bereits; keine automatische Zusammenführung.');
             }
-            $s->run('UPDATE contacts SET display_name=?,email=? WHERE organization_id=? AND id=?',[$name,$email,$s->org,$id]);
+            $s->run('UPDATE contacts SET display_name=?,email=?,company=? WHERE organization_id=? AND id=?',[$name,$email,$company??$c['company'],$s->org,$id]);
             $s->audit('privacy.contact_corrected','contact',$id);
         });
     }
@@ -275,7 +275,7 @@ final class PrivacyRetention {
         return $s->transaction(function()use($s,$id){
             $c=$this->target('contact',$id);$r=$this->caseData($c);$questions=[];
             foreach($r['questions'] as $q){$qid=(int)$q['id'];$questions[]=['question'=>$s->one('SELECT subject,body,status,created_at FROM questions WHERE id=? AND organization_id=?',[$qid,$s->org]),'answer'=>$s->one('SELECT draft_body,state,updated_at FROM question_answers WHERE question_id=?',[$qid]),'notes'=>$s->rows('SELECT note_body,created_at FROM question_notes WHERE question_id=? ORDER BY id',[$qid])];}
-            $result=['contact'=>['name'=>$c['display_name'],'email'=>$c['email'],'archived_at'=>$c['archived_at']],'bookings'=>$r['bookings'],'questions'=>$questions,'group_registrations'=>$r['groups'],'consents'=>$r['consents'],'attendance'=>$s->rows('SELECT a.occurrence_id,a.display_name,a.seconds_attended,a.first_join_at,a.last_leave_at,a.intervals_json FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND a.email=?',[$s->org,$c['email']]),'messages'=>$s->rows("SELECT kind,subject,state,created_at,updated_at FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset'",[$s->org,$c['email']]),'pending_requests'=>$r['pending'],'exported_at'=>gmdate('c')];
+            $result=['contact'=>['name'=>$c['display_name'],'company'=>$c['company'],'email'=>$c['email'],'archived_at'=>$c['archived_at']],'bookings'=>$r['bookings'],'questions'=>$questions,'group_registrations'=>$r['groups'],'consents'=>$r['consents'],'attendance'=>$s->rows('SELECT a.occurrence_id,a.display_name,a.seconds_attended,a.first_join_at,a.last_leave_at,a.intervals_json FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND a.email=?',[$s->org,$c['email']]),'messages'=>$s->rows("SELECT kind,subject,state,created_at,updated_at FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset'",[$s->org,$c['email']]),'pending_requests'=>$r['pending'],'exported_at'=>gmdate('c')];
             $s->audit('privacy.contact_exported','contact',$id);return $result;
         });
     }

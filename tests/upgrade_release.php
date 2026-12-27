@@ -13,7 +13,7 @@ if(!in_array($db->query('SELECT DATABASE()')->fetchColumn(),['sm_upgrade_test','
 function ck(bool $b,string $label):void{if(!$b)throw new RuntimeException('FAIL '.$label);echo "PASS $label\n";}
 function snapshots(PDO $db):array{
     $tables=['organizations','users','roles','user_roles','organization_settings','organization_modules','consultation_types','contacts','questions','consultation_slots','bookings','advisor_profiles','consultation_topics','type_topics','landing_page_versions','portal_image_files'];
-    $ret=[];foreach($tables as $t){$rows=[];foreach($db->query('SELECT '.($t==='advisor_profiles'?'user_id,public_name,public_email,public_phone,bio,published':($t==='consultation_topics'?'id,organization_id,name,active':'*')).' FROM '.$t)->fetchAll() as $r)$rows[]=hash('sha256',serialize($r));sort($rows);$ret[$t]=$rows;}return $ret;
+    $ret=[];foreach($tables as $t){$rows=[];foreach($db->query('SELECT '.($t==='advisor_profiles'?'user_id,public_name,public_email,public_phone,bio,published':($t==='consultation_topics'?'id,organization_id,name,active':($t==='contacts'?'id,organization_id,email,display_name':'*'))).' FROM '.$t)->fetchAll() as $r)$rows[]=hash('sha256',serialize($r));sort($rows);$ret[$t]=$rows;}return $ret;
 }
 function auditSnapshot(PDO $db):array{return $db->query('SELECT id,actor_id,event_code,entity_type,entity_id,created_at FROM audit_events ORDER BY id')->fetchAll();}
 if($mode==='seed'){
@@ -27,7 +27,7 @@ if($mode==='seed'){
     $s->run('INSERT INTO advisor_profiles(user_id,public_name,bio,published) VALUES(?,?,?,1)',[$advisor,'Existing advisor','Existing bio']);
     $s->setting('company_phone','+49 0000 123');$s->setting('brand_name','Existing brand');
     $type=ConsultationTypes::create($db,$org,'Existing KI type',60);
-    $contact=Contacts::createOrFind($db,$org,'upgrade-contact@example.invalid','Existing customer');
+    $s->run('INSERT INTO contacts(organization_id,email,display_name) VALUES(?,?,?)',[$org,'upgrade-contact@example.invalid','Existing customer']);$contact=$s->id();
     Questions::create($db,$org,$contact,$type,'Existing subject','Existing question');
     $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,'2026-01-05 13:00:00','2026-01-05 14:00:00','booked')",[$org,$type,$advisor]);
     $slot=$s->id();$s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);
@@ -59,12 +59,12 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
-    ck(count(Migrator::pending($db))===22,'migration gate detects all twenty-two pending migrations');
+    ck(count(Migrator::pending($db))===23,'migration gate detects all twenty-three pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db)&&(int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===41,'all 41 migrations valid and applied');
+ck(!Migrator::pending($db)&&(int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===42,'all 42 migrations valid and applied');
 ck((int)$db->query('SELECT COUNT(*) FROM question_occurrences')->fetchColumn()===0,'upgrade does not fabricate session assignments for historic questions');
 ck((int)$db->query('SELECT COUNT(*) FROM consultation_type_defaults')->fetchColumn()===0,'new type defaults do not infer standards from existing scheduled records');
 ck((int)$db->query('SELECT COUNT(*) FROM absence_details')->fetchColumn()===0,'new absence metadata does not modify existing calendar blocks');
@@ -73,6 +73,7 @@ ck((int)$db->query('SELECT COUNT(*) FROM calendar_periods')->fetchColumn()===0,'
 ck($s->calendarPolicy()===['holiday'=>true,'school'=>true],'legacy holiday semantics retained');
 ck((int)$db->query('SELECT COUNT(*) FROM booking_details')->fetchColumn()===0,'new booking metadata does not fabricate topic or reminder on existing records');
 ck(snapshots($db)===$e['snapshot'],'16 business tables retain exact original rows');
+ck((int)$db->query("SELECT COUNT(*) FROM contacts WHERE company<>''")->fetchColumn()===0,'existing contacts retain identity and get an empty optional company');
 ck(auditSnapshot($db)===$e['audit'],'migration preserves all original audit fields');
 ck(!(int)$db->query('SELECT COUNT(*) FROM audit_events WHERE organization_id IS NULL')->fetchColumn(),'single-organization legacy system and public records retain their organization');
 ck((int)$db->query('SELECT COUNT(*) FROM consultation_topics WHERE duration_minutes IS NOT NULL')->fetchColumn()===0,'existing topics retain legacy type duration');

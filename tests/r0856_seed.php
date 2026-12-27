@@ -46,6 +46,6 @@ PortalImages::save($s,'organization_logo',$org,$logo);
 PortalImages::save($s,'internal_avatar',$admin,$photo);
 PortalImages::save($s,'public_avatar',$admin,$photo);
 \SprechstundenManager\Organization::saveBranding($db,$org,['brand_name'=>'netstyle']);
-$contact=\SprechstundenManager\Contacts::createOrFind($db,$org,'workflow-contact@example.invalid','CI Kontakt');
+$contact=\SprechstundenManager\Contacts::createOrFind($db,$org,'workflow-contact@example.invalid','CI Kontakt','CI Beispiel GmbH');
 file_put_contents('/tmp/sm-r0856-fixture.json',json_encode(['type'=>$t,'published'=>$pid,'unassigned'=>$ind,'admin'=>$admin,'contact'=>$contact,'month'=>$first->format('Y-m'),'date'=>$first->format('Y-m-d')],JSON_THROW_ON_ERROR));
 echo "PASS fresh fixture: 11 accounts, 5 independent pages, 3 types and recurring appointments\n";

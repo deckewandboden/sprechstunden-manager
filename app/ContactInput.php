@@ -14,6 +14,12 @@ final class ContactInput {
   if ($value==='' || mb_strlen($value)>190) throw new \InvalidArgumentException('Invalid name');
   return $value;
  }
+ public static function company(string $value): string {
+  if(!mb_check_encoding($value,'UTF-8')||preg_match('/[\x00-\x1F\x7F]/u',$value))throw new \InvalidArgumentException('Ungültiger Firmenname.');
+  $value=trim($value);
+  if(mb_strlen($value)>190)throw new \InvalidArgumentException('Der Firmenname darf höchstens 190 Zeichen enthalten.');
+  return $value;
+ }
  public static function subject(string $value): string {
   return self::name($value);
  }

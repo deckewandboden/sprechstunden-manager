@@ -5,8 +5,8 @@ require_once __DIR__.'/PortalStore.php';
 final class ContactLifecycle {
     public function __construct(private PortalStore $s){}
     /** The caller is already inside the organization transaction. Preserve identity and never restore consent. */
-    public static function findOrReactivate(PortalStore $s,string $email,string $name):int {
-        $id=Contacts::createOrFind($s->db,$s->org,$email,$name);
+    public static function findOrReactivate(PortalStore $s,string $email,string $name,string $company=''):int {
+        $id=Contacts::createOrFind($s->db,$s->org,$email,$name,$company);
         if($s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]))$s->audit('contact.returned','contact',$id);
         return $id;
     }

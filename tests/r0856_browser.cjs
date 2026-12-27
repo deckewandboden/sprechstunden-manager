@@ -784,6 +784,41 @@ await check('Mail templates and contact history: edit, save, reset, modal, retur
  await contactTable.locator('input[name=q]').waitFor();
  assert.equal(await contactTable.locator('input[name=q]').inputValue(),'');
 });
+await check('Contact company: create, edit, filter, sort, search, CSV and responsive form',async()=>{
+ await page.setViewportSize({width:1366,height:900});
+ await page.goto(base+'?page=contacts');
+ await page.getByRole('link',{name:/Kontakt anlegen/}).click();
+ const create=page.locator('form:has(input[name=action][value=contact_create])');
+ await create.locator('input[name=name]').fill('CI Firmenkontakt');
+ await create.locator('input[name=company]').fill('CI Firmenname A');
+ await create.locator('input[name=email]').fill('company-browser@example.invalid');
+ await create.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.waitForURL(/page=contacts$/);
+ const table=page.locator('.dn-data-table:has(#server-table-contacts-active)');
+ const row=table.locator('tbody tr').filter({hasText:'company-browser@example.invalid'});
+ await row.waitFor();assert.match(await row.innerText(),/CI Firmenname A/);
+ await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ const edit=page.locator('form:has(input[name=action][value=contact_rename])');
+ assert.equal(await edit.locator('input[name=company]').inputValue(),'CI Firmenname A');
+ for(const [w,h] of sizes){
+  await page.setViewportSize({width:w,height:h});
+  const metrics=await edit.evaluate(root=>{const r=root.getBoundingClientRect(),controls=[...root.querySelectorAll('input:not([type=hidden]),button,a.button')].filter(e=>e.getClientRects().length);return {overflow:document.documentElement.scrollWidth>innerWidth+2,clipped:controls.filter(e=>{const b=e.getBoundingClientRect();return b.left<r.left-1||b.right>r.right+1||b.right>innerWidth+1}).length};});
+  assert(!metrics.overflow&&!metrics.clipped,w+' '+JSON.stringify(metrics));
+ }
+ await page.setViewportSize({width:1366,height:900});
+ await edit.locator('input[name=company]').fill('CI Firmenname B');
+ await edit.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.waitForURL(/page=contacts$/);assert.match(await row.innerText(),/CI Firmenname B/);
+ const search=page.locator('.global-search input[name=q]');await search.fill('CI Firmenname B');
+ await page.locator('.global-search button[type=submit]').click();
+ await page.waitForURL(url=>url.searchParams.get('q')==='CI Firmenname B');
+ assert(await row.isVisible());
+ await table.getByRole('button',{name:/^Firma/}).click();
+ assert.equal(await table.locator('thead th').filter({hasText:'Firma'}).getAttribute('aria-sort'),'ascending');
+ const response=await page.request.get(base+'?export=contacts');
+ assert(response.ok());assert.match(await response.text(),/"?CI Firmenkontakt"?;"?CI Firmenname B"?;company-browser@example.invalid/);
+ await row.getByRole('link',{name:'Verlauf',exact:true}).click();assert(await page.getByText('CI Firmenname B',{exact:true}).isVisible());
+});
 await check('User management: own and other accounts, identity, roles, images, profile and Graph context',async()=>{
  await page.goto(base+'?page=users');
  const self=page.locator('tbody tr').filter({hasText:'webadmin@example.invalid'});
