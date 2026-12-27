@@ -1054,3 +1054,11 @@ html[data-portal-palette] .app-shell .workspace .portal-profile-form .dn-swatche
    primary row action due to an extra border. Keep destructive/secondary
    outlines, and keep the action rail's right edge and 6px gaps fixed. */
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(button.save,button.primary-button,a.primary-button,button.primary-action,a.primary-action):not(dialog *){border:0}
+
+/* R08.74fe: source R08.61 treats every badge cell as an intrinsic status
+   column, not just a column literally named Status. The profile publication
+   and Graph columns otherwise consume space needed by the names and emails.
+   Preserve mobile identity minimum widths and local horizontal scrolling. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td:has(>.badge){width:1%;min-width:max-content;white-space:nowrap;text-align:left}
+}
