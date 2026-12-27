@@ -510,6 +510,19 @@ function pixelDifference(reference,actual){
        };
        const sourceStyles=await original.evaluate(inspect),targetStyles=await production.evaluate(inspect),differences=[];
        for(const [component,style] of Object.entries(sourceStyles))for(const [attribute,value] of Object.entries(style)){const other=targetStyles[component]?.[attribute];if(typeof value==='number'?typeof other!=='number'||Math.abs(value-other)>.5:value!==other)differences.push({component,attribute,reference:value,actual:other??null});}
+       if(w===390&&key!=='empty'){
+         const mobile=await production.evaluate(el=>{
+           const wrap=el.querySelector('.table-wrapper'),table=el.querySelector('table'),actions=[...el.querySelectorAll('tbody .dn-row-action-wrap :is(a,button)')];
+           wrap.scrollLeft=wrap.scrollWidth;
+           const scrolled=wrap.scrollLeft,edge=wrap.getBoundingClientRect().right,last=actions.at(-1)?.getBoundingClientRect();
+           wrap.scrollLeft=0;
+           return {tableWidth:table.getBoundingClientRect().width,wrapperWidth:wrap.clientWidth,scrollWidth:wrap.scrollWidth,scrolled,lastActionReachable:!last||last.right<=edge+2,buttonHeights:actions.map(a=>a.getBoundingClientRect().height)};
+         });
+         const referenceWidth=sourceStyles.table.w;
+         structuralGeometry.cases.push({route:title,width:w,referenceWidth,production:mobile});
+         if(mobile.tableWidth>referenceWidth+75||!mobile.lastActionReachable||mobile.buttonHeights.some(h=>h<31))structuralGeometry.failures.push({route:title,width:w,referenceWidth,production:mobile});
+         console.log('NARROW TABLE '+JSON.stringify({route:title,referenceWidth,production:mobile}));
+       }
        componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,normalizedPixels,data:fixture.data,differences,sourceStyles,targetStyles});
      }catch(e){componentResults.push({route:'same-data-table-'+w+'-'+key,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
