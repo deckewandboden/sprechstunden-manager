@@ -839,7 +839,7 @@ function visualReview(label,reference,actual){
        // Compare the actual trailing table edge even on read-only lists.
        // The original helper applies this rule to every final column,
        // not merely to an action column.
-       if(w===1920&&data.headers.length>1){
+       if(data.headers.length>1&&(w===1920||key==='activities')){
          const a=source.filter(e=>e.tag==='TH').at(-1),b=target.filter(e=>e.tag==='TH').at(-1);
          if(a&&b&&a.padding!==b.padding)structuralGeometry.failures.push({route:name,component:'final-table-header-gutter',sourcePadding:a.padding,targetPadding:b.padding});
        }
@@ -859,7 +859,7 @@ function visualReview(label,reference,actual){
            }
          }
        }
-       if(w===1920&&['session-types','topics','landingpages','profiles','modules','dashboard','sessions','contacts','users','hours','my-hours','reports/sessions','reports/participants','theme-designer'].includes(key)){
+       if(w===1920&&['session-types','topics','landingpages','profiles','modules','dashboard','sessions','contacts','users','hours','my-hours','reports/sessions','reports/participants','theme-designer','activities'].includes(key)){
          const sourceHeaders=source.filter(e=>e.tag==='TH'),targetHeaders=target.filter(e=>e.tag==='TH');
          assert.equal(sourceHeaders.length,targetHeaders.length,'same column count');
          for(let i=0;i<sourceHeaders.length;i++){
