@@ -755,6 +755,12 @@ function reviewPublicTiles(label,reference,actual){
              const record=await actualConfirm.locator('.record-confirm-name').innerText();
              if(!record.trim())issues.push({reason:'Confirmation does not identify persisted record'});
              if(c.id==='delete-session'&&!/\d{2}\.\d{2}\.\d{4}.*\d{2}:\d{2}.*\d{2}:\d{2}/.test(record))issues.push({reason:'Occurrence requires date and time',record});
+             if(['retract-landing','publish-profile','retract-profile'].includes(c.id)){
+               const [source,target]=await Promise.all([ref.locator('dialog[open]').first(),actualConfirm].map(d=>d.boundingBox()));
+               if(!source||!target||['x','y','width','height'].some(k=>Math.abs(source[k]-target[k])>1))issues.push({reason:'Publication dialog geometry differs from R08.61',source,target});
+               if(!await actualConfirm.locator('.record-confirm-name').isVisible()||await actualConfirm.locator('#record-confirm-message').isVisible()||!(await actualConfirm.getAttribute('aria-describedby')||'').includes('record-confirm-name'))issues.push({reason:'Publication must identify its record visibly and in the accessible description'});
+               console.log('PUBLICATION DIALOG '+JSON.stringify({route:c.id,width:w,source,target,issues}));
+             }
              if(c.id==='publish-profile'&&await actualConfirm.evaluate(e=>e.classList.contains('is-destructive')))issues.push({reason:'Publishing is not a destructive action'});
              if(c.id!=='publish-profile'&&!await actualConfirm.evaluate(e=>e.classList.contains('is-destructive')))issues.push({reason:'Destructive action not marked'});
            }

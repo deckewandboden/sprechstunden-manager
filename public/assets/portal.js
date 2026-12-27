@@ -90,6 +90,15 @@ function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',actio
  dialog.innerHTML='<header><h2 id="record-confirm-title"></h2><button class="confirm-close" type="button" aria-label="Schließen">×</button></header><div class="record-confirm-body"><div class="record-confirm-copy"><p class="record-confirm-name"></p><p id="record-confirm-message"></p></div><footer><button type="button" class="cancel">Abbrechen</button><button type="button" class="danger"></button></footer></div>';
  dialog.querySelector('h2').textContent=action==='profile_state'&&actionLabel==='Zurückziehen'?'Beraterprofil zurückziehen':info?.[0]||'Sicherheitsabfrage';
  const name=dialog.querySelector('.record-confirm-name');name.textContent=record;name.hidden=!record;
+ name.id='record-confirm-name';
+ if(record&&!blockedReason){
+  dialog.setAttribute('aria-describedby','record-confirm-name record-confirm-message');
+  // Publication state is already explicit in the heading and action.
+  if(action==='profile_state'||action==='landing_unpublish'){
+   dialog.classList.add('publication-confirm');
+   dialog.querySelector('#record-confirm-message').hidden=true;
+  }
+ }
  dialog.querySelector('#record-confirm-message').textContent=info?.[1]&&message==='Wirklich löschen?'?info[1]:message;
  const cancel=dialog.querySelector('.cancel'),accept=dialog.querySelector('.danger');accept.textContent=actionLabel||'Bestätigen';
  // Keep master destructive confirmation red; non-destructive confirmations remain primary.

@@ -2273,3 +2273,7 @@ html[data-portal-palette] .workspace .plan-series-dates{grid-template-columns:re
 html[data-portal-palette] .workspace .plan-series-dates label{min-width:0}
 html[data-portal-palette] .workspace .plan-series-dates label>input{flex:0 0 auto}
 html[data-portal-palette] .workspace .plan-series-dates label>span{min-width:0;overflow-wrap:anywhere}
+
+/* R08.61 publication dialogs contain one visible paragraph for the record. */
+html[data-portal-palette] .record-confirm-dialog.publication-confirm #record-confirm-message[hidden]{display:none!important}
+html[data-portal-palette] .record-confirm-dialog.publication-confirm .record-confirm-name{font-weight:400!important;overflow-wrap:anywhere}
