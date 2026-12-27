@@ -37,10 +37,10 @@ final class CalendarWorkspace {
         $args=[$s->org,PortalStore::utc($end),PortalStore::utc($monday)];$scope=$advisor?' AND sl.advisor_id=?':'';if($advisor)$args[]=$advisor;
         $slots=$s->rows("SELECT sl.id,sl.advisor_id,sl.starts_at,sl.ends_at,sl.status,COALESCE(bf.minutes,0) buffer,COALESCE(bd.topic_name,t.name) type_name,COALESCE(p.public_name,u.email) advisor FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id LEFT JOIN bookings b ON b.slot_id=sl.id LEFT JOIN booking_details bd ON bd.booking_id=b.id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id JOIN users u ON u.id=sl.advisor_id AND u.organization_id=sl.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE sl.organization_id=? AND sl.starts_at<? AND sl.ends_at>?".$scope.' ORDER BY sl.starts_at,sl.id LIMIT '.($limit+1),$args);
         $scope=$advisor?' AND (b.advisor_id=? OR b.advisor_id IS NULL)':'';
-        $blocks=$s->rows("SELECT b.id,b.advisor_id,b.starts_at,b.ends_at,b.kind,b.label,COALESCE(p.public_name,u.email,'Alle') advisor FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=? AND b.starts_at<? AND b.ends_at>?".$scope.' ORDER BY b.starts_at,b.id LIMIT '.($limit+1),$args);
+        $blocks=$s->rows("SELECT b.id,b.advisor_id,b.starts_at,b.ends_at,b.kind,b.label,COALESCE(p.public_name,u.email,'Alle') advisor,'block' record_source FROM calendar_blocks b LEFT JOIN users u ON u.id=b.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE b.organization_id=? AND b.starts_at<? AND b.ends_at>?".$scope.' ORDER BY b.starts_at,b.id LIMIT '.($limit+1),$args);
         $policy=$s->calendarPolicy();
         foreach($blocks as &$block)$block['blocking']=$block['kind']!=='holiday'||$policy['holiday'];unset($block);
-        $periods=$s->rows("SELECT id,NULL advisor_id,starts_at,ends_at,kind,label,'Alle' advisor,closed blocking FROM calendar_periods WHERE organization_id=? AND starts_at<? AND ends_at>?".($policy['school']?'':" AND kind<>'school'").' ORDER BY starts_at,id LIMIT '.($limit+1),array_slice($args,0,3));
+        $periods=$s->rows("SELECT id,NULL advisor_id,starts_at,ends_at,kind,label,'Alle' advisor,closed blocking,'period' record_source FROM calendar_periods WHERE organization_id=? AND starts_at<? AND ends_at>?".($policy['school']?'':" AND kind<>'school'").' ORDER BY starts_at,id LIMIT '.($limit+1),array_slice($args,0,3));
         $blocks=array_merge($blocks,$periods);
         usort($blocks,static fn($a,$b)=>strcmp($a['starts_at'],$b['starts_at']));
         $hours=[];
@@ -53,6 +53,22 @@ final class CalendarWorkspace {
             $days[]=['date'=>$d,'sessions'=>array_values(array_filter($sessions,fn($r)=>$r['date']===$d->format('Y-m-d')&&(!$advisor||$r['host_id']===$advisor))),'slots'=>array_values(array_filter(array_slice($slots,0,$limit),$inside)),'blocks'=>array_values(array_filter(array_slice($blocks,0,$limit),$inside)),'hours'=>array_values(array_filter($hours,fn($r)=>(int)$r['weekday']===(int)$d->format('N')))];
         }
         return ['monday'=>$monday,'end'=>$end,'advisor'=>$advisor,'days'=>$days,'truncated'=>count($slots)>$limit||count($blocks)>$limit];
+    }
+    /** Edit only records the current actor is allowed to administer.
+     * Outlook busy intervals are not records and never receive an edit link. */
+    private function blockElement(array $record,string $content,\DateTimeImmutable $date):string {
+        $s=$this->s;$link='';
+        if($s->enabled('calendar')){
+            if($s->role('administrator')){
+                if($record['record_source']==='period')$link='?page=organization_calendar&year='.$date->format('Y').'&edit=period-'.(int)$record['id'];
+                elseif($record['kind']==='holiday')$link='?page=organization_calendar&year='.$date->format('Y').'&edit='.(int)$record['id'];
+                else $link='?page=absences&edit='.(int)$record['id'];
+            }elseif($s->role('advisor')&&$record['record_source']==='block'&&$record['kind']!=='holiday'&&(int)$record['advisor_id']===$s->actor()){
+                $link='?page=my_absences&edit='.(int)$record['id'];
+            }
+        }
+        $attrs=' class="calendar-event '.($record['blocking']?'status-block':'status-hint').'"'.(!$record['blocking']?' title="Planungshinweis"':'');
+        return $link!==''?'<a'.$attrs.' href="'.V::e($link).'">'.$content.'</a>':'<div'.$attrs.'>'.$content.'</div>';
     }
     public function render(string $date='',int $advisor=0):string {
         $s=$this->s;$w=$this->week($date,$advisor);
@@ -75,7 +91,7 @@ final class CalendarWorkspace {
             foreach($day['hours'] as $r)$h.='<div class="calendar-hours">'.V::e(substr($r['start_time'],0,5).'–'.substr($r['end_time'],0,5).' '.$r['advisor']).'</div>';
             foreach($day['sessions'] as $e)$h.='<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'"><strong>'.V::e($e['start'].'–'.$e['end'].' Uhr').'</strong><div>'.V::e($e['name']).'</div><small>'.V::e($e['host']).'</small>'.V::badge($e['status']).'</a>';
             foreach($day['slots'] as $r)$h.=($s->enabled('appointments')?'<a href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='.$selected.'&amp;slot_edit='.(int)$r['id'].'" class="calendar-event status-'.V::e($r['status']).'">':'<div class="calendar-event status-block">').'<strong>'.V::e($s->display($r['starts_at'])).'</strong><div>'.V::e($r['type_name']).'</div><small>'.V::e($r['advisor']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').'</small>'.V::badge($r['status']).($s->enabled('appointments')?'</a>':'</div>');
-            foreach($day['blocks'] as $r)$h.='<div class="calendar-event '.($r['blocking']?'status-block':'status-hint').'"><strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small></div>';
+            foreach($day['blocks'] as $r)$h.=$this->blockElement($r,'<strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small>',$d);
             if(!$day['slots']&&!$day['blocks']&&!$day['sessions'])$h.='<p class="muted">Keine Termine oder Sperren</p>';
             $h.='</section>';
         }
@@ -117,8 +133,11 @@ final class CalendarWorkspace {
             }
         }
         $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3><span class="muted">'.V::e($info).'</span></div><form method="get" class="unified-month-filter"><input type="hidden" name="page" value="calendar">'.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
-        $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions"><a class="button secondary-button" href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Wochenansicht</a>';
-        $h.='<a class="button secondary-button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button secondary-button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
+        $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions">';
+        if($s->enabled('calendar')){
+            $h.='<a class="button secondary-button" href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Wochenansicht</a>';
+            $h.='<a class="button secondary-button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button secondary-button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
+        }
         if($selected&&$s->enabled('integrations')&&$s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($selected))$h.='<a class="button" href="'.$url($m).'&amp;outlook=1">Outlook-Belegung laden</a>';
         $h.='</div></div>';
         if($w['truncated'])$h.='<p class="notice error">Zu viele Einträge. Bitte einen einzelnen Berater auswählen.</p>';
@@ -139,7 +158,7 @@ final class CalendarWorkspace {
             }
             foreach($day['blocks'] as $r){
                 $label=($r['advisor_id']!==null?$r['advisor'].' · ':'').($r['kind']==='external'?'Belegt (manuell)':$r['label']);
-                $entries[]=['time'=>$localTime($r['starts_at']),'html'=>'<div class="calendar-event '.($r['blocking']?'status-block':'status-hint').'"'.(!$r['blocking']?' title="Planungshinweis"':'').'>'.V::e($label).(!$r['blocking']?' · Hinweis':'').'</div>'];
+                $entries[]=['time'=>$localTime($r['starts_at']),'html'=>$this->blockElement($r,V::e($label).(!$r['blocking']?' · Hinweis':''),$d)];
             }
             foreach($external as [$a,$b])if($a<$next&&$b>$d){
                 $start=max($a,$d)->setTimezone($m->getTimezone())->format('H:i');$end=min($b,$next)==$next?'24:00':$b->setTimezone($m->getTimezone())->format('H:i');

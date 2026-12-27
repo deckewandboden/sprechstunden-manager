@@ -331,3 +331,6 @@ Im realen GT-Bildvergleich sind Ferienhinweise und Terminkarten gegenüber R08.6
 
 ### R08.74gz – unabhängiger Kalender-Komponentenabgleich
 Der Browser misst im unveränderten Master und im tatsächlichen Monatskalender Schriftgröße, Zeilenhöhe, Einzüge, Rahmen, Radius und die dargestellten Einträge; Desktop-Gleichheit dieser Eigenschaften ist eine zusätzliche strukturelle Freigabebedingung. Mobile Lesbarkeit durch den lokal scrollbareren Kalender bleibt erhalten. Vollbildvergleich unverändert.
+
+### R08.74ha – Kalenderaktionen nach tatsächlicher Berechtigung
+Im Monatskalender waren Arbeitszeiten, Abwesenheiten und Wochenansicht auch bei deaktiviertem Kalendermodul verlinkt; diese vorgelagerten Aktionen sind nun an dieselbe Modulfreigabe wie ihre Zielseiten gebunden. Lokale Sperrzeiten und Ferien öffnen den passenden vorhandenen Editor für berechtigte Administratoren bzw. die eigenen Abwesenheiten des Beraters. Outlook-Belegung bleibt anonym und nicht bearbeitbar. Die Quelle der Kalenderdatensätze wird explizit unterschieden, damit gleiche IDs verschiedener Tabellen nicht verwechselt werden. Der Editor speichert weiterhin über seinen Stammdatenbereich. Neue Regression für drei Rollen und den deaktivierten Modulzustand.

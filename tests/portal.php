@@ -79,6 +79,11 @@ check(PortalStore::fromUtc($details['starts_at'])->setTimezone($zone)->format('Y
 check($s->blockConflict($advisor,$s->local($leave.'T11:00'),$s->local($leave.'T12:00'))&&!$s->blockConflict($other,$s->local($leave.'T11:00'),$s->local($leave.'T12:00')),'only absent advisor is blocked; replacement not assumed booked');
 check(str_contains($ac->page('my_absences'),'CI vacation')&&str_contains($ac->page('my_absences'),'second-portal-advisor@example.invalid')&&!str_contains((new PortalController($make($other)))->page('my_absences'),'CI vacation'),'personal absence table with replacement and correct scope');
 check(str_contains($ac->page('my_absences','',false,['edit'=>(string)$leaveId]),'id="absence-editor-dialog"'),'absence editor is modal');
+$monthFilter=['month'=>substr($leave,0,7)];
+check(str_contains($c->page('calendar','',false,$monthFilter),'href="?page=absences&amp;edit='.$leaveId.'"'),'administrator can open absence editor directly from month');
+check(str_contains($ac->page('calendar','',false,$monthFilter),'href="?page=my_absences&amp;edit='.$leaveId.'"'),'advisor can open own absence editor directly from month');
+check(!str_contains((new PortalController($make($other)))->page('calendar','',false,$monthFilter),'edit='.$leaveId.'"'),'another advisor has no edit link for absence');
+
 rejects(fn()=>$a->saveAbsence($advisor,'vacation','days',$leave,$last,'','','CI duplicate',0,$other),'overlapping absence rejected');
 rejects(fn()=>$a->saveAbsence($advisor,'sickness','days',$leave,$last,'','','Self',$leaveId,$advisor),'self substitution rejected');
 rejects(fn()=>$a->saveAbsence($advisor,'sickness','days',$leave,$last,'','','Viewer',$leaveId,$viewer),'non-advisor substitution rejected');
@@ -133,7 +138,9 @@ check((bool)PortalAuth::roles($db,$viewer),'reactivation restores roles');
 $s->setModules(['consultations','contacts','questions']);
 check(!$s->enabled('appointments'),'appointment module disabled');
 rejects(fn()=>$p->book($type,$second,'portal-visitor@example.invalid','Visitor'),'disabled booking rejected');
-check(str_contains($c->page('calendar'),'Monatskalender')&&!str_contains($c->page('calendar'),'value="hours_add"'),'consultation calendar remains visible, working hours disabled');
+$disabledCalendar=$c->page('calendar');
+check(str_contains($disabledCalendar,'Monatskalender')&&!str_contains($disabledCalendar,'value="hours_add"'),'consultation calendar remains visible, working hours disabled');
+check(!preg_match('/<a[^>]+href="\\?page=(?:hours|absences|my_hours|my_absences|calendar&amp;week=)[^"]*"/',$disabledCalendar),'no dead worktime or week controls when calendar module is disabled');
 rejects(fn()=>$c->act('hours_add',['advisor'=>(string)$advisor,'weekday'=>'1','start'=>'09:00','end'=>'10:00']),'disabled working hour mutation rejected');
 $s->setModules(PortalStore::MODULES);
 foreach(array_keys(PortalController::PAGES) as $page){
