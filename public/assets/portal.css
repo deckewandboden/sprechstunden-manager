@@ -425,7 +425,8 @@ html[data-portal-palette] .workspace .selected-row{outline:2px solid var(--prima
 html[data-portal-palette] .workspace .table-filter-row.has-status>label,
 html[data-portal-palette] .workspace .table-filter-row.table-filter-dates>label{grid-column:auto;}
 html[data-portal-palette] .workspace .table-filter-row.table-filter-dates>label{width:100%;}
-html[data-portal-palette] .workspace .table-filter-row :is(.table-reset,.table-apply):not(.table-filter-row:first-child .table-apply),
+html[data-portal-palette] .workspace .table-filter-row>.table-reset,
+html[data-portal-palette] .workspace .table-filter-advanced>.table-apply,
 html[data-portal-palette] .workspace .table-scroll .inline-actions a.button{background:var(--panel);color:var(--link);border:1px solid var(--line);}
 html[data-portal-palette] .workspace .table-filter-row button{padding-inline:6px;font-size:12px;}
 html[data-portal-palette] .workspace .panel>.form>label :is(input,textarea,select){font-weight:400;}

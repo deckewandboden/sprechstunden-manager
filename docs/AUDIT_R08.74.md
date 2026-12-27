@@ -629,3 +629,6 @@ The reference shows an informational modal when a topic is already used by a ses
 
 ### R08.74mb – dashboard vertical spacing
 The measured desktop dashboard panel started at y=327 instead of the reference y=324, with the KPI grid height and heading component identical. Match the 3px vertical offset and the reference grid line-height. Keep the more legible muted text (the original muted KPI ink is lower-contrast); this remains recorded as a visual difference.
+
+### R08.74md — Primäraktion serverseitiger Tabellen
+Der Screenshot der Kontaktverwaltung mit realen GET-Formularen zeigte einen weißen Filterbutton ohne sichtbaren Rand. Die Altregel `:first-child` behandelte die erste Bedienzeile wegen der vier versteckten GET-Felder als sekundäre Aktion. Jetzt werden ausschließlich Zurücksetzen und der erweiterte Filter als sekundär gestaltet. Die echte GET-Suche bleibt unverändert. Der Browserprüfablauf vergleicht im aktiven und archivierten Kontaktbestand über alle sechs Viewportgrößen den Filter mit der Primäraktion sowie Abstände/Höhen und die beiden Sekundäraktionen. Keine Änderung der R08.61-Vorlage oder Freigabeschwelle.

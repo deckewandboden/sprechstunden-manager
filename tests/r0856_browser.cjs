@@ -857,6 +857,19 @@ await check('Mail templates and contact history: edit, save, reset, modal, retur
  await page.getByRole('link',{name:'‹ Zur Übersicht',exact:true}).click();
  await page.waitForURL(/page=contacts$/);
  const contactTable=page.locator('.dn-data-table:has(#server-table-contacts-active)');
+ // Hidden GET fields must not cause the primary action to become an
+ // outlined secondary button. Check both server tables in every size.
+ for(const [w,h] of sizes){
+  await page.setViewportSize({width:w,height:h});
+  const actions=await page.locator('form[data-server-table]').evaluateAll(forms=>forms.map(f=>{
+   const style=n=>{const s=getComputedStyle(n);return {bg:s.backgroundColor,fg:s.color,h:n.getBoundingClientRect().height};};
+   return {filter:style(f.querySelector('.enterprise-filter-button')),reset:style(f.querySelector('.table-reset')),apply:style(f.querySelector('.table-filter-advanced>.table-apply'))};
+  }));
+  const createColor=await page.getByRole('link',{name:/Kontakt anlegen/}).evaluate(e=>getComputedStyle(e).backgroundColor);
+  assert.equal(actions.length,2);
+  for(const a of actions){assert.equal(a.filter.bg,createColor,'Server table Filter primary at '+w);assert.notEqual(a.filter.bg,a.reset.bg,'Server table Reset secondary at '+w);assert.equal(a.reset.bg,a.apply.bg,'Server table secondary consistency at '+w);assert.equal(a.filter.h,a.reset.h,'Filter/Reset height at '+w);}
+ }
+ await page.setViewportSize({width:1366,height:900});
  const contactFilter=contactTable.locator('input[name=q]');
  await contactFilter.fill('CI Kontakt');
  await Promise.all([page.waitForURL(url=>url.searchParams.get('scope')==='active'&&url.searchParams.get('q')==='CI Kontakt',{waitUntil:'domcontentloaded'}),contactTable.getByRole('button',{name:'Filtern',exact:true}).click()]);
