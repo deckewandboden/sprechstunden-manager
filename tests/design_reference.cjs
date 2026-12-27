@@ -638,6 +638,18 @@ function pixelDifference(reference,actual){
        const selected=async(root,index)=>Promise.all(stateNames.map(n=>root.locator('input[name='+n[index]+']:checked').getAttribute('value')));
        assert.deepEqual(await selected(original,0),state[1]);assert.deepEqual(await selected(production,1),state[2]);
        componentResults.push({route:name,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,referenceState:state[1],actualState:state[2]});
+       // Record effective theme and selection geometry/styles independently;
+       // a checked radio alone does not prove that the chosen theme was applied.
+       const appearanceDetails=(e,reference)=>{
+         const html=document.documentElement,outer=e.getBoundingClientRect(),measure=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {x:r.x-outer.x,y:r.y-outer.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,background:s.backgroundColor,color:s.color,border:s.border,shadow:s.boxShadow,font:s.fontSize,line:s.lineHeight,gap:s.gap};};
+         return {theme:html.dataset[reference?'themeMode':'theme'],palette:html.dataset[reference?'colorMode':'personalColors'],density:html.dataset.density,panel:measure(e),groups:[...e.querySelectorAll(reference?'.settings-choice-grid':'.personal-choice-grid')].map(g=>({frame:measure(g),cards:[...g.querySelectorAll('label:has(input[type=radio])')].map(n=>({selected:n.querySelector('input').checked,frame:measure(n),label:measure(n.querySelector('span:last-child')),radio:measure(n.querySelector('input')),preview:measure(n.querySelector('.dn-theme-mini,.dn-option-symbol'))}))})),save:measure(e.querySelector('button[type=submit],button.btn-primary,.personal-save button')||e.querySelector('button'))};
+       };
+       const sourceDetail=await original.evaluate(appearanceDetails,true),targetDetail=await production.evaluate(appearanceDetails,false);
+       console.log('PERSONAL STATE DETAILS '+JSON.stringify({route:name,source:sourceDetail,target:targetDetail}));
+       // Preserve the full raw raster result: matching tokens or dimensions are
+       // supporting evidence, not a visual acceptance substitute.
+       componentResults[componentResults.length-1].sourceDetail=sourceDetail;
+       componentResults[componentResults.length-1].targetDetail=targetDetail;
        console.log('SAME STATE PERSONAL '+JSON.stringify({route:name,pixels}));
      }
      await choose(original,0,sv);await choose(production,1,av);

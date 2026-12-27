@@ -358,3 +358,8 @@ Der Vergleich mit identischen Kalenderdaten wurde in beiden Browsern erfolgreich
 
 ### R08.74hl – Mandantentrennung des Änderungsprotokolls
 Audit-Schreibvorgänge speichern ab Migration 041 die tatsächliche Organisations-ID auch für öffentliche und Hintergrundprozesse. Historische Zuordnung ausschließlich über Akteur, eindeutig referenzierte Entität oder einen nachweislich einzigen Mandanten; nicht eindeutig zuordenbare Alt-Ereignisse in Mehrmandanteninstallationen bleiben unverändert erhalten und werden keinem Mandanten angezeigt. Alte IDs, Akteure, Zeitpunkte und Ereignistexte bleiben bestehen. Abfragen für Protokoll, Fragenhistorie und Aufbewahrungsfristen sind mandantengebunden. Upgrade- und Testmigrationen sind weiterhin additiv. Neue Regression: zwei Mandanten mit eigenen/öffentlichen/alten Ereignissen plus nicht zuordenbares Altereignis; Altbestandshashes im Upgrade. CI-Nachweis ausstehend.
+
+### R08.74hn — Auswahlzustände „Mein Konto“
+- Unveränderte Referenz: ausgewählte Monochrom-/Kontrastkarten verwenden eine deckende Primärfläche, Primärtext und 2px Rahmen; Unternehmensdarstellung verwendet den 2px/18%-Halo. Auf die tatsächliche gespeicherte/temporäre Auswahl angewendet, nicht nur auf die statische Ansicht.
+- Die Browserprüfung erfasst zusätzlich die tatsächlich angewendeten Theme-, Farb- und Dichteattribute, Gruppen-/Kartenmaße sowie berechnete Farben, Rahmen und Schatten in drei identischen Auswahlzuständen, jeweils Desktop und Mobil. Rohbilder bleiben unverändert; es erfolgt keine Freigabe allein anhand der Komponentenmaße.
+- Neue CI-Prüfung erforderlich; keine Produktivfreigabe.

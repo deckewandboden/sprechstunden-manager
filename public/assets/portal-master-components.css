@@ -1303,3 +1303,21 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .persona
 html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .table-scroll .sort:is(:hover,:focus-visible,.is-active){color:var(--ref-heading)!important}
 html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .table-scroll .sort:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}
 html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspace .dn-data-table .workorder-table .table-sort span{color:var(--ref-heading)!important}
+
+/* R08.61 settings cards: the selected state is a solid primary action in
+   monochrome and high contrast, not a low-contrast tinted primary. Both
+   modes use the source's actual 2px border, including its layout effect.
+   In the normal company palette use the original 2px / 18% focus halo. */
+html[data-portal-palette][data-personal-colors="organization"] .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked){
+  background:color-mix(in srgb,var(--ref-primary) 8%,var(--ref-surface));
+  border-color:var(--ref-primary);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--ref-primary) 18%,transparent)
+}
+html[data-portal-palette]:is([data-personal-colors="monochrome"],[data-personal-colors="contrast"]) .app-shell .workspace .personal-settings-form label.personal-choice{
+  background:var(--ref-surface);color:var(--ref-ink);border:1px solid var(--ref-line);box-shadow:none
+}
+html[data-portal-palette]:is([data-personal-colors="monochrome"],[data-personal-colors="contrast"]) .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked){
+  background:var(--ref-primary);color:var(--ref-primary-text);border:2px solid var(--ref-primary);box-shadow:none
+}
+html[data-portal-palette]:is([data-personal-colors="monochrome"],[data-personal-colors="contrast"]) .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked) .personal-choice-title{color:var(--ref-primary-text)}
+html[data-portal-palette][data-personal-colors="contrast"] .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked){box-shadow:0 0 0 1px var(--ref-line)}
