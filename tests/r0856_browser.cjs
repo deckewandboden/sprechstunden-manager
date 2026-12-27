@@ -1721,6 +1721,95 @@ await check('Management table pagination, filtering, sorting and responsive cont
   assert.equal(await auditForm.locator('input[name=scope]').inputValue(),'mine');
  }finally{await ctx.close();}
 });
+await check('MFA browser lifecycle: setup, challenge, single-use recovery, renewal and confirmed disable',async()=>{
+ const email='mfa-browser@example.invalid',password='CI-mfa-browser-password-123!';
+ await page.goto(base+'?page=users');await page.getByRole('link',{name:'＋ Benutzer anlegen'}).click();
+ const create=page.locator('form:has(input[name=action][value=user_create])');
+ await create.locator('input[name=name]').fill('CI MFA Browser');
+ await create.locator('input[name=email]').fill(email);
+ await create.locator('select[name=role]').selectOption('viewer');
+ await create.locator('input[name=password]').fill(password);
+ await create.locator('input[name=confirm_password]').fill(password);
+ await create.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.waitForURL(/page=users&edit=\d+/);
+ const guest=await browser.newPage({viewport:{width:1366,height:900}});
+ guest.on('pageerror',e=>errors.push(e.message));
+ const form=action=>guest.locator('form:has(input[name=action][value='+action+'])');
+ const signIn=async()=>{await guest.goto(base);await form('login').locator('input[name=email]').fill(email);await form('login').locator('input[name=password]').fill(password);await form('login').getByRole('button',{name:'Anmelden',exact:true}).click();};
+ const profile=async()=>{await guest.goto(base+'?page=account&section=profile');};
+ const submitSecond=async(action,code)=>{const f=form(action);if(await f.locator('input[name=password]').count())await f.locator('input[name=password]').fill(password);await f.locator('input[name=second]').fill(code);await f.locator('button[type=submit],button.save,button.danger').first().click();};
+ const geometry=async(locator,label)=>{
+  for(const [w,h] of sizes){
+   await guest.setViewportSize({width:w,height:h});
+   const info=await locator.evaluate(card=>{
+    const c=card.getBoundingClientRect(),controls=[...card.querySelectorAll('input:not([type=hidden]),button,a.button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'),overflow=[],overlaps=[];
+    for(let i=0;i<controls.length;i++){
+     const a=controls[i],r=a.getBoundingClientRect();
+     if(r.left<c.left-1||r.right>c.right+1||r.left< -1||r.right>innerWidth+1||((a.tagName==='BUTTON'||a.tagName==='A')&&a.scrollWidth>a.clientWidth+2))overflow.push(a.name||a.textContent.trim());
+     for(let j=i+1;j<controls.length;j++){const b=controls[j].getBoundingClientRect();if(Math.min(r.right,b.right)-Math.max(r.left,b.left)>2&&Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)>2)overlaps.push([i,j]);}
+    }
+    return {overflow,overlaps,scroll:document.documentElement.scrollWidth,width:innerWidth,bounds:c.left>=-1&&c.right<=innerWidth+1};
+   });
+   assert(info.bounds&&info.scroll<=info.width+2&&!info.overflow.length&&!info.overlaps.length,label+' '+w+' '+JSON.stringify(info));
+  }
+  await guest.setViewportSize({width:1366,height:900});
+ };
+ const begin=async()=>{const f=form('mfa_begin');await f.locator('input[name=password]').fill(password);await f.getByRole('button',{name:'Einrichten',exact:true}).click();await form('mfa_enable').waitFor();};
+ const recoveryCodes=async()=>{await guest.locator('.recovery-codes').waitFor();const codes=await guest.locator('.recovery-codes code').allTextContents();assert(codes.length===10&&new Set(codes).size===10&&codes.every(x=>/^[a-f0-9]{8}-[a-f0-9]{8}$/.test(x)),'ten unique one-time codes');return codes;};
+ const totp=(secret,counter)=>{
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',bytes=[];let buffer=0,bits=0;
+  for(const ch of secret){buffer=(buffer<<5)|alphabet.indexOf(ch);bits+=5;if(bits>=8){bits-=8;bytes.push((buffer>>bits)&255);buffer&=(1<<bits)-1;}}
+  const msg=Buffer.alloc(8);msg.writeBigUInt64BE(BigInt(counter));
+  const digest=require('node:crypto').createHmac('sha1',Buffer.from(bytes)).update(msg).digest(),off=digest[19]&15;
+  return String((digest.readUInt32BE(off)&0x7fffffff)%1000000).padStart(6,'0');
+ };
+ try{
+  await signIn();await guest.waitForURL(/page=dashboard/);await profile();
+  await begin();
+  const enrollment=guest.locator('.panel').filter({has:form('mfa_enable')});
+  await geometry(enrollment,'enrollment');
+  // Cancellation is non-destructive, returns to the same profile and removes the ephemeral key.
+  await form('mfa_cancel').getByRole('button',{name:'Abbrechen',exact:true}).click();
+  await form('mfa_begin').waitFor();assert.equal(await guest.locator('.secret-value').count(),0);
+  await begin();
+  const secret=(await enrollment.locator('.secret-value code').innerText()).trim();
+  assert(/^[A-Z2-7]{32}$/.test(secret),'valid authenticator enrollment key');
+  const step=Math.floor(Date.now()/30000);
+  await submitSecond('mfa_enable',totp(secret,step));
+  const original=await recoveryCodes();
+  await geometry(guest.locator('.auth-card'),'recovery codes');
+  // Account changes invalidate the enrollment session.
+  await guest.goto(base+'?page=account&section=profile');await form('login').waitFor();
+  await signIn();await guest.waitForURL(/mfa=1/);
+  for(const mode of ['light','dark']){
+   for(let n=0;n<2&&await guest.locator('html').getAttribute('data-theme')!==mode;n++)await guest.locator('.auth-theme-toggle').click();
+   assert.equal(await guest.locator('html').getAttribute('data-theme'),mode);
+   await geometry(guest.locator('.auth-card'),'challenge '+mode);
+   await guest.setViewportSize({width:390,height:844});
+   await guest.screenshot({path:'/tmp/sm-r0856-browser/mfa-challenge-'+mode+'.png',fullPage:true,animations:'disabled'});
+  }
+  await submitSecond('mfa_login','invalid');
+  await guest.getByRole('alert').filter({hasText:'Code ungültig oder bereits verwendet.'}).waitFor();
+  await submitSecond('mfa_login',original[0]);await guest.waitForURL(/page=dashboard/);await profile();
+  assert.equal(await form('password').locator('input[name=second]').count(),1);
+  await form('mfa_regenerate').waitFor();
+  await geometry(guest.locator('.panel').filter({has:form('password')}),'password with second factor');
+  await submitSecond('mfa_regenerate',original[1]);
+  const renewed=await recoveryCodes();assert(renewed.every(x=>!original.includes(x)),'previous codes replaced');
+  await signIn();await guest.waitForURL(/mfa=1/);
+  await submitSecond('mfa_login',original[2]);
+  await guest.getByRole('alert').filter({hasText:'Code ungültig oder bereits verwendet.'}).waitFor();
+  await submitSecond('mfa_login',renewed[0]);await guest.waitForURL(/page=dashboard/);await profile();
+  const disable=form('mfa_disable');
+  await disable.locator('input[name=password]').fill(password);await disable.locator('input[name=second]').fill(renewed[1]);
+  await disable.getByRole('button',{name:'Deaktivieren',exact:true}).click();
+  const confirm=guest.locator('.record-confirm-dialog[open]');await confirm.waitFor();
+  await confirm.getByRole('button',{name:'Abbrechen',exact:true}).click();assert(await disable.isVisible());
+  await disable.getByRole('button',{name:'Deaktivieren',exact:true}).click();await confirm.locator('button.danger').click();
+  await form('login').waitFor();await signIn();await guest.waitForURL(/page=dashboard/);await profile();
+  await form('mfa_begin').waitFor();assert.equal(await form('password').locator('input[name=second]').count(),0);
+ }finally{await guest.close();}
+});
 await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results},null,2));
 console.log(JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors},null,2));
 await browser.close();
