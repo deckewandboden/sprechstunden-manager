@@ -1298,7 +1298,15 @@ await check('Every management entry is a table, dedicated editors and actual typ
    await assignment.locator('select[name=type]').selectOption(String(f.type));
    await assignment.getByRole('button',{name:'Zuordnen',exact:true}).click();
    const assigned=page.locator('tbody tr').filter({has:page.locator('input[name=type][value="'+f.type+'"]')});
-   await assigned.waitFor();await assigned.getByRole('button',{name:'Entfernen',exact:true}).click();
+   await assigned.waitFor();
+   const assignmentURL=page.url();
+   await page.goto(base+'?page=topics');await row.waitFor();
+   await row.getByRole('button',{name:'Löschen',exact:true}).click();
+   const blocked=page.locator('.record-confirm-dialog[open]');await blocked.waitFor();
+   assert.equal(await blocked.locator('button.danger').count(),0,'linked topic cannot be destructively confirmed');
+   assert.match(await blocked.locator('#record-confirm-message').innerText(),/Zuordnungen entfernen oder das Thema archivieren/);
+   await blocked.locator('footer .cancel').click();assert(await row.isVisible());
+   await page.goto(assignmentURL);await assigned.waitFor();await assigned.getByRole('button',{name:'Entfernen',exact:true}).click();
    await page.locator('.record-confirm-dialog .danger').click();await assigned.waitFor({state:'detached'});
    await page.getByRole('link',{name:'‹ Zurück zum Beratungsthema'}).click();await topicDialog.waitFor();
    assert(await topicDialog.locator('.topic-related-settings').evaluate(e=>e.open));
