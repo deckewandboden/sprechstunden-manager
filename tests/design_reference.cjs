@@ -839,6 +839,15 @@ function reviewPublicTiles(label,reference,actual){
              if(keys.some(k=>a[k]!==b[k])||Math.abs(a.h-b.h)>1||(source.items.length===target.items.length&&Math.abs(a.w-b.w)>1))issues.push({reason:'shared time button style',source:a,target:b});
            }
            for(const b of target.items)if(b.clipped)issues.push({reason:'time button clipped',button:b});
+           const controls=actual.locator('dialog[open] .booking-rules');
+           const state=await controls.evaluate(r=>{
+             const d=r.closest('dialog'),grid=d.querySelector('.booking-time-grid'),fb=d.querySelector('.booking-time-feedback');
+             const save=[...d.querySelectorAll('button')].find(e=>e.textContent.trim()==='Speichern');
+             const top=e=>e.getBoundingClientRect().top-d.getBoundingClientRect().top;
+             return {grid:top(grid),save:top(save),feedback:fb.getBoundingClientRect().bottom<=grid.getBoundingClientRect().top+1,visible:r.querySelector('summary').getClientRects().length>0};
+           });
+           if(!state.feedback||!state.visible)issues.push({reason:'Missing rules or availability feedback above slots',state});
+           console.log('BOOKING CONTROL POSITION '+JSON.stringify({route:c.id,width:w,state}));
            structuralGeometry.cases.push({route:c.id,width:w,component:'booking-slot-grid',source,target,issues});
            console.log('BOOKING SLOT GRID '+JSON.stringify({route:c.id,width:w,matched:matched.length,source:source.items[0],target:target.items[0],issues}));
            if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'booking-slot-grid',issues});
