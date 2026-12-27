@@ -152,6 +152,10 @@ final class PortalController {
             $description='Standardwerte für neue Sprechstundentermine.';
             if(!empty($filters['edit'])){$new=$filters['edit']==='new';$title=$new?'Sprechstundentyp anlegen':'Sprechstundentyp bearbeiten';$description=$new?'':$s->type(PortalStore::positive($filters['edit']))['name'];$headingActions='<a class="button secondary-button record-back" href="?page=types">‹ Zur Übersicht</a>';}
         }
+        if($p==='topics'&&($filters['edit']??'')==='assign'&&!empty($filters['topic'])){
+            $id=PortalStore::positive($filters['topic']);$record=$s->one('SELECT name FROM consultation_topics WHERE organization_id=? AND id=?',[$s->org,$id])??throw new \InvalidArgumentException('Beratungsthema nicht gefunden.');
+            $title='Themenzuordnungen';$description=$record['name'];$headingActions='<a class="button secondary-button record-back" href="?page=topics&amp;edit='.$id.'&amp;topic_settings=1">‹ Zurück zum Beratungsthema</a>';
+        }
         if($p==='audit')$description='Protokollierte Änderungen an operativen Vorgängen und Stammdaten.';
         if($p==='hours')$description='Organisationsstandard und persönliche Arbeitszeitprofile.';
         if($p==='my_hours')$description='Meine Arbeitszeit und verfügbare Zeitfenster.';
@@ -373,7 +377,19 @@ final class PortalController {
     private function topicsPage(array $filters=[]):string {
         $s=$this->s;$edit=$filters['edit']??'';
         $topics=$s->rows('SELECT t.id,t.name,t.active,t.duration_minutes,d.advisor_id,d.reminder_minutes,COALESCE(p.public_name,u.email) advisor_name FROM consultation_topics t LEFT JOIN topic_defaults d ON d.topic_id=t.id LEFT JOIN users u ON u.id=d.advisor_id AND u.organization_id=t.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE t.organization_id=? ORDER BY t.name',[$s->org]);
-        if($edit==='assign')return V::panel('Thema zuordnen',V::editorForm('topics','topic_link',V::select('type','Sprechstundentyp',$this->types()).V::select('topic','Thema',V::options(array_filter($topics,fn($r)=>$r['active']))),'Zuordnen'));
+        if($edit==='assign'){
+            // Relation management belongs to the selected master record, not to the overview.
+            // Retain the old unscoped entry point for existing bookmarks.
+            if(empty($filters['topic']))return V::panel('Thema zuordnen',V::editorForm('topics','topic_link',V::select('type','Sprechstundentyp',$this->types()).V::select('topic','Thema',V::options(array_filter($topics,fn($r)=>$r['active']))),'Zuordnen'));
+            $id=PortalStore::positive($filters['topic']);
+            $r=array_column($topics,null,'id')[$id]??throw new \InvalidArgumentException('Beratungsthema nicht gefunden.');
+            $links=$s->rows('SELECT t.id,t.name,t.active FROM type_topics x JOIN consultation_types t ON t.id=x.type_id WHERE x.topic_id=? AND t.organization_id=? ORDER BY t.name',[$id,$s->org]);
+            $choices=array_diff_key($this->types(),array_column($links,null,'id'));
+            $rows=[];foreach($links as $link)$rows[]=[V::e($link['name']),V::badge($link['active']?'Aktiv':'Inaktiv'),V::form('topic_unlink','','Entfernen',['type'=>$link['id'],'topic'=>$id,'return_topic'=>1],true,'Zuordnung zu diesem Sprechstundentyp entfernen? Bestehende Termine und Fragen bleiben erhalten.',confirmationRecord:$link['name'])];
+            $h=V::panel('Zugeordnete Sprechstundentypen',V::table(['Sprechstundentyp','Status','Aktionen'],$rows));
+            $h.=V::panel('Thema zuordnen',$r['active']?($choices?str_replace('href="?page=topics">Abbrechen','href="?page=topics&amp;edit='.$id.'&amp;topic_settings=1">Abbrechen',V::editorForm('topics','topic_link',V::select('type','Sprechstundentyp',$choices),'Zuordnen',['topic'=>$id,'return_topic'=>1])):'<p>Keine weiteren aktiven Sprechstundentypen verfügbar.</p>'):'<p>Archivierte Themen können nicht neu zugeordnet werden. Aktivieren Sie das Thema zuerst.</p>');
+            return $h;
+        }
         if($edit!==''){
             $new=$edit==='new';$id=$new?0:PortalStore::positive($edit);
             $r=$new?['name'=>'','duration_minutes'=>30,'advisor_id'=>null,'reminder_minutes'=>null]:array_column($topics,null,'id')[$id]??throw new \InvalidArgumentException('Beratungsthema nicht gefunden.');
@@ -384,11 +400,11 @@ final class PortalController {
             foreach($values as $key=>$v)if(isset($draft[$key])&&is_string($draft[$key]))$values[$key]=$draft[$key];
             $fields=V::field('name','Thema',$values['name']).V::field('duration','Dauer (Min.)',$values['duration'],'number',false).V::select('default_advisor','Standardberater',$choices,$values['default_advisor']).V::select('reminder','Erinnerung an Berater und Teilnehmer',PortalStore::TOPIC_REMINDERS,$values['reminder']);
             $title=$new?'Beratungsthema anlegen':'Beratungsthema bearbeiten';$form=V::dialogForm('topics',$new?'topic_create':'topic_update',$fields,'Speichern',$new?[]:['id'=>$id]);
-            return $this->topicsPage().'<dialog class="r52-row-dialog session-plan-dialog topic-editor-dialog" id="topic-editor-dialog" aria-labelledby="topic-editor-title" data-return="?page=topics"><header><h2 id="topic-editor-title">'.V::e($title).'</h2><a class="button cancel" href="?page=topics" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.'</div></dialog>';
+            $more='';
+            if(!$new)$more='<details class="r52-section topic-related-settings"'.(!empty($filters['topic_settings'])?' open':'').'><summary>Weitere Einstellungen</summary><div class="topic-related-content"><p>Änderungen an den Stammdaten zuerst speichern.</p><div class="profile-section-actions">'.V::badge($r['active']?'Aktiv':'Archiviert').V::form('topic_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1,'return_topic'=>1],(bool)$r['active'],confirmationRecord:$r['name']).'<a class="button" href="?page=topics&amp;edit=assign&amp;topic='.$id.'">Zuordnungen verwalten</a></div></div></details>';
+            return $this->topicsPage().'<dialog class="r52-row-dialog session-plan-dialog topic-editor-dialog" id="topic-editor-dialog" aria-labelledby="topic-editor-title" data-return="?page=topics"><header><h2 id="topic-editor-title">'.V::e($title).'</h2><a class="button cancel" href="?page=topics" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.$more.'</div></dialog>';
         }
-        $h=$this->list('Beratungsthemen',['Thema','Dauer','Standardberater','Erinnerung vorher','Status','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['duration_minutes']===null?'Typvorgabe':$r['duration_minutes'].' Min.'),V::e($r['advisor_name']??'–'),V::e(PortalStore::TOPIC_REMINDERS[$r['reminder_minutes']??'default']??($r['reminder_minutes'].' Min.')),V::badge($r['active']?'Aktiv':'Archiviert'),V::form('topic_delete','','Löschen',['id'=>$r['id']],true).'<a class="button" href="?page=topics&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('topic_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$r['id'],'active'=>$r['active']?0:1],(bool)$r['active'])],$topics));
-        $links=$s->rows('SELECT t.name type_name,c.name topic_name,t.id type_id,c.id topic_id FROM type_topics x JOIN consultation_types t ON t.id=x.type_id JOIN consultation_topics c ON c.id=x.topic_id WHERE t.organization_id=? AND c.organization_id=? ORDER BY t.name,c.name',[$s->org,$s->org]);
-        return $h.V::panel('Zuordnungen',V::table(['Typ','Thema','Aktionen'],array_map(fn($r)=>[V::e($r['type_name']),V::e($r['topic_name']),V::form('topic_unlink','','Entfernen',['type'=>$r['type_id'],'topic'=>$r['topic_id']],true)],$links)),'<a class="button" href="?page=topics&amp;edit=assign">+ Zuordnung anlegen</a>');
+        return $this->list('Beratungsthemen',['Thema','Dauer','Standardberater','Erinnerung vorher','Status','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['duration_minutes']===null?'Typvorgabe':$r['duration_minutes'].' Min.'),V::e($r['advisor_name']??'–'),V::e(PortalStore::TOPIC_REMINDERS[$r['reminder_minutes']??'default']??($r['reminder_minutes'].' Min.')),V::badge($r['active']?'Aktiv':'Archiviert'),'<a class="button" href="?page=topics&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('topic_delete','','Löschen',['id'=>$r['id']],true,confirmationRecord:$r['name'])],$topics));
     }
     public int $savedLandingId=0;
     public int $savedSessionId=0;

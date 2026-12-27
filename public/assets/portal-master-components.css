@@ -1944,3 +1944,11 @@ html[data-portal-palette] .app-shell .workspace .panel>.profile-section-actions>
 
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge[data-status="terminkonflikt"]{background:#fce8e8;color:#8f2029}
 html[data-portal-palette][data-theme=dark][data-personal-colors=organization] .app-shell .workspace .badge[data-status="terminkonflikt"]{background:#57252a;color:#ffd4d9}
+
+/* Topic-specific, optional record management: use master spacing and footer actions. */
+html[data-portal-palette] .workspace .topic-related-settings{margin-top:16px;padding:14px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface)}
+html[data-portal-palette] .workspace .topic-related-settings summary{cursor:pointer;font-weight:700}
+html[data-portal-palette] .workspace .topic-related-content>p{margin:12px 0;color:var(--ref-muted)}
+html[data-portal-palette] .workspace .topic-related-content>.profile-section-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+html[data-portal-palette] .workspace .topic-related-content>.profile-section-actions>form{display:flex;margin:0;padding:0;min-width:0}
+html[data-portal-palette] .workspace .topic-related-content>.profile-section-actions>form>.actions{display:flex;align-items:center;justify-content:flex-start;margin:0;padding:0;border:0}

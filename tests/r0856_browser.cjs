@@ -1283,6 +1283,23 @@ await check('Every management entry is a table, dedicated editors and actual typ
   }
   if(route==='topics'){
    assert.match(await row.innerText(),/Markus Wacker/);assert.match(await row.innerText(),/30 Minuten vorher/);
+   assert.equal(await page.locator('main .table-scroll').count(),1,'topic overview contains only its own table');
+   assert.deepEqual(await row.locator('td.action-cell :is(a,button)').allTextContents(),['Bearbeiten','Löschen']);
+   await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+   const topicDialog=page.locator('#topic-editor-dialog[open]');await topicDialog.waitFor();
+   await topicDialog.locator('.topic-related-settings summary').click();
+   await topicDialog.getByRole('link',{name:'Zuordnungen verwalten',exact:true}).click();
+   const assignment=page.locator('form:has(input[name=action][value=topic_link])');
+   await assignment.locator('select[name=type]').selectOption(String(f.type));
+   await assignment.getByRole('button',{name:'Zuordnen',exact:true}).click();
+   const assigned=page.locator('tbody tr').filter({has:page.locator('input[name=type][value="'+f.type+'"]')});
+   await assigned.waitFor();await assigned.getByRole('button',{name:'Entfernen',exact:true}).click();
+   await page.locator('.record-confirm-dialog .danger').click();await assigned.waitFor({state:'detached'});
+   await page.getByRole('link',{name:'‹ Zurück zum Beratungsthema'}).click();await topicDialog.waitFor();
+   assert(await topicDialog.locator('.topic-related-settings').evaluate(e=>e.open));
+   await topicDialog.getByRole('button',{name:'Archivieren',exact:true}).click();
+   await page.locator('.record-confirm-dialog .danger').click();await topicDialog.getByRole('button',{name:'Aktivieren',exact:true}).waitFor();
+   await topicDialog.getByRole('button',{name:'Aktivieren',exact:true}).click();await topicDialog.getByRole('button',{name:'Archivieren',exact:true}).waitFor();
    await page.goto(base+'?page=bookings&edit=plan');const plan=page.locator('#booking-plan-dialog[open]');await plan.waitFor();
    const topic=plan.locator('[name=topic]');const value=await topic.locator('option').filter({hasText:name}).getAttribute('value');
    const other=await plan.locator('[name=advisor] option').evaluateAll((xs,admin)=>xs.find(x=>x.value!==admin)?.value,String(f.admin));
