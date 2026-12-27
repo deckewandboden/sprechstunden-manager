@@ -874,6 +874,26 @@ function pixelDifference(reference,actual){
      }
    }
  }finally{await guest.close();}
+ // The two master audit scope controls are functional read-only filters.
+ const auditPage=await browser.newPage({viewport:{width:1920,height:1080}});
+ try{
+   // Copy the authenticated fixture session, not any production credential.
+   await auditPage.context().addCookies(await actual.context().cookies());
+   await auditPage.goto(base+'?page=audit&scope=all');
+   const allButton=auditPage.getByRole('link',{name:'Alle Aktivitäten',exact:true});
+   const mineButton=auditPage.getByRole('link',{name:'Meine Aktivitäten',exact:true});
+   assert.equal(await allButton.getAttribute('aria-current'),'page');
+   const emails=()=>auditPage.locator('table tbody tr td:nth-child(2)').allTextContents();
+   const all=await emails();
+   assert.ok(all.length>0,'Audit fixture has no events');
+   await mineButton.click();await auditPage.waitForURL('**scope=mine');
+   assert.equal(await mineButton.getAttribute('aria-current'),'page');
+   const own=await emails();
+   assert.ok(own.length>0&&new Set(own).size===1&&own[0]!=='Öffentlich/System'&&all.includes(own[0]),'Own activity scope did not restrict actor');
+   await allButton.click();await auditPage.waitForURL('**scope=all');
+   assert.deepEqual(await emails(),all,'All activity scope did not restore the full table');
+   console.log('PASS audit activity scope links and actor filtering');
+ }finally{await auditPage.close();}
  // Fresh installation is a separate, non-production instance. Exercise its
  // actual PHP GET and failed POST without access to the running fixture DB.
  const installRoot=await fs.mkdtemp('/tmp/sm-install-layout-');

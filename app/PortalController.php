@@ -109,10 +109,14 @@ final class PortalController {
             'mail'=>(new MailWorkspace($s))->render($filters),
             'integrations'=>(isset($filters['sync_kind'],$filters['sync_id'])?(new GraphRecovery($s))->editor(is_string($filters['sync_kind'])?$filters['sync_kind']:'',PortalStore::positive($filters['sync_id'])):($this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',is_string($filters['graph_advisor']??null)?(int)$filters['graph_advisor']:0):V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>')) . (empty($filters['graph_connection'])?(new GraphRecovery($s))->render():'')),
             'privacy'=>(new PrivacyRetention($s))->render(),
-            'audit'=>$this->list('Protokoll',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$s->rows('SELECT a.created_at,COALESCE(u.email,\'Öffentlich/System\'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE u.organization_id=? OR a.actor_id IS NULL ORDER BY a.id DESC LIMIT 200',[$org]))),
+            'audit'=>$this->auditPage(($filters['scope']??'')==='mine'),
             'account'=>$accountProfile?AccountSecurityView::account($s).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
         };
         $headingActions='';
+        if($p==='audit'){
+            $mine=($filters['scope']??'')==='mine';
+            $headingActions='<a class="button secondary-button" href="?page=audit&amp;scope=all"'.($mine?'':' aria-current="page"').'>Alle Aktivitäten</a><a class="button secondary-button" href="?page=audit&amp;scope=mine"'.($mine?' aria-current="page"':'').'>Meine Aktivitäten</a>';
+        }
         if($p==='integrations'&&empty($filters['graph_connection'])&&!isset($filters['sync_id']))$headingActions='<a class="button primary-action" href="?page=profiles">Beraterprofile</a>';
         if(($p==='sessions'&&($s->role('administrator')||empty($filters['edit'])))||($p==='my_sessions'&&empty($filters['edit']))){
             $headingActions=$this->allowed('calendar')?'<a class="button secondary-button" href="?page=calendar">Kalender</a>':'';
@@ -148,6 +152,7 @@ final class PortalController {
             $description='Standardwerte für neue Sprechstundentermine.';
             if(!empty($filters['edit'])){$new=$filters['edit']==='new';$title=$new?'Sprechstundentyp anlegen':'Sprechstundentyp bearbeiten';$description=$new?'':$s->type(PortalStore::positive($filters['edit']))['name'];$headingActions='<a class="button secondary-button record-back" href="?page=types">‹ Zur Übersicht</a>';}
         }
+        if($p==='audit')$description='Protokollierte Änderungen an operativen Vorgängen und Stammdaten.';
         if($p==='hours')$description='Organisationsstandard und persönliche Arbeitszeitprofile.';
         if($p==='my_hours')$description='Meine Arbeitszeit und verfügbare Zeitfenster.';
         if(in_array($p,['absences','my_absences'],true)){$title=$p==='absences'?'Abwesenheiten & Vertretungen':'Meine Abwesenheiten & Vertretung';$description='Urlaub, Krankheit und sonstige Abwesenheit mit Vertretung.';}
@@ -167,6 +172,15 @@ final class PortalController {
         if($p==='organization_calendar'&&empty($filters['edit']))$description='Zentraler Arbeitskalender · '.(Organization::settings($s->db,$s->org)['company_region']??'Region nicht eingerichtet');
         if($reporter&&$reporter->detailTitle!==null){$title=$reporter->detailTitle;$description=$reporter->detailDescription;$headingActions=$reporter->detailActions;}
         return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$description);
+    }
+    private function auditPage(bool $mine):string {
+        $s=$this->s;
+        // Exactly one organisation is enforced by the application entrypoint.
+        // Public/system events have a NULL actor and appear only in the full view.
+        $where=$mine?'u.organization_id=? AND a.actor_id=?':'(u.organization_id=? OR a.actor_id IS NULL)';
+        $args=$mine?[$s->org,$s->actor()]:[$s->org];
+        $rows=$s->rows("SELECT a.created_at,COALESCE(u.email,'Öffentlich/System'),a.event_code,a.entity_type,a.entity_id FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id WHERE ".$where." ORDER BY a.id DESC LIMIT 200",$args);
+        return $this->list('Aktivitäten',['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$rows));
     }
     private function dashboard(string $page):string {
         $s=$this->s;
