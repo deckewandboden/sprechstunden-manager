@@ -45,8 +45,8 @@ final class OpenConsultation {
         foreach([$start,$end] as $t)if(!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$t))throw new \InvalidArgumentException('Ungültige Uhrzeit.');
         if($start>=$end)throw new \InvalidArgumentException('Ende muss nach Beginn liegen.');
         $format=$f['format'];if(!in_array($format,['online','onsite','hybrid'],true))throw new \InvalidArgumentException('Ungültiges Format.');
-        $place=PortalStore::text($f['place'],300,$format!=='online');$link=self::url(trim($f['link']));
-        if($format==='onsite')$link='';
+        // Inactive fields must not leak a stale venue or join URL into the plan.
+        $place=$format==='online'?'':PortalStore::text($f['place'],300,true);$link=$format==='onsite'?'':self::url(trim($f['link']));
         $mode=$f['meeting_mode']??'manual';if($mode==='')$mode='manual';
         if(!in_array($mode,['manual','graph'],true))throw new \InvalidArgumentException('Ungültige Microsoft-Verbindungsart.');
         if($mode==='graph'){if(!$s->enabled('integrations')||!$s->graph||$s->graph->configurationError()||!$s->graph->mapped($host))throw new \InvalidArgumentException('Zuerst Microsoft Graph für diesen Berater einrichten.');if($link!=='')throw new \InvalidArgumentException('Automatische Anlage oder eigener Teams-Link: bitte nur eine Option wählen.');}

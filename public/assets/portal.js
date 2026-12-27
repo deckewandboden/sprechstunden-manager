@@ -515,6 +515,18 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
  const dialog=document.querySelector('#session-plan-dialog');
  if(dialog){const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href='?page=sessions';});}
+ // The same location and integration controls are used in new and existing plans.
+ const syncLocation=(format,place,link,meetingMode)=>{
+  const online=format.value==='online',onsite=format.value==='onsite',hideLink=onsite||meetingMode?.value==='graph';
+  place.required=!online;place.disabled=online;place.closest('label').hidden=online;place.closest('label').style.display=online?'none':'';
+  link.closest('label').hidden=hideLink;link.closest('label').style.display=hideLink?'none':'';link.disabled=hideLink;
+  if(meetingMode){
+   const label=meetingMode.closest('label'),text=[...label.childNodes].find(node=>node.nodeType===Node.TEXT_NODE);
+   if(text)text.textContent=onsite?'Outlook-Termin erstellen':'Teams-Link erstellen';
+   const manual=meetingMode.querySelector('option[value="manual"]');
+   if(manual)manual.textContent=onsite?'Keine automatische Anlage':'Eigener Link / keine Automatik';
+  }
+ };
  // The single-occurrence editor shares the production location/link
  // rules without touching dates, recurrence or series settings.
  const occurrence=document.querySelector('form:has(input[name=action][value=session_edit_occurrence])');
@@ -522,9 +534,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const format=occurrence.elements.open_format,place=occurrence.elements.open_place,link=occurrence.elements.open_link,meetingMode=occurrence.elements.open_meeting_mode;
   if(format&&place&&link){
    const syncOccurrence=()=>{
-    const online=format.value==='online',hideLink=format.value==='onsite'||meetingMode?.value==='graph';
-    place.required=!online;place.closest('label').hidden=online;place.closest('label').style.display=online?'none':'';
-    link.closest('label').hidden=hideLink;link.closest('label').style.display=hideLink?'none':'';link.disabled=hideLink;
+    syncLocation(format,place,link,meetingMode);
    };
    format.addEventListener('change',syncOccurrence);meetingMode?.addEventListener('change',syncOccurrence);syncOccurrence();
   }
@@ -541,9 +551,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const endLabel=last.closest('label');if(endLabel){endLabel.hidden=single;endLabel.style.display=single?'none':'';}
   if(last.r52Display){last.r52Display.required=!single;last.r52Display.disabled=single;}
   else last.required=!single;
-  place.required=format.value!=='online';place.closest('label').hidden=format.value==='online';place.closest('label').style.display=format.value==='online'?'none':'';
-  const hideLink=format.value==='onsite'||meetingMode?.value==='graph';
-  link.closest('label').hidden=hideLink;link.closest('label').style.display=hideLink?'none':'';link.disabled=hideLink;
+  syncLocation(format,place,link,meetingMode);
   if(!preview)return;
   preview.hidden=single;preview.replaceChildren();
   if(single){exceptions.value='';return;}

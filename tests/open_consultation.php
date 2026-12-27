@@ -28,6 +28,11 @@ ck(PortalImages::read($guest,'public_avatar',$a)['mime']==='image/png','admin pu
 $type=ConsultationTypes::create($db,$org,'Open CI type',60);
 $fields=['enabled'=>'1','host'=>(string)$a,'first'=>'2027-01-04','last'=>'2027-02-01','start'=>'11:00','end'=>'12:00','repeat'=>'weekly','format'=>'online','place'=>'','link'=>'https://teams.microsoft.com/l/meetup-join/test-cI-hidden','exceptions'=>'2027-01-11'];
 $cfg=OpenConsultation::validated($s,$fields);$zone='Europe/Berlin';
+ck(OpenConsultation::validated($s,array_replace($fields,['place'=>'Old on-site venue']))['place']==='','online session ignores stale location');
+$onsite=OpenConsultation::validated($s,array_replace($fields,['format'=>'onsite','place'=>'Meeting room','link'=>'https://invalid.example/irrelevant']));
+ck($onsite['place']==='Meeting room'&&$onsite['link']==='','on-site appointment validates venue and clears inactive link');
+$hybrid=OpenConsultation::validated($s,array_replace($fields,['format'=>'hybrid','place'=>'Meeting room']));
+ck($hybrid['place']==='Meeting room'&&$hybrid['link']===$cfg['link'],'hybrid appointment preserves both valid participation channels');
 $now=fn($d)=>new DateTimeImmutable($d,new DateTimeZone($zone));
 ck(OpenConsultation::next($cfg,$zone,$now('2027-01-04 10:59'))['join']===false,'before start closed');
 ck(OpenConsultation::next($cfg,$zone,$now('2027-01-04 11:00'))['join']===true,'start inclusive');
