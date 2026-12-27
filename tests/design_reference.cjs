@@ -27,6 +27,26 @@ function pixelDifference(reference,actual){
  }
  return {status:changed?'DIFFERENT':'IDENTICAL',pixels:a.width*a.height,changed,percent:Math.round(changed/(a.width*a.height)*10000)/100,meanAbsoluteChannelDifference:Math.round(absolute/a.data.length*1000)/1000,bands};
 }
+// Remote-only review: publish small, unmasked side-by-side crops of
+// explicitly selected synthetic fixture components. Original PNG evidence
+// remains intact in the artifact; these thumbnails are for human inspection
+// and never count as equality or replace the pixel gate.
+function visualReview(label,reference,actual){
+ const source=PNG.sync.read(reference),target=PNG.sync.read(actual);
+ let scale=Math.min(1,520/Math.max(source.width,target.width),680/Math.max(source.height,target.height)),encoded='';
+ for(let attempt=0;attempt<4;attempt++){
+   const widths=[source,target].map(p=>Math.max(1,Math.round(p.width*scale))),heights=[source,target].map(p=>Math.max(1,Math.round(p.height*scale)));
+   const gap=8,pair=new PNG({width:widths[0]+widths[1]+gap,height:Math.max(...heights)});
+   pair.data.fill(255);
+   [source,target].forEach((p,index)=>{const left=index?widths[0]+gap:0;for(let y=0;y<heights[index];y++)for(let x=0;x<widths[index];x++){
+     const sx=Math.min(p.width-1,Math.floor((x+.5)*p.width/widths[index])),sy=Math.min(p.height-1,Math.floor((y+.5)*p.height/heights[index]));
+     const from=(sy*p.width+sx)*4,to=(y*pair.width+left+x)*4;pair.data[to]=p.data[from];pair.data[to+1]=p.data[from+1];pair.data[to+2]=p.data[from+2];pair.data[to+3]=p.data[from+3];
+   }});
+   encoded=PNG.sync.write(pair,{deflateLevel:9}).toString('base64');if(encoded.length<=160000)break;scale*=.78;
+ }
+ if(encoded.length>160000){console.log('VISUAL_REVIEW_SKIP '+label+' size='+encoded.length);return;}
+ const chunks=encoded.match(/.{1,2048}/g)||[];for(let i=0;i<chunks.length;i++)console.log('VISUAL_REVIEW '+label+' '+(i+1)+'/'+chunks.length+' '+chunks[i]);
+}
 (async()=>{
  await fs.mkdir(out,{recursive:true});
  const source=await fs.readFile(path.join(__dirname,'design_reference_r0861.html.gz.b64'),'utf8');
@@ -386,6 +406,7 @@ function pixelDifference(reference,actual){
          const isolatedRef=await ref.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-reference.png',animations:'disabled'});
          const isolatedActual=await actual.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-actual.png',animations:'disabled'});
          const isolatedPixels=pixelDifference(isolatedRef,isolatedActual);
+         if(c.id==='booking-detail')visualReview(id,isolatedRef,isolatedActual);
          dialogComponents.push({route:'isolated-dialog-'+id,width:w,status:isolatedPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:isolatedPixels,notes:'Real dialog only; values and historical extensions may differ; no masks applied.'});
          if(c.id==='booking-detail'||c.id==='calendar-booking-detail'){
            // Decompose the existing dialog after capturing the full raw pixels.
@@ -787,6 +808,7 @@ function pixelDifference(reference,actual){
            for(const element of [a,b])await element.evaluate(n=>n.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
            const captureA=await a.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),captureB=await b.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'});
            const subPixels=pixelDifference(captureA,captureB);
+           if(part==='motion'&&name.includes('dark-monochrome'))visualReview(route,captureA,captureB);
            const pa=PNG.sync.read(captureA),pb=PNG.sync.read(captureB),delta=new Map();
            for(let y=0;y<Math.min(pa.height,pb.height);y++)for(let x=0;x<Math.min(pa.width,pb.width);x++){
              const av=pa.data.readUInt32BE((y*pa.width+x)*4),bv=pb.data.readUInt32BE((y*pb.width+x)*4);
@@ -988,6 +1010,7 @@ function pixelDifference(reference,actual){
        }
        const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
        const pix=pixelDifference(refShot,actualShot);
+       if(w===390&&c.name==='worktime-active-row')visualReview(title,refShot,actualShot);
        componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'&&JSON.stringify(source.fields)===JSON.stringify(target.fields)?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,source,target});
        if(c.route==='branding')await actual.screenshot({path:out+'/portal-design-editor-'+w+'-actual.png',animations:'disabled',fullPage:true});
      }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
