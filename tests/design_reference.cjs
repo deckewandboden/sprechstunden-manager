@@ -487,8 +487,8 @@ function visualReview(label,reference,actual){
    {id:'delete-module',reference:'modules',trigger:'[data-action="r59-remove-module"]',actual:'modules',actualTrigger:'form:has(input[name=action][value=module_delete]) button[data-confirm]'},
    {id:'delete-session',reference:'sessions',trigger:'[data-action="delete-session"]',actual:'sessions',actualTrigger:'form:has(input[name=action][value=session_occurrence_delete]) button[data-confirm]'},
    {id:'retract-landing',reference:'landingpages/1',trigger:'[data-action="r53-retract-page"]',actual:'landing&edit='+f.published,actualTrigger:'form:has(input[name=action][value=landing_unpublish]) button[data-confirm]'},
-   {id:'publish-profile',reference:'profiles',trigger:'[data-action="r52-profile-state"]:text-is("Veröffentlichen")',actual:'profiles',actualTrigger:'form:has(input[name=action][value=profile_state]):has(input[name=published][value="1"]) button[data-confirm]'},
-   {id:'retract-profile',reference:'profiles',trigger:'[data-action="r52-profile-state"]:text-is("Zurückziehen")',actual:'profiles',actualTrigger:'form:has(input[name=action][value=profile_state]):has(input[name=published][value="0"]) button[data-confirm]'},
+   {id:'publish-profile',reference:'profiles',referenceProfileAction:true,actual:'profiles',actualProfileStatus:'Entwurf',actualTrigger:'form:has(input[name=action][value=profile_state]):has(input[name=published][value="1"]) button[data-confirm]'},
+   {id:'retract-profile',reference:'profiles',referenceProfileAction:false,actual:'profiles',actualProfileStatus:'Veröffentlicht',actualTrigger:'form:has(input[name=action][value=profile_state]):has(input[name=published][value="0"]) button[data-confirm]'},
    {id:'delete-topic',reference:'topics',trigger:'[data-action="delete-topic"]',actual:'topics',actualTrigger:'form:has(input[name=action][value=topic_delete]) button[data-confirm]'},
    {id:'delete-contact',reference:'contacts',trigger:'[data-action="delete-contact"]',actual:'contacts',actualTrigger:'form:has(input[name=action][value=contact_delete]) button[data-confirm]'},
    {id:'delete-question',reference:'questions',trigger:'[data-action="delete-question"]',actual:'questions',actualTrigger:'form:has(input[name=action][value=question_delete]) button[data-confirm]'},
@@ -522,9 +522,28 @@ function visualReview(label,reference,actual){
              if(await style.count())await style.selectOption('custom');
            }
          };
-         await prepare(ref);await ref.locator(c.trigger).first().click({timeout:4000});
-         if(c.actualTrigger){await actual.goto(base+'?page='+c.actual);await prepare(actual);await actual.locator(c.actualTrigger).first().click({timeout:4000});}
-         else await actual.goto(base+'?page='+c.actual);
+         await prepare(ref);
+         if(c.referenceProfileAction!==undefined){
+           // The final master replaced row-state buttons with a record editor.
+           // Its original, unchanged confirmation action still exists in the
+           // same HTML. Invoke that action without rewriting its markup or CSS.
+           // No publish/retract is accepted on either side.
+           await ref.evaluate(next=>{
+             const u=r52Advisors().find(u=>r52Active(u)&&r52Profile(u)!==next);
+             if(!u)throw new Error('Master has no advisor in the requested state');
+             actionR07('r52-profile-state',u.id);
+           },c.referenceProfileAction);
+         }else await ref.locator(c.trigger).first().click({timeout:4000});
+         if(c.actualTrigger){
+           await actual.goto(base+'?page='+c.actual);await prepare(actual);
+           if(c.actualProfileStatus){
+             // Follow the real overview -> selected record -> further settings route.
+             const row=actual.locator('tbody tr').filter({has:actual.locator('td[data-label="Profilstatus"]').getByText(c.actualProfileStatus,{exact:true})}).filter({has:actual.locator('td[data-label="Status"]').getByText('Aktiv',{exact:true})}).first();
+             await row.getByRole('link',{name:'Bearbeiten',exact:true}).click({timeout:4000});
+             await actual.locator('#profile-actions').waitFor({timeout:4000});
+           }
+           await actual.locator(c.actualTrigger).first().click({timeout:4000});
+         }else await actual.goto(base+'?page='+c.actual);
          await Promise.all([ref.locator('dialog[open]').first().waitFor({timeout:4000}),actual.locator('dialog[open]').first().waitFor({timeout:4000})]);
          if(c.id==='absence-edit'){
            const editor=actual.locator('dialog[open]');
