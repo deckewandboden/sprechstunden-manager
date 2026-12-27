@@ -136,3 +136,10 @@ R08.74pn Firefox (Job 161197310507): bisheriger Brückentag-Löschfall vollstän
 - [x] Konkreter Fehler im Ersetzungsvorgang erkannt; identische Prüfung für Löschen und erneuten Abruf, mit erneuter Prüfung unmittelbar vor Commit.
 - [x] Regression für Erstimport unter Sperre, Abweisung bei Termin-/Kontaktsperre und während Graph-Abruf gesetzte Sperre hinzugefügt.
 - [ ] Vollständige CI des neuen Commits, exakte Rohbildfreigabe, ergänzende Referenz für Erweiterungen und externe Live-Nachweise weiterhin erforderlich. Keine Installationsfreigabe.
+
+
+### R08.74pt – Status und Löschdialog bei gesperrten Anwesenheitsberichten
+- [x] PHP-Regression von ps erfolgreich, einschließlich Schutz vor Überschreiben und zeitgleich gesetzter Sperre.
+- [x] Browser-Diagnoselauf des vorherigen Commits 60303d67edd9c274d7a897ed8828c115a1d67869 vollständig erfolgreich (beide Browser); früherer Timeout nicht reproduziert.
+- [x] Geschützten Aktualisieren-Button sichtbar deaktiviert mit Grund, geschützte Löschabfrage und Freigabezustand in der echten Einzelterminansicht umgesetzt; Backend-Sperre bleibt wirksam.
+- [ ] Regression und vollständige CI für pt, Design- und externe Freigabepunkte offen.

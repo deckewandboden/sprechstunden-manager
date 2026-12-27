@@ -93,10 +93,17 @@ $privacy->hold('attendance',$firstOccurrence,true,'CI preserve evidence');
 ck($att->fetch($firstOccurrence)===3,'first import adds evidence even when occurrence is already held');
 $storedReport=fn($id)=>[$s->one('SELECT * FROM open_session_reports WHERE occurrence_id=?',[$id]),$s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=? ORDER BY record_key',[$id])];
 $heldReport=$storedReport($firstOccurrence);$beforeRequests=count($requests);
+$attendanceDetail=function(int $occurrence)use($s,$c):string{
+    $plan=$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$occurrence])['plan_id'];
+    return $c->page('sessions','',false,['edit'=>(string)$plan,'occurrence'=>(string)$occurrence]);
+};
+$protectedUi=$attendanceDetail($firstOccurrence);
+ck(str_contains($protectedUi,'Dieser Anwesenheitsbericht unterliegt einer Löschsperre.')&&str_contains($protectedUi,'data-confirm-blocked="Dieser Anwesenheitsbericht unterliegt einer Löschsperre."')&&str_contains($protectedUi,'disabled aria-describedby="attendance-refresh-protection"')&&!str_contains($protectedUi,'name="action" value="session_attendance"'),'held report detail explains blocked delete and disables refresh before submission');
 deny(fn()=>$att->fetch($firstOccurrence),'held occurrence report cannot be overwritten by manual refresh');
 deny(fn()=>$att->delete($firstOccurrence),'held occurrence report cannot be deleted');
 ck(count($requests)===$beforeRequests&&$storedReport($firstOccurrence)===$heldReport,'occurrence hold blocks before external request and preserves exact local evidence');
 $privacy->hold('attendance',$firstOccurrence,false);
+ck(str_contains($attendanceDetail($firstOccurrence),'name="action" value="session_attendance"'),'release of occurrence hold restores refresh action');
 $interval=$s->one('SELECT first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? AND record_key=?',[$ids[0]['id'],hash('sha256','visitor')]);
 ck($interval['first_join_at']===$ids[0]['starts_at']&&count(json_decode($interval['intervals_json'],true))===1,'actual Microsoft attendance interval archived');
 ck($att->fetch((int)$ids[1]['id'])===3,'reused meeting link matched to correct occurrence');
@@ -104,6 +111,8 @@ ck($att->fetch($secondOccurrence)===3,'same report import idempotent');
 $contact=Contacts::createOrFind($db,$org,'person@example.invalid','CI Participant');
 $heldReport=$storedReport($secondOccurrence);
 $privacy->hold('contact',$contact,true,'CI participant evidence');
+$protectedUi=$attendanceDetail($secondOccurrence);
+ck(str_contains($protectedUi,'Teilnehmer unterliegt einer Löschsperre.')&&str_contains($protectedUi,'data-confirm-blocked="Teilnehmer unterliegt einer Löschsperre."')&&!str_contains($protectedUi,'name="action" value="session_attendance"'),'held participant protection visible in actual report detail');
 $beforeRequests=count($requests);
 deny(fn()=>$att->fetch($secondOccurrence),'held participant prevents refresh of their attendance report');
 deny(fn()=>$att->delete($secondOccurrence),'held participant prevents report deletion');
@@ -116,6 +125,13 @@ deny(fn()=>$att->fetch($secondOccurrence),'concurrent retention hold prevents co
 ck($storedReport($secondOccurrence)===$heldReport,'report unchanged when a hold is added during Graph request');
 $privacy->hold('attendance',$secondOccurrence,false);
 ck($att->fetch($secondOccurrence)===3,'authorized refresh works again after release of both holds');
+// Fixture represents the persistent lock after policy-driven anonymization.
+$s->run('INSERT INTO privacy_attendance_locked(organization_id,occurrence_id,fully_redacted) VALUES(?,?,1)',[$org,$secondOccurrence]);
+try{
+    $protectedUi=$attendanceDetail($secondOccurrence);
+    ck(str_contains($protectedUi,'datenschutzbedingt bereinigt und darf nicht erneut importiert werden')&&str_contains($protectedUi,'disabled aria-describedby="attendance-refresh-protection"')&&!str_contains($protectedUi,'name="action" value="session_attendance"'),'anonymized report cannot expose a misleading active reimport button');
+    deny(fn()=>$att->fetch($secondOccurrence),'direct reimport remains blocked independently of disabled control');
+}finally{$s->run('DELETE FROM privacy_attendance_locked WHERE organization_id=? AND occurrence_id=?',[$org,$secondOccurrence]);}
 $d=$r->data($f)['sessions'];
 ck($d['total']['reports']===2&&$d['total']['missing']===0&&$d['total']['participations']===4&&$d['total']['identified']===1,'distinct email per meeting; repeat guests not merged');
 ck($d['total']['repeat']===1&&$d['total']['unknown']===2,'repeat participants and unidentifiable visits separately counted');

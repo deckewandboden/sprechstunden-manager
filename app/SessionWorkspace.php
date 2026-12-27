@@ -128,9 +128,18 @@ final class SessionWorkspace {
                     'retry'=>'Bericht ausstehend. Nächster Abrufversuch: '.($archiveState['next_attempt_at']??'–').' UTC.',
                     default=>'Kein Anwesenheitsbericht vorhanden.'
                 }));
-                $summary.='<p>'.V::e($message).'</p><div class="panel-actions">';
-                if($report)$summary.=V::form('session_attendance_delete','','Anwesenheitsbericht löschen',['id'=>$id,'occurrence'=>$oid],true,'Anwesenheitsbericht und Teilnehmerdaten löschen? Ein automatischer Wiederimport bleibt gesperrt.');
-                if($s->enabled('integrations')&&$s->graph?->attendanceIdentity((int)$r['advisor_id'])!==null&&$teams)$summary.=V::form('session_attendance','',($archiveState['state']??'')==='deleted'?'Bericht erneut importieren':'Microsoft-Anwesenheitsbericht abrufen',['id'=>$id,'occurrence'=>$oid]);
+                $attendance=new OpenSessionAttendance($s);
+                $holdReason=$report?$attendance->reportHoldReason($oid):null;
+                $refreshReason=$attendance->refreshBlockedReason($oid);
+                $summary.='<p>'.V::e($message).'</p>';
+                if($holdReason!==null&&$holdReason!==$refreshReason)$summary.='<p class="muted">'.V::e($holdReason).'</p>';
+                if($refreshReason!==null)$summary.='<p class="muted" id="attendance-refresh-protection">'.V::e($refreshReason).'</p>';
+                $summary.='<div class="panel-actions">';
+                if($report)$summary.=V::form('session_attendance_delete','','Anwesenheitsbericht löschen',['id'=>$id,'occurrence'=>$oid],true,'Anwesenheitsbericht und Teilnehmerdaten löschen? Ein automatischer Wiederimport bleibt gesperrt.',blockedReason:$holdReason??'');
+                if($s->enabled('integrations')&&$s->graph?->attendanceIdentity((int)$r['advisor_id'])!==null&&$teams){
+                    $label=($archiveState['state']??'')==='deleted'?'Bericht erneut importieren':'Microsoft-Anwesenheitsbericht abrufen';
+                    $summary.=$refreshReason===null?V::form('session_attendance','',$label,['id'=>$id,'occurrence'=>$oid]):'<div class="form"><div class="actions"><button type="button" class="save" disabled aria-describedby="attendance-refresh-protection">'.V::e($label).'</button></div></div>';
+                }
                 $summary.='<a class="button" href="?page=reports&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">Zur Auswertung</a></div>';
             }
             $actions=$series.($editable?V::form('session_cancel_occurrence','','Einzeltermin absagen',['id'=>$id,'occurrence'=>$oid],true):'');

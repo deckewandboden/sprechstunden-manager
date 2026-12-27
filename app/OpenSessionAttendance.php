@@ -91,10 +91,24 @@ final class OpenSessionAttendance {
     }
     /** Replacing a stored report deletes its previous attendee rows just like explicit
      * deletion. Both actions must respect the same occurrence and participant holds. */
+    public function reportHoldReason(int $id):?string{
+        $s=$this->s;$this->target($id);
+        if(PrivacyRetention::held($s,'attendance',$id))return 'Dieser Anwesenheitsbericht unterliegt einer Löschsperre.';
+        if($s->one("SELECT a.record_key FROM open_session_attendees a JOIN contacts c ON c.organization_id=? AND c.email=a.email JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE a.occurrence_id=? LIMIT 1",[$s->org,$id]))return 'Teilnehmer unterliegt einer Löschsperre.';
+        return null;
+    }
     private function assertReportMutable(int $id):void{
-        $s=$this->s;
-        PrivacyRetention::requireNoHold($s,'attendance',$id);
-        if($s->one("SELECT a.record_key FROM open_session_attendees a JOIN contacts c ON c.organization_id=? AND c.email=a.email JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE a.occurrence_id=? LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Teilnehmer unterliegt einer Löschsperre.');
+        if(($reason=$this->reportHoldReason($id))!==null)throw new \InvalidArgumentException($reason);
+    }
+    private function reimportLocked(int $id):bool{
+        return $this->s->one('SELECT occurrence_id FROM privacy_attendance_locked WHERE organization_id=? AND occurrence_id=?',[$this->s->org,$id])!==null;
+    }
+    private const REIMPORT_PROTECTION='Dieser Bericht wurde datenschutzbedingt bereinigt und darf nicht erneut importiert werden.';
+    /** The detail view and write path share the same persisted protection state. */
+    public function refreshBlockedReason(int $id):?string{
+        $this->target($id);
+        if($this->reimportLocked($id))return self::REIMPORT_PROTECTION;
+        return $this->imported($id)?$this->reportHoldReason($id):null;
     }
     public function delete(int $id):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reports');$s->requireModule('consultations');
@@ -133,7 +147,7 @@ final class OpenSessionAttendance {
     private function prepare(int $id,bool $auto):?array{
         $s=$this->s;
         if(!$this->available()||($auto&&!$this->enabled()))throw new PortalDenied('Archivierung nicht verfügbar.');
-        $r=$this->target($id);if($s->one('SELECT occurrence_id FROM privacy_attendance_locked WHERE organization_id=? AND occurrence_id=?',[$s->org,$id])){if($auto)return null;throw new \InvalidArgumentException('Dieser Bericht wurde datenschutzbedingt bereinigt und darf nicht erneut importiert werden.');}$cfg=OpenSessionPlans::config($r);$cfg['link']=OpenSessionGraphSync::link($s,$id,$cfg);$state=$this->state($id);
+        $r=$this->target($id);if($this->reimportLocked($id)){if($auto)return null;throw new \InvalidArgumentException(self::REIMPORT_PROTECTION);}$cfg=OpenSessionPlans::config($r);$cfg['link']=OpenSessionGraphSync::link($s,$id,$cfg);$state=$this->state($id);
         if($auto&&($state['state']==='deleted'||$this->imported($id)||($state['next_attempt_at']!==null&&$state['next_attempt_at']>gmdate('Y-m-d H:i:s'))))return null;
         // A first import only adds evidence, even for an already held occurrence.
         // Refresh of an existing report would overwrite evidence. prepare() is
