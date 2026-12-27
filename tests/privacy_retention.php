@@ -175,7 +175,7 @@ $pB->hold('contact',$contactB,true,'Tenant B hold');
 $exportA=$p->exportContact($contactA,true);
 ck($exportA['contact']['name']==='Tenant A person'&&$exportA['messages']===[]&&$exportA['questions']===[],'identity export scopes equal email to own tenant');
 $previewA=$p->preview();$previewB=$pB->preview();
-ck(isset($previewA['plan']['contacts'][$contactA])&&!isset($previewA['plan']['contacts'][$contactB],$previewA['plan']['questions'][$questionB],$previewA['plan']['messages'][$mailB]),'retention preview only own tenant');
+ck(isset($previewA['plan']['contacts'][$contactA])&&!isset($previewA['plan']['contacts'][$contactB])&&!isset($previewA['plan']['questions'][$questionB])&&!isset($previewA['plan']['messages'][$mailB]),'retention preview only own tenant');
 deny(fn()=>$pB->apply($previewA['digest'],true),'foreign tenant preview token denied');
 $p->apply($previewA['digest'],true);
 ck(!Contacts::find($db,$org,$contactA)&&Contacts::find($db,$orgB,$contactB)['display_name']==='Tenant B person','approved cleanup erases only own archived contact');
