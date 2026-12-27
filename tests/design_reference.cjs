@@ -1507,6 +1507,31 @@ function visualReview(label,reference,actual){
        if(differences.length)structuralGeometry.failures.push({route:title,width:w,component:'calendar-weekday-header',differences,headers});
      }
      console.log('SAME DATA CALENDAR '+JSON.stringify({width:w,pixels,records:data.reduce((n,x)=>n+x.events.length,0),firstDay:{source:source[0],target:target[0]},headers,rowHeights:Array.from({length:6},(_,i)=>[source[i*7]?.height,target[i*7]?.height])}));
+     // The month chooser, advisor selector and submit action are one
+     // functional toolbar. In particular the action must not float above
+     // or below the two inputs while the viewport is wide enough.
+     const toolbar=await actual.locator('.unified-month-filter').evaluate(form=>{
+       const measure=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height,padding:s.padding,radius:s.borderRadius,font:s.fontSize};};
+       return {form:measure(form),month:measure(form.querySelector('input[type=month]')),advisor:measure(form.querySelector('select')),submit:measure(form.querySelector('button'))};
+     });
+     const toolbarIssues=[];
+     for(const field of ['month','advisor','submit']){
+       const a=toolbar[field],b=toolbar.form;
+       if(a.width<=0||a.height<=0||a.x<b.x-1||a.right>b.right+1||a.y<b.y-1||a.bottom>b.bottom+1)toolbarIssues.push({field,reason:'Month toolbar control clipped',a,b});
+     }
+     if(w>520&&Math.max(...['month','advisor','submit'].map(k=>toolbar[k].bottom))-Math.min(...['month','advisor','submit'].map(k=>toolbar[k].bottom))>1)
+       toolbarIssues.push({reason:'Aligned month toolbar control baseline',toolbar});
+     if(w<=520&&!(toolbar.month.bottom<=toolbar.advisor.y&&toolbar.advisor.bottom<=toolbar.submit.y))
+       toolbarIssues.push({reason:'Mobile month toolbar control order',toolbar});
+     if(w===1920)for(let i=0;i<source.length;i++)if(Math.abs(source[i].width-target[i].width)>1||Math.abs(source[i].height-target[i].height)>1)
+       toolbarIssues.push({reason:'Original desktop calendar cell geometry',i,source:source[i],target:target[i]});
+     const events=async(loc,selector)=>loc.evaluate((root,selector)=>[...root.querySelectorAll(selector)].map(e=>{
+       const r=e.getBoundingClientRect(),s=getComputedStyle(e),parent=e.parentElement.getBoundingClientRect();
+       return {text:e.textContent.trim().replace(/\s+/g,' '),x:r.x-parent.x,y:r.y-parent.y,w:r.width,h:r.height,padding:s.padding,radius:s.borderRadius,font:s.fontSize,line:s.lineHeight,weight:s.fontWeight,color:s.color,background:s.backgroundColor,border:s.borderWidth,borderLeft:s.borderLeftColor};}),selector);
+     const sourceEvents=await events(original,'.dn-event'),targetEvents=await events(production,'.calendar-event');
+     console.log('CALENDAR CONTROL REVIEW '+JSON.stringify({width:w,toolbar,toolbarIssues,sourceEvents,targetEvents}));
+     structuralGeometry.cases.push({route:title+'-month-toolbar',width:w,toolbar,issues:toolbarIssues});
+     if(toolbarIssues.length)structuralGeometry.failures.push({route:title+'-month-toolbar',width:w,toolbarIssues});
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
  }
  for(const [w,h] of [[1920,1080],[390,844]]){
