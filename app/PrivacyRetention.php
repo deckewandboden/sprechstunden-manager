@@ -279,7 +279,7 @@ final class PrivacyRetention {
             $s->audit('privacy.contact_exported','contact',$id);return $result;
         });
     }
-    public function render():string {
+    public function render(array $filters=[]):string {
         $s=$this->s;$s->requireRole('administrator');$p=$this->policy();$preview=$this->preview();$fields='';
         foreach(self::CATEGORIES as $k=>$label)$fields.='<label>'.V::e($label).' (Tage)<input type="number" min="0" max="36500" required name="days_'.$k.'" value="'.(int)$p['rules'][$k].'"></label>';
         $h=V::panel('Aufbewahrungsregeln','<p>0 = keine fristgesteuerte Bereinigung dieser Kategorie. Bestätigungslinks und Reservierungen laufen unabhängig davon ab, unverifizierte Anfragen werden nur nach der dafür freigegebenen Frist gelöscht. Abgeschlossene Vorgänge können unabhängig von einer weiterhin aktiven Kontaktakte anonymisiert werden. Die Kontaktakte selbst wird erst nach Ablauf aller zutreffenden Fristen und Abschluss aller Vorgänge gelöscht. Offene Zustellungen und Löschsperren verhindern die Bereinigung. Fristen müssen durch die Organisation freigegeben werden.</p>'.V::form('privacy_save','<div class="grid two">'.$fields.'</div>'.V::select('automatic','Automatische Ausführung per Cron',[0=>'Aus – nur manuell nach Vorschau',1=>'Ein – freigegebene Regeln ausführen'],$p['automatic']?1:0),'Regeln speichern'));
@@ -288,8 +288,14 @@ final class PrivacyRetention {
         $holds=$s->rows('SELECT entity_kind,entity_id,reason,created_at FROM privacy_holds WHERE organization_id=? ORDER BY created_at DESC',[$s->org]);
         $rows=[];foreach($holds as $r)$rows[]=[V::e($r['entity_kind']==='contact'?'Kontakt':'Teams-Bericht'),V::e($r['entity_id']),V::e($r['reason']),V::e($r['created_at']),V::form('privacy_hold','','Sperre aufheben',['kind'=>$r['entity_kind'],'id'=>$r['entity_id'],'enabled'=>0],true)];
         $h.=V::panel('Löschsperren',V::table(['Kategorie','ID','Begründung','Zeit (UTC)','Aktionen'],$rows).V::form('privacy_hold',V::select('kind','Datentyp',['contact'=>'Kontakt','attendance'=>'Sprechstundentermin / Teams-Bericht']).V::field('id','Datensatz-ID','','number').V::field('reason','Begründung'),'Sperre setzen',['enabled'=>1]));
-        $runs=$s->rows('SELECT created_at,contact_count,attendance_count,message_count,pending_count,category_counts_json FROM privacy_runs WHERE organization_id=? ORDER BY id DESC LIMIT 100',[$s->org]);
-        $h.=V::panel('Bereinigungsprotokoll',V::table(['Zeit (UTC)','Kontaktakten','Teams-Berichte','Nachrichten','Unverifizierte Anfragen','Einzelberatungen','Fragen','Gruppen','Einwilligungen'],array_map(function($r){$k=json_decode($r['category_counts_json']??'{}',true,8,JSON_THROW_ON_ERROR);unset($r['category_counts_json']);foreach(['bookings','questions','registrations','consents'] as $key)$r[]=$k[$key]??0;return array_map([V::class,'e'],array_values($r));},$runs)));
+        // Historical cleanup records are indefinitely visible as anonymized
+        // aggregate counts, regardless of the size of the processing batch.
+        $table=new PortalTablePage($s);$json="IF(JSON_VALID(category_counts_json),category_counts_json,'{}')";
+        $countColumns=[];foreach(['bookings','questions','registrations','consents'] as $name)$countColumns[]="CASE WHEN category_counts_json IS NOT NULL AND NOT JSON_VALID(category_counts_json) THEN NULL ELSE CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(".$json.",'$.".$name."')),0) AS UNSIGNED) END AS count_".$name;
+        $runs='SELECT id,created_at,contact_count,attendance_count,message_count,pending_count,'.implode(',',$countColumns).' FROM privacy_runs WHERE organization_id=?';
+        $h.=$table->panel('privacy','retention-history','Bereinigungsprotokoll',['Zeit (UTC)','Kontaktakten','Teams-Berichte','Nachrichten','Unverifizierte Anfragen','Einzelberatungen','Fragen','Gruppen','Einwilligungen'],$runs,
+            ['x.created_at','x.contact_count','x.attendance_count','x.message_count','x.pending_count','x.count_bookings','x.count_questions','x.count_registrations','x.count_consents'],$filters,
+            fn($row)=>array_map([V::class,'e'],[$row['created_at'],$row['contact_count'],$row['attendance_count'],$row['message_count'],$row['pending_count'],$row['count_bookings']??'–',$row['count_questions']??'–',$row['count_registrations']??'–',$row['count_consents']??'–']),[],'x.created_at');
         return $h.V::panel('Datensicherungen und externe Systeme','<p>Die Bereinigung betrifft diese lokale Datenbank. Microsoft 365, externe Mailarchive und vorhandene Sicherungen bleiben getrennt. Sicherungen vor Zugriff schützen, nach eigener Frist vernichten und eine Rücksicherung vor Freigabe auf bereits erfolgte Bereinigungen prüfen. Anonymisierte Statistikwerte dürfen keine Personenidentität mehr ausweisen.</p>');
     }
 }

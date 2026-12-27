@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74oq
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74or
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -53,3 +53,5 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74op: Interne Fragennotizen hatten ebenfalls ein unabhängiges 200er-Limit. Originale Notizkarten erhalten; vollständige 50er-Seiten mit Anzahl/Seitennavigation und gegenseitig erhaltenem Kontext zur Änderungshistorie. 207 interne Notizen, älteste Seite, Zugriff und Schutz gegen Löschung geprüft im neuen Testfall. CI ausstehend.
 
 - R08.74oo: alle sechs technischen Arbeitsabläufe einschließlich vollständiger Frage-Änderungshistorie erfolgreich (CI 52114163924). R08.74oq: Fragen-Editor, tatsächlich gemessene abweichende Selektfeldhöhen (36/42 statt 40 px) und Innenabstände nach unverändertem Master korrigiert, auf diese Maske begrenzt. Direkter Vergleich der Höhe und vier Innenabstände in beiden Browsern ergänzt. CI ausstehend.
+
+- R08.74or: Aufbewahrung → Bereinigungsprotokoll nicht mehr auf 100 Datensätze begrenzt. Vollständige 50er-Seiten über die anonymisierten Sammelprotokolle, mandantenbezogene Suche, inklusiver UTC-Zeitraum, numerische Sortierung der Kategorien. Alte Protokolle ohne Kategorie-JSON bleiben mit Nullwerten lesbar. Keine Änderung der Bereinigungsstapel oder Fristen. Test mit 105 Protokollen und anderem Mandanten ergänzt. CI ausstehend.

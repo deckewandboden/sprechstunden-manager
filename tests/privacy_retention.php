@@ -197,4 +197,25 @@ ck(Contacts::find($db,$orgB,$contactB)['email']===$sharedEmail&&$sB->one('SELECT
 $p->save(array_fill_keys(array_keys(PrivacyRetention::CATEGORIES),0),false);
 $pB->save(array_fill_keys(array_keys(PrivacyRetention::CATEGORIES),0),false);
 deny(fn()=>$pB->apply($p->preview()['digest'],true),'even empty retention preview token is tenant-bound');
+$db->beginTransaction();
+try {
+    for($i=0;$i<105;$i++){
+        $instant=(new DateTimeImmutable('2097-01-01 10:00:00',new DateTimeZone('UTC')))->modify('+'.$i.' minutes')->format('Y-m-d H:i:s');
+        $s->run('INSERT INTO privacy_runs(organization_id,actor_id,created_at,contact_count,attendance_count,message_count,pending_count,category_counts_json) VALUES(?,?,?,?,?,?,?,?)',[$org,$admin,$instant,1001+$i,0,0,0,$i===0?null:($i===1?'invalid-category-JSON':json_encode(['bookings'=>2000+$i,'questions'=>3000+$i,'registrations'=>4000+$i,'consents'=>5000+$i],JSON_THROW_ON_ERROR))]);
+    }
+    $sB->run('INSERT INTO privacy_runs(organization_id,actor_id,created_at,contact_count,attendance_count,message_count,pending_count) VALUES(?,?,?,?,?,?,?)',[$orgB,$adminB,'2097-01-01 12:00:00',999999,0,0,0]);
+    $filter=['scope'=>'retention-history','q'=>'2097-01-01'];
+    $first=$c->page('privacy','',false,$filter);
+    ck(str_contains($first,'105 von ')&&str_contains($first,'data-label="Kontaktakten">1105<')&&!str_contains($first,'data-label="Kontaktakten">1001<')&&!str_contains($first,'999999'),'retention protocol first page and tenant isolation');
+    $oldest=$c->page('privacy','',false,$filter+['p'=>'3']);
+    ck(str_contains($oldest,'Seite 3 / 3')&&str_contains($oldest,'data-label="Kontaktakten">1001<')&&!str_contains($oldest,'data-label="Kontaktakten">1105<'),'retention protocol oldest page');
+    ck(str_contains($oldest,'data-label="Einzelberatungen">0<'),'legacy aggregate missing category JSON remains readable');
+    ck(str_contains($oldest,'data-label="Einzelberatungen">–<'),'damaged category JSON shows unknown, not an invented zero');
+    $sorted=$c->page('privacy','',false,$filter+['order'=>'5.asc']);
+    ck(str_contains($sorted,'data-label="Kontaktakten">1001<')&&!str_contains($sorted,'data-label="Kontaktakten">1105<'),'retention protocol numeric category sorting');
+    $filtered=$c->page('privacy','',false,$filter+['column'=>'6','contains'=>'3104','from'=>'2097-01-01','to'=>'2097-01-01']);
+    ck(str_contains($filtered,'1 von ')&&str_contains($filtered,'data-label="Fragen">3104<')&&!str_contains($filtered,'data-label="Fragen">3103<'),'retention protocol category and date filtering');
+    $foreign=(new PortalController($sB))->page('privacy','',false,$filter);
+    ck(str_contains($foreign,'data-label="Kontaktakten">999999<')&&!str_contains($foreign,'data-label="Kontaktakten">1105<'),'retention protocol independent second tenant');
+}finally{$db->rollBack();}
 echo "Privacy retention PASS\n";
