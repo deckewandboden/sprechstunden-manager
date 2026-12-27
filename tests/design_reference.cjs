@@ -920,7 +920,7 @@ function visualReview(label,reference,actual){
            const differences=Object.entries(refRegions).flatMap(([region,a])=>{const b=liveRegions[region];if(!b)return [{region,missing:true}];return Object.entries(a).filter(([k,v])=>typeof v==='number'?Math.abs(v-b[k])>1:v!==b[k]).map(([property,reference])=>({region,property,reference,actual:b[property]}));});
            headerComponents.push({route:composition,width:w,status:comparison.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:comparison,viewportPixels,reference:refRegions,actual:liveRegions,differences,visiblePanels:content.visiblePanels,notes:'Original generic list composition populated from real production records and labels; production-only elements remain visible.'});
            console.log('LIST COMPOSITION '+JSON.stringify({route:composition,pixels:comparison,viewportPixels,differences,visiblePanels:content.visiblePanels}));
-           if(w===1920&&key==='session-types')visualReview(composition,refImage,liveImage);
+           if(w===1920&&['session-types','activities','profiles','reminders'].includes(key))visualReview(composition,refImage,liveImage);
          }catch(e){headerComponents.push({route:composition,width:w,status:'NOT_COMPARABLE',error:e.message});console.log('LIST COMPOSITION ERROR '+composition+' '+e.message);}
        }
 
@@ -1926,7 +1926,7 @@ function visualReview(label,reference,actual){
      visualReview('raw-worst-desktop-'+id,await fs.readFile(out+'/'+id+'-reference.png'),await fs.readFile(out+'/'+id+'-actual.png'));
      // Keep fixed high-priority pages visible in the remote review log as
      // well as the changing worst case. Complete unmasked PNGs remain in CI.
-     for(const route of ['1920-branding','1920-settings','1920-calendar','390-branding','390-organization-calendar']){
+     for(const route of ['1920-branding','1920-settings','1920-calendar','1920-theme-designer-offer-1','1920-landingpages-1','1920-dashboard','1920-reports','1920-configuration','1920-mail','390-branding','390-organization-calendar']){
        if(route===id)continue;
        visualReview('raw-review-'+route,await fs.readFile(out+'/'+route+'-reference.png'),await fs.readFile(out+'/'+route+'-actual.png'));
      }
