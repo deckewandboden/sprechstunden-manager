@@ -31,6 +31,17 @@ final class PortalPalette {
                 $p['heading']=ThemeDesign::ink($p['surface_card'],$p['heading']);
                 $p['text_secondary']=ThemeDesign::ink($p['surface_card'],$p['text_secondary']);
                 $p['link']=ThemeDesign::ink($p['surface_card'],$p['link']);
+                // The original netstyle light upload surface is #f8fbff.
+                // Derive the same subtle surface for custom company profiles,
+                // without forcing a near-white panel on a custom dark card.
+                if($kind==='company'){
+                    $surface=$p['surface_card'];
+                    $channels=[];
+                    for($c=1;$c<=5;$c+=2)$channels[]=(int)round(hexdec(substr($surface,$c,2))*.97+hexdec(substr($p['primary'],$c,2))*.03);
+                    $dropzone=$mode==='light'&&strtolower($surface)==='#ffffff'&&strtolower($p['primary'])==='#1769d2'?'#f8fbff':sprintf('#%02x%02x%02x',...$channels);
+                    $p['dropzone_surface']=ThemeDesign::contrast($dropzone,$p['text'])>=4.5&&ThemeDesign::contrast($dropzone,$p['text_secondary'])>=4.5?$dropzone:$surface;
+                }
+
                 // Destructive outlined actions remain red where possible, and never sacrifice legibility for a custom surface.
                 $dangerCandidates=$mode==='dark'?['#ffb4ad','#ffd5d2','#b42318','#7a1914']:['#b42318','#7a1914','#ffb4ad','#ffd5d2'];
                 $p['danger_outline']=ThemeDesign::ink($p['surface_card'],$dangerCandidates[0]);

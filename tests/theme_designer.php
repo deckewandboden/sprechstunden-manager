@@ -41,6 +41,20 @@ ck($effective['primary_color']==='#123456','public branding left unchanged by po
 $violet=array_replace($effective,\SprechstundenManager\PortalPalette::PROFILES['violett']['values']);
 ck(\SprechstundenManager\PortalPalette::effective($violet)===$violet,'saved custom portal palette preserved');
 $portalCSS=\SprechstundenManager\PortalPalette::css($effective);
+ck(str_contains($portalCSS,'--tp-dropzone-surface:#f8fbff;'),'original netstyle light logo dropzone');
+$customUpload=array_replace($effective,['portal_light_surface_card'=>'#101010','portal_light_primary'=>'#efaa22','portal_light_text'=>'#ffffff','portal_light_text_secondary'=>'#ffffff']);
+foreach([$customUpload,...array_map(fn($profile)=>array_replace($effective,$profile['values']),\SprechstundenManager\PortalPalette::PROFILES)] as $uploadDesign){
+    $compiled=\SprechstundenManager\PortalPalette::css($uploadDesign);
+    $count=preg_match_all('/html\[data-personal-colors="organization"\][^{}]*\{([^{}]+)\}/',$compiled,$rules);
+    ck($count>=2,'both company modes and system-color preference have generated CSS');
+    foreach($rules[1] as $rule){
+        preg_match('/--tp-dropzone-surface:(#[0-9a-f]{6});/i',$rule,$surface);
+        preg_match('/--tp-text:(#[0-9a-f]{6});/i',$rule,$text);
+        preg_match('/--tp-text-secondary:(#[0-9a-f]{6});/i',$rule,$secondary);
+        ck(isset($surface[1],$text[1],$secondary[1])&&ThemeDesign::contrast($surface[1],$text[1])>=4.5&&ThemeDesign::contrast($surface[1],$secondary[1])>=4.5,'logo dropzone respects configured contrast');
+    }
+}
+
 ck(str_contains($portalCSS,'--tp-heading:#101828')&&str_contains($portalCSS,'--tp-nav-text:#d7e5f5'),'reference foreground tokens actually emitted');
 ck(str_contains($portalCSS,'--tp-nav-active-bg:#ffd400')&&str_contains($portalCSS,'data-personal-colors="contrast"'),'original high contrast actual tokens');
 ck(str_contains($portalCSS,'data-personal-colors="monochrome"'),'personal monochrome separate from organization');

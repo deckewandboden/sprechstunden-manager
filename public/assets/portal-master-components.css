@@ -1412,10 +1412,7 @@ html[data-portal-palette] .app-shell .workspace #firm-logos .logo-stage :is(img,
 html[data-portal-palette] .app-shell .workspace #firm-logos [data-image-kind=organization_logo_dark] .logo-stage{background:color-mix(in srgb,var(--ref-nav,#0b1f38) 87.5%,#000)}
 html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-card>.image-upload-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0;margin:12px 0 0}
 html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-zone{padding:18px;gap:5px;border-radius:10px;background:var(--ref-secondary)}
-html[data-portal-palette][data-theme=light][data-personal-colors=organization] .app-shell .workspace #firm-logos .dn-upload-zone{background:#f8fbff}
-@media(prefers-color-scheme:light){
- html[data-portal-palette][data-theme=system][data-personal-colors=organization] .app-shell .workspace #firm-logos .dn-upload-zone{background:#f8fbff}
-}
+html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace #firm-logos .dn-upload-zone{background:var(--tp-dropzone-surface,var(--ref-surface))}
 html[data-portal-palette] .app-shell .workspace #firm-logos .logo-stage img{border-radius:0}
 html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button{display:flex;align-items:center;justify-content:center;border-radius:8px}
 html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button[hidden]{display:none}
