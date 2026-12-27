@@ -495,6 +495,47 @@ function pixelDifference(reference,actual){
  // Independent same-data component comparison. It is additional evidence,
  // never a replacement for the real, unmodified full-page comparisons above.
  const componentResults=[...dialogComponents,...headerComponents];
+ // Independent reports component comparison: actual filter fields and footer
+ // positions, and the session / participant summaries, not merely the tabs.
+ for(const [w,h] of [[1920,1080],[390,844]])for(const route of ['reports','reports/sessions','reports/participants','reports/person/p1','reports/session/6']){
+   const title='report-component-'+w+'-'+route.replaceAll('/','-');
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await ref.goto('file://'+file+'#'+route);await ref.reload();await ref.evaluate(()=>{readRoute();render();});
+     await actual.goto(base+'?page='+pairs[route]);
+     const detail=route.includes('/person/')||route.includes('/session/');
+     const original=ref.locator(detail?'.r60-info':'#r60-filters').first(),production=actual.locator(detail?'.report-detail-info':'.report-filter').first();
+     await Promise.all([original.waitFor(),production.waitFor()]);
+     const measure=async(root)=>root.evaluate(n=>{
+       const base=n.getBoundingClientRect(),rect=e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:b.x-base.x,y:b.y-base.y,w:b.width,h:b.height,font:s.fontSize,radius:s.borderRadius,padding:s.padding,color:s.color,background:s.backgroundColor,overflow:e.scrollWidth>e.clientWidth+3};};
+       const boxes=[...n.querySelectorAll('label')].map(l=>{const control=[...l.querySelectorAll('input:not([type=hidden]),select')].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');return control?{label:l.childNodes[0]?.textContent?.trim(),...rect(control)}:null}).filter(Boolean);
+       const actions=[...n.querySelectorAll('button,a.button')].filter(e=>e.getClientRects().length&&['Filtern','Zurücksetzen'].includes(e.textContent.trim())).map(e=>({label:e.textContent.trim(),...rect(e)}));
+       const metrics=[...n.children].filter(e=>e.querySelector('small')&&e.querySelector('strong,.badge,.status-badge')).map(e=>({label:e.querySelector('small').textContent.trim(),value:e.querySelector('strong,.badge,.status-badge').textContent.trim(),...rect(e)}));
+       return {root:rect(n),boxes,actions,metrics};
+     });
+     const source=await measure(original),target=await measure(production),issues=[];
+     if(!detail){
+       if(target.boxes.length!==6||target.actions.length!==2)issues.push({reason:'Report filter controls missing',target});
+       if([...target.boxes,...target.actions].some(e=>e.x<0||e.x+e.w>target.root.w+1||e.w<50||e.h<32))issues.push({reason:'Report filter bounds',target});
+       if(target.actions.length===2&&Math.abs(target.actions[0].y-target.actions[1].y)>1)issues.push({reason:'Report filter footer actions not aligned',target});
+     }else{
+       const labels=route.includes('/session/')?['Beratungsthema','Berater / Gastgeber','Landingpage','Teilnehmer','Berichtsstatus','Terminstatus']:['Teilnahmen im gewählten Zeitraum','Gesamtanwesenheit (Min.)'];
+       if(labels.some(k=>!target.metrics.some(e=>e.label===k&&e.value.trim()!=='')))issues.push({reason:'Report detail fields missing',target});
+       if(target.metrics.some(e=>e.x<0||e.x+e.w>target.root.w+1||e.overflow))issues.push({reason:'Report detail metric clipped',target});
+       if(route.includes('/session/')){
+         const status=target.metrics.find(e=>e.label==='Berichtsstatus'),page=target.metrics.find(e=>e.label==='Landingpage');
+         if(status?.value!=='Importiert'||!page||/^Landingpage #/.test(page.value))issues.push({reason:'Imported fixture report must resolve its landingpage and report status',target});
+         if(!/\d{2}:\d{2} – \d{2}:\d{2} Uhr/.test(await actual.locator('.page-heading').innerText()))issues.push({reason:'Local appointment time missing in report heading'});
+       }
+     }
+     if(issues.length)structuralGeometry.failures.push({route:title,width:w,issues});
+     structuralGeometry.cases.push({route:title,width:w,source,target});
+     const pixels=pixelDifference(await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'}));
+     componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
+     console.log('REPORT COMPONENT GEOMETRY '+JSON.stringify({route:title,width:w,pixels,source,target}));
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
+ }
+
  const fixtures=JSON.parse(await fs.readFile('/tmp/sm-r0874-table-components.json','utf8'));
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);

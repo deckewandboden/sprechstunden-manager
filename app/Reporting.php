@@ -76,14 +76,14 @@ final class Reporting {
         if($f['type']){$where.=' AND p.type_id=?';$args[]=$f['type'];}
         if($f['advisor']){$where.=' AND p.advisor_id=?';$args[]=$f['advisor'];}
         if($f['topic']){$where.=' AND EXISTS(SELECT 1 FROM open_session_topics ot WHERE ot.plan_id=p.id AND ot.topic_id=?)';$args[]=$f['topic'];}
-        $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.local_date,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,r.received_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
+        $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.local_date,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,p.page_id,l.draft_json landing_draft_json,r.received_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
         $tot=['planned'=>0,'draft'=>0,'cancelled'=>0,'past'=>0,'reports'=>0,'missing'=>0,'not_applicable'=>0,'participations'=>0,'identified'=>0,'topics'=>0,'repeat'=>0,'unknown'=>0];$meetings=[];$topics=[];$persons=[];$known=[];$registrationMeetings=[];$registrationPeople=[];$registrationTotals=['sessions'=>0,'confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'past_confirmed'=>0,'present'=>0,'absent'=>0,'unknown'=>0];$groups=['month'=>[],'type'=>[],'topic'=>[],'advisor'=>[]];
         foreach($rows as $r){
             $id=(int)$r['occurrence_id'];$status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':($r['status']==='draft'?'Entwurf':(strtotime($r['ends_at'].' UTC')<=time()?'Abgelaufen':'Geplant'));
             $key=match($status){'Abgesagt'=>'cancelled','Entwurf'=>'draft','Abgelaufen'=>'past',default=>'planned'};$tot[$key]++;
             $labels=[];$topicGroups=[];
             foreach($s->rows('SELECT t.id,t.name FROM open_session_topics ot JOIN consultation_topics t ON t.id=ot.topic_id WHERE ot.plan_id=? ORDER BY t.name',[$r['plan_id']]) as $topic){$labels[]=$topic['name'];$topicGroups[$topic['id']]=$topic['name'];if($status==='Abgelaufen')$topics[$topic['id']]=true;}
-            $capacity=GroupRegistration::capacity(OpenSessionPlans::config($r));
+            $cfg=OpenSessionPlans::config($r);$capacity=GroupRegistration::capacity($cfg);
             if($capacity>0){
                 $registered=['confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'present'=>0,'absent'=>0,'unknown'=>0];
                 foreach($s->rows('SELECT contact_id,display_name,email,status,attendance,verified_at,verify_until FROM group_registrations WHERE occurrence_id=? ORDER BY display_name,id',[$id]) as $reg){
@@ -99,7 +99,7 @@ final class Reporting {
             }
             $count=null;$keys=[];$identifiedKeys=[];
             if($status==='Abgelaufen'){
-                if($r['received_at']===null){$cfg=OpenSessionPlans::config($r);if(OpenSessionAttendance::expected($cfg))$tot['missing']++;else $tot['not_applicable']++;}
+                if($r['received_at']===null){if(OpenSessionAttendance::expected($cfg))$tot['missing']++;else $tot['not_applicable']++;}
                 else{
                     $tot['reports']++;$keys=[];
                     foreach(OpenSessionAttendance::summaries($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$id])) as $at){
@@ -121,7 +121,10 @@ final class Reporting {
                     $groups[$group][$key]['sessions']++;if($count!==null){$groups[$group][$key]['reports']++;$groups[$group][$key]['participations']+=$count;$groups[$group][$key]['identified_keys']+=$identifiedKeys;}elseif(OpenSessionAttendance::expected($cfg))$groups[$group][$key]['missing']++;
                 }
             }
-            $meetings[]=['id'=>$id,'plan'=>(int)$r['plan_id'],'date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'status'=>$status,'count'=>$count,'report'=>$r['received_at']!==null];
+            $page=json_decode((string)($r['landing_draft_json']??''),true);
+            $pageName=is_array($page)&&is_string($page['title']??null)&&trim($page['title'])!==''?$page['title']:'Landingpage #'.(int)$r['page_id'];
+            $reportStatus=$r['received_at']!==null?'Importiert':($status==='Abgesagt'||!OpenSessionAttendance::expected($cfg)?'Nicht vorgesehen':($status==='Abgelaufen'?'Fehlt':'Ausstehend'));
+            $meetings[]=['id'=>$id,'plan'=>(int)$r['plan_id'],'date'=>$r['local_date'],'starts_at'=>$r['starts_at'],'ends_at'=>$r['ends_at'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'page_name'=>$pageName,'report_status'=>$reportStatus,'status'=>$status,'count'=>$count,'report'=>$r['received_at']!==null];
         }
         foreach($groups as &$group)foreach($group as &$entry){$entry['identified']=count($entry['identified_keys']);unset($entry['identified_keys']);}unset($group,$entry);
         $tot['identified']=count($known);$tot['topics']=count($topics);$tot['repeat']=count(array_filter($known,fn($n)=>$n>1));ksort($groups['month']);
@@ -154,8 +157,8 @@ final class Reporting {
         $csv='<a class="button secondary-button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.$q.'">CSV exportieren</a>';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $this->detailTitle=$r['name'];$this->detailDescription=$r['email']??'Nicht identifizierbar';$this->detailActions=$back.$csv;
-        $summary='<div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Anwesenheit (Min.)</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).'</strong></div></div>';
-        return $tabs.V::panel('Teilnahmeverlauf: '.$r['name'],'<p>'.V::e($r['email']??'Nicht identifizierbar').'</p>'.$summary).V::panel('Teilnehmerhistorie',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[V::e((new \DateTimeImmutable($e['date']))->format('d.m.Y')),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
+        $summary='<div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Gesamtanwesenheit (Min.)</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).'</strong></div></div>';
+        return $tabs.V::panel('Teilnehmerhistorie',$summary).V::panel('Besuchte Sprechstunden',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[V::e((new \DateTimeImmutable($e['date']))->format('d.m.Y')),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
     }
     private function sessionDetail(array $data,int $id,string $tabs):string {
         $this->s->requireRole('administrator');
@@ -165,9 +168,11 @@ final class Reporting {
         $csv=$r['report']?'<a class="button secondary-button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($p['name']),V::e($p['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
-        $this->detailTitle=$r['type'];$this->detailDescription=$r['date'];$this->detailActions=$back.$csv.'<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'">Termin bearbeiten</a>';
+        $zone=new \DateTimeZone($f['zone']);$starts=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$ends=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
+        $this->detailTitle=$r['type'];$this->detailDescription=$starts->format('d.m.Y · H:i').' – '.$ends->format($starts->format('Y-m-d')===$ends->format('Y-m-d')?'H:i':'d.m.Y H:i').' Uhr';$this->detailActions=$back.$csv.'<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'">Termin bearbeiten</a>';
         $summary='<div class="report-detail-info">';
-        foreach(['Beratungsthemen'=>$r['topics']?:'–','Berater'=>$r['advisor'],'Status'=>$r['status'],'Teilnahmen'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
+        foreach(['Beratungsthema'=>$r['topics']?:'–','Berater / Gastgeber'=>$r['advisor'],'Landingpage'=>$r['page_name'],'Teilnehmer'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
+        $summary.='<div><small>Berichtsstatus</small>'.V::badge($r['report_status']).'</div><div><small>Terminstatus</small>'.V::badge($r['status']).'</div>';
         $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div>');
         $h.=V::panel('Teilnehmer dieser Sprechstunde',($r['report']?'': '<p>Kein Microsoft-Anwesenheitsbericht vorhanden. Die Teilnehmerzahl ist unbekannt.</p>').V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],$rows));
         $groups=array_values(array_filter($x['registration_people'],fn($g)=>$g['id']===$id));
