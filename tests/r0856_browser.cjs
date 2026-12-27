@@ -1538,11 +1538,8 @@ await check('Independent landing creation in designer',async()=>{
  await Promise.all([page.waitForNavigation(),confirmation.getByRole('button',{name:'Als Entwurf übernehmen',exact:true}).click()]);
  await page.goto(editorUrl);
  assert.equal(await editor.locator('input[name=title]').inputValue(),'Browser eigenständige Landingpage','restored first version as draft');
- const live=await page.context().newPage();
- try{
-  await live.goto(base+'?preview_frame='+pageId+'&variant=live');
-  assert.equal((await live.locator('#headline').innerText()).replace(/\s+/g,' '),'Zweite veröffentlichte Fassung','restoring a draft must not change the live landing page');
- }finally{await live.close();}
+ await page.goto(base+'?preview_frame='+pageId+'&variant=live');
+ assert.equal((await page.locator('#headline').innerText()).replace(/\s+/g,' '),'Zweite veröffentlichte Fassung','restoring a draft must not change the live landing page');
 
 });
 await check('Landingpage designer sections and original reset safety dialog',async()=>{
