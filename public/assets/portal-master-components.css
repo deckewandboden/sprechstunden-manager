@@ -1104,6 +1104,9 @@ html[data-portal-palette][data-personal-colors=organization] .app-shell .workspa
 /* R08.74fk: action header case and desktop data columns from the
    final R08.61 table rules, with mobile minimum widths retained. */
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table th.dn-action-col{text-transform:uppercase}
+/* R08.61 original workorder-table header tracking; fixes 4px missing
+   intrinsic width of the eight-character AKTIONEN header in empty tables. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table th{letter-spacing:.5px}
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-person-col{min-width:0!important}
 }

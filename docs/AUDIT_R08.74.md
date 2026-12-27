@@ -409,3 +409,6 @@ Der bisherige GitHub-Log enthält mehrere Megabyte vollständiger Tabellenmessun
 
 ### R08.74ic – Filter-CSS-Kaskade
 Statische Kaskadenprüfung der R08.74ia-Korrektur zeigt eine ältere, spezifischere Regel in portal-r0858.css, die 40px Filteraktionen weiterhin erzwingen kann. Der neue Selektor enthält nun genau den produktiven Formularpfad .panel > .form.report-filter > .report-filter-actions; damit greifen die gemessenen Maße ohne globale Änderung anderer Buttons oder !important. Die bestehenden Browserassertionen bleiben unverändert. Erneuter CI-Nachweis erforderlich.
+
+### R08.74id – Original-Quellstil für Tabellenköpfe
+Die unveränderte, komprimierte R08.61-HTML direkt aus dem Repository dekodiert und Original-CSS gelesen: .workorder-table th definiert letter-spacing:.5px. Dieser Wert fehlte im produktiven CSS. Firefox-Same-Data-Messung für leere Tabellen Erinnerungen und Feiertage/Ferien: AKTIONEN 80,22 statt 84,22px Breite, dadurch Verschiebung der übrigen Spalten bis 4px. Die Original-Zeichenabstände werden nun auf alle gemeinsamen Tabellenköpfe angewendet. Die Browserprüfung vergleicht den berechneten Zeichenabstand in jeder gemeinsamen Tabellenansicht; bei leeren Desktop-Tabellen zusätzlich die tatsächliche Spaltengeometrie. Keine Änderung an Tabelleninhalten, Filterbarkeit oder Daten; unveränderte Originaldatei. CI-Nachweis erforderlich.

@@ -475,8 +475,18 @@ function pixelDifference(reference,actual){
        }
 
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
-       const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor};});};
+       const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor,letterSpacing:c.letterSpacing};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
+       const referenceHeaders=source.filter(e=>e.tag==='TH'),actualHeaders=target.filter(e=>e.tag==='TH');
+       if(referenceHeaders.length===actualHeaders.length){
+         for(let i=0;i<referenceHeaders.length;i++)if(referenceHeaders[i].letterSpacing!==actualHeaders[i].letterSpacing)structuralGeometry.failures.push({route:name,component:'table-header-tracking',label:referenceHeaders[i].label,expected:referenceHeaders[i].letterSpacing,actual:actualHeaders[i].letterSpacing});
+         if(!data.rows.length||data.rows.every(row=>row.length===1)){
+           for(let i=0;i<referenceHeaders.length;i++){
+             const a=referenceHeaders[i],b=actualHeaders[i],delta=Object.fromEntries(['x','y','w','h'].map(k=>[k,Math.abs(a[k]-b[k])]));
+             if(w===1920&&Object.values(delta).some(v=>v>1))structuralGeometry.failures.push({route:name,component:'empty-table-header',label:a.label,delta});
+           }
+         }
+       }
        if(w===1920&&['session-types','topics','landingpages','profiles','modules','dashboard','sessions','contacts','users','hours','my-hours','reports/sessions','reports/participants','theme-designer'].includes(key)){
          const sourceHeaders=source.filter(e=>e.tag==='TH'),targetHeaders=target.filter(e=>e.tag==='TH');
          assert.equal(sourceHeaders.length,targetHeaders.length,'same column count');
@@ -1372,7 +1382,7 @@ function pixelDifference(reference,actual){
    if(process.env.QA_VERBOSE_REFERENCE==='1'||!Array.isArray(c.source)||!Array.isArray(c.target)){
      console.log('SAME DATA HEADER '+JSON.stringify(c));continue;
    }
-   const diffs=[],geometryKeys=['x','y','w','h'],styleKeys=['tag','label','font','weight','padding','radius','color','bg'];
+   const diffs=[],geometryKeys=['x','y','w','h'],styleKeys=['tag','label','font','weight','padding','radius','color','bg','letterSpacing'];
    for(let i=0;i<Math.min(c.source.length,c.target.length);i++){
      const a=c.source[i],b=c.target[i],delta={};
      for(const key of geometryKeys)if(typeof a[key]==='number'&&typeof b[key]==='number'&&Math.abs(a[key]-b[key])>0.25)delta[key]=[a[key],b[key]];
