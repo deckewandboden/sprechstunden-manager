@@ -579,6 +579,15 @@ function pixelDifference(reference,actual){
  for(const d of dialogs.filter(d=>d.status==='DIFFERENT'))console.log('DIALOG GEOMETRY '+JSON.stringify({route:d.route,width:d.width,differences:d.differences}));
  for(const c of componentResults.filter(c=>/^worktime-|^personal-appearance-|^same-data-palette-/.test(c.route)))console.log('COMPONENT GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,source:c.source,target:c.target}));
  for(const c of componentResults.filter(c=>/^same-data-table-/.test(c.route)))console.log('TABLE GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,normalizedPixels:c.normalizedPixels,differences:c.differences?.filter(d=>['x','y','w','h','fontSize','fontWeight','padding','margin','gap','gridTemplateColumns','color','backgroundColor'].includes(d.attribute))}));
+ // Aggregate genuine per-route computed-style deltas so remote CI logs remain actionable.
+ const routeDeltas=new Map();
+ for(const result of results)for(const d of result.differences??[]){
+   const key=JSON.stringify([result.width,d.component,d.attribute??'missing',d.reference??null,d.actual??null,d.missing??null]);
+   if(!routeDeltas.has(key))routeDeltas.set(key,[]);
+   routeDeltas.get(key).push(result.route);
+ }
+ const ranked=[...routeDeltas.entries()].map(([key,routes])=>({delta:JSON.parse(key),count:routes.length,routes})).sort((a,b)=>b.count-a.count);
+ for(const item of ranked)console.log('ROUTE DELTA '+JSON.stringify(item));
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
  assert.equal(structuralGeometry.failures.length,0,'Reference structural geometry: '+JSON.stringify(structuralGeometry));
