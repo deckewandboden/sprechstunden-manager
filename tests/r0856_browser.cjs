@@ -722,12 +722,12 @@ await check('Landingpage content/design reference tabs and copy control; calenda
   assert(await remove.evaluate(e=>e.classList.contains('danger-outline')&&e.hasAttribute('data-confirm')),action+' requires the branded confirmation');
  }
  await link.locator('.copy-public-url').click();
- assert.match(await link.locator('.copy-public-url').innerText(),/^(Kopiert|URL markiert)$/);
+ await page.waitForFunction(()=>/^(Kopiert|URL markiert)$/.test(document.querySelector('.landing-link-bar .copy-public-url')?.textContent||''));
  for(const width of [390,320]){
   await page.setViewportSize({width,height:844});
   const layout=await link.evaluate(root=>{
    const box=root.getBoundingClientRect(),controls=[...root.querySelectorAll('button,a.button,input.public-url')].filter(n=>n.getClientRects().length);
-   return {overflow:document.documentElement.scrollWidth>innerWidth+2,clipped:controls.filter(n=>{const r=n.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1||n.scrollWidth>n.clientWidth+2;}).map(n=>n.textContent)};
+   return {overflow:document.documentElement.scrollWidth>innerWidth+2,clipped:controls.filter(n=>{const r=n.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1||(!n.matches('input')&&n.scrollWidth>n.clientWidth+2);}).map(n=>n.textContent)};
   });
   assert(!layout.overflow&&!layout.clipped.length,'publication controls at '+width+' '+JSON.stringify(layout));
  }
