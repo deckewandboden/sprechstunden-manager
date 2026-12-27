@@ -165,12 +165,12 @@ function pixelDifference(reference,actual){
        const actualShot=await actual.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
        let logoPixels;
        if(standalone){
-         const layout=page=>page.evaluate(()=>Object.fromEntries(['.ask','.ask-inner','.ask-form','.ask-form .field','.ask-form label','.ask-form textarea','.ask-form .form-help','.ask-form .form-submit','body > footer'].map(k=>{const e=document.querySelector(k);if(!e)return [k,null];const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [k,{x:r.x,y:r.y,width:r.width,height:r.height,display:c.display,padding:c.padding,border:c.border,margin:c.margin,gap:c.gap,lineHeight:c.lineHeight,font:c.fontSize,minHeight:c.minHeight,boxSizing:c.boxSizing}];})));
+         const layout=page=>page.evaluate(()=>Object.fromEntries(['.ask','.ask-inner','.ask-form','.ask-form .field','.ask-form label','.ask-form textarea','.ask-form .form-help','.ask-form .form-submit','body > footer'].map(k=>{const e=document.querySelector(k);if(!e)return [k,null];const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [k,{x:r.x,y:r.y,width:r.width,height:r.height,display:c.display,padding:c.padding,border:c.border,margin:c.margin,gap:c.gap,lineHeight:c.lineHeight,font:c.fontSize,color:c.color,minHeight:c.minHeight,boxSizing:c.boxSizing}];})));
          const [referenceFlow,actualFlow]=await Promise.all([layout(refContent),layout(actualContent)]);
          console.log('PUBLIC FLOW '+JSON.stringify({route:r,width:w,reference:referenceFlow,actual:actualFlow}));
          for(const [component,a] of Object.entries(referenceFlow)){
            const b=actualFlow[component];
-           if(!a||!b||['x','y','width','height'].some(k=>Math.abs(a[k]-b[k])>1)||(component==='.ask-form label'&&(a.display!==b.display||a.lineHeight!==b.lineHeight))){
+           if(!a||!b||['x','y','width','height'].some(k=>Math.abs(a[k]-b[k])>1)||(component==='.ask-form label'&&(a.display!==b.display||a.lineHeight!==b.lineHeight||a.gap!==b.gap))||(['.ask-form label','.ask-form .form-help'].includes(component)&&a.color!==b.color)){
              structuralGeometry.failures.push({route:r,width:w,component,reference:a,actual:b});
            }
          }

@@ -702,4 +702,10 @@ html:not([data-dialog-style=custom]) body.landing-page .contact-dialog .btn.canc
 body.landing-page #theme-contact-preview .btn:disabled{opacity:1;cursor:not-allowed;}
 
 /* R08.61 public form: prevent the administration label layout from changing the public flow. */
-body.landing-page .ask-form .field>label{display:block;line-height:1.5;}
+body.landing-page .ask-form .field>label{display:block;line-height:1.5;gap:normal;}
+
+/* R08.74gb: original R02 label/help foregrounds, only for the original
+   light palette. Custom question colors and per-element overrides retain
+   their own declarations. */
+html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]):not([data-adjust~="message_label_ink"]) body.landing-page .ask-form .field>label{color:#29425e}
+html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]):not([data-adjust~="privacy_ink"]) body.landing-page .ask .ask-form .form-help{color:#52647a}
