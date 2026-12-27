@@ -41,6 +41,9 @@ try {
  ck($s->organizationHours()===$standard,'organization standard persisted');
  ck(count($s->effectiveWorkingHours($other))===14,'inherited days and split pauses');
  ck(count($s->effectiveWorkingHours($advisor))===7,'individual hours take precedence');
+ $standardView=(new PortalController($foreign))->page('my_hours');
+ ck(str_contains($standardView,'<div>Mo 09:00–17:00 · 60 Min. Pause</div>')&&str_contains($standardView,'<div>So 09:00–17:00 · 60 Min. Pause</div>'),'inherited working-hours table displays the actual daily rule and pause on separate lines');
+ ck(!str_contains($standardView,'09:00–12:30, 13:30–17:00'),'inherited summary describes the explicit rule instead of its internal split windows');
  $workday=(int)$s->local($date.'T10:00')->format('N');
  $herited=$s->createSlot($type,$other,$date.'T10:00');
  deny(fn()=>$s->createSlot($type,$other,$date.'T12:30'),'standard pause blocks appointment');
@@ -61,6 +64,9 @@ try {
  $extras=[['weekday'=>$workday,'start_time'=>'14:00','end_time'=>'17:00']];
  $s->saveHoursProfile($other,'individual',$week,$extras,$empty);
  $rows=$s->hoursProfile($other);ck(count($rows)===2,'individual atomic profile includes additional time window');
+ $dayLabel=[1=>'Mo',2=>'Di',3=>'Mi',4=>'Do',5=>'Fr',6=>'Sa',7=>'So'][$workday];
+ $individualView=(new PortalController($foreign))->page('my_hours');
+ ck(str_contains($individualView,'<div>'.$dayLabel.' 09:00–12:00, 14:00–17:00</div>')&&!str_contains($individualView,'Min. Pause'),'individual table preserves both actual time windows without inventing a pause');
  $digest=PortalStore::hoursProfileDigest($rows);
  $s->saveHoursProfile($other,'individual',$week,$extras,$digest);
  ck($s->hoursProfile($other)===$rows,'unchanged time windows retain identity');

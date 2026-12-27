@@ -482,6 +482,9 @@ await check('Personal working hours profile CRUD, weekly editor, security confir
  await form.locator('[name=work_start_7]').fill('06:10');await form.locator('[name=work_end_7]').fill('06:20');
  await form.locator('button.save').click();await page.waitForURL(/page=my_hours$/);
  const row=page.locator('main tbody tr').filter({hasText:'06:10'});await row.waitFor();
+ const worktimeLines=row.locator('td').nth(3).locator(':scope > div');
+ assert.equal(await worktimeLines.count(),7,'one visible line per workday as in the master');
+ assert.match(await worktimeLines.last().innerText(),/^So 06:10–06:20$/);
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  assert.equal(await form.locator('[name=work_start_7]').inputValue(),'06:10');
  await form.locator('[name=work_end_7]').fill('06:30');
@@ -498,6 +501,8 @@ await check('Personal working hours profile CRUD, weekly editor, security confir
  await page.goto(base+'?page=my_hours');await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  assert.equal(await form.locator('[name="extra[0][start_time]"]').inputValue(),'07:10');
  await form.locator('button.save').click();await page.waitForURL(/page=my_hours$/);assert.match(await row.innerText(),/07:10/);
+ assert.equal(await worktimeLines.count(),7,'additional windows remain grouped under their workday');
+ assert.match(await worktimeLines.last().innerText(),/^So 06:10–06:30, 07:10–07:20$/);
  await row.getByRole('button',{name:'Löschen'}).click();
  await page.locator('.record-confirm-dialog').getByRole('button',{name:'Abbrechen'}).click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen'}).click();

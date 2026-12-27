@@ -143,3 +143,9 @@ R08.74pn Firefox (Job 161197310507): bisheriger Brückentag-Löschfall vollstän
 - [x] Browser-Diagnoselauf des vorherigen Commits 60303d67edd9c274d7a897ed8828c115a1d67869 vollständig erfolgreich (beide Browser); früherer Timeout nicht reproduziert.
 - [x] Geschützten Aktualisieren-Button sichtbar deaktiviert mit Grund, geschützte Löschabfrage und Freigabezustand in der echten Einzelterminansicht umgesetzt; Backend-Sperre bleibt wirksam.
 - [ ] Regression und vollständige CI für pt, Design- und externe Freigabepunkte offen.
+
+
+### R08.74pu – Arbeitstage in Tabellen eindeutig darstellen
+- [x] R08.74pt: sechs technische Einzeljobs, darunter alle 41 PHP-Testgruppen mit dem Datenschutz-UI-Test, erfolgreich (CI 52140102221). Browser noch im Lauf.
+- [x] Master erneut aus unverändertem Gzip gelesen; Organisationsformular bleibt an seiner Originalposition. Arbeitszeitübersicht mit Tageszeilen und tatsächlicher Pausenregel ergänzt, keine Datenmutation.
+- [ ] Neue Regression und vollständige Browserprüfung von pu; exakte Design- und externe Freigabepunkte weiter offen.

@@ -698,11 +698,19 @@ final class PortalController {
                 $own=$grouped[$id]??[];$effective=$s->effectiveWorkingHours((int)$id);
                 $workdays=[];$times=[];
                 foreach($effective as $r){$day=(int)$r['weekday'];$workdays[$day]=mb_substr($days[$day],0,2);$times[$day][]=substr($r['start_time'],0,5).'–'.substr($r['end_time'],0,5);}
-                $display=[];foreach($times as $day=>$windows)$display[]=$workdays[$day].': '.implode(', ',$windows);
+                // The master presents a separate line for each workday.
+                // For inherited hours the stored weekly rule supplies the exact pause;
+                // individual profiles retain every actual window without inferring gaps.
+                $display=[];foreach($times as $day=>$windows){
+                    if(!$own&&isset($standard[$day])){
+                        $rule=$standard[$day];$label=$workdays[$day].' '.$rule['start'].'–'.$rule['end'].($rule['pause']?' · '.$rule['pause'].' Min. Pause':'');
+                    }else $label=$workdays[$day].' '.implode(', ',$windows);
+                    $display[]='<div>'.V::e($label).'</div>';
+                }
                 $actions=$own?V::form('hours_profile_delete','','Löschen',$return+['advisor'=>$id,'expected'=>PortalStore::hoursProfileDigest($s->hoursProfile((int)$id))],true,'Individuelles Arbeitszeitprofil löschen und Organisationsstandard übernehmen?',confirmationRecord:$name.' · Individuelles Arbeitszeitprofil'):'';
                 $actions.='<a class="button" href="?page='.$page.'&amp;edit=profile-'.$id.'">Bearbeiten</a>';
                 if($own)$actions.='<a class="button" href="?page='.$page.'&amp;edit=windows-'.$id.'">Zeitfenster</a>';
-                $records[]=[V::e($name),V::e($own?'Individuell':($standard!==null?'Organisationsstandard':'Nicht eingerichtet')),V::e(implode(', ',$workdays)?:'–'),V::e(implode(' · ',$display)?:'–'),$actions];
+                $records[]=[V::e($name),V::e($own?'Individuell':($standard!==null?'Organisationsstandard':'Nicht eingerichtet')),V::e(implode(', ',$workdays)?:'–'),(implode("\n",$display)?:'–'),$actions];
             }
             return $standardPanel.$this->list('Arbeitszeitprofile',['Berater','Arbeitszeitregel','Arbeitstage','Arbeitszeit','Aktionen'],$records);
         }
