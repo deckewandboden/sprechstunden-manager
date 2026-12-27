@@ -101,6 +101,23 @@ ck($m->data()['last_cron']['status']==='disabled','disabled cron observable');
 $s->run("INSERT INTO worker_runs(organization_id,source,status,started_at) VALUES(?,'cron','running',DATE_SUB(UTC_TIMESTAMP(),INTERVAL 16 MINUTE))",[$org]);
 ck(str_contains($m->render(),'mehr als 15 Minuten'),'stale run warning');
 ck(str_contains($m->render(),'kein Versand'),'monitor explicitly test-only');
+$db->beginTransaction();
+try{
+    $oldAt=gmdate('Y-m-d H:i:s',time()-5*86400);
+    $s->run("INSERT INTO worker_runs(organization_id,source,status,started_at,finished_at,error_code) VALUES(?,'manual','failed',?,?,'ci_retained_old')",[$org,$oldAt,$oldAt]);
+    for($i=0;$i<61;$i++)$s->run("INSERT INTO worker_runs(organization_id,source,status,started_at,finished_at) VALUES(?,'cron','completed',UTC_TIMESTAMP(),UTC_TIMESTAMP())",[$org]);
+    $first=$m->render();ck(!str_contains($first,'ci_retained_old')&&str_contains($first,'Seite 1 /'),'worker history begins with recent page');
+    $filters=['scope'=>'worker-runs','p'=>'2','monitor'=>'1'];
+    $second=$m->render($filters);ck(str_contains($second,'ci_retained_old')&&str_contains($second,'Seite 2 /'),'worker history retained older runs accessible');
+    ck(str_contains($second,'name="monitor" value="1"')&&str_contains($second,'name="scope" value="worker-runs"'),'worker paging keeps monitor open');
+    $oldDate=substr($s->display($oldAt),0,10);$parts=explode('.',$oldDate);$localDate=$parts[2].'-'.$parts[1].'-'.$parts[0];
+    $filtered=$m->render(['scope'=>'worker-runs','q'=>'ci_retained_old','from'=>$localDate,'to'=>$localDate,'quick'=>[0=>'Manuell',3=>'Fehlgeschlagen']]);
+    ck(str_contains($filtered,'ci_retained_old')&&str_contains($filtered,'1 von ')&&str_contains($filtered,'name="from" value="'.$localDate.'"'),'worker history combined search, local date, source and status');
+    $page=(new PortalController($s))->page('reminders',filters:$filters);
+    ck(str_contains($page,'ci_retained_old')&&str_contains($page,'id="reminder-monitor" open'),'worker history accessible from reminders controller');
+    ck(str_contains($m->render($filters+['reset'=>'1']),'Seite 1 /'),'worker history resets first page');
+}finally{$db->rollBack();}
+
 $restricted=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'admin@example.invalid','roles'=>['administrator'],'mfa_setup_required'=>true,'mfa_required_policy'=>true]);
 $rc=new PortalController($restricted);
 ck($rc->allowed('account')&&!$rc->allowed('users')&&!$rc->allowed('dashboard'),'mandatory MFA limits navigation');

@@ -41,7 +41,7 @@ final class PortalTablePage {
         return $value;
     }
     /** The source must start with the tenant parameter, followed only by caller-defined authorization parameters, and have a stable unique tie-order. */
-    public function panel(string $page,string $scope,string $title,array $headers,string $source,array $columns,array $filters,callable $cells,array $quick=[],?string $dateColumn=null,string $defaultOrder='x.id DESC',string $tieOrder='x.id DESC',array $scopeArgs=[],array $roles=['administrator'],?\DateTimeZone $dateTimezone=null,string $actions='',string $description='',array $searchColumns=[],array $routeParams=[]):string {
+    public function panel(string $page,string $scope,string $title,array $headers,string $source,array $columns,array $filters,callable $cells,array $quick=[],?string $dateColumn=null,string $defaultOrder='x.id DESC',string $tieOrder='x.id DESC',array $scopeArgs=[],array $roles=['administrator'],?\DateTimeZone $dateTimezone=null,string $actions='',string $description='',array $searchColumns=[],array $routeParams=[],string $beforeTable=''):string {
         $s=$this->s;$s->requireRole(...$roles);$baseArgs=[$s->org,...$scopeArgs];
         $active=($filters['scope']??null)===$scope&&($filters['reset']??null)!=='1';
         $get=static fn(string $k):string=>$active&&is_string($filters[$k]??null)?$filters[$k]:'';
@@ -81,6 +81,6 @@ final class PortalTablePage {
         $size=50;$pages=max(1,(int)ceil($matched/$size));$current=max(1,min($pages,(int)$get('p')));
         $rows=$s->rows('SELECT x.*'.$route.$where.' ORDER BY '.$order.' LIMIT '.$size.' OFFSET '.(($current-1)*$size),$args);
         $server=['id'=>$page.'-'.$scope,'query'=>['page'=>$page,'scope'=>$scope,'q'=>$query,'column'=>$column,'contains'=>$contains,'quick'=>$selected,'from'=>$from,'to'=>$to,'sort'=>$sort,'direction'=>$direction],'routeParams'=>$routeParams,'quick'=>$options,'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
-        return PortalView::panel($title,($error!==''?'<p class="notice error" role="alert">'.PortalView::e($error).'</p>':'').PortalView::table($headers,array_map($cells,$rows),$server),$actions,$description);
+        return PortalView::panel($title,$beforeTable.($error!==''?'<p class="notice error" role="alert">'.PortalView::e($error).'</p>':'').PortalView::table($headers,array_map($cells,$rows),$server),$actions,$description);
     }
 }

@@ -111,7 +111,7 @@ final class PortalView {
             foreach($values as $v)$quick.='<option value="'.self::e($v).'"'.($remote&&($q['quick'][$index]??'')===(string)$v?' selected':'').'>'.self::e($v).'</option>';
             $quick.='</select>';$quickCount++;
         }
-        $dateIndex=false;foreach(['Datum','Zeitpunkt','Gesperrtes Datum','Konkreter Termin','Beginn','Zeit (UTC)','Zuletzt (UTC)','Fällig (UTC)','Bestätigt (UTC)','Angelegt (UTC)','Geändert (UTC)','Veröffentlicht (UTC)'] as $candidate){$dateIndex=array_search($candidate,$headers,true);if($dateIndex!==false)break;}
+        $dateIndex=false;foreach(['Datum','Zeitpunkt','Gesperrtes Datum','Konkreter Termin','Beginn','Beginn (lokal)','Zeit (UTC)','Zuletzt (UTC)','Fällig (UTC)','Bestätigt (UTC)','Angelegt (UTC)','Geändert (UTC)','Veröffentlicht (UTC)'] as $candidate){$dateIndex=array_search($candidate,$headers,true);if($dateIndex!==false)break;}
         $dates=$dateIndex!==false?'<label class="dn-date-filter"><span>Von</span><input type="date" class="table-date-from" aria-label="Von"'.($remote?' name="from" value="'.self::e($q['from']??'').'"':'').'></label><label class="dn-date-filter"><span>Bis</span><input type="date" class="table-date-to" aria-label="Bis"'.($remote?' name="to" value="'.self::e($q['to']??'').'"':'').'></label>':'';
         // The R08.61 data-table template is the actual server-rendered component.
         // Legacy class aliases are retained only for existing controllers and stylesheet selectors.

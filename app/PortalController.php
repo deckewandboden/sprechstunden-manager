@@ -1138,7 +1138,7 @@ final class PortalController {
         return $h.$this->list('Teilnahmen an offenen Sprechstunden',['Beginn','Typ','Sekunden anwesend'],array_map(fn($r)=>[V::e($s->display($r['starts_at'])),V::e($r['name']),V::e($r['seconds_attended'])],$attendance));
     }
     private function reminders(array $filters=[]):string{
-        $h=(new WorkerMonitor($this->s))->render().V::panel('Testwarteschlange','<p>Dieser manuelle Testlauf versendet keine Nachrichten. Der getrennte SMTP-Dienst verarbeitet ausschließlich ausdrücklich freigegebene Versandaufträge.</p>'.($this->s->smtpDispatchConfigured()?'<p>SMTP-Versand konfiguriert. Manuelle Testverarbeitung ist gesperrt.</p>':V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten')));
+        $h=(new WorkerMonitor($this->s))->render($filters).V::panel('Testwarteschlange','<p>Dieser manuelle Testlauf versendet keine Nachrichten. Der getrennte SMTP-Dienst verarbeitet ausschließlich ausdrücklich freigegebene Versandaufträge.</p>'.($this->s->smtpDispatchConfigured()?'<p>SMTP-Versand konfiguriert. Manuelle Testverarbeitung ist gesperrt.</p>':V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten')));
         $table=new PortalTablePage($this->s);
         $subs='SELECT r.id,c.display_name,c.email,t.name,r.status,r.consent_at FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id JOIN consultation_types t ON t.id=r.type_id AND t.organization_id=c.organization_id WHERE c.organization_id=?';
         $subscriptions=$table->panel('reminders','consents','Separate Terminankündigungs-Einwilligungen',['Kontakt','E-Mail','Typ','Status','Bestätigt (UTC)','Aktionen'],$subs,
