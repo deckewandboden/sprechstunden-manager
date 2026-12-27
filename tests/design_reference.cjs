@@ -560,6 +560,43 @@ function visualReview(label,reference,actual){
        const a=await original.screenshot({path:out+'/'+name+'-reference.png',animations:'disabled'}),b=await production.screenshot({path:out+'/'+name+'-actual.png',animations:'disabled'});
        const pixels=pixelDifference(a,b);
        headerComponents.push({route:name,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
+       // Whole-list composition with the same production records, heading
+       // content and action labels. Render the original helpers together,
+       // not a CSS clone. Keep all actual controls and visible content in
+       // the screenshot, including additional production-only controls.
+       if(['session-types','topics','landingpages','profiles','modules','users'].includes(key)){
+         const composition='same-data-list-'+w+'-'+key;
+         try{
+           const liveMain=actual.locator('main#main'),refMain=ref.locator('main.content');
+           const content=await production.evaluate(table=>{
+             const read=e=>e?.textContent?.trim()??'';
+             const controls=root=>[...(root?.querySelectorAll('a,button')??[])].filter(e=>e.getClientRects().length&&!e.hidden).map(e=>({label:read(e),tag:e.tagName,primary:e.matches('.primary-action,.primary-button,.save'),danger:e.matches('.danger,.dn-danger'),disabled:e.disabled||e.getAttribute('aria-disabled')==='true'}));
+             const main=table.closest('main'),heading=main.querySelector('.page-heading'),panel=table.closest('.panel'),panelHead=panel.querySelector('.panel-header');
+             return {heading:{title:read(heading.querySelector('h1')),description:read(heading.querySelector('p')),actions:controls(heading.querySelector('.page-heading-actions'))},
+               panel:{title:read(panelHead.querySelector('h2')),description:read(panelHead.querySelector('p')),actions:controls(panelHead.querySelector('.enterprise-list-heading-actions'))},
+               visiblePanels:[...main.querySelectorAll('.panel')].filter(e=>e.getClientRects().length).length};
+           });
+           assert.ok(content.heading.title&&content.panel.title,'real list heading and panel title');
+           await ref.evaluate(content=>{
+             const controls=items=>items.map((a,i)=>a.tag==='A'?'<a class="'+(a.primary?'primary-button':'secondary-button')+(a.danger?' dn-danger':'')+'" href="#dashboard">'+e(a.label)+'</a>':button(a.label,a.danger?'delete-composition-fixture':'composition-fixture',i,a.primary,a.disabled)).join('');
+             const root=document.getElementById('page'),originalTable=root.querySelector('.dn-data-table');
+             root.innerHTML=head(content.heading.title,content.heading.description,controls(content.heading.actions))+panel(content.panel.title,originalTable.outerHTML,controls(content.panel.actions),content.panel.description);
+           },content);
+           const regions=main=>{
+             const origin=main.getBoundingClientRect(),measure=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,background:s.backgroundColor,radius:s.borderRadius};};
+             const parts={heading:'.page-heading',headingTitle:'.page-heading h1',headingActions:'.page-heading-actions,.dashboard-page-heading-actions',panel:'.panel',panelHeader:'.panel-header',panelTitle:'.panel-header h2',toolbar:'.dn-data-toolbar,.table-tools',table:'.dn-data-table table',columns:'.dn-data-table thead',firstRow:'.dn-data-table tbody tr'};
+             return Object.fromEntries(Object.entries(parts).flatMap(([name,selector])=>{const e=main.querySelector(selector);return e&&e.getClientRects().length?[[name,measure(e)]]:[];}));
+           };
+           const [refRegions,liveRegions]=await Promise.all([refMain.evaluate(regions),liveMain.evaluate(regions)]);
+           const [refImage,liveImage]=await Promise.all([refMain.screenshot({path:out+'/'+composition+'-reference.png',animations:'disabled'}),liveMain.screenshot({path:out+'/'+composition+'-actual.png',animations:'disabled'})]);
+           const comparison=pixelDifference(refImage,liveImage);
+           const differences=Object.entries(refRegions).flatMap(([region,a])=>{const b=liveRegions[region];if(!b)return [{region,missing:true}];return Object.entries(a).filter(([k,v])=>typeof v==='number'?Math.abs(v-b[k])>1:v!==b[k]).map(([property,reference])=>({region,property,reference,actual:b[property]}));});
+           headerComponents.push({route:composition,width:w,status:comparison.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:comparison,reference:refRegions,actual:liveRegions,differences,visiblePanels:content.visiblePanels,notes:'Original generic list composition populated from real production records and labels; production-only elements remain visible.'});
+           console.log('LIST COMPOSITION '+JSON.stringify({route:composition,pixels:comparison,differences,visiblePanels:content.visiblePanels}));
+           if(w===1920&&key==='session-types')visualReview(composition,refImage,liveImage);
+         }catch(e){headerComponents.push({route:composition,width:w,status:'NOT_COMPARABLE',error:e.message});console.log('LIST COMPOSITION ERROR '+composition+' '+e.message);}
+       }
+
      }catch(e){headerComponents.push({route:name,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }

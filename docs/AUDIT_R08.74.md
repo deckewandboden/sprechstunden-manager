@@ -478,3 +478,7 @@ Der R08.74iv-Lauf (Chromium 160985743706 / Firefox 160985743336) bestätigt für
 
 ### R08.74iz – Restabweichungen nach Messbefund priorisieren
 Die vollständigen, unveränderten Screenshot-Paare liegen bereits in den CI-Artefakten. Die bisherige Log-Ausgabe der 86 Routen beschrieb überwiegend aggregierte Geometrieabweichungen, ohne eine kompakte Rangfolge der Rohpixel-Messwerte. Jeder Routenfall gibt daher zusätzlich seinen tatsächlichen Pixelstatus, die Abweichungsmetriken und Zahl der Geometriedeltas aus. Im Chromium-Lauf wird die Desktop-Verwaltungsseite mit größter mittlerer Farbkanalabweichung als zusätzlicher begrenzter visueller Vergleich direkt ausgegeben. Dies ändert keine Referenz, keine Messregeln, keine Toleranz und keine Freigabeentscheidung. Die Auswahl erfolgt aus gemessenen Werten, nicht aus Annahmen; die vollständigen Originalbilder bleiben erhalten.
+
+### Ergänzung: zusammenhängende Listenansichten
+
+Für Sprechstundentypen, Beratungsthemen, Landingpages, Beraterprofile, Module und Benutzer wird ergänzend zum unveränderten Rohbildvergleich das originale `head`-/`panel`-/`table`-Rendering mit identischen Überschriften, Datensätzen und Aktionsbeschriftungen der realen PHP-Ansicht aufgebaut. Die Produktionsansicht wird nicht umgebaut oder beschnitten; zusätzliche Funktionsbestandteile bleiben sichtbar. Regionen, Abweichungen und vollständige Screenshots werden bei 1920 und 390 Pixeln protokolliert. Kein Ersatz für die volle Freigabeprüfung; keine Vorwegnahme des Testergebnisses.
