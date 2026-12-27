@@ -381,6 +381,19 @@ function pixelDifference(reference,actual){
      if(problems.length)structuralGeometry.failures.push({route:title,width:w,problems});
      const pixels=pixelDifference(await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'}));
      componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,referenceLayout,actualLayout,notes:'Source system view is demonstrative. Actual password policy and MFA-dependent fields remain enforced.'});
+     // Additional same-content evidence: adapt only the demonstration data in
+     // an independent runtime state; never alter the master HTML file or replace
+     // the original screenshots above. In particular an unused MFA field must
+     // not be manufactured in production just to match the illustration.
+     const actualContent=await production.evaluate(e=>({title:e.querySelector('.panel-header h2,.panel-header h3,h2,h3')?.textContent?.trim(),labels:[...e.querySelectorAll('form>label')].map(l=>l.textContent.trim()),mfa:!!e.querySelector('input[name=second]')}));
+     await original.evaluate((e,data)=>{
+       const h=e.querySelector('.panel-header h2,.panel-header h3,h2,h3');if(h&&data.title)h.textContent=data.title;
+       const otp=e.querySelector('input[name=otp]');if(otp&&!data.mfa)otp.closest('.form-field').remove();
+       [...e.querySelectorAll('.form-field>label')].forEach((l,i)=>{if(data.labels[i])l.textContent=data.labels[i];});
+     },actualContent);
+     const same=pixelDifference(await original.screenshot({path:out+'/'+title+'-same-content-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+title+'-same-content-actual.png',animations:'disabled'}));
+     componentResults.push({route:'same-data-'+title,width:w,status:same.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:same,referenceLayout:await original.evaluate(measure),actualLayout,notes:'Additional same-content account panel; raw comparison retained separately.'});
+
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
  }
  // The mandated table-first portal design overview cannot be equated to
