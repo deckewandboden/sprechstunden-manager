@@ -669,6 +669,38 @@ function pixelDifference(reference,actual){
      await choose(original,0,sv);await choose(production,1,av);
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
  }
+
+ // Independently compare the original and actual account identity/upload component.
+ // No production field or image is replaced; only the isolated demo values are aligned.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   const title='account-identity-'+w;
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await actual.goto(base+'?page=account&section=profile');
+     await ref.goto('file://'+file+'#settings');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
+     const original=ref.locator('#profile-form .dn-profile-grid');
+     const production=actual.locator('.master-profile-grid').filter({has:actual.locator('input[name=action][value=personal_name]')}).first();
+     await Promise.all([original.waitFor(),production.waitFor()]);
+     const values={name:await production.locator('input[name=name]').inputValue(),email:await production.locator('input[type=email]').inputValue()};
+     await original.evaluate((e,v)=>{e.querySelector('[name=profileName]').value=v.name;e.querySelector('[name=profileEmail]').value=v.email;},values);
+     const measure=async(e)=>e.evaluate(n=>{
+       const r=n.getBoundingClientRect();const geometry=el=>{const b=el.getBoundingClientRect(),s=getComputedStyle(el);return {x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:s.fontSize,radius:s.borderRadius,color:s.color,background:s.backgroundColor,overflow:el.scrollWidth>el.clientWidth+3};};
+       return {width:r.width,height:r.height,columns:getComputedStyle(n).gridTemplateColumns,gap:getComputedStyle(n).gap,children:[...n.children].map(geometry),fields:[...n.querySelectorAll('input:not([type=hidden],[type=file])')].filter(el=>el.getClientRects().length).map(el=>({...geometry(el),type:el.type,label:el.labels?.[0]?.textContent.trim()||'',readOnly:el.readOnly}))};
+     });
+     const source=await measure(original),target=await measure(production);
+     assert.equal(target.fields.length,2,'two visible account identity fields');
+     assert.equal(target.fields[1].type,'email','account email field');
+     const issues=[];
+     if(target.fields.some(f=>f.x<0||f.x+f.w>target.width+1||f.w<100||f.h<32||!f.label))issues.push('account identity control outside its layout or without label');
+     if(w===390&&target.children.length===2&&target.children[0].y+target.children[0].h>target.children[1].y+1)issues.push('account identity mobile upload and fields overlap');
+     if(w===1920&&target.children.length===2&&target.children[0].x+target.children[0].w>target.children[1].x+1)issues.push('account identity desktop upload and fields overlap');
+     if(issues.length)structuralGeometry.failures.push({route:title,width:w,issues,target});
+     structuralGeometry.cases.push({route:title,width:w,source,target});
+     const pixels=pixelDifference(await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'}));
+     componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,notes:'Separate internal identity, public profile and image persistence preserved; login email follows server authorization.'});
+     console.log('ACCOUNT IDENTITY GEOMETRY '+JSON.stringify({width:w,pixels,source,target}));
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
+ }
  // The old demo groups login, installation and security in one illustrative
  // system view. Real authenticated password management is a separate account
  // panel. Compare its real controls with those of the source, retaining both
