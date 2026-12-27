@@ -58,6 +58,17 @@ try{
     $target=\SprechstundenManager\Contacts::createOrFind($db,$org,'contact-boundary-target@example.invalid','ZZZ CI Kontakt außerhalb der Liste');
     $html=$c->page('contacts','',false,['edit'=>(string)$target,'q'=>'nicht-passender-suchbegriff']);
     ck(str_contains($html,'Kontakt bearbeiten')&&str_contains($html,'contact-boundary-target@example.invalid')&&str_contains($html,'ZZZ CI Kontakt außerhalb der Liste'),'Direct contact editor independent from list limit and search');
+    $html=$c->page('contacts','',false,['scope'=>'active','q'=>'contact-boundary-','p'=>'11']);
+    ck(str_contains($html,'501–502 von 502 Einträgen')&&str_contains($html,'contact-boundary-target@example.invalid'),'Contact table reaches records beyond former 500-row cap');
+    $html=$c->page('contacts','',false,['scope'=>'active','column'=>'1','contains'=>'contact-boundary-target@example.invalid']);
+    ck(str_contains($html,'contact-boundary-target@example.invalid')&&!str_contains($html,'contact-boundary-1@example.invalid'),'Contact column filter searches all records, not a page');
+    $html=$c->page('contacts','',false,['scope'=>'active','q'=>'contact-boundary-','order'=>'0.desc']);
+    ck(str_contains($html,'aria-sort="descending"')&&str_contains($html,'contact-boundary-target@example.invalid'),'Server sort returns the last alphabetical contact first');
+    $s->run('INSERT INTO contact_archives(contact_id,actor_id) VALUES(?,?)',[$target,$admin]);
+    $html=$c->page('contacts','',false,['scope'=>'archived','q'=>'contact-boundary-target@example.invalid']);
+    ck(str_contains($html,'Kontakt außerhalb der Liste')&&str_contains($html,'Reaktivieren'),'Archived contact remains independently searchable');
+    $html=$c->page('contacts','',false,['q'=>'contact-boundary-target@example.invalid']);
+    ck(str_contains($html,'1 Treffer'),'Global search counts archived and active results without a page cap');
 }finally{$db->rollBack();}
 
 /* Direct server-side history regression, before the browser. All records are

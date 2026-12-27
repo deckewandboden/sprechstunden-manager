@@ -255,4 +255,14 @@ try{
     $html=$c->page('audit','',false,$filters+['order'=>'4.asc']);
     check(str_contains($html,'aria-sort="ascending"')&&str_contains($html,'1–50 von 55 Einträgen'),'server audit sort keeps search and resets page');
 }finally{$db->rollBack();}
+/* The contact manager may contain more than one UI page. Both list
+ * scopes must query the full organization and never hide a matching record. */
+$db->beginTransaction();
+try{
+    for($i=1;$i<=51;$i++)\SprechstundenManager\Contacts::createOrFind($db,$org,'ci-paged-contact-'.$i.'@example.invalid','CI Paged Contact '.str_pad((string)$i,2,'0',STR_PAD_LEFT));
+    $html=$c->page('contacts','',false,['scope'=>'active','q'=>'ci-paged-contact-','p'=>'2']);
+    check(str_contains($html,'51–51 von 51 Einträgen')&&str_contains($html,'ci-paged-contact-51@example.invalid'),'Contact server second page');
+    $html=$c->page('contacts','',false,['scope'=>'active','column'=>'1','contains'=>'ci-paged-contact-51@example.invalid']);
+    check(str_contains($html,'ci-paged-contact-51@example.invalid')&&!str_contains($html,'ci-paged-contact-1@example.invalid'),'Contact server column search');
+}finally{$db->rollBack();}
 echo "Portal integration $n checks PASS\n";

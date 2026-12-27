@@ -346,3 +346,6 @@ Der R08.61-Master berechnet die Zeilenhöhe eines Kalendereintrags als `normal`;
 
 ### R08.74he – Raster und Zeittypografie des Monatskalenders
 Der vorherige Produktionsvergleich zeigte 1 px Mehrbreite je Terminkarte bei 1920 px. Das Original setzt einen vollständigen Rahmen an jede Zelle; die Produktion hatte zuvor nur den rechten und unteren Rahmen. Desktop-Raster auf Master-Rahmen korrigiert. Mobiles lokales Scrollen bleibt zugunsten lesbarer Inhalte erhalten. Der Geometrievergleich misst zusätzlich die Kartenbreite und die Schriftstärke des ersten tatsächlichen Zeiteintrags statt des Holiday-Hinweises (ohne Zeit). CI-Nachweis ausstehend.
+
+### R08.74hf – Vollständiger Kontaktbestand
+Die >500-Kontakte-Regression deckte bislang nur die Erreichbarkeit des direkten Editors ab. Die beiden vorhandenen Tabellen behalten Design, Aktionsreihenfolge und getrennte aktive/archivierte Bereiche; beide werden jetzt serverseitig über den vollständigen Bestand gefiltert, sortiert und in 50er-Seiten ausgeliefert. Globale Suche umfasst beide Bereiche. Anonymisierte Statistik-Kontakte bleiben ausgeschlossen. PHP-Regression prüft Seite 11, Spaltenfilter, Sortierung und Archivgrenze. Neue CI ausstehend.

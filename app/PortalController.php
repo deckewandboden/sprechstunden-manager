@@ -892,21 +892,56 @@ final class PortalController {
         return $this->list('Eingang',['Sprechstundentyp','Konkreter Termin','Kontakt','Frage','Zuständig','Status','Aktionen'],array_map(fn($r)=>[V::e($r['type_name']),V::e($r['occurrence_starts']?$local($r['occurrence_starts']).($r['occurrence_cancelled']||$r['occurrence_status']==='cancelled'?' (Abgesagt)':''):'Nicht zugeordnet'),V::e($r['display_name']).'<br>'.V::e($r['email']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div>',V::e($r['advisor_name']??'Nicht zugewiesen'),V::badge($r['status']),'<a class="button" href="?question_detail='.(int)$r['id'].'">Bearbeiten</a>'.($s->role('administrator')?V::form('question_delete','','Löschen',['id'=>$r['id']],true):'')],$rows));
     }
     private function contacts(array $filters=[]):string{
-        $s=$this->s;$q=$filters['q']??'';if(!is_string($q))throw new \InvalidArgumentException('Ungültige Suche.');$q=PortalStore::text($q,190,false);$query=$q!==''?' AND (LOCATE(?,c.display_name)>0 OR LOCATE(?,c.email)>0)':'';
+        $s=$this->s;
         $edit=$filters['edit']??'';
         if(isset($filters['contact']))return $this->contactHistory(PortalStore::positive($filters['contact']));
         if($edit==='new')return V::panel('Kontakt anlegen',V::editorForm('contacts','contact_create',V::field('name','Name').V::field('email','E-Mail','','email')));
         if($edit!==''){$id=PortalStore::positive($edit);$r=$s->one('SELECT c.id,c.display_name,c.email,a.archived_at FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts)',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');if($r['archived_at']!==null)throw new \InvalidArgumentException('Archivierten Kontakt zuerst reaktivieren.');return V::panel('Kontakt bearbeiten',V::editorForm('contacts','contact_rename',V::field('name','Name',$r['display_name']).'<label>E-Mail<input readonly value="'.V::e($r['email']).'"></label>','Speichern',['id'=>$id]));}
-        $rows=$s->rows('SELECT c.id,c.display_name,c.email,a.archived_at,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts)'.$query.' ORDER BY c.display_name LIMIT 500',[$s->org,...($q!==''?[$q,$q]:[])]);
-        $active=[];$archived=[];
-        foreach($rows as $r){
-            $base=[V::e($r['display_name']),V::e($r['email']),V::e($r['bookings']),V::e($r['questions'])];
-            if($r['archived_at']!==null)$archived[]=[...$base,V::e($r['archived_at']),'<a class="button" href="?page=contacts&amp;contact='.$r['id'].'">Verlauf</a>'.V::form('contact_restore','','Reaktivieren',['id'=>$r['id']]).V::form('contact_delete','','Löschen',['id'=>$r['id']],true)];
-            else $active[]=[...$base,'<a class="button" href="?page=contacts&amp;contact='.$r['id'].'">Verlauf</a><a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true).V::form('contact_delete','','Löschen',['id'=>$r['id']],true)];
+        // A top-bar search spans both lists; each table can filter and page
+        // through its complete own scope without loading unlimited rows.
+        $scope=is_string($filters['scope']??null)?$filters['scope']:'';
+        if(!in_array($scope,['active','archived'],true))$scope='';
+        $reset=($filters['reset']??'')==='1';
+        $get=static fn(string $key):string=>!$reset&&is_string($filters[$key]??null)?trim($filters[$key]):'';
+        $q=PortalStore::text($get('q'),190,false);
+        $base='SELECT c.id,c.display_name,c.email,a.archived_at,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id WHERE c.organization_id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts)';
+        $panels='';$totalMatched=0;
+        foreach(['active'=>'Aktive Kontakte','archived'=>'Archivierte Kontakte'] as $key=>$caption){
+            $archived=$key==='archived';
+            $route=' FROM ('.$base.' AND a.archived_at IS '.($archived?'NOT ':'').'NULL) x';
+            $columns=['x.display_name','x.email','x.bookings','x.questions'];if($archived)$columns[]='x.archived_at';
+            $total=(int)$s->one('SELECT COUNT(*) n'.$route,[$s->org])['n'];
+            $inScope=$scope===''||$scope===$key;
+            $query=$inScope?$q:'';
+            $column=$inScope?$get('column'):'';
+            $contains=$inScope?mb_substr($get('contains'),0,190):'';
+            $allowed=array_map('strval',array_keys($columns));
+            if(!in_array($column,$allowed,true))$column='';
+            $normalized=array_map(static fn(string $field):string=>'CONVERT('.$field.' USING utf8mb4) COLLATE utf8mb4_unicode_ci',$columns);
+            $needle='CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci';
+            $where=' WHERE 1=1';$args=[$s->org];
+            if($query!==''){$where.=" AND LOCATE(".$needle.",CONCAT_WS(' ', ".implode(', ',$normalized)."))>0";$args[]=$query;}
+            if($column!==''&&$contains!==''){$where.=' AND LOCATE('.$needle.','.$normalized[(int)$column].')>0';$args[]=$contains;}
+            $matched=(int)$s->one('SELECT COUNT(*) n'.$route.$where,$args)['n'];
+            $totalMatched+=$matched;
+            $sort=$inScope?$get('sort'):'';
+            if(!in_array($sort,$allowed,true))$sort='0';
+            $direction=$inScope&&$get('direction')==='desc'?'desc':'asc';
+            if($inScope&&preg_match('/^([0-4])\.(asc|desc)$/D',$get('order'),$order)&&in_array($order[1],$allowed,true)){$sort=$order[1];$direction=$order[2];}
+            $size=50;$pages=max(1,(int)ceil($matched/$size));$current=$inScope?max(1,min($pages,(int)$get('p'))):1;
+            $rows=$s->rows('SELECT x.*'.$route.$where.' ORDER BY '.$columns[(int)$sort].' '.strtoupper($direction).',x.id ASC LIMIT '.$size.' OFFSET '.(($current-1)*$size),$args);
+            $view=[];foreach($rows as $r){
+                $row=[V::e($r['display_name']),V::e($r['email']),V::e($r['bookings']),V::e($r['questions'])];
+                $actions='<a class="button" href="?page=contacts&amp;contact='.$r['id'].'">Verlauf</a>';
+                if($archived){$row[]=V::e($r['archived_at']);$actions.=V::form('contact_restore','','Reaktivieren',['id'=>$r['id']]);}
+                else $actions.='<a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true);
+                $row[]=$actions.V::form('contact_delete','','Löschen',['id'=>$r['id']],true);$view[]=$row;
+            }
+            $headers=['Name','E-Mail','Buchungen','Fragen'];if($archived)$headers[]='Archiviert (UTC)';$headers[]='Aktionen';
+            $server=['id'=>'contacts-'.$key,'query'=>['page'=>'contacts','scope'=>$key,'q'=>$query,'column'=>$column,'contains'=>$contains,'sort'=>$sort,'direction'=>$direction],'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
+            $panels.=V::panel($caption,V::table($headers,$view,$server));
         }
-        return ($q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.count($rows).' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'')
-        .$this->list('Aktive Kontakte',['Name','E-Mail','Buchungen','Fragen','Aktionen'],$active)
-        .$this->list('Archivierte Kontakte',['Name','E-Mail','Buchungen','Fragen','Archiviert (UTC)','Aktionen'],$archived);
+        return ($scope===''&&$q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.$totalMatched.' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'').$panels;
     }
     private function contactHistory(int $id):string {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');

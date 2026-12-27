@@ -700,6 +700,17 @@ await check('Mail templates and contact history: edit, save, reset, modal, retur
  assert(await page.getByText('CI Kontakt',{exact:true}).isVisible());
  await page.getByRole('link',{name:'‹ Zur Übersicht',exact:true}).click();
  await page.waitForURL(/page=contacts$/);
+ const contactTable=page.locator('.dn-data-table:has(#server-table-contacts-active)');
+ const contactFilter=contactTable.locator('input[name=q]');
+ await contactFilter.fill('CI Kontakt');
+ await Promise.all([page.waitForURL(url=>url.searchParams.get('scope')==='active'&&url.searchParams.get('q')==='CI Kontakt',{waitUntil:'domcontentloaded'}),contactTable.getByRole('button',{name:'Filtern',exact:true}).click()]);
+ await contactTable.locator('tbody tr').filter({hasText:'CI Kontakt'}).first().waitFor();
+ assert(await contactTable.locator('tbody tr').filter({hasText:'CI Kontakt'}).first().getByRole('link',{name:'Bearbeiten',exact:true}).isVisible());
+ await contactTable.getByRole('button',{name:/^Name/}).click();
+ await contactTable.locator('th[aria-sort=descending]').waitFor();
+ await Promise.all([page.waitForURL(url=>url.searchParams.get('reset')==='1',{waitUntil:'domcontentloaded'}),contactTable.getByRole('button',{name:'Zurücksetzen',exact:true}).click()]);
+ await contactTable.locator('input[name=q]').waitFor();
+ assert.equal(await contactTable.locator('input[name=q]').inputValue(),'');
 });
 await check('User management: own and other accounts, identity, roles, images, profile and Graph context',async()=>{
  await page.goto(base+'?page=users');
