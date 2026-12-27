@@ -240,7 +240,13 @@ for(const colors of ['organization','monochrome','contrast']){
     for(const i of issues)failures.push(label+' '+i);
     results.push({label,issues});
     if((w===1920||w===390)&&(colors==='organization'||issues.length))await page.screenshot({path:'/tmp/sm-r0856-browser/'+label.replace(/[^\w-]/g,'_')+'.png',fullPage:true,timeout:10000});
-   }catch(e){failures.push(label+' '+e.message);continue}
+   }catch(e){
+    failures.push(label+' '+e.message);
+    const slug='route-failure-'+label.replace(/[^\w-]/g,'_');
+    await fs.writeFile('/tmp/sm-r0856-browser/'+slug+'.txt',JSON.stringify({requested:url.href,actual:page.url(),title:await page.title().catch(()=>''),body:await page.locator('body').innerText({timeout:3000}).catch(()=>''),message:e.message},null,2));
+    await page.screenshot({path:'/tmp/sm-r0856-browser/'+slug+'.png',fullPage:true,timeout:10000}).catch(()=>{});
+    continue;
+   }
   }
  }
  }
@@ -515,16 +521,27 @@ await check('Organization calendar policy, annual filtering, school holiday CRUD
  assert.match(await periodDialog.locator('h2').innerText(),/Schulferien/);
  assert.equal(await periodDialog.getByRole('link',{name:'Abbrechen',exact:true}).getAttribute('href'),'?page=organization_calendar&year='+year);
  const form=periodDialog.locator('form:has(input[name=action][value=calendar_period_save])');
- await form.locator('[name=label]').fill('Browser Ferien Test');await form.locator('[name=region]').fill('Browser Region');
+ await form.locator('[name=label]').fill('Browser Ferien Test');await form.locator('[name=region]').selectOption('Nordrhein-Westfalen');await form.locator('[name=notes]').fill('CI interne Feriennotiz');
  for(const name of ['start','end'])await form.locator('label:has(input[name='+name+']) .r52-date-display').fill(f.date.split('-').reverse().join('.'));
  await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
- const row=page.locator('main tbody tr').filter({hasText:'Browser Ferien Test'});await row.waitFor();assert(await row.getByText('Browser Region').isVisible());
+ const row=page.locator('main tbody tr').filter({hasText:'Browser Ferien Test'});await row.waitFor();assert(await row.getByText('Nordrhein-Westfalen',{exact:true}).isVisible());
  await page.goto(base+'?page=calendar&month='+f.date.slice(0,7));
  const hint=page.locator('.unified-month-grid a.status-hint').filter({hasText:'Browser Ferien Test'}).first();
- await hint.click();await form.waitFor();assert.equal(await form.locator('[name=label]').inputValue(),'Browser Ferien Test');
+ await hint.click();await form.waitFor();assert.equal(await form.locator('[name=label]').inputValue(),'Browser Ferien Test');assert.equal(await form.locator('[name=region]').inputValue(),'Nordrhein-Westfalen');assert.equal(await form.locator('[name=notes]').inputValue(),'CI interne Feriennotiz');
  await form.locator('[name=label]').fill('Browser Ferien Test geändert');await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
  await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
+ await page.getByRole('link',{name:'+ Sondertag / Betriebsferien',exact:true}).click();await form.waitFor();
+ assert.equal(await form.locator('[name=closed]').inputValue(),'1');
+ await form.locator('[name=label]').fill('Browser Brückentag Test');await form.locator('[name=kind]').selectOption('bridge');
+ await form.locator('[name=region]').selectOption('Hessen');await form.locator('[name=closed]').selectOption('0');await form.locator('[name=notes]').fill('Brückentag ohne Sperre');
+ for(const name of ['start','end'])await form.locator('label:has(input[name='+name+']) .r52-date-display').fill(f.date.split('-').reverse().join('.'));
+ await form.locator('button.save').click();await page.waitForURL(/page=organization_calendar&year=/);
+ const bridge=page.locator('main tbody tr').filter({hasText:'Browser Brückentag Test'});await bridge.waitFor();assert(await bridge.getByText('Brückentag',{exact:true}).isVisible());assert(await bridge.getByText('Planungshinweis',{exact:true}).isVisible());
+ await bridge.getByRole('link',{name:'Bearbeiten',exact:true}).click();await form.waitFor();assert.equal(await form.locator('[name=notes]').inputValue(),'Brückentag ohne Sperre');assert.equal(await form.locator('[name=region]').inputValue(),'Hessen');assert.equal(await form.locator('[name=kind]').inputValue(),'bridge');
+ await page.setViewportSize({width:390,height:844});const note=await form.locator('[name=notes]').boundingBox(),dialog=await periodDialog.boundingBox();assert(note.x>=dialog.x-1&&note.x+note.width<=dialog.x+dialog.width+1);
+ await form.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.setViewportSize({width:1920,height:1080});await bridge.getByRole('button',{name:'Löschen',exact:true}).click();
+ assert.match(await page.locator('.record-confirm-dialog .record-confirm-name').innerText(),/Browser Brückentag Test/);await page.locator('.record-confirm-dialog .danger').click();await bridge.waitFor({state:'detached'});
 });
 await check('Holiday dialog follows master, whole-day date, duplicate validation and destructive confirmation',async()=>{
  const year='2032',date='28.03.2032';

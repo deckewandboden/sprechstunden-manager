@@ -592,3 +592,10 @@ Direkte Sichtung der tatsächlichen Chromium-Screenshots R08.74lf gegen den unve
 ### R08.74lo – CI-Korrektur
 
 Der erste R08.74ln-Lauf 52083781240 brach beim PHP-Lint wegen einer fehlenden schließenden Klammer im Status-Hinweis ab. Die verschachtelte Bedingung wurde durch eindeutige einzelne Zuweisungen ersetzt. Alle betroffenen Jobs müssen erneut bestehen. Keine Freigabe.
+
+
+### R08.74lp – vollständige Kalender-Stammdaten nach dem Originaldialog
+
+Die Originalfelder Region (Auswahl aller Bundesländer mit Erhalt bisheriger individueller Regionen), Auswirkung, Brückentag und optionale Notiz sind nun als echte Datensatzfelder umgesetzt. Die neue Migration 043 ergänzt ausschließlich die leere Notizspalte und erweitert den vorhandenen Typen-Check restart-sicher; bisherige Migrationen und Datensätze werden nicht umgeschrieben. Schulferien bleiben nicht blockierende Planungshinweise, Brückentage erhalten die bereits geprüfte Sperrzeitlogik und die gewählte Auswirkung. Bestehende Schulferien sind nicht stillschweigend in betriebliche Sperrzeittypen umdeutbar. Das Sicherheitsfenster nennt auch bei Zeitraum-Löschungen Bezeichnung und Datum. Die Tests decken beide Dialoge, gespeicherte Notizen und Regionen, Typen, Zugriffsschutz, Kollisionen, Editieren und mobile Darstellung ab. Migrationsanzahl und Upgrade-Fixture angepasst. Neue vollständige CI-Prüfung erforderlich. Keine Freigabe.
+
+R08.74lm: Die acht technischen Jobs in Lauf 52082886865 sind erfolgreich, einschließlich beider Browser. R08.74lo: sechs technische Jobs erfolgreich, Browser noch offen. Für 043 wird ergänzend im isolierten Upgrade-Test ein unmittelbarer 042-Datenbestand mit Schule/Sondertag rekonstruiert und mit originalen Feldern vor/nach Migration verglichen; eine unterbrochene Migration wird simuliert und die Datenbank-Sperre gegen schließende Schulferien nachgewiesen. Bei einem Browser-Routenfehler werden reale URL, Dokumenttitel, Inhalt und soweit möglich Screenshot gespeichert, statt ihn als bloßes Timeout zu verschlucken. Die frühere einzelne Firefox-Zeitüberschreitung in Lauf 52082716579 wird damit diagnostizierbar.

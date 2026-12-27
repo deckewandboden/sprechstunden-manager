@@ -119,7 +119,10 @@ $s->removeBlock($historical);$historical=$s->addBlock(null,$h3.'T08:00',$h3.'T09
 denied(fn()=>$s->saveHoliday($h3,'Do not convert absence',$historical),'manual holiday editor cannot convert a different record type');
 $s->removeBlock($historical);$s->removeBlock($manual);
 
-$school=$s->saveCalendarPeriod('school','CI school period',$date,$date,'CI Region',false);
+$school=$s->saveCalendarPeriod('school','CI school period',$date,$date,'CI Region',false,0,'Nur interner Planungshinweis.');
+ck($s->one('SELECT region,notes FROM calendar_periods WHERE id=?',[$school])===['region'=>'CI Region','notes'=>'Nur interner Planungshinweis.'],'calendar region and optional note are persisted');
+denied(fn()=>$s->saveCalendarPeriod('bridge','Forbidden conversion',$date,$date,'',false,$school),'school cannot be converted to a business period');
+denied(fn()=>$s->saveCalendarPeriod('school','Long note',$date,$date,'CI Region',false,$school,str_repeat('x',1001)),'calendar note length validated');
 ck(!$s->blockConflict($advisor,...$span($date)),'school period is not a booking block');
 ck(str_contains((new CalendarWorkspace($s))->renderMonth(substr($date,0,7)),'CI school period'),'school hint appears in actual calendar');
 $s->saveCalendarPolicy(true,false);
@@ -127,10 +130,15 @@ ck(!str_contains((new CalendarWorkspace($s))->renderMonth(substr($date,0,7)),'CI
 $s->saveCalendarPolicy(true,true);
 denied(fn()=>$s->saveCalendarPeriod('school','Illegal school closure',$date,$date,'CI',true),'school cannot be made blocking');
 denied(fn()=>$s->saveCalendarPeriod('company','Collision closure',$date,$date,'',true),'closure collides with existing individual slots');
-$special=$s->saveCalendarPeriod('special','CI special hint',$h3,$h3,'',false);
+$special=$s->saveCalendarPeriod('bridge','CI bridge hint',$h3,$h3,'Nordrhein-Westfalen',false,0,'Brückentag intern');
+ck($s->one('SELECT kind FROM calendar_periods WHERE id=?',[$special])['kind']==='bridge','bridge is a distinct persisted period kind');
+ck(str_contains((new CalendarWorkspace($s))->renderMonth(substr($h3,0,7)),'CI bridge hint'),'bridge hint appears in month calendar');
 ck(!$s->blockConflict($advisor,...$span($h3)),'special day may be a nonblocking hint');
-ck($s->saveCalendarPeriod('company','CI company close',$h3,$h3,'',true,$special)===$special,'period editing preserves id');
+ck($s->saveCalendarPeriod('company','CI company close',$h3,$h3,'Nordrhein-Westfalen',true,$special,'Geändert')===$special,'period editing preserves id');
 ck($s->blockConflict($advisor,...$span($h3))&&$s->blockConflict($other,...$span($h3)),'company closure blocks every advisor');
+ck($s->one('SELECT notes FROM calendar_periods WHERE id=?',[$special])['notes']==='Geändert','period editor updates the real note');
+$s->saveCalendarPeriod('company','CI company close',$h3,$h3,'Nordrhein-Westfalen',true,$special);
+ck($s->one('SELECT notes FROM calendar_periods WHERE id=?',[$special])['notes']==='Geändert','editing through an earlier form preserves an omitted note');
 denied(fn()=>$a->deleteCalendarPeriod($special),'advisor cannot remove organizational closures');
 denied(fn()=>$a->saveCalendarPolicy(false,false),'advisor cannot change organization policy');
 $annual=(new PortalController($s))->page('organization_calendar','',false,['year'=>substr($date,0,4)]);

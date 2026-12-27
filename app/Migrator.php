@@ -29,6 +29,34 @@ final class Migrator {
         }
     }
 
+    /** Calendar details from R08.61. Both DDL steps can be retried after interruption. */
+    private static function extendCalendarPeriodDetails(\PDO $db):void {
+        $column=$db->query("SELECT DATA_TYPE,CHARACTER_MAXIMUM_LENGTH,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='calendar_periods' AND COLUMN_NAME='notes'");
+        $info=$column->fetch(\PDO::FETCH_ASSOC);$column->closeCursor();
+        if(!$info)$db->exec("ALTER TABLE calendar_periods ADD COLUMN notes VARCHAR(1000) NOT NULL DEFAULT ''");
+        elseif($info['DATA_TYPE']!=='varchar'||(int)$info['CHARACTER_MAXIMUM_LENGTH']!==1000||$info['IS_NULLABLE']!=='NO')throw new \RuntimeException('Unexpected calendar period notes column.');
+        $versionQuery=$db->query('SELECT VERSION()');
+        $maria=stripos((string)$versionQuery->fetchColumn(),'MariaDB')!==false;
+        $versionQuery->closeCursor();
+        $query=$maria
+            ?"SELECT CONSTRAINT_NAME,CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='calendar_periods'"
+            :"SELECT tc.CONSTRAINT_NAME,cc.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS tc JOIN information_schema.CHECK_CONSTRAINTS cc ON tc.CONSTRAINT_SCHEMA=cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME=cc.CONSTRAINT_NAME WHERE tc.TABLE_SCHEMA=DATABASE() AND tc.TABLE_NAME='calendar_periods' AND tc.CONSTRAINT_TYPE='CHECK'";
+        $checkQuery=$db->query($query);$checks=$checkQuery->fetchAll(\PDO::FETCH_KEY_PAIR);$checkQuery->closeCursor();
+        $name='sm_calendar_period_kind_v2';
+        if(!array_key_exists($name,$checks))$db->exec("ALTER TABLE calendar_periods ADD CONSTRAINT sm_calendar_period_kind_v2 CHECK (kind IN ('school','special','company','bridge'))");
+        else{
+            $clause=strtolower($checks[$name]);
+            foreach(['school','special','company','bridge'] as $kind)if(!str_contains($clause,"'".$kind."'"))throw new \RuntimeException('Unexpected calendar period kind constraint.');
+        }
+        foreach($checks as $constraint=>$clause){
+            if($constraint===$name)continue;
+            $clause=strtolower($clause);
+            if(!str_contains($clause,"'school'")||!str_contains($clause,"'special'")||!str_contains($clause,"'company'")||str_contains($clause,"'bridge'"))continue;
+            $ident='`'.str_replace('`','``',$constraint).'`';
+            $db->exec('ALTER TABLE calendar_periods DROP '.($maria?'CONSTRAINT ':'CHECK ').$ident);
+        }
+    }
+
     /** Validate all shipped and applied checksums without mutating the database. */
     public static function pending(\PDO $db): array {
         $files = glob(dirname(__DIR__) . '/database/migrations/*.sql');
@@ -79,6 +107,7 @@ final class Migrator {
                 }
                 if($version==='020_open_session_plans.sql'){require_once __DIR__.'/OpenSessionPlans.php';OpenSessionPlans::migrateLegacy($db);}
                 if($version==='039_organization_logo_variants.sql')self::extendOrganizationLogoKinds($db);
+                if($version==='043_calendar_period_details.sql')self::extendCalendarPeriodDetails($db);
                 $db->prepare('INSERT INTO schema_migrations (version,checksum) VALUES (?,?)')
                     ->execute([$version,hash('sha256',$sql)]);
             }

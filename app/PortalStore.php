@@ -414,19 +414,25 @@ final class PortalStore {
             $this->audit('calendar.policy_updated','organization',$this->org);
         });
     }
-    public function saveCalendarPeriod(string $kind,string $label,string $start,string $end,string $region,bool $closed,int $id=0):int {
+    public function saveCalendarPeriod(string $kind,string $label,string $start,string $end,string $region,bool $closed,int $id=0,?string $notes=null):int {
         $this->requireRole('administrator');$this->requireModule('calendar');
-        if(!in_array($kind,['school','special','company'],true)||($kind==='school'&&$closed))throw new \InvalidArgumentException('Ungültiger Zeitraum.');
-        $label=self::text($label,190);$region=self::text($region,190,$kind==='school');
-        return $this->transaction(function()use($kind,$label,$region,$closed,$id,$start,$end){
+        if(!in_array($kind,['school','special','company','bridge'],true)||($kind==='school'&&$closed))throw new \InvalidArgumentException('Ungültiger Zeitraum.');
+        $label=self::text($label,190);$region=self::text($region,190,$kind==='school');$notes=$notes===null?null:self::text($notes,1000,false);
+        return $this->transaction(function()use($kind,$label,$region,$closed,$id,$start,$end,$notes){
             $this->requireModule('calendar');
             $a=$this->local($start.'T00:00');$last=$this->local($end.'T00:00');
             if($last<$a||(int)$a->format('Y')<2000||(int)$last->format('Y')>2100)throw new \InvalidArgumentException('Ungültiger Datumsbereich.');
             $b=$this->local($last->modify('+1 day')->format('Y-m-d').'T00:00');
-            if($id&&!$this->one('SELECT id FROM calendar_periods WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Zeitraum fehlt.');
+            if($id){
+                $previous=$this->one('SELECT kind,notes FROM calendar_periods WHERE organization_id=? AND id=?',[$this->org,$id]);
+                if(!$previous)throw new \InvalidArgumentException('Zeitraum fehlt.');
+                if(($previous['kind']==='school')!==($kind==='school'))throw new \InvalidArgumentException('Schulferien und betriebliche Kalenderzeiträume werden getrennt verwaltet.');
+                $notes??=$previous['notes'];
+            }
+            $notes??='';
             if($closed)$this->assertCalendarBlockFree(null,$a,$b);
-            if($id)$this->run('UPDATE calendar_periods SET starts_at=?,ends_at=?,kind=?,label=?,region=?,closed=? WHERE organization_id=? AND id=?',[self::utc($a),self::utc($b),$kind,$label,$region,(int)$closed,$this->org,$id]);
-            else {$this->run('INSERT INTO calendar_periods(organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?,?,?,?,?,?,?)',[$this->org,self::utc($a),self::utc($b),$kind,$label,$region,(int)$closed]);$id=$this->id();}
+            if($id)$this->run('UPDATE calendar_periods SET starts_at=?,ends_at=?,kind=?,label=?,region=?,closed=?,notes=? WHERE organization_id=? AND id=?',[self::utc($a),self::utc($b),$kind,$label,$region,(int)$closed,$notes,$this->org,$id]);
+            else {$this->run('INSERT INTO calendar_periods(organization_id,starts_at,ends_at,kind,label,region,closed,notes) VALUES(?,?,?,?,?,?,?,?)',[$this->org,self::utc($a),self::utc($b),$kind,$label,$region,(int)$closed,$notes]);$id=$this->id();}
             $this->audit('calendar.period_saved','calendar_period',$id);return $id;
         });
     }
