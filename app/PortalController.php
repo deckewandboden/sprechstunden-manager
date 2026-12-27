@@ -338,7 +338,7 @@ final class PortalController {
         }
         $rows=[];foreach($people as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($s->db,$id,false);
             $actions='<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
-            if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true,'Konto mit Profilbild und Avatar löschen? Verknüpfte Konten bitte deaktivieren.').V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']) .($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'').$actions;
+            if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true,'Konto mit Profilbild und Landingpage-Avatar löschen? Verknüpfte Konten bitte deaktivieren.').V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']) .($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'').$actions;
             $name=PersonalPortal::displayName($s,$id)?:'–';
             $person=$this->personCell($id,$name);
             $rows[]=[$person,V::e($r['email']),V::e(implode(', ',array_intersect_key($roles,array_flip($rs)))),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
@@ -535,7 +535,7 @@ final class PortalController {
                 $id=(int)$person['id'];$fun=$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??($person['is_advisor']?'Berater':'Administrator / Gastgeber');
                 // R08.61 overview: a compact, predictable edit/delete action pair.
                 $actions=$person['active']?'<a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-edit">Bearbeiten</a>':'<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
-                if($id!==$s->actor())$actions.=V::form('advisor_delete','','Löschen',['id'=>$id],true,'Konto mit Profilbild und Avatar löschen? Verknüpfte Konten bitte deaktivieren.',confirmationRecord:$person['public_name']?:$person['email']);
+                if($id!==$s->actor())$actions.=V::form('advisor_delete','','Löschen',['id'=>$id],true,'Konto mit Profilbild und Landingpage-Avatar löschen? Verknüpfte Konten bitte deaktivieren.',confirmationRecord:$person['public_name']?:$person['email']);
                 else $actions.='<button class="button" type="button" disabled title="Das eigene Konto kann nicht gelöscht werden." aria-label="Löschen (eigenes Konto geschützt)">Löschen</button>';
                 $calendar=!$s->enabled('integrations')?'Modul inaktiv':($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($id)?'Zugeordnet':'Nicht zugeordnet');
                 $rows[]=[$this->personCell($id,$person['public_name']?:$person['email']),V::e($person['email']),V::e($fun),V::badge($person['active']?'Aktiv':'Inaktiv'),V::badge($person['published']?'Veröffentlicht':'Entwurf'),V::badge($calendar),$actions];

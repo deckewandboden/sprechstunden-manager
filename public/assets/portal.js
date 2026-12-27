@@ -87,6 +87,8 @@ const confirmationRecords={type_delete:['Sprechstundentyp löschen','Verknüpfte
 function portalConfirm(message,actionLabel,onAccept,restoreFocus,record='',action='',blockedReason=''){
  const dialog=document.createElement('dialog');dialog.className='record-confirm-dialog';dialog.setAttribute('aria-labelledby','record-confirm-title');dialog.setAttribute('aria-describedby','record-confirm-message');
  const info=confirmationRecords[action];
+ if(action==='topic_delete'&&blockedReason)dialog.classList.add('topic-blocked');
+ if(action==='advisor_delete'||action==='user_delete')dialog.classList.add('account-delete');
  dialog.innerHTML='<header><h2 id="record-confirm-title"></h2><button class="confirm-close" type="button" aria-label="Schließen">×</button></header><div class="record-confirm-body"><div class="record-confirm-copy"><p class="record-confirm-name"></p><p id="record-confirm-message"></p></div><footer><button type="button" class="cancel">Abbrechen</button><button type="button" class="danger"></button></footer></div>';
  dialog.querySelector('h2').textContent=action==='profile_state'&&actionLabel==='Zurückziehen'?'Beraterprofil zurückziehen':info?.[0]||'Sicherheitsabfrage';
  const name=dialog.querySelector('.record-confirm-name');name.textContent=record;name.hidden=!record;

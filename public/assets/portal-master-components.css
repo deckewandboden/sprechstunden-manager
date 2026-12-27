@@ -2289,3 +2289,9 @@ html[data-portal-palette] .record-confirm-dialog.compact-record-delete .record-c
   box-sizing:content-box;min-block-size:5lh;
  }
 }
+
+/* Minimum text space from the original dialog, flexible for longer wording. */
+html[data-portal-palette] .record-confirm-dialog.topic-blocked #record-confirm-message{min-block-size:2lh}
+@media(max-width:480px){
+ html[data-portal-palette] .record-confirm-dialog.account-delete #record-confirm-message{min-block-size:3lh}
+}
