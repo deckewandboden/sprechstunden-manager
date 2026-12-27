@@ -443,6 +443,10 @@ function visualReview(label,reference,actual){
    {id:'delete-landingpage',reference:'landingpages',trigger:'[data-action="r59-delete-page"]',actual:'landing',actualTrigger:'form:has(input[name=action][value=landing_delete]) button[data-confirm]'},
    {id:'delete-module',reference:'modules',trigger:'[data-action="r59-remove-module"]',actual:'modules',actualTrigger:'form:has(input[name=action][value=module_delete]) button[data-confirm]'},
    {id:'delete-advisor',reference:'profiles',trigger:'[data-action="delete-user"]',actual:'profiles',actualTrigger:'form:has(input[name=action][value=advisor_delete]) button[data-confirm]'},
+   {id:'delete-user-account',reference:'users',trigger:'[data-action="delete-user"]',actual:'users',actualTrigger:'form:has(input[name=action][value=user_delete]) button[data-confirm]'},
+   {id:'delete-topic',reference:'topics',trigger:'[data-action="delete-topic"]',actual:'topics',actualTrigger:'form:has(input[name=action][value=topic_delete]) button[data-confirm]'},
+   {id:'delete-contact',reference:'contacts',trigger:'[data-action="delete-contact"]',actual:'contacts',actualTrigger:'form:has(input[name=action][value=contact_delete]) button[data-confirm]'},
+   {id:'delete-question',reference:'questions',trigger:'[data-action="delete-question"]',actual:'questions',actualTrigger:'form:has(input[name=action][value=question_delete]) button[data-confirm]'},
    {id:'plan-existing',reference:'sessions',trigger:'[data-action="r59-plan"][data-id]:not([data-id=""])',actual:'sessions',actualTrigger:'tr:has(form input[name=action][value=session_occurrence_delete]) a[href*="page=sessions&edit="][href*="occurrence="]'}
  ];
  const dialogs=[],dialogComponents=[];
@@ -517,6 +521,24 @@ function visualReview(label,reference,actual){
            return {fields,buttons};
          });
          const [referenceLayout,actualLayout]=await Promise.all([fieldLayout(ref),fieldLayout(actual)]);
+         if(c.id.startsWith('delete-')){
+           const actualConfirm=actual.locator('dialog.record-confirm-dialog[open]');
+           await actualConfirm.waitFor({state:'visible',timeout:4000});
+           const controls=await actualConfirm.evaluate(d=>{
+             const r=d.getBoundingClientRect(),buttons=[...d.querySelectorAll('button')].filter(b=>b.getClientRects().length);
+             return {width:r.width,x:r.x,viewport:innerWidth,buttons:buttons.map(b=>{
+               const z=b.getBoundingClientRect(),s=getComputedStyle(b);
+               return {label:b.textContent.trim(),danger:b.classList.contains('danger'),x:z.x,y:z.y,w:z.width,h:z.height,background:s.backgroundColor,color:s.color,clipped:z.left<r.left-1||z.right>r.right+1||b.scrollWidth>b.clientWidth+2};
+             })};
+           });
+           const cancel=controls.buttons.find(b=>b.label==='Abbrechen'),danger=controls.buttons.find(b=>b.danger),issues=[];
+           if(!cancel||!danger||cancel.background===danger.background&&cancel.color===danger.color)issues.push({reason:'Confirmation requires distinct safe and destructive actions'});
+           if(controls.x< -1||controls.x+controls.width>controls.viewport+1||controls.buttons.some(b=>b.clipped||b.h<32))issues.push({reason:'Confirmation control clipped or outside viewport'});
+           if(cancel&&danger&&Math.min(cancel.x+cancel.w,danger.x+danger.w)-Math.max(cancel.x,danger.x)>1&&Math.min(cancel.y+cancel.h,danger.y+danger.h)-Math.max(cancel.y,danger.y)>1)issues.push({reason:'Confirmation actions overlap'});
+           structuralGeometry.cases.push({route:c.id,width:w,component:'branded-delete-confirmation',controls,issues});
+           if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'branded-delete-confirmation',controls,issues});
+         }
+
          if(['booking-detail','calendar-booking-detail'].includes(c.id)){
            const detail=actual.locator('#booking-record-dialog[open]');
            assert.equal(await detail.locator('.booking-record-footer a').count(),3,'both real queued recipient previews plus close');
@@ -1847,6 +1869,13 @@ function visualReview(label,reference,actual){
      const id=worst.width+'-'+worst.route.replaceAll('/','-');
      console.log('RAW REVIEW TARGET '+JSON.stringify(worst));
      visualReview('raw-worst-desktop-'+id,await fs.readFile(out+'/'+id+'-reference.png'),await fs.readFile(out+'/'+id+'-actual.png'));
+     // Keep fixed high-priority pages visible in the remote review log as
+     // well as the changing worst case. Complete unmasked PNGs remain in CI.
+     for(const route of ['1920-branding','1920-settings','1920-calendar','390-branding','390-organization-calendar']){
+       if(route===id)continue;
+       visualReview('raw-review-'+route,await fs.readFile(out+'/'+route+'-reference.png'),await fs.readFile(out+'/'+route+'-actual.png'));
+     }
+
    }
  }
  console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));
