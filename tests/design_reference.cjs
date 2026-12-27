@@ -119,6 +119,14 @@ function pixelDifference(reference,actual){
            return [{label:a.label,role:a.role,delta}];
          });
          semanticActions.push({route:r,width:w,source:source.map(({label,role})=>({label,role})),target:target.map(({label,role})=>({label,role})),matches});
+         if(w===1920&&['sessions','users','session-types','topics','landingpages','profiles','modules'].includes(r)){
+           const a=m.panel,b=n.panel;
+           if(!a||!b||Math.abs(a.top-b.top)>1)structuralGeometry.failures.push({route:r,width:w,component:'list-panel-baseline',reference:a?.top,actual:b?.top});
+         }
+         if(w===390&&['landingpages','profiles','session-types','topics','users','modules'].includes(r)){
+           const a=n.heading,b=n.panel;
+           if(!a||!b||Math.abs(a.left-b.left)>1)structuralGeometry.failures.push({route:r,width:w,component:'mobile-title-panel-gutter',heading:a?.left,panel:b?.left});
+         }
          if(w===390)for(const component of ['topbar','panel']){
            if(m[component]&&n[component]&&m[component].fontSize!==n[component].fontSize)structuralGeometry.failures.push({route:r,width:w,component,referenceFont:m[component].fontSize,actualFont:n[component].fontSize});
          }

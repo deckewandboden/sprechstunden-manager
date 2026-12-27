@@ -1102,3 +1102,14 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-person-col{min-width:0!important}
 }
+
+/* R08.74fn: reference administrative lists start their first panel at
+   the same desktop baseline. The previous 17px bottom gap was five
+   pixels too small. Mobile headings share the panel's outer gutter;
+   do not replicate the reference's fixed-height mobile flex gap. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .page-heading:not(:has(.record-back)):has(+.panel){margin-bottom:22px}
+}
+@media(max-width:620px){
+ html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child{padding-inline:0}
+}
