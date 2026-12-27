@@ -53,6 +53,13 @@ ck($plans->find($series)['status']==='planned','one remaining date keeps the ser
 $plans->remove($series,'delete_occurrence',(int)$pair[1]['id']);
 ck($plans->find($series)['status']==='cancelled','deleting last active date closes remaining cancelled series');
 $plans->remove($series,'delete');
+$series=$plans->save(0,$type,$page,array_replace($fields,['repeat'=>'weekly','last'=>(new DateTimeImmutable($date))->modify('+7 days')->format('Y-m-d'),'meeting_mode'=>'manual']),'planned');
+$pair=$s->rows('SELECT id FROM open_session_occurrences WHERE plan_id=? ORDER BY starts_at',[$series]);
+$plans->remove($series,'cancel_occurrence',(int)$pair[1]['id']);
+$split=$plans->editOccurrence($series,(int)$pair[0]['id'],$type,$page,array_replace($fields,['meeting_mode'=>'manual']),'planned',[]);
+ck($series!==$split&&$plans->find($series)['status']==='cancelled'&&$plans->find($split)['status']==='planned','detached live date does not leave a phantom planned series');
+$plans->remove($split,'delete');
+$plans->remove($series,'delete');
 $plan=$plans->save(0,$type,$page,array_replace($fields,['start'=>'15:00','end'=>'16:00']),'planned');$oid=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];
 $failedCalls=0;$fail=new OpenSessionGraphSync($worker,new GraphCalendarWriter($config,static function($method,$url)use(&$failedCalls){if(str_contains($url,'oauth2'))return [200,['access_token'=>'fixture-token']];$failedCalls++;throw new GraphConnectionError('unknown');}));
 ck($fail->run()['failed']===1,'ambiguous Graph write recorded');ck($fail->run()['failed']===0&&$failedCalls===1,'ambiguous creation not blindly repeated');

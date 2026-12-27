@@ -167,9 +167,15 @@ final class OpenSessionPlans {
                 $new=$id;$s->run('UPDATE open_session_plans SET type_id=?,page_id=?,advisor_id=?,status=?,legacy_kind=NULL,config_json=? WHERE id=? AND organization_id=?',[$type,$page,$cfg['host'],$status,$json,$id,$s->org]);
             }
             $s->run('UPDATE open_session_occurrences SET plan_id=?,local_date=?,starts_at=?,ends_at=?,individually_edited=1 WHERE id=?',[$new,$cfg['first'],PortalStore::utc($a),PortalStore::utc($b),$occurrence]);
+            if($new!==$id)$this->closeCancelledSeries($id);
             $s->run('DELETE FROM open_session_topics WHERE plan_id=?',[$new]);foreach($ids as $topic)$s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$new,$topic]);
             $s->audit('open_session.occurrence_edited','open_session_occurrence',$occurrence);return $new;
         });
+    }
+    private function closeCancelledSeries(int $id):void{
+        // Keep a series with past or remaining live occurrences intact for reporting.
+        $s=$this->s;
+        $s->run("UPDATE open_session_plans SET status='cancelled' WHERE organization_id=? AND id=? AND NOT EXISTS (SELECT 1 FROM open_session_occurrences WHERE plan_id=? AND cancelled=0)",[$s->org,$id,$id]);
     }
     public function remove(int $id,string $action,int $occurrence=0):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
@@ -193,10 +199,7 @@ final class OpenSessionPlans {
                 (new GroupRegistration($s))->cancelEvent($occurrence);
                 $s->run('UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE id=?',[$occurrence]);
             }else throw new \InvalidArgumentException('Unbekannte Aktion.');
-            // Keep a series with past or remaining live occurrences intact for reporting.
-            if($action!=='delete'){
-                $s->run("UPDATE open_session_plans SET status='cancelled' WHERE organization_id=? AND id=? AND NOT EXISTS (SELECT 1 FROM open_session_occurrences WHERE plan_id=? AND cancelled=0)",[$s->org,$id,$id]);
-            }
+            if($action!=='delete')$this->closeCancelledSeries($id);
             $s->audit('open_session.'.$action,'open_session',$id);
         });
     }
