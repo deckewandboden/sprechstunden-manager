@@ -1409,7 +1409,10 @@ html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-up
 html[data-portal-palette] .app-shell .workspace .personal-settings-card>.panel-header>h2{line-height:normal}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion{background:color-mix(in srgb,var(--background) 58%,var(--ref-surface))}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-motion small{font-size:10.833333px;line-height:1.45}
-html[data-portal-palette] .app-shell .workspace .personal-settings-form :is(.dn-option-standard,.dn-option-kompakt) i{background:currentColor}
+/* R08.61 renders the decorative density bars transparent. Preserve
+   the reference card geometry, radio state and text without adding ink
+   that is not present in the approved rendering. */
+html[data-portal-palette] .app-shell .workspace .personal-settings-form :is(.dn-option-standard,.dn-option-kompakt) i{background:transparent}
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-save{padding-top:16px;margin-top:20px;font-size:13px}
 }

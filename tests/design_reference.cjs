@@ -1222,8 +1222,8 @@ function visualReview(label,reference,actual){
              }
            }
            if(part==='density'){
-             const bars=target.filter(e=>e.tag==='I');
-             if(bars.length!==6||bars.some(e=>e.background!==e.color&&!e.background.startsWith(e.color+' ')))problems.push({reason:'Density preview must use visible current label ink on every bar',bars});
+             const sourceBars=source.filter(e=>e.tag==='I'),bars=target.filter(e=>e.tag==='I');
+             if(sourceBars.length!==6||bars.length!==6||bars.some((e,i)=>e.background!==sourceBars[i].background))problems.push({reason:'Density decorative bars differ from the unchanged reference rendering',sourceBars,bars});
            }
            if(part==='save'&&(source[0].h!==target[0].h||source[0].padding!==target[0].padding))problems.push({reason:'Save footer geometry',source:source[0],target:target[0]});
            if(part==='heading'){
