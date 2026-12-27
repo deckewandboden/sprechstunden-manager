@@ -47,7 +47,7 @@ html[data-portal-palette] .app-shell #main{padding:28px;display:flex;flex-direct
 html[data-portal-palette] .app-shell #main>.notice{margin:0}
 html[data-portal-palette] .app-shell .page-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 0 20px;min-width:0}
 html[data-portal-palette] .app-shell .page-heading h1{margin:0;font-size:var(--portal-heading-size,24px);line-height:normal;color:var(--ref-heading);letter-spacing:-.5px}
-html[data-portal-palette] .app-shell .page-heading p{margin:5px 0 0;font-size:var(--portal-base-size,13px);line-height:1.45;color:var(--ref-muted)}
+html[data-portal-palette] .app-shell .page-heading p{margin:5px 0 0;font-size:var(--portal-base-size,13px);line-height:normal;color:var(--ref-muted)}
 html[data-portal-palette] .app-shell .panel{min-width:0;max-width:100%;margin:0;padding:0 21px 18px;border:1px solid var(--ref-line);border-radius:11px;background:var(--ref-surface);box-shadow:0 9px 24px #172c450b}
 html[data-portal-palette] .app-shell .panel-header{min-height:70px;display:flex;align-items:center;justify-content:space-between;padding:18px 21px;margin:0 -21px 12px;gap:14px;border-bottom:1px solid var(--ref-line)}
 html[data-portal-palette] .app-shell .panel-header h2{margin:0;color:var(--ref-heading);font-size:15px;font-weight:700;line-height:1.25}
@@ -203,3 +203,13 @@ html[data-portal-palette] .app-shell .workspace .r52-section>.structured-form-gr
 
 html[data-portal-palette][data-theme=dark]{--ref-danger-outline:var(--tp-danger-outline,#ffb4ad);--ref-danger-border:var(--ref-danger-outline);}
 @media(prefers-color-scheme:dark){html[data-portal-palette][data-theme=system]{--ref-danger-outline:var(--tp-danger-outline,#ffb4ad);--ref-danger-border:var(--ref-danger-outline);}}
+
+/* R08.74ez: same-content desktop heading comparison against R08.61. The
+   original description uses normal line-height and a 14px action gutter.
+   Do not reproduce the reference's fixed ~320px mobile flex-basis. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .page-heading{gap:14px}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions :is(a,button).secondary-button{min-width:112px}
+ html[data-portal-palette] .app-shell .workspace .page-heading:has(.record-back)>div:first-child:not(:has(p)){padding-bottom:5px}
+}
+@media(max-width:850px){html[data-portal-palette] .app-shell .workspace .page-heading p{margin-top:4px}}
