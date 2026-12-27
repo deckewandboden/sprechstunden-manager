@@ -140,6 +140,14 @@ function pixelDifference(reference,actual){
            return [{label:a.label,role:a.role,delta}];
          });
          semanticActions.push({route:r,width:w,source:source.map(({label,role})=>({label,role})),target:target.map(({label,role})=>({label,role})),matches});
+         // Matched controls must use the same design tokens even when a
+         // responsive row wraps or a record has additional authorized actions.
+         if(w===390){
+           for(const match of matches){
+             const delta=Object.fromEntries(Object.entries(match.delta).filter(([key])=>['font','weight','radius','padding','line','color','bg','h'].includes(key)));
+             if(Object.keys(delta).length)structuralGeometry.failures.push({route:r,width:w,component:'header-action-style',label:match.label,delta});
+           }
+         }
          if(w===1920&&['sessions','users','session-types','topics','landingpages','profiles','modules','reports','reports/sessions','reports/participants','reports/person/p1','reports/session/6'].includes(r)){
            const a=m.panel,b=n.panel;
            if(!a||!b||Math.abs(a.top-b.top)>1)structuralGeometry.failures.push({route:r,width:w,component:'list-panel-baseline',reference:a?.top,actual:b?.top});

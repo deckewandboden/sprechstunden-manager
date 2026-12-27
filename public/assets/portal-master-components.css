@@ -1169,3 +1169,11 @@ html[data-portal-palette] .app-shell .workspace .calendar-policy-form{margin:0!i
 .auth-card .installation-hint{font-size:12px;line-height:1.5;color:var(--text);margin:0}
 @media(max-width:1100px) and (min-width:851px){.auth-layout:has(.installation-form){grid-template-columns:40% minmax(0,1fr)}.auth-main:has(.installation-form){padding:24px}}
 @media(max-width:620px){.auth-card .installation-grid{grid-template-columns:minmax(0,1fr)}.auth-card .installation-form fieldset{padding:12px}}
+
+/* The R08.61 narrow header uses the same 16px action typography and
+   9px rounding for secondary as for primary. Keep natural wrapping;
+   do not reproduce the reference's unused mobile vertical whitespace. */
+@media(max-width:520px){
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>:is(a.button,button){min-width:112px;max-width:100%;white-space:normal}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>:is(a.secondary-button,button.secondary-button){font-size:16px;line-height:1.2;padding:9px 14px;border-radius:9px;min-height:39px;height:auto}
+}
