@@ -53,6 +53,21 @@ ck(count($s->rows('SELECT id FROM landing_page_versions WHERE type_id=?',[$type]
 $e->restoreLanding($type,$first);
 ck($p->publicLanding($type)['title']==='Content changed','restore draft only');
 ck(str_contains($c->publicPage($type,true),'Content original'),'restored content visible in preview');
+$db->beginTransaction();
+try {
+    $record=(int)$s->one('SELECT page_id FROM landing_page_versions WHERE id=? AND organization_id=?',[$first,$org])['page_id'];
+    for($i=0;$i<55;$i++){
+        $when=(new DateTimeImmutable('2097-01-01 10:00:00',new DateTimeZone('UTC')))->modify('+'.$i.' minutes')->format('Y-m-d H:i:s');
+        $s->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?,?)',[$record,$type,$org,$admin,json_encode($draft,JSON_THROW_ON_ERROR),$when]);$newest=$s->id();
+    }
+    $versions=$c->page('landing','',false,['edit'=>(string)$record]);
+    ck(str_contains($versions,'57 von 57 Einträgen')&&str_contains($versions,'data-label="Version">'.$first.'<')&&str_contains($versions,'data-label="Version">'.$newest.'<'),'all published landing versions available past old twenty ceiling');
+    ck(str_contains($versions,'data-page-size="50"')&&str_contains($versions,'Veröffentlicht (UTC)'),'landing version table local pagination and date filter');
+    ck(str_contains($versions,'data-confirm-record="Version '.$first.' · ')&&str_contains($versions,'Der aktuelle Entwurf wird durch diese Fassung ersetzt.'),'restore requires themed explicit confirmation');
+    $editorVersions=(new PortalController($e))->page('landing','',false,['edit'=>(string)$record]);
+    ck(str_contains($editorVersions,'data-label="Version">'.$first.'<')&&str_contains($editorVersions,'data-label="Version">'.$newest.'<'),'authorized editor retains full version history');
+}finally{$db->rollBack();}
+
 denied(fn()=>$e->restoreLanding($otherType,$first),'foreign type version denied');
 denied(fn()=>$v->restoreLanding($type,$first),'viewer restore denied');
 denied(fn()=>$a->saveLanding($type,$draft,true),'advisor publish denied');

@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74os
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74ot
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -57,3 +57,5 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74or: Aufbewahrung → Bereinigungsprotokoll nicht mehr auf 100 Datensätze begrenzt. Vollständige 50er-Seiten über die anonymisierten Sammelprotokolle, mandantenbezogene Suche, inklusiver UTC-Zeitraum, numerische Sortierung der Kategorien. Alte Protokolle ohne Kategorie-JSON bleiben mit Nullwerten lesbar. Keine Änderung der Bereinigungsstapel oder Fristen. Test mit 105 Protokollen und anderem Mandanten ergänzt. CI ausstehend.
 
 - R08.74oq: alle sechs technischen Arbeitsabläufe einschließlich Notizhistorie bestanden (CI 52114498575). R08.74os: Synchronisationsfälle (Outlook-Sprechstunden und Einzelberatungen) vollständig gemeinsam paginiert statt jeweils 100 Einträge. Mandantenfilter, Statusbezeichnungen im Graph-Kontext (kein Versandstatus), UTC-Zeitfenster und Sortierung; Klärungsberechtigung bleibt unverändert. Isolierte 210-Fälle-Regression über beide Tabellen, zweiter Mandant und kein neuer Graph-Aufruf. CI ausstehend.
+
+- R08.74or: alle sechs technischen Arbeitsabläufe einschließlich vollständiger Bereinigungsprotokolle bestanden (CI 52114774008). R08.74ot: veröffentlichte Landingpage-Versionen vollständig statt LIMIT 20. Metadaten ohne große Design-/Inhalts-Snapshots werden vollständig in der bestehenden lokal filter-/sortier-/paginierbaren Tabelle angezeigt, damit das Blättern keine ungespeicherten Bearbeitungen verwirft. Wiederherstellung erfordert eine gestaltete Bestätigung mit Version und Hinweis auf Ersetzen des Entwurfs, die Live-Fassung bleibt unberührt. 57 Versionen für Admin und Redakteur im neuen Testfall. CI ausstehend.
