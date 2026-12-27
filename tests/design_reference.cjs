@@ -758,6 +758,43 @@ function pixelDifference(reference,actual){
      console.log('ACCOUNT IDENTITY GEOMETRY '+JSON.stringify({width:w,pixels,source,target}));
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
  }
+
+ // The reference Brand page combines logo upload and palette editing, whereas
+ // the agreed production organization page owns the logos and the separate
+ // palette page owns the CRUD list. Compare the actual equivalent logo cards
+ // on their true production route without replacing that full-page evidence.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   const title='organization-logos-'+w;
+   try{
+     await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+     await ref.goto('file://'+file+'#branding');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
+     await actual.goto(base+'?page=organization');
+     const sourceRoot=ref.locator('#logos-form'),targetRoot=actual.locator('#firm-logos');
+     await Promise.all([sourceRoot.waitFor(),targetRoot.waitFor()]);
+     const sourceCards=sourceRoot.locator('.logo-variant-card'),targetCards=targetRoot.locator('.dn-upload-card');
+     assert.equal(await sourceCards.count(),2);assert.equal(await targetCards.count(),2);
+     const measure=async(root)=>root.evaluate(n=>{
+       const root=n.getBoundingClientRect();
+       const rect=e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:e.className,x:b.x-root.x,y:b.y-root.y,w:b.width,h:b.height,font:s.fontSize,weight:s.fontWeight,radius:s.borderRadius,background:s.backgroundColor,padding:s.padding,margin:s.margin,gap:s.gap,display:s.display,overflow:e.scrollWidth>e.clientWidth+3};};
+       return {card:rect(n),parts:[...n.querySelectorAll('.logo-variant-head,h3,p.muted,.organisation-logo-preview,.logo-stage,.portal-dropzone,.portal-dropzone-title,.portal-dropzone>strong,.portal-dropzone small,.dn-upload-pick,.dn-actions,.image-upload-status,form>.actions,button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).clipPath==='none').map(rect),images:[...n.querySelectorAll('.organisation-logo-preview img,.logo-stage img')].map(e=>({...rect(e),loaded:e.complete&&e.naturalWidth>0,naturalWidth:e.naturalWidth,naturalHeight:e.naturalHeight})),buttons:[...n.querySelectorAll('button')].filter(e=>e.getClientRects().length).map(e=>({...rect(e),label:e.textContent.trim()}))};
+     });
+     for(let i=0;i<2;i++){
+       const original=sourceCards.nth(i),production=targetCards.nth(i),route=title+'-'+(i?'dark':'standard');
+       await Promise.all([original.evaluate(e=>e.scrollIntoView({block:'center'})),production.evaluate(e=>e.scrollIntoView({block:'center'}))]);
+       const source=await measure(original),target=await measure(production),issues=[];
+       const expectedKind=i?'organization_logo_dark':'organization_logo';
+       assert.equal(await production.getAttribute('data-image-kind'),expectedKind);
+       if(target.card.overflow||target.buttons.some(e=>e.overflow||e.w<32||e.h<32||e.x<0||e.x+e.w>target.card.w+1))issues.push({reason:'Logo upload controls clipped',target});
+       if(!target.buttons.some(e=>e.label==='Bild speichern')||!target.buttons.some(e=>e.label==='Datei auswählen'))issues.push({reason:'Logo upload actions missing',target});
+       if(target.images.some(e=>!e.loaded))issues.push({reason:'Logo preview failed to load',target});
+       if(issues.length)structuralGeometry.failures.push({route,width:w,issues});
+       structuralGeometry.cases.push({route,width:w,source,target});
+       const pixels=pixelDifference(await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'}));
+       componentResults.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,notes:'Actual upload limits, separate explicit save actions and dark fallback are retained.'});
+       console.log('ORGANIZATION LOGO GEOMETRY '+JSON.stringify({route,width:w,pixels,source,target}));
+     }
+   }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
+ }
  // The old demo groups login, installation and security in one illustrative
  // system view. Real authenticated password management is a separate account
  // panel. Compare its real controls with those of the source, retaining both
