@@ -709,3 +709,12 @@ body.landing-page .ask-form .field>label{display:block;line-height:1.5;gap:norma
    their own declarations. */
 html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]):not([data-adjust~="message_label_ink"]) body.landing-page .ask-form .field>label{color:#29425e}
 html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]):not([data-adjust~="privacy_ink"]) body.landing-page .ask .ask-form .form-help{color:#52647a}
+
+/* R08.61: original public CTA is one inline label, not two flex items.
+   Retain the semantic decorative arrow and independent custom button settings. */
+.landing-page .hero .action-label .action-arrow{font:inherit}
+.landing-page .btn-primary:disabled{color:#687b90}
+html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]) body.landing-page .ask{border-bottom-color:#e5eaf0}
+@media(max-width:760px){
+ html[data-footer-layout=split][data-footer-text-align=original][data-footer-links-align=original]:not([data-adjust~="footer_height"]) .landing-page .footer-inner{padding-block:18px;gap:20px}
+}
