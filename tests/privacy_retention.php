@@ -159,6 +159,26 @@ $p->hold('attendance',$oid,false);$noticeReady=$p->preview();
 ck(isset($noticeReady['plan']['contacts'][$noticeContact],$noticeReady['plan']['messages'][$noticeId]),'released occurrence hold permits eligible historic correspondence');
 $p->apply($noticeReady['digest'],true);
 ck(!Contacts::find($db,$org,$noticeContact)&&str_ends_with($s->one('SELECT recipient FROM message_outbox WHERE id=?',[$noticeId])['recipient'],'@privacy.invalid'),'released contact and message anonymized');
+// The outbox field occurrence_id is overloaded for self-service changes.
+// Reproduce a collision between real rows in the two different ID domains.
+$collision=(int)$db->query("SELECT GREATEST(COALESCE((SELECT MAX(id) FROM open_session_occurrences),0),COALESCE((SELECT MAX(id) FROM booking_self_changes),0))+1")->fetchColumn();
+$s->run('INSERT INTO open_session_occurrences(id,plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?,?)',[$collision,$plan,'2020-01-03','2020-01-03 10:00:00','2020-01-03 11:00:00']);
+$collisionContact=Contacts::createOrFind($db,$org,'privacy-colliding-booking@example.invalid','Independent booking');
+$s->run('INSERT INTO contact_archives(contact_id,actor_id,archived_at) VALUES(?,?,?)',[$collisionContact,$admin,$old]);
+$s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'cancelled')",[$org,$type,$advisor,'2020-01-04 10:00:00','2020-01-04 11:00:00']);$collisionSlot=$s->id();
+$s->run('INSERT INTO bookings(slot_id,contact_id,created_at) VALUES(?,?,?)',[$collisionSlot,$collisionContact,$old]);$collisionBooking=$s->id();
+$s->run("INSERT INTO booking_self_changes(id,booking_id,organization_id,old_slot_id,new_slot_id,old_starts_at,new_starts_at,revision_offset,kind,created_at) VALUES(?,?,?,?,?,?,?,0,'cancelled',?)",[$collision,$collisionBooking,$org,$collisionSlot,$collisionSlot,'2020-01-04 10:00:00','2020-01-04 10:00:00',$old]);
+$s->run("INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,guard_hash,occurrence_id,state,created_at,updated_at) VALUES(?,'booking_cancelled',?,?,?,?,?,?,'sent',?,?)",[$org,$collisionBooking,hash('sha256','privacy-collision-mail'),'privacy-colliding-booking@example.invalid','Independent booking cancellation',hash('sha256','privacy-collision-guard'),$collision,$old,$old]);$collisionMail=$s->id();
+$p->hold('attendance',$collision,true,'Unrelated group occurrence hold');
+$p->save(array_replace($rules,['contacts'=>0]),false);
+$collisionIndependent=$p->preview()['plan'];
+ck(isset($collisionIndependent['bookings'][$collisionBooking],$collisionIndependent['messages'][$collisionMail]),'booking change numeric collision does not block independent booking or message retention');
+$p->save($rules,false);$collisionFull=$p->preview();
+ck(isset($collisionFull['plan']['contacts'][$collisionContact],$collisionFull['plan']['messages'][$collisionMail]),'booking change numeric collision does not block archived contact retention');
+$p->apply($collisionFull['digest'],true);
+ck(!Contacts::find($db,$org,$collisionContact)&&str_ends_with($s->one('SELECT recipient FROM message_outbox WHERE id=?',[$collisionMail])['recipient'],'@privacy.invalid'),'colliding booking data anonymized after approved retention');
+ck(PrivacyRetention::held($s,'attendance',$collision)&&$s->one('SELECT id FROM open_session_occurrences WHERE id=?',[$collision])!==null,'unrelated actual occurrence and its hold retained');
+$p->hold('attendance',$collision,false);
 // Same email is not the same person across different tenants. Every preview,
 // operation and unattended cleanup must retain the other tenant's own records.
 $db->exec("INSERT INTO organizations(name,timezone) VALUES('Privacy CI second tenant','Europe/Berlin')");$orgB=(int)$db->lastInsertId();

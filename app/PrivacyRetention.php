@@ -11,7 +11,15 @@ final class PrivacyRetention {
         'consents'=>'Widerrufene Einwilligungen','attendance'=>'Teams-Anwesenheitsberichte',
         'messages'=>'Abgeschlossene Nachrichten','pending'=>'Abgelaufene unverifizierte Anfragen'
     ];
+    // Legacy outbox occurrence_id is an event ID for group/announcement mail,
+    // but a booking_self_changes ID for individual cancellation/rescheduling.
+    // Unknown message kinds remain conservatively protected by an occurrence hold.
+    private const BOOKING_CHANGE_MAIL=['booking_cancelled','booking_moved'];
     public function __construct(private PortalStore $s){}
+    private function messageAttendanceHeld(array $message):bool {
+        return $message['occurrence_id']!==null&&!in_array($message['kind'],self::BOOKING_CHANGE_MAIL,true)
+            &&self::held($this->s,'attendance',(int)$message['occurrence_id']);
+    }
     public function policy():array {
         $r=$this->s->one('SELECT * FROM privacy_policies WHERE organization_id=?',[$this->s->org]);
         return ['rules'=>array_replace(array_fill_keys(array_keys(self::CATEGORIES),0),$r?json_decode($r['rules_json'],true,16,JSON_THROW_ON_ERROR):[]),'automatic'=>(bool)($r['automatic']??false),'revision'=>(int)($r['revision']??0)];
@@ -71,7 +79,7 @@ final class PrivacyRetention {
             'groups'=>$s->rows('SELECT g.id,g.status,g.updated_at,g.occurrence_id,g.verified_at,o.ends_at FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND (g.contact_id=? OR g.email=?) ORDER BY g.id',[$org,$id,$email]),
             'consents'=>$s->rows('SELECT r.id,r.status,r.consent_at FROM reminder_subscriptions r JOIN consultation_types t ON t.id=r.type_id WHERE t.organization_id=? AND r.contact_id=? ORDER BY r.id',[$org,$id]),
             'attendance'=>$s->rows('SELECT DISTINCT a.occurrence_id,o.ends_at,r.received_at FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN open_session_reports r ON r.occurrence_id=o.id WHERE p.organization_id=? AND a.email=? ORDER BY a.occurrence_id',[$org,$email]),
-            'messages'=>$s->rows("SELECT id,state,updated_at,occurrence_id FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset' ORDER BY id",[$org,$email]),
+            'messages'=>$s->rows("SELECT id,kind,state,updated_at,occurrence_id FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset' ORDER BY id",[$org,$email]),
             'pending'=>$s->rows('SELECT id,verify_until FROM booking_requests WHERE organization_id=? AND email=? ORDER BY id',[$org,$email]),
         ];
     }
@@ -94,11 +102,11 @@ final class PrivacyRetention {
             'consents'=>['consent_confirm','consent_ack','announcement'],
         };
         $mark=implode(',',array_fill(0,count($kinds),'?'));
-        $mail=$s->rows("SELECT id,state,updated_at,recipient,occurrence_id FROM message_outbox WHERE organization_id=? AND entity_id=? AND recipient NOT LIKE '%@privacy.invalid' AND kind IN ($mark) ORDER BY id",[$s->org,$id,...$kinds]);
+        $mail=$s->rows("SELECT id,kind,state,updated_at,recipient,occurrence_id FROM message_outbox WHERE organization_id=? AND entity_id=? AND recipient NOT LIKE '%@privacy.invalid' AND kind IN ($mark) ORDER BY id",[$s->org,$id,...$kinds]);
         foreach($mail as $m){
             if(!in_array($m['state'],['sent','superseded'],true)||!$this->mature($m['updated_at'],$days))return null;
             if($s->one("SELECT c.id FROM contacts c JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE c.organization_id=? AND c.email=?",[$s->org,$m['recipient']]))return null;
-            if($m['occurrence_id']!==null&&self::held($s,'attendance',(int)$m['occurrence_id']))return null;
+            if($this->messageAttendanceHeld($m))return null;
         }
         return $mail;
     }
@@ -143,7 +151,7 @@ final class PrivacyRetention {
         foreach($data['attendance'] as $r)if(!$this->mature(max($r['ends_at'],$r['received_at']),$rules['attendance'])||self::held($s,'attendance',(int)$r['occurrence_id']))return false;
         // The recipient's contact can have no other link to a held occurrence (e.g. historic announcement).
         // A complete erasure must respect the same occurrence hold as individual mail retention.
-        foreach($data['messages'] as $r)if(!in_array($r['state'],['sent','superseded'],true)||!$this->mature($r['updated_at'],$rules['messages'])||($r['occurrence_id']!==null&&self::held($s,'attendance',(int)$r['occurrence_id'])))return false;
+        foreach($data['messages'] as $r)if(!in_array($r['state'],['sent','superseded'],true)||!$this->mature($r['updated_at'],$rules['messages'])||$this->messageAttendanceHeld($r))return false;
         foreach($data['pending'] as $r)if(!$this->mature($r['verify_until'],$rules['pending']))return false;
         return true;
     }
@@ -165,7 +173,7 @@ final class PrivacyRetention {
             $records=$s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=? ORDER BY record_key',[$id]);$plan['attendance'][$id]=hash('sha256',serialize([$at,$records]));if(count($plan['attendance'])>=100)break;
         }
         // Terminal messages only; preserve deduplication and status, remove message contents.
-        if($r['messages']>0)foreach($s->rows("SELECT m.id,m.updated_at,m.recipient FROM message_outbox m LEFT JOIN contacts c ON c.organization_id=m.organization_id AND c.email=m.recipient LEFT JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id LEFT JOIN privacy_holds e ON e.organization_id=m.organization_id AND e.entity_kind='attendance' AND e.entity_id=m.occurrence_id WHERE m.organization_id=? AND m.state IN ('sent','superseded') AND m.kind<>'password_reset' AND m.recipient NOT LIKE '%@privacy.invalid' AND h.entity_id IS NULL AND e.entity_id IS NULL ORDER BY m.id",[$s->org]) as $m){
+        if($r['messages']>0)foreach($s->rows("SELECT m.id,m.updated_at,m.recipient FROM message_outbox m LEFT JOIN contacts c ON c.organization_id=m.organization_id AND c.email=m.recipient LEFT JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id LEFT JOIN privacy_holds e ON e.organization_id=m.organization_id AND e.entity_kind='attendance' AND e.entity_id=m.occurrence_id AND m.kind NOT IN (?,?) WHERE m.organization_id=? AND m.state IN ('sent','superseded') AND m.kind<>'password_reset' AND m.recipient NOT LIKE '%@privacy.invalid' AND h.entity_id IS NULL AND e.entity_id IS NULL ORDER BY m.id",[...self::BOOKING_CHANGE_MAIL,$s->org]) as $m){
             if($this->mature($m['updated_at'],$r['messages']))$plan['messages'][(int)$m['id']]=hash('sha256',serialize($m));if(count($plan['messages'])>=500)break;
         }
         if($r['pending']>0){
