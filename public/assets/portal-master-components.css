@@ -2030,3 +2030,15 @@ html[data-portal-palette] .app-shell .workspace :is(.dn-upload-card,#firm-logos 
   min-height:42px;height:42px;padding:0 16px;border-radius:9px;
  }
 }
+
+/* Contact notes use the master's portal-input three-row widget, which
+   is shorter than the calendar period note. Measured independently in
+   both engines: 63px Chromium, 69px Firefox. Keep editing/resizing enabled. */
+html[data-portal-palette] .app-shell .workspace .contact-editor-dialog .session-plan-body>.form>label>textarea{
+ height:63px;min-height:63px;padding:8px 11px;line-height:normal;
+}
+@supports (-moz-appearance: none){
+ html[data-portal-palette] .app-shell .workspace .contact-editor-dialog .session-plan-body>.form>label>textarea{
+  height:69px;min-height:69px;
+ }
+}

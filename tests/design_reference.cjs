@@ -1823,7 +1823,7 @@ function visualReview(label,reference,actual){
      const worktimeRow=route==='hours-profile-new'&&i>=2;
      if(!worktimeRow&&alias!==target.label){sharedGeometry.failures.push({route,width,i,reference:source.label,actual:target.label});continue;}
      const differences=Object.fromEntries(['x','y','w','h'].map(k=>[k,Math.abs(source.control[k]-target.control[k])]));
-     if(Object.values(differences).some(v=>!Number.isFinite(v)||v>1))sharedGeometry.failures.push({route,width,i,field:source.label,differences});
+     if(Object.values(differences).some(v=>!Number.isFinite(v)||v>1))sharedGeometry.failures.push({route,width,i,field:source.label,differences,reference:source.control,actual:target.control});
      compared++;
    }
    if(width===390&&['plan-new','booking-new','booking-edit'].includes(route)){
