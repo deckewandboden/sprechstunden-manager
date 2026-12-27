@@ -1404,7 +1404,7 @@ await check('Graph navigation: empty state, new, cancel, existing connection, in
  assert(overviewBox.y<registrationsBox.y,'individual advisor overview precedes shared registrations');
  await page.locator('.page-heading').getByRole('link',{name:'Beraterprofile'}).click();assert(page.url().includes('page=profiles'));
  await page.goto(base+'?page=integrations');
- await overview.locator('a[href*="advisor='+f.admin+'"]').click();assert(await panel.isVisible());
+ await overview.locator('a[href$="advisor='+f.admin+'#graph-assignment"]').click();assert(await panel.isVisible());
  await page.goto(base+'?page=integrations');
  await registrations.getByRole('link',{name:'+ Verbindung anlegen'}).click();
  assert.match(await editor.innerText(),/Neue Microsoft-Graph-Verbindung anlegen/);
