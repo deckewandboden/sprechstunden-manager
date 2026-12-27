@@ -42,7 +42,9 @@ const initial=await page.locator('html').getAttribute('data-theme');await page.l
 for(const authView of ['login','recovery']){
  await page.goto(base+(authView==='recovery'?'?recover=1':''));
  for(const mode of ['light','dark']){
-  if(await page.locator('html').getAttribute('data-theme')!==mode)await page.locator('.auth-theme-toggle').click();
+  // A configured system appearance first toggles to its opposite; at most
+  // two clicks select either explicit appearance without changing the tenant.
+  for(let attempt=0;attempt<2&&await page.locator('html').getAttribute('data-theme')!==mode;attempt++)await page.locator('.auth-theme-toggle').click();
   assert.equal(await page.locator('html').getAttribute('data-theme'),mode);
   for(const [w,h] of sizes){
    await page.setViewportSize({width:w,height:h});
