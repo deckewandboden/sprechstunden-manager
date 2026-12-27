@@ -681,3 +681,6 @@ Firefox-Feldmessungen zeigen für Feiertag, Sonderzeitraum, Schulferien und Kont
 
 ### R08.74mt – Arbeitszeithinweis in beiden Ansichten
 Die R08.74mp-Browserprotokolle weisen den unveränderten Masterabstand von 8 px bei beiden Breiten nach. Istwerte 6 px am Desktop und 5 px mobil. Einheitlicher 8-px-Abstand ohne Mobilüberschreibung; die Prüfung wird auf 1 px Toleranz verschärft. Der vom Master abweichende, fachlich notwendige Hinweistext bleibt vollständig erhalten.
+
+### R08.74mu – Mobilabstand Landingpage-Inhalte und -Design
+Chromium R08.74mr (161084902285) bestätigt 0 Farbabweichungen im erweiterten Arbeitszeit-Farbtest, 0 Datensatz- sowie 0 gemeinsame Geometriefehler. Drei strukturelle Probleme: der seit R08.74mt korrigierte Arbeitszeithinweis sowie zweimal 36 statt 32 px Abstand zwischen Landingpage-Tabs und Inhalt bei 390 px. Desktop-Tabs einschließlich Position, aktiver Linie, Button- und Seitenabstand stimmen exakt. Ursache: mobiles #main-Raster verwendet ab 850 px 16 statt 20 px Zwischenraum. Der konkrete Landingpage-Tabbereich erhält dort 20 statt 16 px unteren Rand. Die responsive Designerprüfung kontrolliert den Abstand nun zusätzlich an beiden Seiten dieser Breakpoint-Grenze und bei allen bereits getesteten Breiten. Keine Änderung am Master oder an Freigabeschwellen.

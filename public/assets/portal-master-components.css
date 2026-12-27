@@ -1644,6 +1644,11 @@ html[data-portal-palette] .app-shell .workspace .record-tabs[aria-label="Landing
 @media(max-width:720px){
  html[data-portal-palette] .app-shell .workspace .record-tabs[aria-label="Landingpage bearbeiten"]{margin-top:0}
 }
+/* The mobile workspace reduces its regular grid gap from 20 to 16px.
+   Keep the master landing editor's measured 36px tab-to-content gap. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .record-tabs[aria-label="Landingpage bearbeiten"]{margin-bottom:20px}
+}
 
 /* R08.74jn: organization identity uses the same original record-form
    component as the other editors. The company name spans the field grid;

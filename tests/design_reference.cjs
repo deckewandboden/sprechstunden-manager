@@ -408,7 +408,7 @@ function visualReview(label,reference,actual){
  // the preview at smaller widths in the unchanged master. Verify the
  // actual flex/grid arrangement at both sides of the breakpoint and on
  // narrow devices, independently of additional editor controls.
- for(const [w,h] of [[1920,1080],[1301,900],[1300,900],[1200,900],[1024,768],[651,900],[650,900],[390,844],[320,700]]){
+ for(const [w,h] of [[1920,1080],[1301,900],[1300,900],[1200,900],[1024,768],[851,900],[850,900],[651,900],[650,900],[390,844],[320,700]]){
    const route='designer-responsive-'+w;
    try{
      await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
@@ -424,6 +424,15 @@ function visualReview(label,reference,actual){
      };
      const [source,production]=await Promise.all([original.evaluate(measure,true),target.evaluate(measure,false)]);
      const problems=[];
+     const measureTabSpacing=page=>page.evaluate(()=>{
+       const nav=document.querySelector('.r59-tabs,.record-tabs[aria-label="Landingpage bearbeiten"]');
+       if(!nav?.nextElementSibling)throw Error('Landing editor tab group or content missing');
+       const a=nav.getBoundingClientRect(),b=nav.nextElementSibling.getBoundingClientRect();
+       return {gap:b.y-a.bottom,height:a.height,width:a.width,overflow:nav.scrollWidth>nav.clientWidth+1};
+     });
+     const [sourceTabs,targetTabs]=await Promise.all([measureTabSpacing(ref),measureTabSpacing(actual)]);
+     if(Math.abs(sourceTabs.gap-targetTabs.gap)>1||targetTabs.overflow)problems.push({reason:'Original landing editor tabs-to-content gap',source:sourceTabs,target:targetTabs});
+     console.log('LANDING RESPONSIVE TAB GAP '+JSON.stringify({route,width:w,source:sourceTabs,target:targetTabs}));
      if(source.columns!==production.columns)problems.push({reason:'Original designer column breakpoint',source:source.columns,production:production.columns});
      if(source.columns===1&&production.preview.y+1<production.form.bottom)problems.push({reason:'Original editor before preview',form:production.form,preview:production.preview});
      if(source.columns===2&&production.preview.x+1<production.form.right)problems.push({reason:'Side-by-side designer overlaps',form:production.form,preview:production.preview});
