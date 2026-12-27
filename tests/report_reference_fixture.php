@@ -129,15 +129,19 @@ try{
     $store->run("INSERT INTO booking_graph_events(booking_id,organization_id,advisor_id,mapping_key,transaction_id,state,error_code) VALUES(?,?,?,?,?,'retry','ci_transport_fixture')",[$bookingId,$org,$advisors[0],str_repeat('a',64),'00000000-0000-4000-8000-000000000001']);
     $store->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,'absence',?)",[$org,$advisors[0],PortalStore::utc($store->local('2027-01-25T00:00')),PortalStore::utc($store->local('2027-01-30T00:00')),'Urlaub']);
     $absenceBlock=$store->id();
-    // Match the reference edit dialog's Wednesday availability. Restore the original
-    // isolated test rows verbatim before the independent functional browser suite.
-    $previousHours=$store->rows('SELECT id,organization_id,advisor_id,weekday,start_time,end_time FROM working_hours WHERE organization_id=? AND advisor_id=? AND weekday=3',[$org,$advisors[0]]);
-    $store->run('DELETE FROM working_hours WHERE organization_id=? AND advisor_id=? AND weekday=3',[$org,$advisors[0]]);
+    // The reference has a Monday open consultation and Wednesday consultation
+    // availability. Individual hours override the inherited week entirely;
+    // a Wednesday-only fixture unintentionally makes every Monday invalid.
+    // Restore all touched rows verbatim before the independent functional suite.
+    $previousHours=$store->rows('SELECT id,organization_id,advisor_id,weekday,start_time,end_time FROM working_hours WHERE organization_id=? AND advisor_id=? AND weekday IN (1,3)',[$org,$advisors[0]]);
+    $store->run('DELETE FROM working_hours WHERE organization_id=? AND advisor_id=? AND weekday IN (1,3)',[$org,$advisors[0]]);
     $fixtureHours=[];
-    foreach([['09:00','10:00'],['11:00','17:00']] as [$start,$end]){
-        $store->run('INSERT INTO working_hours(organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,3,?,?)',[$org,$advisors[0],$start,$end]);
+    foreach([[1,'09:00','17:00'],[3,'09:00','10:00'],[3,'11:00','17:00']] as [$weekday,$start,$end]){
+        $store->run('INSERT INTO working_hours(organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,?,?,?)',[$org,$advisors[0],$weekday,$start,$end]);
         $fixtureHours[]=$store->id();
     }
+    $firstOpen=$store->one("SELECT p.*,o.id AS occurrence_id,o.starts_at,o.ends_at,o.cancelled FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.starts_at>UTC_TIMESTAMP() ORDER BY o.starts_at,o.id LIMIT 1",[$org,$f['published']]);
+    if(!$firstOpen||\SprechstundenManager\OpenConsultation::occurrenceConflict($store,$firstOpen)!==null)throw new RuntimeException('Reference next appointment must be a valid, available occurrence');
     $booking=compact('bookingContact','bookingSlot','bookingId','absenceBlock','previousHours','fixtureHours');
     $db->commit();
     $fixturePeriods=[];foreach([
