@@ -260,7 +260,8 @@ for(const colors of ['organization','monochrome','contrast']){
     results.push({label,issues});
     if((w===1920||w===390)&&(colors==='organization'||issues.length))await page.screenshot({path:'/tmp/sm-r0856-browser/'+label.replace(/[^\w-]/g,'_')+'.png',fullPage:true,timeout:10000});
    }catch(e){
-    failures.push(label+' '+e.message);
+    const diagnostic=await page.evaluate(()=>({state:document.readyState,shell:!!document.querySelector('.app-shell'),login:!!document.querySelector('input[name=password]'),preview:!!document.querySelector('#theme-preview-frame'),navigation:Math.round(performance.now())})).catch(()=>null);
+    failures.push(label+' '+e.message+' '+JSON.stringify(diagnostic));
     const slug='route-failure-'+label.replace(/[^\w-]/g,'_');
     await fs.writeFile('/tmp/sm-r0856-browser/'+slug+'.txt',JSON.stringify({requested:url.href,actual:page.url(),title:await page.title().catch(()=>''),body:await page.locator('body').innerText({timeout:3000}).catch(()=>''),message:e.message},null,2));
     await page.screenshot({path:'/tmp/sm-r0856-browser/'+slug+'.png',fullPage:true,timeout:10000}).catch(()=>{});
