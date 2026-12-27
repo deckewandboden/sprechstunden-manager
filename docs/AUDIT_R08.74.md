@@ -322,3 +322,6 @@ CI 52014876268: alle sieben technischen Jobs bestanden; Freigabegate nicht besta
 
 ### R08.74gw – Auditprüfung auch in der schnellen PHP-Suite
 - Dasselbe serverseitige Szenario unabhängig vom Web- und visuellen Browserlauf in `tests/portal.php`: 55 eigene Ereignisse, ein zusätzliches Ereignis eines anderen Benutzers der Organisation, vollständige Suche, Folgeseite, Spaltenfilter und Sortierung. Keine Änderung der Produktivdaten. Neue Tests noch auszuwerten.
+
+### R08.74gx – Audit SQL
+Der GW-Regressionstest reproduziert MariaDB 1267 (gemischte Kollationen bei LIKE). Alle Suchspalten und Muster werden explizit auf utf8mb4_unicode_ci normalisiert; Suchzeichen bleiben parametrisiert und maskiert. Regression und Browserabnahme müssen erneut bestehen.

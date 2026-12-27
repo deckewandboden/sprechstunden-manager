@@ -186,8 +186,12 @@ final class PortalController {
         $query=mb_substr($get('q'),0,250);$column=$get('column');$contains=mb_substr($get('contains'),0,250);
         if(!in_array($column,['0','1','2','3','4'],true))$column='';
         $like=static fn(string $value):string=>'%'.strtr($value,['!'=>'!!','%'=>'!%','_'=>'!_']).'%';
-        if($query!==''){$where.=" AND CONCAT_WS(' ', ".implode(', ',$columns).") LIKE ? ESCAPE '!'";$args[]=$like($query);}
-        if($column!==''&&$contains!==''){$where.=" AND CAST(".$columns[(int)$column]." AS CHAR) LIKE ? ESCAPE '!'";$args[]=$like($contains);}
+        // Normalize mixed textual, numeric and datetime columns explicitly; MariaDB
+        // otherwise derives an incompatible collation for CONCAT_WS and LIKE.
+        $searchColumns=array_map(static fn(string $expression):string=>'CONVERT('.$expression.' USING utf8mb4) COLLATE utf8mb4_unicode_ci',$columns);
+        $pattern="CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci";
+        if($query!==''){$where.=" AND CONCAT_WS(' ', ".implode(', ',$searchColumns).") LIKE ".$pattern." ESCAPE '!'";$args[]=$like($query);}
+        if($column!==''&&$contains!==''){$where.=" AND ".$searchColumns[(int)$column]." LIKE ".$pattern." ESCAPE '!'";$args[]=$like($contains);}
         $validDate=static function(string $date):bool{
             if(!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$m))return false;
             return (int)$m[1]>=1000&&checkdate((int)$m[2],(int)$m[3],(int)$m[1]);
