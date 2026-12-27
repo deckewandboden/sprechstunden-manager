@@ -929,6 +929,14 @@ function reviewPublicTiles(label,reference,actual){
          const isolatedRef=await ref.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-reference.png',animations:'disabled'});
          const isolatedActual=await actual.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-actual.png',animations:'disabled'});
          const isolatedPixels=pixelDifference(isolatedRef,isolatedActual);
+         if(c.id==='plan-existing'){
+           const root=actual.locator('#session-plan-dialog[open]'),link=root.locator('input[name=open_link]');
+           const preserved=await link.inputValue();
+           if(!preserved||await link.isVisible()||await link.isDisabled())throw Error('Missing saved link or invalid collapsed link state');
+           await root.locator('.edit-saved-link').click({timeout:5000});
+           if(!await link.isVisible()||await link.inputValue()!==preserved)throw Error('Saved link could not be edited without losing the URL');
+           console.log('SAVED TEAMS LINK EDIT '+w+' PASS');
+         }
          if((c.id==='booking-detail'&&(w===1920||w===390))||(w===1920&&['color-picker','date-picker','plan-new','absence-edit','hours-profile-new'].includes(c.id)))visualReview(id,isolatedRef,isolatedActual);
          if(c.id==='date-picker'){
            // Compare the actual native month/year controls and every button to

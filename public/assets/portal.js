@@ -587,6 +587,18 @@ document.addEventListener('DOMContentLoaded',()=>{
  // rules without touching dates, recurrence or series settings.
  const occurrence=document.querySelector('form:has(input[name=action][value=session_edit_occurrence])');
  if(occurrence){
+  // On narrow screens keep all primary fields together before the series actions.
+  const tools=occurrence.querySelector('.occurrence-tools');
+  if(tools){
+   const timeGrid=tools.parentElement,participation=occurrence.querySelector('.plan-participation');
+   const narrow=window.matchMedia('(max-width:900px)');
+   const positionTools=()=>{
+    if(narrow.matches&&participation)participation.after(tools);
+    else timeGrid.append(tools);
+   };
+   narrow.addEventListener('change',positionTools);
+   positionTools();
+  }
   const format=occurrence.elements.open_format,place=occurrence.elements.open_place,link=occurrence.elements.open_link,meetingMode=occurrence.elements.open_meeting_mode;
   if(format&&place&&link){
    const hint=occurrence.querySelector('.plan-meeting-hint'),wrapper=link.closest('label');
