@@ -157,7 +157,7 @@ final class Reporting {
         $csv='<a class="button secondary-button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.$q.'">CSV exportieren</a>';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $this->detailTitle=$r['name'];$this->detailDescription=$r['email']??'Nicht identifizierbar';$this->detailActions=$back.$csv;
-        $summary='<div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Gesamtanwesenheit (Min.)</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).'</strong></div></div>';
+        $summary='<div class="report-detail-shell"><div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Gesamtanwesenheit</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).' Min.</strong></div></div></div>';
         return $tabs.V::panel('Teilnehmerhistorie',$summary).V::panel('Besuchte Sprechstunden',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[V::e((new \DateTimeImmutable($e['date']))->format('d.m.Y')),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
     }
     private function sessionDetail(array $data,int $id,string $tabs):string {
@@ -170,10 +170,10 @@ final class Reporting {
         $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($p['name']),V::e($p['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
         $zone=new \DateTimeZone($f['zone']);$starts=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$ends=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
         $this->detailTitle=$r['type'];$this->detailDescription=$starts->format('d.m.Y · H:i').' – '.$ends->format($starts->format('Y-m-d')===$ends->format('Y-m-d')?'H:i':'d.m.Y H:i').' Uhr';$this->detailActions=$back.$csv.'<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'">Termin bearbeiten</a>';
-        $summary='<div class="report-detail-info">';
+        $summary='<div class="report-detail-shell"><div class="report-detail-info">';
         foreach(['Beratungsthema'=>$r['topics']?:'–','Berater / Gastgeber'=>$r['advisor'],'Landingpage'=>$r['page_name'],'Teilnehmer'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
-        $summary.='<div><small>Berichtsstatus</small>'.V::badge($r['report_status']).'</div><div><small>Terminstatus</small>'.V::badge($r['status']).'</div>';
-        $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div>');
+        $summary.='<div><small>Berichtsstatus</small>'.V::badge($r['report_status']).'</div><div class="report-detail-extension"><small>Terminstatus</small>'.V::badge($r['status']).'</div>';
+        $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div></div>');
         $h.=V::panel('Teilnehmer dieser Sprechstunde',($r['report']?'': '<p>Kein Microsoft-Anwesenheitsbericht vorhanden. Die Teilnehmerzahl ist unbekannt.</p>').V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],$rows));
         $groups=array_values(array_filter($x['registration_people'],fn($g)=>$g['id']===$id));
         if($groups)$h.=V::panel('Gruppenanmeldungen (getrennt vom Teams-Bericht)',V::table(['Name','E-Mail','Anmeldestatus','Anwesenheit'],array_map(fn($g)=>[V::e($g['name']),V::e($g['email']),V::e($g['status']),V::e(match($g['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'})],$groups)));

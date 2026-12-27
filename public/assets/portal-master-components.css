@@ -1452,14 +1452,23 @@ html[data-portal-palette] .app-shell .workspace #firm-logos .image-upload-form>.
 /* The attendance detail summary uses the original R08.61 r60-info layout.
    It includes the actual landingpage and separates the report status from
    the appointment status. Keep additional operational controls outside it. */
-html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-info){padding:0;line-height:normal}
-html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-info)>.panel-header{margin:0}
-html[data-portal-palette] .app-shell .workspace .report-detail-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:16px;padding:18px 21px;font-size:13px;min-width:0}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-shell){padding:0;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-shell)>.panel-header{margin:0}
+html[data-portal-palette] .app-shell .workspace .report-detail-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:16px;font-size:13px;min-width:0}
 html[data-portal-palette] .app-shell .workspace .report-detail-info>div{display:grid;gap:6px;align-content:start;min-width:0;overflow-wrap:anywhere}
 html[data-portal-palette] .app-shell .workspace .report-detail-info small{color:var(--ref-muted);font-size:10.833333px}
 html[data-portal-palette] .app-shell .workspace .report-detail-info .badge{justify-self:start;max-width:100%;white-space:normal}
+/* Keep the reference summary as an inner grid; the additional scheduling
+   status remains visible in its own row rather than compressing the five
+   approved columns. No report data is removed. */
+html[data-portal-palette] .app-shell .workspace .report-detail-shell{padding:18px 21px;min-width:0}
+html[data-portal-palette] .app-shell .workspace .report-detail-info:has(.report-detail-extension){grid-template-columns:repeat(5,minmax(0,1fr))}
+html[data-portal-palette] .app-shell .workspace .report-detail-extension{grid-column:1/-1}
+@media(max-width:1200px){
+ html[data-portal-palette] .app-shell .workspace .report-detail-info:has(.report-detail-extension){grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+}
 @media(max-width:650px){
- html[data-portal-palette] .app-shell .workspace .report-detail-info{padding:12px 13px}
+ html[data-portal-palette] .app-shell .workspace .report-detail-shell{padding:12px}
 }
 
 /* R08.61 report filter: original secondary/primary actions share the bottom
