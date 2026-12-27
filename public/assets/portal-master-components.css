@@ -2212,3 +2212,11 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-chronology-cell{
  white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;
 }
+
+/* R08.74ob: keep each endpoint intact, but permit a time range to wrap
+   between the endpoints at narrow widths. Avoid making an entire long
+   range an unbreakable column at the expense of the reference width. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.dn-chronology-cell.dn-time-range{white-space:normal!important;}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-time-token{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+}

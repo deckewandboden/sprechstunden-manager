@@ -2015,7 +2015,11 @@ await check('Complete mobile date and time cells, local table scroll and no docu
     await tab.setViewportSize({width,height:844});
     const result=await tab.evaluate(()=>{
      const cells=[...document.querySelectorAll('main .dn-data-table td.dn-chronology-cell')].filter(e=>e.getClientRects().length);
-     const bad=cells.map(e=>{const r=document.createRange();r.selectNodeContents(e);const rects=[...r.getClientRects()].filter(x=>x.width>0&&x.height>0),rows=new Set(rects.map(x=>Math.round(x.top)));const b=e.getBoundingClientRect();return {text:e.textContent.trim(),rows:rows.size,whiteSpace:getComputedStyle(e).whiteSpace,clipped:rects.some(x=>x.left<b.left-1||x.right>b.right+1)};}).filter(x=>x.rows!==1||x.whiteSpace!=='nowrap'||x.clipped);
+     const bad=cells.map(e=>{
+      const measure=n=>{const r=document.createRange();r.selectNodeContents(n);return [...r.getClientRects()].filter(x=>x.width>0&&x.height>0);};
+      const rects=measure(e),b=e.getBoundingClientRect(),tokens=[...e.querySelectorAll('.dn-time-token')],range=e.classList.contains('dn-time-range'),unitOK=n=>new Set(measure(n).map(x=>Math.round(x.top))).size===1&&getComputedStyle(n).whiteSpace==='nowrap';
+      return {text:e.textContent.trim(),range,valid:range?tokens.length===2&&tokens.every(unitOK):unitOK(e),clipped:rects.some(x=>x.left<b.left-1||x.right>b.right+1)};
+     }).filter(x=>!x.valid||x.clipped);
      return {count:cells.length,bad,documentOverflow:document.documentElement.scrollWidth>innerWidth+1};
     });
     console.log('TABLE DATE READABILITY '+JSON.stringify({route,width,...result}));
