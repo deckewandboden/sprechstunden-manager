@@ -832,7 +832,7 @@ function reviewPublicTiles(label,reference,actual){
          // The outlined neutral actions use the original primary-color
          // contour on desktop and mobile, not the generic table-border gray.
          // Compare rendered RGB values across native color representations.
-         if(/^(plan-new|plan-existing|booking-new|booking-edit|absence-new|absence-edit|topic-new|hours-profile-new|holiday-new|school-period-new|special-period-new|contact-new)$/.test(c.id)){
+         if(/^(plan-new|plan-existing|booking-new|booking-edit|booking-detail|calendar-booking-detail|absence-new|absence-edit|topic-new|hours-profile-new|holiday-new|school-period-new|special-period-new|contact-new)$/.test(c.id)){
            const neutralColors=page=>page.locator('dialog[open]').first().evaluate(d=>{
              const cv=document.createElement('canvas');cv.width=cv.height=1;const ctx=cv.getContext('2d',{willReadFrequently:true});
              const rgba=v=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=v;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data];};
@@ -840,7 +840,8 @@ function reviewPublicTiles(label,reference,actual){
            });
            const [source,target]=await Promise.all([neutralColors(ref),neutralColors(actual)]),issues=[];
            for(const a of source){const b=target.find(n=>n.label===a.label);if(!b||['color','border'].some(key=>a[key].some((v,i)=>Math.abs(v-b[key][i])>1)))issues.push({source:a,target:b??null});}
-           if(source.length!==2||target.length!==2)issues.push({reason:'Original neutral actions missing',source,target});
+           const expectedCount=['booking-detail','calendar-booking-detail'].includes(c.id)?1:2;
+           if(source.length!==expectedCount||target.length!==expectedCount)issues.push({reason:'Original neutral actions missing',source,target});
            structuralGeometry.cases.push({route:c.id,width:w,component:'neutral-dialog-colors',source,target,issues});
            if(issues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'neutral-dialog-colors',issues});
            console.log('NEUTRAL DIALOG COLORS '+JSON.stringify({route:c.id,width:w,source,target,issues}));
