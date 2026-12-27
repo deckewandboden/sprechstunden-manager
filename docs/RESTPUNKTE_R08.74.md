@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74oi
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74oj
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -34,3 +34,8 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74oc Chromium: 0 Fehler im Funktionstest, 0 Record-/Shared-Geometriefehler, eine verbleibende mobile Tabellenbreite. R08.74og korrigiert die Mindestbreite der Personen-Spalten auf 128 px im mobilen Raster, ohne die Prüfgrenze zu verändern; erneuter Nachweis erforderlich.
 
 - R08.74oi: Fragen-Inbox auf 50 Einträge pro Seite umgestellt. Die Rollen-/Mandantengrenze gilt bereits für Zähler, Suchergebnis, Optionen und Filter. Kalenderdatum wird in der Organisationszeitzone ausgewertet; 305-Fragen-Regression prüft älteste Seite, getrennte Berater, Status, Datum, Spalte und Sortierung. CI noch ausstehend.
+
+- R08.74og: Chromium vollständig erfolgreich, einschließlich 0 struktureller, 0 Record- und 0 Shared-Geometriefehler sowie 0 Funktionsfehler. Der strenge Rohpixelvergleich bleibt offen (86 Seitenzustände, 72 Dialogzustände, 384 Komponentenzustände; 40 Komponenten pixelidentisch). Die übrigen Vergleichsfälle werden nicht als bestanden ausgegeben.
+- R08.74oj: Terminserien und Terminänderungen vollständig paginiert; getrennte Berater-Zugriffsgrenzen und Suche nur auf tatsächlich sichtbare (ggf. anonymisierte) Beraternamen. Einzelfall mit Bestätigt-Status in Liste und Dialog angeglichen. Testdaten: 205 Serien und 205 Änderungsverläufe. CI ausstehend.
+
+- R08.74oi: alle sechs technischen Workflows einschließlich `content_workflows` mit Fragenhistorie bestanden (CI 52112034707). Beide Browserläufe noch offen.

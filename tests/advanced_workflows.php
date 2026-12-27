@@ -29,6 +29,7 @@ denied(fn()=>$a->generateDay($type,$other,$date,'09:00','11:00'),'foreign raster
 denied(fn()=>$a->generateDay($type,$advisor,$date,'18:00','19:00'),'outside hours denied');
 $slots=$s->rows('SELECT id,starts_at FROM consultation_slots WHERE type_id=? ORDER BY starts_at',[$type]);$slot=(int)$slots[0]['id'];$second=(int)$slots[1]['id'];
 $id=$p->book($type,$slot,'workflow-contact@example.invalid','CI Workflow');
+ck(str_contains((new PortalController($s))->page('bookings','',false,['edit'=>(string)$slot,'record'=>'details']),'<span class="badge" data-status="booked">Bestätigt</span>'),'confirmed booking consistently labeled');
 $uid=$s->one('SELECT uid FROM booking_calendar_identity WHERE booking_id=?',[$id])['uid'];
 ck(strlen($uid)===64,'persistent calendar UID');
 $before=(new CalendarWorkspace($a))->export($slot);
@@ -80,6 +81,38 @@ $sr=$s->rows('SELECT slot_id FROM series_slots WHERE series_id=? ORDER BY slot_i
 denied(fn()=>$a->cancelSeries($otherSeries,'Foreign transfer',true),'transferred series ownership protected');
 ck($s->one('SELECT status FROM consultation_slots WHERE id=?',[$sr[0]['slot_id']])['status']==='open','series scope failure atomic rollback');
 ck($s->cancelSeries($otherSeries,'Admin all',true)===2,'admin cancels transferred series');
+ // The historical views must not lose records after the previous 200-row
+ // SQL ceilings. Create isolated, non-dispatchable records and roll back.
+$db->beginTransaction();
+try{
+    for($i=0;$i<205;$i++){
+        $seriesDate=(new DateTimeImmutable('2090-01-01'))->modify('+'.$i.' days')->format('Y-m-d');
+        $s->run("INSERT INTO session_series(organization_id,type_id,advisor_id,start_date,end_date,local_time,interval_weeks) VALUES(?,?,?,?,?,'09:00:00',1)",[$org,$type,$i===204?$other:$advisor,$seriesDate,$seriesDate]);
+        $revisionDate=(new DateTimeImmutable('2091-01-01'))->modify('+'.$i.' days')->format('Y-m-d').' 12:00:00';
+        $s->run("INSERT INTO slot_revisions(slot_id,organization_id,actor_id,old_advisor_id,new_advisor_id,old_starts_at,old_ends_at,new_starts_at,new_ends_at,change_kind,created_at) VALUES(?,?,?,?,?,'2089-01-01 09:00:00','2089-01-01 09:30:00','2089-01-01 10:00:00','2089-01-01 10:30:00','rescheduled',?)",[$slot,$org,$admin,$advisor,$other,$revisionDate]);
+    }
+    $controller=new PortalController($s);$advisorController=new PortalController($a);$otherController=new PortalController($o);
+    $seriesFilter=['scope'=>'series','column'=>'2','contains'=>'2090-'];
+    $list=$controller->page('bookings','',false,$seriesFilter);
+    ck(str_contains($list,'205 von ')&&str_contains($list,' name="scope" value="series"')&&!str_contains($list,'2090-01-01'),'series first page preserved');
+    $list=$controller->page('bookings','',false,$seriesFilter+['p'=>'5']);
+    ck(str_contains($list,'Seite 5 / 5')&&str_contains($list,'2090-01-01'),'oldest series reachable');
+    ck(str_contains($advisorController->page('bookings','',false,$seriesFilter),'204 von '),'series advisor scope');
+    ck(str_contains($otherController->page('bookings','',false,$seriesFilter),'1 von '),'series other advisor scope');
+    $historyFilter=['scope'=>'history','from'=>'2091-01-01','to'=>'2091-12-31'];
+    $history=$controller->page('bookings','',false,$historyFilter);
+    ck(str_contains($history,'205 von ')&&str_contains($history,'Verschoben')&&!str_contains($history,'2091-01-01 12:00:00'),'revision first page preserved');
+    $history=$controller->page('bookings','',false,$historyFilter+['p'=>'5']);
+    ck(str_contains($history,'Seite 5 / 5')&&str_contains($history,'2091-01-01 12:00:00'),'oldest revision reachable');
+    ck(str_contains($advisorController->page('bookings','',false,$historyFilter),'0 von '),'revision former advisor denied');
+    $history=$otherController->page('bookings','',false,$historyFilter);
+    ck(str_contains($history,'205 von ')&&!str_contains($history,'workflow-advisor@example.invalid'),'revision assigned advisor and privacy boundary');
+    $history=$otherController->page('bookings','',false,$historyFilter+['column'=>'4','contains'=>'workflow-advisor@example.invalid']);
+    ck(str_contains($history,'0 von '),'masked advisor address not searchable');
+    $history=$controller->page('bookings','',false,['scope'=>'history','from'=>'2091-01-01','to'=>'2091-01-01','column'=>'1','contains'=>'Verschoben']);
+    ck(str_contains($history,'1 von ')&&str_contains($history,'2091-01-01 12:00:00'),'revision UTC range and translated event search');
+}finally{$db->rollBack();}
+
 $h1=$d->modify('+80 days')->format('Y-m-d');$h2=$d->modify('+81 days')->format('Y-m-d');$h3=$d->modify('+82 days')->format('Y-m-d');
 ck($s->importHolidays($h1.';CI Holiday A'."\n".$h2.';CI Holiday B')===2,'two holidays imported');
 ck($s->importHolidays($h1.';CI Holiday A')===0,'holiday import idempotent');
