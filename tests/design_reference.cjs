@@ -855,7 +855,7 @@ function reviewPublicTiles(label,reference,actual){
              }
            }
            const styles=page=>page.locator('dialog.r52-date-picker .r52-date-nav').evaluate(el=>Object.fromEntries(['select','input'].map(tag=>{
-             const s=getComputedStyle(el.querySelector(tag));return [tag,{appearance:s.appearance,borderStyle:s.borderTopStyle,borderWidth:s.borderTopWidth,backgroundImage:s.backgroundImage}];
+             const s=getComputedStyle(el.querySelector(tag));return [tag,{appearance:s.appearance,borderStyle:s.borderTopStyle,borderWidth:s.borderTopWidth,borderColor:s.borderTopColor,backgroundImage:s.backgroundImage}];
            })));
            const [source,target]=await Promise.all([styles(ref),styles(actual)]);
            for(const tag of ['select','input'])for(const key of Object.keys(source[tag]))if(source[tag][key]!==target[tag][key])issues.push({reason:tag+' '+key,reference:source[tag][key],actual:target[tag][key]});

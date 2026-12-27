@@ -902,7 +902,7 @@ html[data-portal-palette] .app-shell .workspace .topbar-account-actions .user-da
 
 /* Measured reference refinements: native font-dependent button heights. */
 html[data-portal-palette] body dialog.r52-date-picker .r52-date-nav button{height:36px!important;min-height:36px!important;font-weight:600;border-radius:8px;}
-html[data-portal-palette] body dialog.r52-date-picker .r52-date-nav select{font-size:13.3333px;appearance:auto;-webkit-appearance:auto;background-image:none;border:revert!important;color-scheme:light dark;}
+html[data-portal-palette] body dialog.r52-date-picker .r52-date-nav select{font-size:13.3333px;appearance:auto;-webkit-appearance:auto;background-image:none;border:revert!important;border-color:var(--ref-line)!important;color-scheme:light dark;}
 html[data-portal-palette] body dialog.r52-date-picker .r52-date-nav input{border:2px inset var(--ref-line);}
 html[data-portal-palette] body dialog.sm-picker .cp-sample{flex:0 0 52px;}
 html[data-portal-palette] body dialog.sm-picker .cp-hex>label{flex:1;min-width:0;}
