@@ -783,7 +783,7 @@ function reviewPublicTiles(label,reference,actual){
          const isolatedRef=await ref.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-reference.png',animations:'disabled'});
          const isolatedActual=await actual.locator('dialog[open]').first().screenshot({path:out+'/'+id+'-isolated-actual.png',animations:'disabled'});
          const isolatedPixels=pixelDifference(isolatedRef,isolatedActual);
-         if((c.id==='booking-detail'&&(w===1920||w===390))||(w===1920&&['color-picker','plan-new','absence-edit','hours-profile-new'].includes(c.id)))visualReview(id,isolatedRef,isolatedActual);
+         if((c.id==='booking-detail'&&(w===1920||w===390))||(w===1920&&['color-picker','date-picker','plan-new','absence-edit','hours-profile-new'].includes(c.id)))visualReview(id,isolatedRef,isolatedActual);
          if(c.id==='color-picker'){
            // The immutable master has dark-on-dark inherited heading ink on
            // this dark picker. Keep actual text readable; record the raw

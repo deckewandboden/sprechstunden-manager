@@ -62,6 +62,8 @@ denied(fn()=>(new Reporting($a))->data($input),'advisor global reporting denied'
 denied(fn()=>(new Reporting($guest))->data($input),'anonymous reports denied');
 $html=$r->render($input);
 ck(str_contains($html,'Nach Sprechstundentyp')&&str_contains($html,'Fragen nach Beratungsthema'),'all report panels rendered');
+ck(str_contains($html,'Lokale Zeitzone:')&&str_contains($html,'Termine nach Beginn, Fragen nach Eingang; aktueller Status und Zuordnung.'),'compact report data basis preserves scope');
+ck(str_contains($html,'terminübergreifende Personenzuordnung nur über gemeldete E-Mail-Adressen')&&str_contains($html,'Mindestdauer bei unvollständigen Intervallen')&&str_contains($html,'Abgelaufen ist nicht gleich durchgeführt'),'compact report data basis preserves attendance semantics');
 ck(str_contains($html,'<meter')&&str_contains($html,'33 %'),'occupancy meter shown');
 ck(!str_contains($html,'report-secret@example.invalid')&&!str_contains($html,'Private body')&&!str_contains($html,'report-advisor@example.invalid'),'no visitor or login information');
 $csv=$r->csv('appointments',$input);$qcsv=$r->csv('questions',$input);

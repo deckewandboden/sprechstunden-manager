@@ -198,11 +198,12 @@ final class Reporting {
         $years=['all'=>'Alle Jahre'];for($y=2100;$y>=2000;$y--)$years[$y]=(string)$y;
         $topics=V::options($s->rows('SELECT id,name FROM consultation_topics WHERE organization_id=? ORDER BY name',[$s->org]));
         $h.=V::panel('Auswertungszeitraum','<form method="get" class="form report-filter"><input type="hidden" name="page" value="reports"><input type="hidden" name="report_tab" value="'.V::e($tab).'">'.V::select('year','Jahr',$years,$f['year']).V::select('type_filter','Sprechstundentyp',[0=>'Alle Typen']+V::options(ConsultationTypes::list($s->db,$s->org)),$f['type']).V::select('topic_filter','Beratungsthema',[0=>'Alle Themen']+$topics,$f['topic']).V::select('advisor_filter','Berater',[0=>'Alle Berater']+V::options($this->advisors()),$f['advisor']).V::field('from','Von',$f['year']==='all'&&$f['from']==='2000-01-01'?'':$f['from'],'date',false).V::field('until','Bis',$f['year']==='all'&&$f['until']==='2100-12-31'?'':$f['until'],'date',false).'<div class="report-filter-actions"><button>Filtern</button><a class="button cancel" href="?page=reports&amp;report_tab='.$tab.'">Zurücksetzen</a></div></form>');
-        $basis='<p class="muted">Lokale Zeitzone: '.V::e($f['zone']).'. Termine nach Terminbeginn, Fragen nach Eingang; Status und Zuordnung entsprechen dem aktuellen Stand.</p>';
+        $scope='Lokale Zeitzone: '.V::e($f['zone']).' · Termine nach Beginn, Fragen nach Eingang; aktueller Status und Zuordnung.';
+        $basis='<p class="muted">'.$scope.'</p>';
         $archivePanel='';$supplemental='';
         if($d['sessions']!==null){
             $tot=$d['sessions']['total'];
-            $basis.='<p class="muted">Teilnehmerzahlen nur aus importierten Microsoft-Anwesenheitsberichten, ohne Organisator. Identifizierbare Personen werden anhand der gemeldeten E-Mail-Adresse gezählt; nicht identifizierbare Gäste werden nicht terminübergreifend zusammengeführt. ≥ kennzeichnet eine Mindestdauer bei unvollständigen Beitrittsintervallen. Abgelaufen bedeutet nicht automatisch durchgeführt.</p><div>'.V::e($tot['reports']).' von '.V::e($tot['past']).' abgelaufenen Terminen mit Anwesenheitsbericht · '.V::e($tot['unknown']).' nicht eindeutig identifizierte Teilnahmen.</div>';
+            $basis='<p class="muted">Importierte Microsoft-Teams-Berichte ohne Organisator; terminübergreifende Personenzuordnung nur über gemeldete E-Mail-Adressen. ≥ = Mindestdauer bei unvollständigen Intervallen. Abgelaufen ist nicht gleich durchgeführt.</p><div>'.V::e($tot['reports']).' von '.V::e($tot['past']).' abgelaufenen Terminen mit Anwesenheitsbericht · '.V::e($tot['unknown']).' nicht eindeutig identifizierte Teilnahmen. <span class="muted">'.$scope.'</span></div>';
         }
         $h.=V::panel('Datenbasis','<div class="report-data-basis">'.$basis.'</div>');
         if($d['sessions']!==null){
