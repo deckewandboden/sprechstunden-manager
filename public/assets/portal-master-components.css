@@ -1452,6 +1452,11 @@ html[data-portal-palette] .app-shell .workspace .report-detail-info .badge{justi
    original radius. At mobile widths both are 42px (the source's 36px
    reset link sat three pixels below the primary action). */
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter{font-size:13px;line-height:normal}
+/* The original field label is 12px/14px with a 7px bottom margin
+   plus the field's 6px stack gap. The wrapped production label uses
+   the same total 27px from its top to the control. */
+html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>label{font-size:12px;line-height:14px;font-weight:700;gap:13px}
+
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>:is(button,a.button){
  min-height:36px;height:36px;padding:7px 14px;line-height:normal;border-radius:8px;font-size:13px
 }

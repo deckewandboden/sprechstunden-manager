@@ -523,7 +523,11 @@ function pixelDifference(reference,actual){
        // both DOMs, including the reference text/date wrapper.
        const boxes=[...n.querySelectorAll('input:not([type=hidden]),select')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&e.getBoundingClientRect().width>=30&&e.getBoundingClientRect().height>=20).map(e=>{
          const l=e.labels?.[0]||e.closest('label')||e.parentElement?.querySelector('label')||e.parentElement?.parentElement?.querySelector('label');
-         return {label:l?.childNodes[0]?.textContent?.trim()||e.getAttribute('aria-label')||e.name||'',...rect(e)};
+         const labelNode=l&&[...l.childNodes].find(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim().length);
+         let caption=null;
+         if(labelNode){const range=document.createRange();range.selectNodeContents(labelNode);const b=range.getBoundingClientRect(),s=getComputedStyle(l);caption={x:b.x-base.x,y:b.y-base.y,w:b.width,h:b.height,font:s.fontSize,weight:s.fontWeight,lineHeight:s.lineHeight,color:s.color};}
+         const outer=e.closest('.r52-date-control')||e;
+         return {label:labelNode?.textContent?.trim()||e.getAttribute('aria-label')||e.name||'',...rect(outer),caption};
        });
        const actions=[...n.querySelectorAll('button,a.button')].filter(e=>e.getClientRects().length&&['Filtern','Zurücksetzen'].includes(e.textContent.trim())).map(e=>({label:e.textContent.trim(),...rect(e)}));
        const metrics=[...n.children].filter(e=>e.querySelector('small')&&e.querySelector('strong,.badge,.status-badge')).map(e=>({label:e.querySelector('small').textContent.trim(),value:e.querySelector('strong,.badge,.status-badge').textContent.trim(),...rect(e)}));
@@ -532,6 +536,13 @@ function pixelDifference(reference,actual){
      const source=await measure(original),target=await measure(production),issues=[];
      if(!detail){
        if(target.boxes.length!==6||target.actions.length!==2)issues.push({reason:'Report filter controls missing',target});
+       if(source.boxes.length===6&&target.boxes.length===6){
+         for(let i=0;i<source.boxes.length;i++){
+           const a=source.boxes[i],b=target.boxes[i];
+           if(a.label!==b.label||['x','y','w','h'].some(key=>Math.abs(a[key]-b[key])>1)||a.caption?.font!==b.caption?.font||a.caption?.weight!==b.caption?.weight)issues.push({reason:'Shared report field positions or label typography',source:a,target:b});
+         }
+       }else if(source.boxes.length!==6)issues.push({reason:'Original report filter fields not measured',source});
+
        if([...target.boxes,...target.actions].some(e=>e.x<0||e.x+e.w>target.root.w+1||e.w<50||e.h<32))issues.push({reason:'Report filter bounds',target});
        if(target.actions.length===2&&Math.abs(target.actions[0].y-target.actions[1].y)>1)issues.push({reason:'Report filter footer actions not aligned',target});
        if(source.actions.length===2&&target.actions.length===2){
