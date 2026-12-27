@@ -549,7 +549,7 @@ function visualReview(label,reference,actual){
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
    for(const [key,route] of Object.entries({'session-types':'types',topics:'topics',landingpages:'landing',profiles:'profiles',modules:'modules',
-     dashboard:'dashboard',sessions:'sessions',bookings:'bookings',questions:'questions',contacts:'contacts',reminders:'reminders',users:'users',
+     dashboard:'dashboard',sessions:'sessions','my-sessions':'my_sessions',bookings:'bookings',questions:'questions',contacts:'contacts',reminders:'reminders',users:'users',
      activities:'audit',integrations:'integrations',hours:'hours',absences:'absences','my-hours':'my_hours','my-absences':'my_absences',
      'organization-calendar':'organization_calendar&year=2027','reports/sessions':'reports&year=all&report_tab=sessions','reports/participants':'reports&year=all&report_tab=participants','theme-designer':'theme',branding:'portal_design'})){
      const name='live-data-table-'+w+'-'+key.replaceAll('/','-');
@@ -612,7 +612,7 @@ function visualReview(label,reference,actual){
        // content and action labels. Render the original helpers together,
        // not a CSS clone. Keep all actual controls and visible content in
        // the screenshot, including additional production-only controls.
-       if(['session-types','topics','landingpages','profiles','modules','users','branding','theme-designer'].includes(key)){
+       if(['session-types','topics','landingpages','profiles','modules','users','branding','theme-designer','sessions','my-sessions','bookings','questions','contacts','reminders','activities','integrations','hours','absences','my-hours','my-absences','organization-calendar','reports/sessions','reports/participants'].includes(key)){
          const composition='same-data-list-'+w+'-'+key;
          try{
            const liveMain=actual.locator('main#main'),refMain=ref.locator('main.content');
@@ -633,7 +633,11 @@ function visualReview(label,reference,actual){
            const regions=main=>{
              const origin=main.getBoundingClientRect(),measure=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,background:s.backgroundColor,radius:s.borderRadius,fontSize:s.fontSize,fontWeight:s.fontWeight,lineHeight:s.lineHeight};};
              const parts={heading:'.page-heading',headingTitle:'.page-heading h1',headingActions:'.page-heading-actions,.dashboard-page-heading-actions',panel:'.panel',panelHeader:'.panel-header',panelTitle:'.panel-header h2',toolbar:'.dn-data-toolbar,.table-tools',table:'.dn-data-table table',columns:'.dn-data-table thead',firstRow:'.dn-data-table tbody tr'};
-             return Object.fromEntries(Object.entries(parts).flatMap(([name,selector])=>{const e=main.querySelector(selector);return e&&e.getClientRects().length?[[name,measure(e)]]:[];}));
+             const table=main.querySelector('.dn-data-table'),panel=table?.closest('.panel');
+             return Object.fromEntries(Object.entries(parts).flatMap(([name,selector])=>{
+               const e=name==='panel'?panel:(name.startsWith('heading')?main:panel)?.querySelector(selector);
+               return e&&e.getClientRects().length?[[name,measure(e)]]:[];
+             }));
            };
            const [refRegions,liveRegions]=await Promise.all([refMain.evaluate(regions),liveMain.evaluate(regions)]);
            const issues=[];
@@ -648,9 +652,23 @@ function visualReview(label,reference,actual){
            if(issues.length)structuralGeometry.failures.push({route:composition+'-panel-title',width:w,issues});
            const [refImage,liveImage]=await Promise.all([refMain.screenshot({path:out+'/'+composition+'-reference.png',animations:'disabled'}),liveMain.screenshot({path:out+'/'+composition+'-actual.png',animations:'disabled'})]);
            const comparison=pixelDifference(refImage,liveImage);
+           // Both complete main-region screenshots remain the primary
+           // evidence. Add the equal visible viewport independently so a
+           // taller production list does not suppress all pixel diagnostics.
+           await Promise.all([ref,actual].map(p=>p.evaluate(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});})));
+           const [rb,ab]=await Promise.all([refMain.boundingBox(),liveMain.boundingBox()]);
+           let viewportPixels=null;
+           if(rb&&ab){
+             const width=Math.floor(Math.min(rb.width,ab.width,w-rb.x,w-ab.x)),height=Math.floor(Math.min(h-Math.max(0,rb.y),h-Math.max(0,ab.y)));
+             if(width>0&&height>0){
+               const [rp,ap]=await Promise.all([ref.screenshot({path:out+'/'+composition+'-viewport-reference.png',clip:{x:Math.max(0,rb.x),y:Math.max(0,rb.y),width,height},animations:'disabled'}),actual.screenshot({path:out+'/'+composition+'-viewport-actual.png',clip:{x:Math.max(0,ab.x),y:Math.max(0,ab.y),width,height},animations:'disabled'})]);
+               viewportPixels=pixelDifference(rp,ap);
+             }
+           }
+
            const differences=Object.entries(refRegions).flatMap(([region,a])=>{const b=liveRegions[region];if(!b)return [{region,missing:true}];return Object.entries(a).filter(([k,v])=>typeof v==='number'?Math.abs(v-b[k])>1:v!==b[k]).map(([property,reference])=>({region,property,reference,actual:b[property]}));});
-           headerComponents.push({route:composition,width:w,status:comparison.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:comparison,reference:refRegions,actual:liveRegions,differences,visiblePanels:content.visiblePanels,notes:'Original generic list composition populated from real production records and labels; production-only elements remain visible.'});
-           console.log('LIST COMPOSITION '+JSON.stringify({route:composition,pixels:comparison,differences,visiblePanels:content.visiblePanels}));
+           headerComponents.push({route:composition,width:w,status:comparison.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:comparison,viewportPixels,reference:refRegions,actual:liveRegions,differences,visiblePanels:content.visiblePanels,notes:'Original generic list composition populated from real production records and labels; production-only elements remain visible.'});
+           console.log('LIST COMPOSITION '+JSON.stringify({route:composition,pixels:comparison,viewportPixels,differences,visiblePanels:content.visiblePanels}));
            if(w===1920&&key==='session-types')visualReview(composition,refImage,liveImage);
          }catch(e){headerComponents.push({route:composition,width:w,status:'NOT_COMPARABLE',error:e.message});console.log('LIST COMPOSITION ERROR '+composition+' '+e.message);}
        }
