@@ -313,6 +313,9 @@ await check('Mobile identity columns remain readable and role filter available',
 await check('Mobile landing titles remain readable and profile shortcut opens user administration',async()=>{
  await page.setViewportSize({width:390,height:844});
  await page.goto(base+'?page=landing');
+ assert.equal(await page.locator('.page-heading p').innerText(),'Inhalte und Gestaltung unabhängig von der Terminplanung verwalten.');
+ assert.equal(await page.locator('.panel-header h2').first().innerText(),'Landingpages');
+ assert.equal(await page.locator('.workorder-table th.dn-action-col').first().innerText(),'AKTIONEN');
  for(const label of ['Landingpage','Überschrift','Standardtyp (Formulare)']){
   const cell=page.locator('.workorder-table tbody td[data-label="'+label+'"]').first();
   assert(await cell.count(),label+' column exists');

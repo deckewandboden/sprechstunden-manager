@@ -1095,3 +1095,10 @@ html[data-portal-palette][data-personal-colors=organization] .app-shell .workspa
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell:not(:has(>.badge)):is([data-label="Landingpage"],[data-label="Überschrift"],[data-label="Sprechstundentyp"],[data-label="Standardtyp (Formulare)"],[data-label="Angebot"],[data-label="Titel"],[data-label="Beratungsthema"],[data-label="Thema"],[data-label="Bezeichnung"]){min-width:176px!important;word-break:normal!important;overflow-wrap:break-word!important}
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell:not(:has(>.badge)):is([data-label="Beschreibung"],[data-label="Nachricht"],[data-label="Frage"],[data-label="Betreff"]){min-width:210px!important;word-break:normal!important;overflow-wrap:break-word!important}
 }
+
+/* R08.74fk: action header case and desktop data columns from the
+   final R08.61 table rules, with mobile minimum widths retained. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table th.dn-action-col{text-transform:uppercase}
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-person-col{min-width:0!important}
+}

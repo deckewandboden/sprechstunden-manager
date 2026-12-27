@@ -346,7 +346,7 @@ final class PortalController {
                 $actions='<a class="button" href="?page=landing&amp;edit='.$id.'">Bearbeiten</a><a class="button" href="?page=landing_preview&amp;id='.$id.'&amp;variant=draft">Vorschau</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Live öffnen</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true);
                 $rows[]=[V::e(LandingReference::internalName($d)),V::e($d['title']),V::e($r['type_name']??'Nicht zugeordnet'),V::e($plans),V::badge($live?($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id']?'Änderungen offen':'Veröffentlicht'):'Entwurf'),$actions];
             }
-            return V::panel('Landingpages verwalten',V::table(['Landingpage','Überschrift','Standardtyp (Formulare)','Planungen','Status','Aktionen'],$rows));
+            return V::panel('Landingpages',V::table(['Landingpage','Überschrift','Standardtyp (Formulare)','Planungen','Status','Aktionen'],$rows));
         }
         $id=$edit==='new'?0:PortalStore::positive($edit);$r=$id?$s->landingRecord($id):null;
         $type=$r?(int)$r['type_id']:(!empty($filters['type'])&&$filters['type']!=='0'?PortalStore::positive($filters['type']):0);
