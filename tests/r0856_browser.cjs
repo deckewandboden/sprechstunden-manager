@@ -711,6 +711,28 @@ await check('Landingpage content/design reference tabs and copy control; calenda
  const tabs=page.locator('.record-tabs');assert.equal(await tabs.locator('[aria-current=page]').innerText(),'Inhalte');
  const link=page.locator('.landing-link-bar');const a=await link.locator('.public-url').boundingBox(),b=await link.locator('.copy-public-url').boundingBox();
  assert(Math.abs(a.y+a.height-b.y-b.height)<=3,'URL and copy button baseline');
+ assert.match(await link.locator('.inline-actions>.badge').innerText(),/^(Veröffentlicht|Änderungen offen)$/);
+ assert(await link.locator('.public-url').evaluate(e=>e.readOnly&&e.value.startsWith(location.origin)&&e.value.includes('?public=')));
+ for(const name of ['URL kopieren','Entwurf öffnen','Veröffentlichte Fassung','Öffentlich öffnen','Design bearbeiten']){
+  const ctrl=link.getByRole(name==='URL kopieren'?'button':'link',{name,exact:true});
+  assert(await ctrl.evaluate(e=>e.classList.contains('secondary-button')&&getComputedStyle(e).backgroundColor!==getComputedStyle(document.querySelector('.landing-content-editor button.save[name=publish]')).backgroundColor),name+' must be a secondary action');
+ }
+ for(const action of ['landing_unpublish','landing_delete']){
+  const remove=link.locator('form:has(input[name=action][value='+action+']) button');
+  assert(await remove.evaluate(e=>e.classList.contains('danger-outline')&&e.hasAttribute('data-confirm')),action+' requires the branded confirmation');
+ }
+ await link.locator('.copy-public-url').click();
+ assert.match(await link.locator('.copy-public-url').innerText(),/^(Kopiert|URL markiert)$/);
+ for(const width of [390,320]){
+  await page.setViewportSize({width,height:844});
+  const layout=await link.evaluate(root=>{
+   const box=root.getBoundingClientRect(),controls=[...root.querySelectorAll('button,a.button,input.public-url')].filter(n=>n.getClientRects().length);
+   return {overflow:document.documentElement.scrollWidth>innerWidth+2,clipped:controls.filter(n=>{const r=n.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1||n.scrollWidth>n.clientWidth+2;}).map(n=>n.textContent)};
+  });
+  assert(!layout.overflow&&!layout.clipped.length,'publication controls at '+width+' '+JSON.stringify(layout));
+ }
+ await page.setViewportSize({width:1920,height:1080});
+
  await tabs.getByRole('link',{name:'Design',exact:true}).click();
  await page.locator('#theme-editor').waitFor();
  assert.equal(await tabs.locator('[aria-current=page]').innerText(),'Design');

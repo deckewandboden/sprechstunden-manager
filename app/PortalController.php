@@ -381,6 +381,10 @@ final class PortalController {
     }
     public int $savedLandingId=0;
     public int $savedSessionId=0;
+    private static function landingStatus(array $record):string {
+        if(empty($record['published_json']))return 'Entwurf';
+        return $record['draft_json']!==$record['published_json']||(int)$record['type_id']!==(int)$record['published_type_id']?'Änderungen offen':'Veröffentlicht';
+    }
     private function landing(array $filters=[]):string{
         $s=$this->s;$edit=$filters['edit']??'';
         if($edit===''){
@@ -389,7 +393,7 @@ final class PortalController {
                 $d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$id=(int)$r['id'];$live=!empty($r['published_json']);
                 $plans=$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=? AND page_id=?',[$s->org,$id])['n'];
                 $actions='<a class="button" href="?page=landing&amp;edit='.$id.'">Bearbeiten</a><a class="button" target="_blank" rel="noopener" href="?page=landing_preview&amp;id='.$id.'&amp;variant=draft">Vorschau</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Live öffnen</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true);
-                $rows[]=[V::e(LandingReference::internalName($d)),V::e($d['title']),V::e($r['type_name']??'Nicht zugeordnet'),V::e($plans),V::badge($live?($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id']?'Änderungen offen':'Veröffentlicht'):'Entwurf'),$actions];
+                $rows[]=[V::e(LandingReference::internalName($d)),V::e($d['title']),V::e($r['type_name']??'Nicht zugeordnet'),V::e($plans),V::badge(self::landingStatus($r)),$actions];
             }
             return V::panel('Landingpages',V::table(['Landingpage','Überschrift','Standardtyp (Formulare)','Planungen','Status','Aktionen'],$rows));
         }
@@ -418,7 +422,9 @@ final class PortalController {
         $links='';
         if($r){
             $live=!empty($r['published_json']);
-            $links='<div class="landing-link-bar"><label>Öffentliche URL <input readonly class="public-url" value="?public='.$id.'"></label><button type="button" class="copy-public-url">URL kopieren</button><div class="inline-actions"><a class="button" target="_blank" rel="noopener" href="?page=landing_preview&amp;id='.$id.'&amp;variant=draft">Entwurf öffnen</a>'.($live?'<a class="button" target="_blank" rel="noopener" href="?page=landing_preview&amp;id='.$id.'&amp;variant=live">Veröffentlichte Fassung</a><a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Öffentlich öffnen</a>':'').($s->role('administrator')?'<a class="button" href="?page=theme&amp;theme_type='.$id.'">Design bearbeiten</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true).'</div></div>';
+            $status=self::landingStatus($r);
+            $note=$live?($status==='Änderungen offen'?'Die öffentliche URL zeigt die zuletzt veröffentlichte Fassung.':'Die öffentliche URL führt zur veröffentlichten Fassung.'):'Die öffentliche URL ist erst nach der Veröffentlichung erreichbar.';
+            $links='<div class="landing-link-bar"><label for="landing-public-url">Öffentliche URL</label><div class="landing-url-group"><input id="landing-public-url" readonly class="public-url portal-input" value="?public='.$id.'"><button type="button" class="secondary-button copy-public-url">URL kopieren</button></div><div class="inline-actions">'.V::badge($status).'<a class="button secondary-button" target="_blank" rel="noopener" href="?page=landing_preview&amp;id='.$id.'&amp;variant=draft">Entwurf öffnen</a>'.($live?'<a class="button secondary-button" target="_blank" rel="noopener" href="?page=landing_preview&amp;id='.$id.'&amp;variant=live">Veröffentlichte Fassung</a><a class="button secondary-button" href="?public='.$id.'" target="_blank" rel="noopener">Öffentlich öffnen</a>':'').($s->role('administrator')?'<a class="button secondary-button" href="?page=theme&amp;theme_type='.$id.'">Design bearbeiten</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live,buttonStyle:$live?'secondary-button danger-outline':null).($live&&($status==='Änderungen offen')?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true,buttonStyle:'secondary-button danger-outline').'</div><small>'.V::e($note).'</small></div>';
             $versions=$s->rows('SELECT id,published_at FROM landing_page_versions WHERE organization_id=? AND page_id=? ORDER BY id DESC LIMIT 20',[$s->org,$id]);
             if($versions)$links.='<details><summary>Veröffentlichte Versionen</summary>'.V::table(['Version','Veröffentlicht (UTC)','Aktionen'],array_map(fn($v)=>[V::e($v['id']),V::e($v['published_at']),V::form('landing_restore','','Als Entwurf übernehmen',['id'=>$id,'version'=>$v['id']])],$versions)).'</details>';
         }
