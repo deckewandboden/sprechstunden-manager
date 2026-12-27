@@ -672,7 +672,7 @@ final class PortalController {
             $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $whole=$a->format('H:i:s')==='00:00:00'&&$b->format('H:i:s')==='00:00:00';
             $kind=PortalStore::ABSENCE_REASONS[$r['reason']??'']??($kinds[$r['kind']]??$r['kind']);
-            $note=$r['label']!==$kind?'<small class="absence-note">'.V::e($r['label']).'</small>':'';
+            $note=$r['label']!==''&&$r['label']!==$kind?'<small> · '.V::e($r['label']).'</small>':'';
             $replacement=$r['replacement_name']??'–';if($r['replacement_name']&&!$r['replacement_active'])$replacement.=' (inaktiv)';
             return [V::e($r['name']),V::e($whole?$a->format('d.m.Y'):$s->display($r['starts_at'])),V::e($whole?$b->modify('-1 day')->format('d.m.Y'):$s->display($r['ends_at'])),V::e($kind).$note,V::e($replacement),V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true,$kind.' für '.$r['name'].' vom '.$s->display($r['starts_at']).' bis '.$s->display($r['ends_at']).' wirklich löschen?').'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'">Bearbeiten</a>'];
         },$rows));

@@ -878,6 +878,8 @@ function visualReview(label,reference,actual){
              const empty=main=>[...main.querySelectorAll('.dn-data-table tbody tr:first-child>td')].map(e=>{const metrics=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,text:n.textContent.trim().slice(0,80),height:r.height,width:r.width,padding:s.padding,font:s.fontSize,lineHeight:s.lineHeight,minHeight:s.minHeight,display:s.display,boxSizing:s.boxSizing,color:s.color,border:s.border};};return {...metrics(e),children:[...e.querySelectorAll('a,button,.badge,.status-badge')].map(metrics)};});
              const [sourceCell,targetCell]=await Promise.all([refMain.evaluate(empty),liveMain.evaluate(empty)]);
              console.log('ABSENCE ROW CELLS '+JSON.stringify({route:composition,sourceCell,targetCell}));
+             if(w===1920&&sourceCell.length&&targetCell.length===sourceCell.length&&Math.abs(sourceCell[0].height-targetCell[0].height)>1)
+               issues.push({reason:'Original absence table row height',reference:sourceCell[0].height,actual:targetCell[0].height});
            }
            const a=refRegions.panelTitle,b=liveRegions.panelTitle,ah=refRegions.panelHeader,bh=liveRegions.panelHeader;
            if(!a||!b||!ah||!bh)issues.push({reason:'Shared list panel header missing',a,b,ah,bh});
