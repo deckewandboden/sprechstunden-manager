@@ -131,4 +131,58 @@ ck((bool)$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND stat
 ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'unknown outcome never retried');
 ck(MessageOutbox::base(array_replace($cfg,['public_base_url'=>'https://user@example.invalid/']))===null,'unsafe public base rejected');
 ck(MessageOutbox::base(array_replace($cfg,['public_base_url'=>'https://example.invalid/?redirect=evil']))===null,'query in base rejected');
+
+/* Regression: each operational/history table must reach records older than
+ * the former hard 300-row cap. Synthetic records are inserted only into the
+ * isolated database, after dispatch tests, and rolled back after assertions. */
+$db->beginTransaction();
+try{
+    for($i=0;$i<305;$i++){
+        $address=sprintf('ci-history-%03d@example.invalid',$i);
+        $old=$i===0;$date=$old?'2020-01-01 23:59:59':'2021-01-01 10:00:00';
+        $s->run('INSERT INTO contacts(organization_id,email,display_name) VALUES(?,?,?)',[$org,$address,'CI Historie '.$i]);$contactId=$s->id();
+        $s->run('INSERT INTO reminder_subscriptions(contact_id,type_id,status,token_hash,consent_at) VALUES(?,?,?,?,?)',[$contactId,$type,$old?'paused':'active',hash('sha256','ci-history-consent-'.$i),$date]);
+        $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$type,$admin,'2021-01-01 09:00:00','2021-01-01 09:30:00']);$slot=$s->id();
+        $s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contactId]);$booking=$s->id();
+        $s->run("INSERT INTO delivery_jobs(organization_id,booking_id,kind,due_at,state) VALUES(?,?,?,?,'test_processed')",[$org,$booking,'confirmation',$date]);$job=$s->id();
+        $s->run('INSERT INTO delivery_transmissions(job_id,generation,state,updated_at) VALUES(?,1,?,?)',[$job,$old?'unknown':'sent',$date]);
+        $s->run('INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,guard_hash,state,created_at) VALUES(?,?,?,?,?,?,?,?,?)',[$org,'question_reply',$contactId,hash('sha256','ci-history-mail-'.$i),$address,'CI Archivserie '.$i,hash('sha256','ci-history-guard-'.$i),$old?'unknown':'sent',$date]);
+    }
+    $db->exec("INSERT INTO organizations(name,timezone) VALUES('CI Fremdmandant Historie','Europe/Berlin')");$foreign=(int)$db->lastInsertId();
+    $s->run("INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,guard_hash,state,created_at) VALUES(?,'question_reply',1,?,'ci-history-000@example.invalid','CI Fremdmandant nicht anzeigen',?,'sent','2020-01-01 00:00:00')",[$foreign,hash('sha256','ci-other-history'),hash('sha256','ci-other-guard')]);
+    $controller=new PortalController($s);
+    $section=static function(string $page,string $key,array $filters=[])use($controller):string{
+        $html=$controller->page($page,'',false,$filters);
+        $start=strpos($html,'id="server-table-'.$page.'-'.$key.'"');
+        if($start===false)throw new RuntimeException('Missing server table '.$page.'-'.$key);
+        $end=strpos($html,'</table>',$start);
+        if($end===false)throw new RuntimeException('Missing table end');
+        return substr($html,$start,$end-$start+8);
+    };
+    $countRows=static function(string $section):int{
+        preg_match('~<tbody>(.*?)</tbody>~s',$section,$m);
+        return substr_count($m[1]??'','<tr>');
+    };
+    foreach([
+        ['reminders','consents',3,'Pausiert'],
+        ['reminders','delivery',3,'Versandstatus unklar'],
+        ['reminders','messages',3,'Versandstatus unklar'],
+        ['mail','messages',3,'Versandstatus unklar'],
+        ['mail','transmissions',4,'Versandstatus unklar']
+    ] as [$page,$key,$statusIndex,$status]){
+        $initial=$section($page,$key);
+        ck($countRows($initial)===50&&!str_contains($initial,'ci-history-000@example.invalid')&&str_contains($initial,'ci-history-304@example.invalid'),$page.' '.$key.' bounded first page');
+        $filtered=$section($page,$key,['scope'=>$key,'q'=>'ci-history-','quick'=>[$statusIndex=>$status],'from'=>'2020-01-01','to'=>'2020-01-01']);
+        ck($countRows($filtered)===1&&str_contains($filtered,'ci-history-000@example.invalid')&&!str_contains($filtered,'ci-history-304@example.invalid')&&!str_contains($filtered,'CI Fremdmandant nicht anzeigen'),$page.' '.$key.' old record found by combined filters');
+        ck(str_contains($filtered,'name="quick['.$statusIndex.']"')&&str_contains($filtered,'value="'.\SprechstundenManager\PortalView::e($status).'" selected'),$page.' '.$key.' persisted visible status');
+        $last=$section($page,$key,['scope'=>$key,'q'=>'ci-history-','p'=>'7']);
+        ck($countRows($last)===5&&str_contains($last,'ci-history-000@example.invalid')&&!str_contains($last,'ci-history-304@example.invalid'),$page.' '.$key.' seventh page all 305 records accessible');
+        $reset=$section($page,$key,['scope'=>$key,'q'=>'ci-history-000','quick'=>[$statusIndex=>$status],'p'=>'7','reset'=>'1']);
+        ck($countRows($reset)===50&&str_contains($reset,'ci-history-304@example.invalid'),$page.' '.$key.' reset restores first page');
+    }
+    $sorted=$section('mail','messages',['scope'=>'messages','q'=>'ci-history-','order'=>'4.asc']);
+    ck($countRows($sorted)===50&&str_contains($sorted,'ci-history-000@example.invalid')&&!str_contains($sorted,'CI Fremdmandant nicht anzeigen'),'outbox date sorting across complete tenant history');
+    $isolated=$section('reminders','consents',['scope'=>'messages','q'=>'ci-history-000']);
+    ck($countRows($isolated)===50&&!str_contains($isolated,'ci-history-000@example.invalid'),'filters affect only the submitted table');
+}finally{$db->rollBack();}
 }finally{@unlink($dir.'/mfa.key');@unlink($path);@rmdir($dir);}

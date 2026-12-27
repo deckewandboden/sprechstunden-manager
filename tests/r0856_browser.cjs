@@ -2231,6 +2231,48 @@ await check('MFA browser lifecycle: setup, challenge, single-use recovery, renew
   await form('mfa_begin').waitFor();assert.equal(await form('password').locator('input[name=second]').count(),0);
  }finally{await guest.close();}
 });
+await check('Historical mail tables: actual server filters, complete pagination, status, date and reset beyond 300 records',async()=>{
+ const run=(...args)=>require('node:child_process').execFileSync('php',['tests/r0856_history_fixture.php',...args],{stdio:'pipe'});
+ run();
+ try{
+  await page.setViewportSize({width:1920,height:1080});
+  await page.goto(base+'?page=mail');
+  const wrapper=page.locator('.dn-data-table:has(form#server-table-mail-messages)'),form=wrapper.locator('form#server-table-mail-messages');
+  const navigate=async action=>Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),action()]);
+  const rows=wrapper.locator('tbody tr:not([data-empty])');
+  await form.locator('input[name=q]').fill('CI Archivserie Browser');
+  await navigate(()=>form.getByRole('button',{name:'Filtern',exact:true}).click());
+  assert.equal(await rows.count(),50);
+  assert.match(await wrapper.locator('.table-page-range').innerText(),/1–50 von 305/);
+  assert.equal(await rows.filter({hasText:'ci-archive-browser-000@example.invalid'}).count(),0);
+  for(let n=0;n<6;n++)await navigate(()=>wrapper.locator('.table-next').click());
+  assert.equal(await rows.count(),5);
+  assert.match(await wrapper.locator('.table-page-range').innerText(),/301–305 von 305/);
+  assert.equal(await rows.filter({hasText:'ci-archive-browser-000@example.invalid'}).count(),1);
+  // All status options are loaded from the tenant, regardless of current page.
+  await form.locator('select[name="quick[3]"]').selectOption('Versandstatus unklar');
+  await form.locator('select[name="quick[2]"]').selectOption('Antwort auf Frage');
+  const dates=form.locator('.dn-date-filter .r52-date-display');
+  assert.equal(await dates.count(),2);
+  await dates.nth(0).fill('01.01.2020');await dates.nth(0).press('Tab');
+  await dates.nth(1).fill('01.01.2020');await dates.nth(1).press('Tab');
+  await navigate(()=>form.getByRole('button',{name:'Anwenden',exact:true}).click());
+  assert.equal(await rows.count(),1);
+  assert.match(await rows.first().innerText(),/ci-archive-browser-000@example\.invalid/);
+  assert.equal(await form.locator('select[name="quick[3]"]').inputValue(),'Versandstatus unklar');
+  await navigate(()=>form.getByRole('button',{name:'Zurücksetzen',exact:true}).click());
+  assert.equal(await form.locator('input[name=q]').inputValue(),'');
+  assert.equal(await form.locator('select[name="quick[3]"]').inputValue(),'');
+  // The reminders archive exposes the same historical data read-only.
+  await page.goto(base+'?page=reminders');
+  const reminders=page.locator('.dn-data-table:has(form#server-table-reminders-messages)'),rf=reminders.locator('form#server-table-reminders-messages');
+  await rf.locator('input[name=q]').fill('ci-archive-browser-000@example.invalid');
+  await navigate(()=>rf.getByRole('button',{name:'Filtern',exact:true}).click());
+  assert.equal(await reminders.locator('tbody tr:not([data-empty])').count(),1);
+  assert.match(await reminders.locator('tbody').innerText(),/CI Archivserie Browser 0/);
+  assert.equal(await reminders.locator('tbody form').count(),0,'read-only history');
+ }finally{run('cleanup');}
+});
 await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results},null,2));
 console.log(JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors},null,2));
 await browser.close();
