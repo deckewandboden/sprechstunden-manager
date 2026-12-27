@@ -94,6 +94,9 @@ function visualReview(label,reference,actual){
        }else await ref.locator('.page-heading h1').first().waitFor({state:'visible',timeout:3000});
        const res=await actual.goto(base+(a.startsWith('?')?a:'?page='+a));assert.equal(res.status(),200);
        await actual.locator(standalone?'#headline':'.app-shell').waitFor({timeout:4000});
+       // New document/hash navigation must be compared from the same real
+       // scroll location, not from a restored scroll position of a previous route.
+       if(!standalone)await Promise.all([refContent,actualContent].map(p=>p.evaluate(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});if(document.scrollingElement){document.scrollingElement.scrollTop=0;document.scrollingElement.scrollLeft=0;}})));
        const logicalViewports=standalone?{reference:await refContent.evaluate(()=>[innerWidth,innerHeight]),actual:await actualContent.evaluate(()=>[innerWidth,innerHeight])}:undefined;
        if(['session-types/new','session-types/1','landingpages/new','landingpages/1','profiles/new'].includes(r)){
          await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
@@ -230,6 +233,7 @@ function visualReview(label,reference,actual){
          structuralGeometry.cases.push({route:r,width:w,production:v});
          if(v.overflow||(w>=850?(v.centerDifference>1||v.inputWidth<v.formWidth*.7):(v.buttonTop<v.inputBottom-1)))structuralGeometry.failures.push({route:r,width:w,production:v});
        }
+       if(!standalone)await Promise.all([refContent,actualContent].map(p=>p.evaluate(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});if(document.scrollingElement){document.scrollingElement.scrollTop=0;document.scrollingElement.scrollLeft=0;}})));
        const m=await measurements(refContent,0),n=await measurements(actualContent,1),diffs=[];
        if(!standalone){
          const controls=async(page)=>page.evaluate(()=>{
@@ -1167,6 +1171,19 @@ function visualReview(label,reference,actual){
      structuralGeometry.cases.push({route:title+'-save-action',width:w,...buttonFrame});
      if(!sourceSave||!targetSave||!targetGroup||Math.abs(sourceSave.h-targetSave.h)>1||Math.abs(targetSave.x+targetSave.w-(targetGroup.x+targetGroup.w))>1||(w<=650&&(Math.abs(targetSave.x-targetGroup.x)>1||Math.abs(targetSave.w-targetGroup.w)>1)))structuralGeometry.failures.push({route:title+'-save-action',width:w,...buttonFrame});
      console.log('PERSONAL SAVE BUTTON '+JSON.stringify({route:title,width:w,...buttonFrame}));
+     // Sticky headers can cover a locator screenshot when the browser scrolls
+     // it just to the viewport edge. Center the real card before taking a crop;
+     // check hit-testing, without masking or altering the reference DOM/CSS.
+     const centeredCardShot=async(locator,path)=>{
+       await locator.evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+       const coverage=await locator.evaluate(e=>{
+         const r=e.getBoundingClientRect();
+         const points=[[r.left+r.width/2,r.top+3],[r.left+r.width/2,r.top+r.height/2],[r.left+r.width/2,r.bottom-3]];
+         return points.map(([x,y])=>e.contains(document.elementFromPoint(x,y)));
+       });
+       assert(coverage.every(Boolean),'card crop covered by another surface: '+path+' '+coverage.join(','));
+       return locator.screenshot({path,animations:'disabled'});
+     };
      // The approved master includes choice-specific visual previews. Compare
      // the real radio cards independently of the additional help text and
      // separate user-profile route. Preserve exact raw screenshots above.
@@ -1176,7 +1193,7 @@ function visualReview(label,reference,actual){
          const card=e=>{const root=e.getBoundingClientRect(),measure=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,radius:s.borderRadius,font:s.fontSize};};return {card:measure(e),radio:measure(e.querySelector('input[type=radio]')),preview:measure(e.querySelector('.dn-theme-mini,.dn-option-symbol')),label:measure(e.querySelector('span:last-child'))};};
          const [referenceLayout,actualLayout]=await Promise.all([rc.evaluate(card),ac.evaluate(card)]);
          const key=title+'-'+a;
-         const pixels=pixelDifference(await rc.screenshot({path:out+'/'+key+'-reference.png',animations:'disabled'}),await ac.screenshot({path:out+'/'+key+'-actual.png',animations:'disabled'}));
+         const pixels=pixelDifference(await centeredCardShot(rc,out+'/'+key+'-reference.png'),await centeredCardShot(ac,out+'/'+key+'-actual.png'));
          const problems=[];
          for(const n of ['radio','preview','label'])for(const k of ['x','y','h'])if(Math.abs(referenceLayout[n][k]-actualLayout[n][k])>1)problems.push({part:n,attribute:k,ref:referenceLayout[n][k],actual:actualLayout[n][k]});
          if(Math.abs(referenceLayout.card.w-actualLayout.card.w)>2||Math.abs(referenceLayout.card.h-actualLayout.card.h)>2)problems.push({part:'card',reference:referenceLayout.card,actual:actualLayout.card});
@@ -1202,6 +1219,18 @@ function visualReview(label,reference,actual){
        const selected=async(root,index)=>Promise.all(stateNames.map(n=>root.locator('input[name='+n[index]+']:checked').getAttribute('value')));
        assert.deepEqual(await selected(original,0),state[1]);assert.deepEqual(await selected(production,1),state[2]);
        componentResults.push({route:name,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,referenceState:state[1],actualState:state[2]});
+       if(state[0]==='light-company-standard'){
+         for(const [g,choices] of [[0,[['hell','light'],['dunkel','dark'],['system','system']]],[1,[['unternehmen','organization'],['monochrom','monochrome'],['kontrast','contrast']]],[2,[['standard','comfortable'],['kompakt','compact']]]]){
+           for(const [m,a] of choices){
+             const rc=original.locator('label:has(input[name='+stateNames[g][0]+'][value='+m+'])'),ac=production.locator('label:has(input[name='+stateNames[g][1]+'][value='+a+'])');
+             const key='same-state-card-'+title+'-'+a;
+             const [referenceChecked,actualChecked]=await Promise.all([rc.locator('input').isChecked(),ac.locator('input').isChecked()]);
+             assert.equal(referenceChecked,actualChecked,'same-state card selection '+key);
+             const exact=pixelDifference(await centeredCardShot(rc,out+'/'+key+'-reference.png'),await centeredCardShot(ac,out+'/'+key+'-actual.png'));
+             componentResults.push({route:key,width:w,status:exact.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:exact,referenceChecked,actualChecked});
+           }
+         }
+       }
        // Record effective theme and selection geometry/styles independently;
        // a checked radio alone does not prove that the chosen theme was applied.
        const appearanceDetails=(e,reference)=>{
