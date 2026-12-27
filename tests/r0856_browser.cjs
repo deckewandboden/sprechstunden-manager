@@ -32,7 +32,7 @@ for(const [w,h] of sizes){
  const email=await page.locator('input[name=email]').boundingBox(),pass=await page.locator('input[name=password]').boundingBox(),submit=await page.locator('.auth-card button.save').boundingBox();
  assert(Math.abs(email.x-pass.x)<2&&Math.abs(email.width-pass.width)<2&&Math.abs(email.width-submit.width)<2&&pass.y>email.y+email.height,'stacked form controls');
  assert.equal(await page.locator('.auth-card button.cancel').count(),0);
- if(w===1920||w===390)await page.screenshot({path:'/tmp/sm-r0856-browser/auth-'+w+'.png',fullPage:true});
+ if((w===1920||w===390)&&(colors==='organization'||issues.length))await page.screenshot({path:'/tmp/sm-r0856-browser/auth-'+w+'.png',fullPage:true});
 }
 await page.setViewportSize({width:1920,height:1080});
 const initial=await page.locator('html').getAttribute('data-theme');await page.locator('.auth-theme-toggle').click();assert.notEqual(await page.locator('html').getAttribute('data-theme'),initial);
@@ -59,12 +59,24 @@ const routes=new Set(await page.locator('.app-shell nav a[href*="?page="]').eval
 for (const r of ['?page=sessions&edit=new','?page=types&edit=new','?page=types&edit='+f.type,'?page=landing&edit=new&from=theme','?page=landing&edit='+f.published,'?page=theme&theme_type='+f.published,'?page=profiles&advisor='+f.admin,'?page=sessions&month='+f.month,'?page=configuration','?page=portal_design','?page=portal_design&edit=active','?page=topics&edit=new','?page=users&edit=new','?page=users&edit='+f.admin,'?page=account','?page=portal_design&edit=profile&profile=netstyle%20Blau','?page=profiles&edit=new','?page=contacts&edit=new','?page=bookings&edit=new','?page=bookings&edit=plan','?page=calendar&edit=hours','?page=integrations&graph_connection=new','?page=account&section=profile','?page=modules&edit=new','?page=organization&section=design','?page=mail&edit=confirmation','?page=contacts&contact='+f.contact])routes.add(r);
 routes.add('?page=landing_preview&id='+f.published+'&variant=draft');routes.add('?page=landing_preview&id='+f.published+'&variant=live');
 routes.add('?booking=confirm');routes.add('?booking=manage');routes.add('?group=confirm');routes.add('?group=manage');routes.add('?page=my_hours');routes.add('?page=my_absences');
-for(const scheme of ['light','dark']){
+// Verify alternative color modes through the actual saved account setting,
+// not synthetic HTML/CSS overrides. Test all routes at desktop and mobile
+// in both themes; keep the original six-width organization audit intact.
+for(const colors of ['organization','monochrome','contrast']){
+ if(colors!=='organization'){
+  await page.setViewportSize({width:1920,height:1080});
+  await page.goto(base+'?page=account');
+  await page.locator('input[name=colors][value='+colors+']').check();
+  await page.locator('.personal-save button').click();
+  await page.waitForLoadState('domcontentloaded');
+  assert.equal(await page.locator('html').getAttribute('data-personal-colors'),colors,'saved color mode');
+ }
+ for(const scheme of ['light','dark']){
  await page.emulateMedia({colorScheme:scheme});
- for(const [w,h] of sizes){
+ for(const [w,h] of colors==='organization'?sizes:sizes.filter(([w])=>[1920,390].includes(w))){
   await page.setViewportSize({width:w,height:h});
   for(const path of routes){
-   const url=new URL(path,base),label=scheme+' '+w+'px '+url.search;
+   const url=new URL(path,base),label=(colors==='organization'?'':colors+' ')+scheme+' '+w+'px '+url.search;
    try{
     const response=await page.goto(url.href);assert.equal(response.status(),200);
     await page.locator((url.searchParams.has('booking')||url.searchParams.has('group'))?'main':'.app-shell').waitFor({timeout:5000});
@@ -186,9 +198,15 @@ for(const scheme of ['light','dark']){
    }catch(e){failures.push(label+' '+e.message);continue}
   }
  }
+ }
 }
 await page.setViewportSize({width:1920,height:1080});
 await page.emulateMedia({colorScheme:'light'});
+await page.goto(base+'?page=account');
+await page.locator('input[name=colors][value=organization]').check();
+await page.locator('.personal-save button').click();
+await page.waitForLoadState('domcontentloaded');
+assert.equal(await page.locator('html').getAttribute('data-personal-colors'),'organization','organization mode restored');
 async function check(name,fn){try{await fn();console.log('PASS '+name)}catch(e){const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);failures.push(name+' '+e.stack+' URL: '+page.url());await page.screenshot({path:'/tmp/sm-r0856-browser/failure-'+slug+'.png',fullPage:true}).catch(()=>{});await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText().catch(()=>''));}}
 await check('Approved topbar activity shortcut opens the actual admin log',async()=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=dashboard');
