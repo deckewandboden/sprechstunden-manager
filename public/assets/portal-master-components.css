@@ -1923,3 +1923,9 @@ html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-up
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>.actions>.button.cancel{padding:0 16px!important}
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog) .session-plan-body>.form>.actions>button.save{padding:0 17px!important;border:0!important}
 }
+
+/* Dashboard: original desktop heading-to-KPI spacing and current appointment rhythm. */
+@media(min-width:1100px){html[data-portal-palette] .app-shell .workspace .page-heading:has(+.kpi-grid){margin-bottom:25px}}
+html[data-portal-palette] .app-shell .workspace .current-session h2{margin:8px 0 12px}
+html[data-portal-palette] .app-shell .workspace .current-session .badge{margin-bottom:0}
+html[data-portal-palette] .app-shell .workspace .current-session p.dn-muted{margin:12px 0 10px}

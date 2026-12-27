@@ -236,7 +236,7 @@ final class PortalController {
         $disabled=static fn(string $title)=>V::panel($title,'<div class="dn-pad dn-muted">Für dieses Konto ist der Bereich nicht verfügbar.'.($admin?' <a href="?page=modules">Module verwalten</a>':'').'</div>');
         $link=static fn(string $route,string $caption)=>'<a class="button secondary-button" href="?page='.$route.'">'.V::e($caption).'</a>';
         $main='';
-        if($canSessions)$main.=V::panel('Nächste Sprechstunden',SessionWorkspace::table(array_slice($future,0,5),$s),$link('sessions','Alle Sprechstunden'));
+        if($canSessions)$main.=V::panel('Nächste Sprechstunden',SessionWorkspace::table(array_slice($future,0,5),$s,true),$link('sessions','Alle Sprechstunden'));
         else $main.=$disabled('Nächste Sprechstunden');
         if($canQuestions){
             [$scope,$args]=$s->scope('a.advisor_id');
@@ -248,7 +248,9 @@ final class PortalController {
             $rows=$s->rows("SELECT sl.id,sl.starts_at,sl.ends_at,sl.status,t.name,COALESCE(p.public_name,u.email) advisor FROM consultation_slots sl JOIN consultation_types t ON t.id=sl.type_id JOIN users u ON u.id=sl.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE sl.organization_id=? AND sl.status='booked' AND sl.ends_at>UTC_TIMESTAMP()".$scope.' ORDER BY sl.starts_at LIMIT 20',[$s->org,...$args]);
             $main.=V::panel('Beratungstermine',V::table(['Datum','Uhrzeit','Thema','Berater','Status','Aktionen'],array_map(fn($r)=>[V::e(substr($s->display($r['starts_at']),0,10)),V::e(substr($s->display($r['starts_at']),11,5)),V::e($r['name']),V::e($r['advisor']),V::badge($r['status']),'<a class="button" href="?page=bookings&amp;edit='.(int)$r['id'].'">Details</a>'],$rows)),$link('bookings','Alle Termine'));
         }else $main.=$disabled('Beratungstermine');
-        $side=V::panel('Aktueller Termin','<div class="dn-pad current-session">'.($next?'<span class="dn-muted">'.V::e($next['name']).'</span><h2>'.V::e(SessionWorkspace::displayDate($next['date'])).'</h2><p>'.V::e($next['start'].' – '.$next['end'].' Uhr').'<br>'.V::e($next['host']).'</p>'.V::badge($next['status']).'<p class="dn-muted">'.($next['published']?'Landingpage veröffentlicht.':'Dieser Termin ist noch nicht öffentlich.').'</p><a class="button primary-action" href="'.SessionWorkspace::link($next,$s).'">'.($admin?'Termin bearbeiten':'Termin öffnen').'</a>':'<p class="dn-muted">Kein verfügbarer Termin.</p>').'</div>');
+        $format=$next?match($next['format']){'onsite'=>'Vor Ort','hybrid'=>'Hybrid',default=>'Online'}:'';
+        $note=$next?(!$next['published']?'Dieser Termin ist noch nicht öffentlich.':($next['format']==='onsite'?$next['place']:($next['link_missing']?'Teilnahme-Button bleibt deaktiviert.':'Link hinterlegt. Freischaltung im Zeitfenster.')):'';
+        $side=V::panel('Aktueller Termin','<div class="dn-pad current-session">'.($next?'<span class="dn-muted">'.V::e($next['name'].' · '.$format).'</span><h2>'.V::e(SessionWorkspace::displayDate($next['date'])).'</h2><p>'.V::e($next['start'].' – '.$next['end'].' Uhr').'<br>'.V::e($next['host']).'</p>'.V::badge($next['display_status']).'<p class="dn-muted">'.V::e($note).'</p><a class="button primary-action" href="'.SessionWorkspace::link($next,$s).'">'.($admin?'Termin bearbeiten':'Termin öffnen').'</a>':'<p class="dn-muted">Kein verfügbarer Termin.</p>').'</div>');
         $absence='<div class="dn-pad">';
         if($s->enabled('calendar')&&$this->allowed('calendar')){
             [$scope,$args]=$admin?['',[]]:[' AND (b.advisor_id=? OR b.advisor_id IS NULL)',[$s->actor()]];

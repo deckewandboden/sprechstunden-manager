@@ -9,9 +9,23 @@ final class SessionWorkspace {
     public static function link(array $e,PortalStore $s):string {
         return '?page='.($s->role('administrator')?'sessions':'my_sessions').'&amp;edit='.(int)$e['id'].'&amp;occurrence='.(int)$e['occurrence_id'];
     }
-    public static function table(array $events,PortalStore $s):string{
-        $rows=array_map(fn($e)=>[V::e($e['name']),'<span id="session-'.(int)$e['occurrence_id'].'">'.V::e(self::displayDate($e['date'])).'</span>',V::e($e['start'].' – '.$e['end'].' Uhr'),V::e($e['host']),V::e($e['landing']),V::e($e['repeat']),V::badge($e['status']),$s->role('administrator')?'<div class="inline-actions"><a class="button" href="'.self::link($e,$s).'">Bearbeiten</a><a class="button" href="?preview='.(int)$e['page_id'].'" target="_blank" rel="noopener">Vorschau</a>'.($e['future']?V::form('session_occurrence_delete','','Löschen',['id'=>$e['id'],'occurrence'=>$e['occurrence_id']],true,confirmationRecord:$e['name'].' · '.self::displayDate($e['date']).' · '.$e['start'].' – '.$e['end'].' Uhr · '.$e['host']):'').'</div>':('<a class="button" href="'.self::link($e,$s).'">Öffnen</a>')],$events);
-        return V::table(['Sprechstundentyp','Datum','Uhrzeit','Berater','Landingpage','Wiederholung','Status','Aktionen'],$rows);
+    /** Administrative planning state is independent of the readiness of a Teams link. */
+    public static function actions(array $e,PortalStore $s,bool $compact=false):string {
+        if(!$s->role('administrator'))return '<a class="button" href="'.self::link($e,$s).'">Öffnen</a>';
+        $record=$e['name'].' · '.self::displayDate($e['date']).' · '.$e['start'].' – '.$e['end'].' Uhr · '.$e['host'];
+        $fields=['id'=>$e['id'],'occurrence'=>$e['occurrence_id']];
+        return '<div class="inline-actions"><a class="button" href="'.self::link($e,$s).'">Bearbeiten</a>'.
+            ($compact?'':'<a class="button" href="?preview='.(int)$e['page_id'].'" target="_blank" rel="noopener">Vorschau</a>').
+            ($e['future']&&$e['status']!=='Abgesagt'?V::form('session_cancel_occurrence','','Absagen',$fields,true,'Diesen Einzeltermin absagen? Weitere Termine der Serie bleiben bestehen.','button',$record):'').
+            ($e['future']?V::form('session_occurrence_delete','','Löschen',$fields,true,confirmationRecord:$record):'').'</div>';
+    }
+    public static function table(array $events,PortalStore $s,bool $compact=false):string{
+        $rows=[];
+        foreach($events as $e){
+            $common=[V::e($e['name']),'<span id="session-'.(int)$e['occurrence_id'].'">'.V::e(self::displayDate($e['date'])).'</span>',V::e($e['start'].' – '.$e['end'].' Uhr'),V::e($e['host'])];
+            $rows[]=[...$common,...($compact?[V::e($e['host_available']?$e['host']:'–')]:[V::e($e['landing']),V::e($e['repeat'])]),V::badge($e['display_status']),self::actions($e,$s,$compact)];
+        }
+        return V::table($compact?['Sprechstundentyp','Datum','Uhrzeit','Eingeplant','Durchführung','Status','Aktionen']:['Sprechstundentyp','Datum','Uhrzeit','Berater','Landingpage','Wiederholung','Status','Aktionen'],$rows);
     }
     public function events(bool $mine=false,?string $from=null,?string $until=null):array {
         $s=$this->s;$s->requireModule('consultations');$s->requireRole('administrator','advisor');
@@ -23,8 +37,12 @@ final class SessionWorkspace {
             $published=$r['status']==='planned'&&!$r['cancelled']&&$r['active']&&$host&&!empty($host['published'])&&$r['published_json'];
             $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':(!$r['active']?'Archiviert':(!$host?'Gastgeber inaktiv':($r['status']==='draft'?'Entwurf':($b->getTimestamp()<=time()?'Abgelaufen':'Geplant'))));
-            $cfg=OpenSessionPlans::config($r);$landing=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);
-            $out[]=['landing'=>LandingReference::internalName($landing)?:'Landingpage','repeat'=>match($cfg['repeat']??'once'){'weekly'=>'Wöchentlich','biweekly'=>'14-tägig','monthly'=>'Monatlich',default=>'Einmalig'},'id'=>(int)$r['id'],'page_id'=>(int)$r['page_id'],'occurrence_id'=>(int)$r['occurrence_id'],'name'=>$r['name'],'date'=>$r['local_date'],'start'=>$a->format('H:i'),'end'=>$b->format('H:i'),'host_id'=>$owner,'host'=>$host?($host['public_name']?:'Beratungsteam'):'Gastgeber nicht verfügbar','published'=>(bool)$published,'future'=>$a->getTimestamp()>time(),'status'=>$status];
+            $cfg=OpenSessionPlans::config($r);$format=$cfg['format']??'online';
+            $needsLink=$status==='Geplant'&&$format!=='onsite';
+            $linkMissing=$needsLink&&OpenSessionGraphSync::link($s,(int)$r['occurrence_id'],$cfg)==='';
+            $displayStatus=$linkMissing?'Link fehlt':$status;
+            $landing=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);
+            $out[]=['landing'=>LandingReference::internalName($landing)?:'Landingpage','repeat'=>match($cfg['repeat']??'once'){'weekly'=>'Wöchentlich','biweekly'=>'14-tägig','monthly'=>'Monatlich',default=>'Einmalig'},'id'=>(int)$r['id'],'page_id'=>(int)$r['page_id'],'occurrence_id'=>(int)$r['occurrence_id'],'name'=>$r['name'],'date'=>$r['local_date'],'start'=>$a->format('H:i'),'end'=>$b->format('H:i'),'host_id'=>$owner,'host'=>$host?($host['public_name']?:'Beratungsteam'):'Gastgeber nicht verfügbar','published'=>(bool)$published,'future'=>$a->getTimestamp()>time(),'status'=>$status,'display_status'=>$displayStatus,'host_available'=>(bool)$host,'format'=>$format,'place'=>$cfg['place']??'','link_missing'=>$linkMissing];
         }
         return $out;
     }
@@ -162,7 +180,7 @@ final class SessionWorkspace {
         $cursor=$first->modify('monday this week');$end=$first->modify('last day of this month')->modify('sunday this week');
         for(;$cursor<=$end;$cursor=$cursor->modify('+1 day')){
             $date=$cursor->format('Y-m-d');$grid.='<div class="month-day'.($cursor->format('Y-m')!==$month?' out-month':'').($date===$today?' today':'').'"><strong>'.$cursor->format('j').'</strong>';
-            foreach($inMonth as $e)if($e['date']===$date)$grid.='<a class="month-event" href="'.self::link($e,$s).'"><span>'.V::e($e['start'].'–'.$e['end']).'</span><strong>'.V::e($e['name']).'</strong><small>'.V::e($e['host']).' · '.V::e($e['status']).'</small></a>';
+            foreach($inMonth as $e)if($e['date']===$date)$grid.='<a class="month-event" href="'.self::link($e,$s).'"><span>'.V::e($e['start'].'–'.$e['end']).'</span><strong>'.V::e($e['name']).'</strong><small>'.V::e($e['host']).' · '.V::e($e['display_status']).'</small></a>';
             $grid.='</div>';
         }$grid.='</div>';
         if(!$inMonth&&$events){$firstDate=$events[0]['date'];$lastDate=$events[count($events)-1]['date'];$nav.='<div class="panel-actions"><span>Keine Sprechstunden in diesem Monat.</span><a class="button" href="?page='.$page.'&amp;month='.substr($firstDate,0,7).'">Erster hinterlegter Termin</a><a class="button" href="?page='.$page.'&amp;month='.substr($lastDate,0,7).'">Letzter hinterlegter Termin</a></div>';}
