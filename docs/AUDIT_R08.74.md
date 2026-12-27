@@ -781,3 +781,8 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74ns – unveränderliche Graph-Transaktionskennung
 
 - Code-Audit der Schreibtätigkeit deckte eine konkrete PHP-Array-Union-Falle auf: Ein zusätzliches `transactionId` im Payload konnte die vom lokalen Aufrufer explizit vergebene geprüfte Transaktionskennung überschreiben. Die geprüfte lokale Kennung ist nun immer maßgeblich; PATCH entfernt zusätzlich eine versehentlich enthaltene Transaktionskennung, wie bereits bei den unveränderlichen Meeting-Eigenschaften. Der native Proxy-POST prüft die absichtlich abweichende Payload-Kennung gegen die exakte erwartete Mock-Transaktion. Der Buchungstest prüft, dass PATCH weder Meeting-Provider, Online-Flag noch die originale Transaktionskennung verändert. Keine Produktivschreibvorgänge.
+
+
+### R08.74nt – Farbmessung nach echter CSS-Transition
+
+- Firefox-Lauf 161115287494 bestätigt den gelben Checkbox-Akzent 255/212/0 in allen vier expliziten/systemgesteuerten dunklen Hochkontrastzuständen und die exakte äußere Arbeitszeitenkontur 52/73/98 auf Desktop und Mobil. Der neue Eingaberahmen-Test lief während der 150-ms-Transition aus dem vorherigen Darstellungszustand: Desktop 77/88/103 und Mobil 94/105/121 statt 104/119/139, also gerade unterschiedlich weit auf dem Weg zum neuen RGB-Wert. Der Test wartet jetzt über die echte Web-Animations-API auf die natürlichen Transitionen der beiden Dokumente (maximal 2 Sekunden, danach Fehler), bevor er unverändert exakt die gerenderte Farbe vergleicht. Keine Änderung der Farbtoleranz, keine künstliche Deaktivierung von Transitionen, keine Änderung der Masterdatei.
