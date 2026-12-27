@@ -413,6 +413,7 @@ function reviewPublicTiles(label,reference,actual){
            if(colored<100)diffs.push({component:'logo',attribute:'visibleColoredPixels',reference:'>=100',actual:colored});
          }
        }
+       console.log('ROUTE STYLE DELTA '+JSON.stringify({route:r,w,changes:diffs.map(d=>[d.component,d.attribute||'missing',typeof d.reference==='number'?d.reference:null,typeof d.actual==='number'?d.actual:null])}));
        results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,logicalViewports,logoPixels,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
        // Expose important live viewport pairs while they are still available
        // early in the remote log. These are the same unmodified buffers that
@@ -1433,7 +1434,7 @@ function reviewPublicTiles(label,reference,actual){
        const filterIssues=[];
        for(const component of ['advancedSelect','advancedValue','applyButton',...(key==='dated'?['dateFrom','dateTo']:[])]){
          const a=sourceStyles[component],b=targetStyles[component];
-         if(!a||!b||['x','y','w','h'].some(k=>Math.abs(a[k]-b[k])>1.25)||['fontSize','fontWeight','borderRadius'].some(k=>a[k]!==b[k]))filterIssues.push({component,reference:a??null,actual:b??null});
+         if(!a||!b||(component==='applyButton'&&Math.abs(a.y-b.y)>.05)||(component==='advancedValue'&&['gap','display','alignItems'].some(k=>a[k]!==b[k]))||['x','y','w','h'].some(k=>Math.abs(a[k]-b[k])>1.25)||['fontSize','fontWeight','borderRadius'].some(k=>a[k]!==b[k]))filterIssues.push({component,reference:a??null,actual:b??null});
        }
        structuralGeometry.cases.push({route:title,width:w,component:'advanced-filter-fields',filterIssues});
        if(filterIssues.length)structuralGeometry.failures.push({route:title,width:w,component:'advanced-filter-fields',filterIssues});
