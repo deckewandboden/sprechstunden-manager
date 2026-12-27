@@ -43,6 +43,14 @@ final class PortalPalette {
                 // R08.61 uses a distinct blue tab indicator, not the link colour.
                 // Keep other company profiles and accessibility palettes unchanged.
                 $p['tab_indicator']=$kind==='company'&&$mode==='light'&&strtolower($p['primary'])==='#1769d2'?'#1769c2':$p['primary'];
+                // R08.61's final night stylesheet overrides worktime rows
+                // with its raised night surface, not the earlier muted mix.
+                // Retain a genuinely customized raised surface rather than
+                // replacing the user's saved corporate palette.
+                if($mode==='dark'){
+                    $p['worktime_surface']=$kind==='contrast'?$p['surface_card']:($kind==='company'&&strtolower($p['surface_raised'])==='#16253a'?'#15253b':$p['surface_raised']);
+                    $p['worktime_ink']=ThemeDesign::ink($p['worktime_surface'],$p['text']);
+                }
                 // The original netstyle light upload surface is #f8fbff.
                 // Derive the same subtle surface for custom company profiles,
                 // without forcing a near-white panel on a custom dark card.

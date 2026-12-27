@@ -2093,3 +2093,25 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-grid>.organi
 html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-header{
  background:var(--ref-muted-surface);
 }
+
+/* R08.74mr: the final R08.61 dark override is more specific than its
+   earlier shared muted-surface rule. Match its raised worktime surface
+   while retaining saved custom raised colors and the contrast palette. */
+html[data-portal-palette]{
+ --ref-worktime-surface:var(--ref-muted-surface);
+ --ref-worktime-ink:var(--ref-ink);
+}
+html[data-portal-palette][data-theme=dark]{
+ --ref-worktime-surface:var(--tp-worktime-surface,var(--ref-muted-surface));
+ --ref-worktime-ink:var(--tp-worktime-ink,var(--ref-ink));
+}
+@media(prefers-color-scheme:dark){
+ html[data-portal-palette][data-theme=system]{
+  --ref-worktime-surface:var(--tp-worktime-surface,var(--ref-muted-surface));
+  --ref-worktime-ink:var(--tp-worktime-ink,var(--ref-ink));
+ }
+}
+html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row,
+html[data-portal-palette] .app-shell .workspace .hours-profile-dialog .organization-hours-header{
+ background:var(--ref-worktime-surface);color:var(--ref-worktime-ink);
+}
