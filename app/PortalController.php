@@ -1525,8 +1525,18 @@ final class PortalController {
         $h='<div class="dn-question-summary">'.V::badge($q['status']).$cell('Sprechstundentyp',$q['type_name']).(!empty($q['topic_name'])?$cell('Beratungsthema',$q['topic_name']):'').$cell('Konkreter Termin',$q['occurrence_starts']?$local($q['occurrence_starts']).($q['occurrence_cancelled']||$q['occurrence_status']==='cancelled'?' (Abgesagt)':''):'Nicht zugeordnet').$cell('Zuständig',$owner['name']??'Nicht zugewiesen').$cell('Eingereicht',$local($q['created_at'])).'</div>';
         $h.=V::panel('Fragestellung','<div class="question-text"><div class="question-subject">'.V::e($q['subject']).'</div><div class="prewrap">'.V::e($q['body']).'</div></div>');
         if($anonymous)return V::shell('Frage – anonymisierte Historie',$h.'<p>Die personenbezogenen Inhalte wurden bereinigt. Eine erneute Bearbeitung ist nicht möglich.</p>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:'Anonymisierte Historie');
-        $notes=$w->notes($id);
+        $notePage=$w->notesPage($id,is_scalar($filters['notes_page']??null)?(int)$filters['notes_page']:1);$notes=$notePage['notes'];
         $notesBody=$notes?'<div class="question-notes">'.implode('',array_map(fn($r)=>'<article class="dn-note"><div><strong>'.V::e($r['actor_name']).'</strong><small>'.V::e($local($r['created_at'])).'</small></div><p class="prewrap">'.V::e($r['note_body']).'</p></article>',$notes)).'</div>':'<p class="muted question-empty-notes">Noch keine internen Notizen.</p>';
+        if($notePage['pages']>1){
+            $page=$notePage['page'];$pages=$notePage['pages'];$total=$notePage['total'];$size=$notePage['size'];
+            // Keep the audit filter state on the same record; only the note
+            // page parameter changes. No caller-supplied route can be used.
+            $notesQuery=['question_detail'=>$id]+array_intersect_key($filters,array_flip(['scope','q','column','contains','quick','from','to','sort','direction','order','p']));
+            $link=static fn(int $n):string=>'?'.http_build_query($notesQuery+['notes_page'=>$n],'','&',PHP_QUERY_RFC3986);
+            $previous=$page===1?'<button type="button" class="secondary-button" disabled aria-label="Vorherige Notizenseite">‹ Zurück</button>':'<a class="button secondary-button" aria-label="Vorherige Notizenseite" href="'.V::e($link($page-1)).'">‹ Zurück</a>';
+            $next=$page===$pages?'<button type="button" class="secondary-button" disabled aria-label="Nächste Notizenseite">Weiter ›</button>':'<a class="button secondary-button" aria-label="Nächste Notizenseite" href="'.V::e($link($page+1)).'">Weiter ›</a>';
+            $notesBody.='<nav class="pagination-bar question-notes-pagination" aria-label="Notizenseiten"><span class="pagination-current">'.(($page-1)*$size+1).'–'.min($page*$size,$total).' von '.$total.' Notizen · Seite '.$page.' / '.$pages.'</span><div class="pagination-actions">'.$previous.$next.'</div></nav>';
+        }
         $h.=V::panel('Interne Notizen',$notesBody);
         $contact='<div class="question-contact"><table class="dn-contact-columns"><thead><tr><th>Name</th><th>Unternehmen</th><th>E-Mail</th></tr></thead><tbody><tr><td>'.V::e($q['display_name']).'</td><td>'.V::e($q['company']!==''?$q['company']:'–').'</td><td>'.V::e($q['email']).'</td></tr></tbody></table>'.($this->allowed('contacts')?'<a class="button secondary-button" href="?page=contacts&amp;contact='.(int)$q['contact_id'].'">Kontakt öffnen</a>':'').'</div>';
         $h.=V::panel('Kontakt',$contact);
@@ -1553,7 +1563,7 @@ final class PortalController {
         $history=new PortalTablePage($s);$zone=CalendarRules::timezone($s->organization()['timezone']);
         $bounds=$s->one('SELECT MIN(x.created_at) first_event,MAX(x.created_at) last_event FROM ('.$events.') x',[$s->org,$id]);
         $date=$history->localTimestamp('x.created_at',$bounds['first_event'],$bounds['last_event'],$zone);
-        $h.=$history->panel('questions','question-history','Änderungshistorie',['Zeitpunkt','Benutzer','Aktion'],$events,['x.created_at','x.actor_name',$history->labels('x.event_code',$labels)],$filters,fn($row)=>[V::e($local($row['created_at'])),V::e($row['actor_name']),V::e($labels[$row['event_code']]??$row['event_code'])],[2],'x.created_at','x.id DESC','x.id DESC',[$id],['administrator','advisor'],$zone,'','Gespeicherte Vorgangsereignisse.',[0=>"DATE_FORMAT(".$date.",'%d.%m.%Y, %H:%i')"],['question_detail'=>$id]);
+        $h.=$history->panel('questions','question-history','Änderungshistorie',['Zeitpunkt','Benutzer','Aktion'],$events,['x.created_at','x.actor_name',$history->labels('x.event_code',$labels)],$filters,fn($row)=>[V::e($local($row['created_at'])),V::e($row['actor_name']),V::e($labels[$row['event_code']]??$row['event_code'])],[2],'x.created_at','x.id DESC','x.id DESC',[$id],['administrator','advisor'],$zone,'','Gespeicherte Vorgangsereignisse.',[0=>"DATE_FORMAT(".$date.",'%d.%m.%Y, %H:%i')"],['question_detail'=>$id]+($notePage['page']>1?['notes_page'=>$notePage['page']]:[]));
         return V::shell($title,'<div class="question-detail-workspace">'.$h.'</div>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:$q['display_name'].' · '.($q['company']!==''?$q['company']:$q['email']));
     }
     public function mailPreview(int $id,string $context=''):string {

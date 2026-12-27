@@ -16,7 +16,7 @@ final class QuestionWorkflow {
             $q=$this->question($id);PrivacyRetention::requireNoHold($s,'contact',(int)$q['contact_id']);
             if(PrivacyRetention::placeholder($s,(int)$q['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
             if($s->one("SELECT id FROM message_outbox WHERE organization_id=? AND kind='question_reply' AND entity_id=? LIMIT 1",[$s->org,$id]))throw new \InvalidArgumentException('Zustellungshistorie vorhanden. Frage abschließen und Aufbewahrungsregeln anwenden.');
-            if($this->notes($id)||$this->draft($id))throw new \InvalidArgumentException('Diese Frage enthält Notizen oder einen Antwortentwurf. Bitte abschließen, um die Bearbeitungshistorie zu erhalten.');
+            if($this->notesPage($id)['total']>0||$this->draft($id))throw new \InvalidArgumentException('Diese Frage enthält Notizen oder einen Antwortentwurf. Bitte abschließen, um die Bearbeitungshistorie zu erhalten.');
             foreach(['question_topics','question_assignments'] as $table)$s->run('DELETE FROM '.$table.' WHERE question_id=?',[$id]);
             $s->run('DELETE FROM questions WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('question.deleted','question',$id);
         });
@@ -46,6 +46,18 @@ final class QuestionWorkflow {
             $s->audit('question.answer_queued','question',$id);
         });
     }
-    public function notes(int $id):array{$this->question($id);return $this->s->rows('SELECT n.note_body,n.created_at,COALESCE(p.public_name,\'Team\') actor_name FROM question_notes n LEFT JOIN advisor_profiles p ON p.user_id=n.actor_id WHERE n.question_id=? ORDER BY n.id DESC LIMIT 200',[$id]);}
+    private const NOTE_SOURCE="SELECT n.note_body,n.created_at,COALESCE(p.public_name,'Team') actor_name FROM question_notes n JOIN questions q ON q.id=n.question_id LEFT JOIN users u ON u.id=n.actor_id AND u.organization_id=q.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE q.organization_id=? AND n.question_id=? ORDER BY n.id DESC";
+    public function notes(int $id):array {
+        $this->question($id);
+        return $this->s->rows(self::NOTE_SOURCE,[$this->s->org,$id]);
+    }
+    /** The record uses bounded result pages, not an inaccessible 200-note prefix. */
+    public function notesPage(int $id,int $requested=1):array {
+        $this->question($id);$s=$this->s;$size=50;
+        $total=(int)$s->one('SELECT COUNT(*) n FROM question_notes n JOIN questions q ON q.id=n.question_id WHERE q.organization_id=? AND n.question_id=?',[$s->org,$id])['n'];
+        $pages=max(1,(int)ceil($total/$size));$page=max(1,min($pages,$requested));
+        $rows=$s->rows(self::NOTE_SOURCE.' LIMIT '.$size.' OFFSET '.(($page-1)*$size),[$s->org,$id]);
+        return ['notes'=>$rows,'total'=>$total,'page'=>$page,'pages'=>$pages,'size'=>$size];
+    }
     public function draft(int $id):?array{$this->question($id);return $this->s->one('SELECT draft_body,state,updated_at FROM question_answers WHERE question_id=?',[$id]);}
 }

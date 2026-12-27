@@ -121,6 +121,22 @@ denied(fn()=>$aw->note($q,' '),'empty note rejected');
 ck($aw->note($q,'Private <note>')>0,'advisor note saved');
 ck($w->note($q,'Admin note')>0,'admin note saved');
 ck(count($aw->notes($q))===2,'both notes visible');
+$db->beginTransaction();
+try {
+    for($i=0;$i<205;$i++)$s->run('INSERT INTO question_notes(question_id,actor_id,note_body) VALUES(?,?,?)',[$q,$advisor,'CI-History-Note-'.str_pad((string)$i,3,'0',STR_PAD_LEFT)]);
+    $notesFirst=$aw->notesPage($q);
+    ck($notesFirst['total']===207&&count($notesFirst['notes'])===50&&$notesFirst['pages']===5&&$notesFirst['notes'][0]['note_body']==='CI-History-Note-204','all notes counted and first page bounded');
+    $notesLast=$aw->notesPage($q,99);
+    ck($notesLast['page']===5&&count($notesLast['notes'])===7&&in_array('CI-History-Note-000',array_column($notesLast['notes'],'note_body'),true),'oldest notes returned and page clamped');
+    ck(count($w->notes($q))===207,'complete internal notes history available');
+    $lastPage=$c->questionDetail($q,'',false,['notes_page'=>'5','scope'=>'question-history','q'=>'question.note']);
+    ck(str_contains($lastPage,'von 207 Notizen · Seite 5 / 5')&&str_contains($lastPage,'CI-History-Note-000')&&str_contains($lastPage,'Private &lt;note&gt;')&&!str_contains($lastPage,'CI-History-Note-204'),'complete note pagination in record');
+    ck(str_contains($lastPage,'question_detail='.$q.'&amp;scope=question-history&amp;q=question.note&amp;notes_page=4')&&str_contains($lastPage,'name="notes_page" value="5"'),'note and audit filters keep record and page context');
+    denied(fn()=>(new QuestionWorkflow($o))->notesPage($q),'other advisor notes denied');
+    denied(fn()=>(new QuestionWorkflow($v))->notesPage($q),'viewer notes denied');
+}finally{$db->rollBack();}
+denied(fn()=>$w->delete($q),'note history blocks deletion');
+
 $jobsBefore=count($s->rows('SELECT id FROM delivery_jobs'));
 $aw->answer($q,'First draft',false);
 ck($w->draft($q)['state']==='draft','draft saved');

@@ -1,4 +1,4 @@
-# Verbindliche Restpunkteliste – SprechstundenManager R08.74oo
+# Verbindliche Restpunkteliste – SprechstundenManager R08.74op
 
 **Freigabe:** GESPERRT. Keine Installations-ZIP und keine Änderung am Produktivsystem. Die unveränderte HTML-Vorlage R08.61 bleibt der maßgebende Master (SHA-256 `8776f317fa9253234c4e0379bec3dcabd030393ea2093cc58ffbefd2589f74a`). Nur tatsächliche bestanden dokumentierte Prüfungen setzen einen Punkt auf erledigt.
 
@@ -49,3 +49,5 @@ Die Liste enthält sämtliche aktuell identifizierten offenen Fehler und Abnahme
 - R08.74on: Im Original-Farbdialog füllt das HEX-Feld den restlichen Platz bis zur rechten Kante des Farbfelds (`flex:1`). Im Produkt fehlte diese Deklaration; bei 390 px blieb rechts rund 90 px leer. Originale Flex-Regel wiederhergestellt, direkte Geometrieprüfung für HEX-Feld, Zeilenbreite, Lücke und rechten Rand in den Browserfällen ergänzt. Kontrastkorrektur bleibt bestehen. CI ausstehend.
 
 - R08.74oo: Frage-Detail → Änderungshistorie vollständig statt LIMIT 200. Serverseitige 50er-Seiten greifen mit Suche, Aktion, Zeitfenster und Sortierung über den gesamten Vorgang. Filter/Paginierung behalten die konkrete Frage-ID bei, Rollen-/Mandantenprüfung genau wie vor der Änderung. 205 zusätzliche Ereignisse in einer rückgerollten isolierten Regression. CI ausstehend.
+
+- R08.74op: Interne Fragennotizen hatten ebenfalls ein unabhängiges 200er-Limit. Originale Notizkarten erhalten; vollständige 50er-Seiten mit Anzahl/Seitennavigation und gegenseitig erhaltenem Kontext zur Änderungshistorie. 207 interne Notizen, älteste Seite, Zugriff und Schutz gegen Löschung geprüft im neuen Testfall. CI ausstehend.

@@ -824,7 +824,7 @@ Zwei weitere 200er-Limits entfallen. Serien und unveränderliche Terminrevisione
 ### R08.74ok – reale MariaDB-Kollation und Datumsvalidierung
 R08.74oh: acht Integrationsjobs inklusive beider Browser bestanden, strenger Release-Gate jedoch nicht. R08.74oj: Test advanced_workflows bestätigt Serien- und Revisionen-Paginierung bis zum Beraterfall; MariaDB 1267 für LOCATE auf gemischtem UTF8MB4-Resultat. Maskierung verwendet nun explizit konvertierte UTF8MB4-Ausdrücke mit einheitlicher Kollation, ohne das sichtbare oder berechtigte Datenfeld zu ändern. Falsche oder invertierte Zeiträume werden in allen neuen serverseitigen Tabellen wie in der Auditliste sichtbar gemeldet, statt still zu verwerfen. Weitere Regression erforderlich.
 
-### R08.74oo – Beratungstermine vollständig
+### R08.74op – Beratungstermine vollständig
 Die 500er-Grenze in der Beratungsübersicht entfällt. Alle Datensätze im Mandanten/aktuellen Berater-Scope sind über 50er-Seiten, Vollsuche, Spalten- und Statusfilter, Datum und Sortierung zugänglich. Die sichtbaren lokalen Daten und Uhrzeiten werden in SQL mit den autorisierten Datensatzgrenzen und PHP-Zeitzonenübergängen ermittelt, damit auch Standard-Webspace ohne MariaDB-Zeitzonentabellen korrekt sucht; UTC-Buchungsdaten bleiben unverändert. Graph-Status bleibt persistenter Ereignisstatus oder die bisherige freigegebene Schreibkonfiguration; Staging-Empfänger exakt geprüft, keine API-Aufrufe oder Geheimnisse ausgegeben. Tests mit 505 Beratungsterminen, beiden Beratern, alter Seite 11, Datum/Uhrzeit, Graph-Status und DST, sowie echter MariaDB-Suche nach Schreibfreigabe in der Graph-Staging-Fixture. Keine Altdatenänderung. CI ausstehend.
 
 - R08.74ol: PHP-Regression bestanden. R08.74om: Korrektur tatsächlicher Rohvergleichsabweichung `questions/1` (Tabellenschrift 16 statt 13 px bei 390 px, Header-Padding 10 statt 16 px bei 1920 und 390 px). Messung gegen unveränderten Master in beiden Browsern ergänzt; kein Rohbildvergleich entfernt, keine Toleranz abgesenkt.
@@ -832,3 +832,5 @@ Die 500er-Grenze in der Beratungsübersicht entfällt. Alle Datensätze im Manda
 - R08.74on: Rohbilder Farbdialog bei 1920 und 390 px verglichen; fehlendes `flex:1` aus dem unveränderten Master behebt die zu schmale HEX-Eingabe. Abweichender lesbarer Kontrast bleibt bewusst erhalten. Direkter Größenvergleich ohne Änderung der Rohpixelmessung ergänzt.
 
 - R08.74oo: Limit 200 aus Frage-Änderungshistorie entfernt und vollständige autorisierte Paginierung ergänzt, inklusive Record-Routenparameter, lokalem Zeitraum und Datumssuche. Keine Änderungen an der anonymisierten Ansicht oder Aufbewahrung.
+
+- R08.74op: Notizhistorie ohne feste 200er-Obergrenze. Originaler Kartenaufbau wird nicht zur Tabelle umgebaut; zusätzliche Seitennavigation nutzt vorhandene Portalkomponenten, mit mandantenbezogenem Query und Berechtigungsprüfung. Keine Änderung der Aufbewahrungsregeln.
