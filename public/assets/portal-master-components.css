@@ -1604,3 +1604,14 @@ html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-swi
 @media(max-width:900px){
  html[data-portal-palette] .app-shell .workspace .theme-studio .theme-preview-switch>button{padding-inline:16px;border-radius:9px}
 }
+
+/* R08.74jj: the approved table edge rule applies to the final data
+   column as well as action columns. Read-only lists (e.g. audit history)
+   previously inherited the inner-cell 17px gutter on both sides.
+   Restore the original 12/16px edges and 120px intrinsic desktop
+   minimum, without changing the mobile table/card reading order. */
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td):last-child:not(.dn-action-col):not([colspan]){
+  min-width:120px;padding-left:12px!important;padding-right:16px!important;
+ }
+}

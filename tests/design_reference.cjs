@@ -586,6 +586,13 @@ function visualReview(label,reference,actual){
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
        const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor,letterSpacing:c.letterSpacing};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
+       // Compare the actual trailing table edge even on read-only lists.
+       // The original helper applies this rule to every final column,
+       // not merely to an action column.
+       if(w===1920&&data.headers.length>1){
+         const a=source.filter(e=>e.tag==='TH').at(-1),b=target.filter(e=>e.tag==='TH').at(-1);
+         if(a&&b&&a.padding!==b.padding)structuralGeometry.failures.push({route:name,component:'final-table-header-gutter',sourcePadding:a.padding,targetPadding:b.padding});
+       }
        // Real PHP submit controls may be direct children or wrapped in
        // div.actions. Check every visible semantic status action, not
        // only the synthetic wide table fixture.
