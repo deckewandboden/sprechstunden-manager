@@ -90,7 +90,7 @@ try {
     ck(str_contains($oldest,'Seite 5 / 5')&&str_contains($oldest,'data-label="Vorgang">Sprechstunde #900000<')&&str_contains($oldest,'data-label="Vorgang">Beratungstermin #900000<'),'graph case history beyond both former 100 limits');
     $single=$recovery->render($filter+['column'=>'0','contains'=>'Beratungstermin #900000','quick'=>[2=>'Synchronisationsstatus unklar'],'from'=>'2097-01-01','to'=>'2097-01-01']);
     ck(str_contains($single,'1 von ')&&str_contains($single,'data-label="Vorgang">Beratungstermin #900000<')&&!str_contains($single,'data-label="Vorgang">Sprechstunde #900000<'),'graph case type, localized status and date filters');
-    $foreign=(new \\SprechstundenManager\\GraphRecovery($otherStore))->render($filter);
+    $foreign=(new \SprechstundenManager\GraphRecovery($otherStore))->render($filter);
     ck(str_contains($foreign,'data-label="Vorgang">Beratungstermin #999999<')&&!str_contains($foreign,'900104'),'second tenant sees only its own graph case');
     ck($recoveryCalls===['GET','GET'],'graph case display never performs a Microsoft request');
 }finally{$db->rollBack();}
