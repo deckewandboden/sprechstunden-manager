@@ -272,10 +272,7 @@ final class PortalController {
             $actions='<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
             if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true,'Benutzerkonto einschließlich Profilbild und Landingpage-Avatar löschen? Verknüpfte Vorgänge und vorhandene Historie werden geschützt.').V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']) .($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'').$actions;
             $name=PersonalPortal::displayName($s,$id)?:'–';
-            $words=preg_split('/\s+/u',trim($name),-1,PREG_SPLIT_NO_EMPTY)?:[];
-            $initials=mb_strtoupper(mb_substr($words[0]??'–',0,1,'UTF-8').(count($words)>1?mb_substr($words[count($words)-1],0,1,'UTF-8'):''),'UTF-8');
-            $avatar=PortalImages::exists($s,'internal_avatar',$id)?'<img alt="" loading="lazy" src="?image=internal_avatar&amp;owner='.$id.'">':'';
-            $person='<div class="dn-usercell"><span class="dn-mini-avatar" aria-hidden="true" data-initials="'.V::e($initials).'">'.$avatar.'</span><strong>'.V::e($name).'</strong></div>';
+            $person=$this->personCell($id,$name);
             $rows[]=[$person,V::e($r['email']),V::e(implode(', ',array_intersect_key($roles,array_flip($rs)))),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
         return $this->list('Benutzer',['Name','E-Mail','Rollen','Status','Mehrfaktor','Aktionen'],$rows);
     }
@@ -430,6 +427,14 @@ final class PortalController {
         $fields=$account.'<fieldset class="profile-section"><legend>Öffentliches Beraterprofil</legend><div class="theme-field-grid">'.($return!=='profiles'?V::field('name','Öffentlicher Name',$p['public_name']??''):'').($s->role('administrator')&&$return==='account'?V::field('login_email','Login-E-Mail',$identity['email'],'email'):'').V::field('company','Unternehmen / Partner',$p['public_company']??'','text',false).V::field('function','Funktion / Titel',$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??'','text',false).V::field('phone','Telefon',$p['public_phone']??'','tel',false).V::field('email','Öffentliche E-Mail',$p['public_email']??'','email',false).V::field('website','Website',$p['public_website']??'','url',false).V::select('show_contact','Kontaktdaten anzeigen',[1=>'Ja',0=>'Nein'],(int)($p['public_contact_visible']??1)).'<label class="profile-full">Kurzprofil<textarea name="bio" rows="4">'.V::e($p['bio']??'').'</textarea></label>'.V::select('published','Profilstatus',[0=>'Entwurf',1=>'Veröffentlicht'],(int)($p['published']??0)).'</div></fieldset>';
         return ($return==='profiles'?V::editorForm('profiles','profile',$fields,'Speichern',['id'=>$id]):V::form($return==='account'?'profile_self':'profile_user',$fields,'Speichern',['id'=>$id])) .($return==='users'?($s->enabled('consultations')&&$identity['active']?'<p><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Persönliche Landingpage-Gestaltung bearbeiten</a></p>':''):($return==='profiles'?'':'<div id="profile-design">'.LandingLayout::forms($s,$id,$return).'</div>'));
     }
+    /** Shared reference identity cell for advisor and account tables. */
+    private function personCell(int $id,string $name):string {
+        $s=$this->s;
+        $words=preg_split('/\s+/u',trim($name),-1,PREG_SPLIT_NO_EMPTY)?:[];
+        $initials=mb_strtoupper(mb_substr($words[0]??'–',0,1,'UTF-8').(count($words)>1?mb_substr($words[1],0,1,'UTF-8'):''),'UTF-8');
+        $avatar=PortalImages::exists($s,'internal_avatar',$id)?'<img alt="" loading="lazy" src="?image=internal_avatar&amp;owner='.$id.'">':'';
+        return '<div class="dn-usercell"><span class="dn-mini-avatar" aria-hidden="true" data-initials="'.V::e($initials).'">'.$avatar.'</span><strong>'.V::e($name).'</strong></div>';
+    }
     private function profiles(array $filters=[]):string{
         $s=$this->s;$admin=$s->role('administrator');$selected=isset($filters['advisor'])?PortalStore::positive($filters['advisor']):0;$h='';
         if($admin&&!$selected){
@@ -439,7 +444,7 @@ final class PortalController {
                 $actions=$person['active']?'<a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-edit">Bearbeiten</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#graph-assignment">Graph</a><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Design</a>'.V::form('profile_state','',$person['published']?'Zurückziehen':'Veröffentlichen',['id'=>$id,'published'=>$person['published']?0:1],(bool)$person['published']):'<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
                 if($id!==$s->actor())$actions.=V::form('advisor_active','',$person['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$person['active']?0:1],(bool)$person['active']).V::form('advisor_delete','','Löschen',['id'=>$id],true,'Beraterkonto einschließlich Profilbild und Landingpage-Avatar löschen? Verknüpfte Vorgänge und vorhandene Historie werden geschützt.');
                 if(!$person['is_advisor']&&$person['active'])$actions.=V::form('advisor_grant','','Beraterrolle ergänzen',['id'=>$id]);
-                $rows[]=[V::e($person['public_name']?:$person['email']),V::e($person['email']),V::e($fun),V::badge($person['active']?'Aktiv':'Inaktiv'),V::badge($person['published']?'Veröffentlicht':'Entwurf'),V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($id)?'Zugeordnet':'Nicht zugeordnet'),$actions];
+                $rows[]=[$this->personCell($id,$person['public_name']?:$person['email']),V::e($person['email']),V::e($fun),V::badge($person['active']?'Aktiv':'Inaktiv'),V::badge($person['published']?'Veröffentlicht':'Entwurf'),V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($id)?'Zugeordnet':'Nicht zugeordnet'),$actions];
             }
             if(($filters['edit']??'')!=='new'&&!isset($filters['advisor_draft']))return V::panel('Berater, Trainer und Gastgeber',V::table(['Name','Login-E-Mail','Funktion','Status','Profilstatus','Graph','Aktionen'],$rows));
             $draft=is_array($filters['advisor_draft']??null)?$filters['advisor_draft']:[];

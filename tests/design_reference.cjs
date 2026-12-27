@@ -359,17 +359,20 @@ function pixelDifference(reference,actual){
          const rows=[...root.querySelectorAll('tbody tr:not([hidden]):not([data-empty])')].map(tr=>[...tr.cells].map(td=>{
            const controls=td.matches('.action-cell,.dn-action-col')?[...td.querySelectorAll('a.button,button')].filter(x=>x.getClientRects().length).map(b=>({label:read(b),danger:b.matches('.danger,.dn-danger'),primary:b.matches('.save,.primary-button'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'})):[];
            const badge=td.querySelector('.status-badge,.pill,.badge');
-           return {text:read(td),badge:badge?read(badge):null,controls};
+           const person=td.querySelector('.dn-usercell'),name=person?.querySelector('strong')?.textContent?.trim(),img=person?.querySelector('img');
+           let photo=null;
+           if(img?.complete&&img.naturalWidth){try{const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;canvas.getContext('2d').drawImage(img,0,0);photo=canvas.toDataURL('image/png');}catch{}}
+           return {text:read(td),badge:badge?read(badge):null,person:name?{name,photo}:null,controls};
          }));
          return {headers,rows};
        });
        assert.ok(data.headers.length&&data.rows.length,'real populated production table');
        await ref.evaluate(({data,name,key})=>{
-         readRoute();pages[key]=()=>head('Komponentenvergleich','')+panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,'delete-fixture',index):button(a.label,'fixture',index,a.primary,a.disabled))):cell.badge===cell.text?badge(cell.text):e(cell.text))),{id:name}));render();
+         readRoute();pages[key]=()=>head('Komponentenvergleich','')+panel('Komponentenvergleich',table(data.headers,data.rows.map((row,index)=>row.map(cell=>cell.controls.length?actions(...cell.controls.map(a=>a.danger?danger(a.label,'delete-fixture',index):button(a.label,'fixture',index,a.primary,a.disabled))):cell.person?r52UserCell(cell.person):cell.badge===cell.text?badge(cell.text,cell.text==='Entwurf'||cell.text==='Änderungen offen'?'offen':cell.text==='Veröffentlicht'||cell.text==='Zugeordnet'?'abgeschlossen':cell.text==='Nicht zugeordnet'?'archiviert':undefined):e(cell.text))),{id:name}));render();
          document.querySelectorAll('.dn-demo').forEach(n=>n.style.display='none');
        },{data,name,key});
        const original=ref.locator('.dn-data-table').first();await original.waitFor();
-       const read=el=>[...el.querySelectorAll('tbody tr:not([hidden])')].map(tr=>[...tr.cells].map(td=>(td.innerText??td.textContent).trim().replace(/\s+/g,' ')));
+       const read=el=>[...el.querySelectorAll('tbody tr:not([hidden])')].map(tr=>[...tr.cells].map(td=>(td.querySelector('.dn-usercell strong')?.textContent??td.innerText??td.textContent).trim().replace(/\s+/g,' ')));
        const [referenceRows,actualRows]=await Promise.all([original.evaluate(read),production.evaluate(read)]);
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
        const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor};});};
