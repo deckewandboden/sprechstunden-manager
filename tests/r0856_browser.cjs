@@ -319,6 +319,10 @@ async function check(name,fn){
   failures.push(name+' '+e.stack+' URL: '+page.url());
   console.error('FAIL '+name+' '+e.message+' URL: '+page.url());
   if(expired){
+   // Preserve the last server-side request history on a protocol timeout.
+   // The server here is exclusively the seeded isolated fixture, not production.
+   const httpTail=await fs.readFile('/tmp/sm-r0856-browser/http.log','utf8').then(log=>log.trimEnd().split('\n').slice(-36).join('\n')).catch(e=>'HTTP log unavailable: '+e.message);
+   console.error('DIAGNOSTIC isolated HTTP tail after deadline:\n'+httpTail);
    await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results,aborted:true,failedCase:name},null,2));
    throw e; // stop the run; an interrupted mutation must not continue in parallel
   }
@@ -655,6 +659,7 @@ await check('Holiday dialog follows master, whole-day date, duplicate validation
  await row.getByRole('button',{name:'Löschen',exact:true}).click();assert.match(await page.locator('.record-confirm-dialog').innerText(),/CI Feiertag DST geändert.*28\.03\.2032/s);await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
 });
 await check('Direct personal booking, conflict rollback, calendar modal and cancellation',async()=>{
+ console.log("STAGE booking: prepare working window");
  await page.setViewportSize({width:1366,height:900});
  const day=new Date(f.date+'T12:00:00Z').getUTCDay()||7;
  await page.goto(base+'?page=my_hours&edit=new');
@@ -662,6 +667,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.locator('[name=start]').fill('14:00');await page.locator('[name=end]').fill('17:00');
  await page.locator('form:has(input[name=action][value=hours_add]) button.save').click();
  await page.waitForURL(/page=my_hours$/);
+ console.log("STAGE booking: open new appointment");
  await page.goto(base+'?page=bookings');await page.getByRole('link',{name:'+ Termin buchen',exact:true}).click();
  let d=page.locator('#booking-plan-dialog[open]');await d.waitFor();
  const fill=async()=>{
@@ -674,8 +680,10 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   await d.locator('.r52-date-control input[type=text]').fill(f.date.split('-').reverse().join('.'));
   await d.locator('[name=time]').fill('15:00');
  };
+ console.log("STAGE booking: populate inputs and wait for availability");
  await fill();await d.locator('.booking-time-grid button[value="15:00"]').waitFor();
  const originalViewport=page.viewportSize();
+ console.log("STAGE booking: responsive time choices");
  for(const width of [1920,1366,1024,768,390,320]){
   await page.setViewportSize({width,height:900});
   const geometry=await d.locator('.booking-time-grid').evaluate(e=>{
@@ -685,25 +693,31 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   assert(geometry.length>0&&geometry.every(x=>x.valid),'Time choices contained and text readable at '+width+': '+JSON.stringify(geometry.filter(x=>!x.valid)));
  }
  await page.setViewportSize(originalViewport);
+ console.log("STAGE booking: select available slot");
  await d.locator('.booking-time-grid button[value="15:00"]').click();
  assert.equal(await d.locator('[name=time]').inputValue(),'15:00');assert.equal(await d.locator('.booking-time-grid button[value="15:00"]').getAttribute('aria-pressed'),'true');
+ console.log("STAGE booking: first persisted appointment");
  await d.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=bookings$/);
  const row=page.locator('main tbody tr').filter({hasText:'workflow-contact@example.invalid'});await row.waitFor();assert.equal(await row.count(),1);
  assert.match(await row.innerText(),/KI im Unternehmen/);
+ console.log("STAGE booking: second appointment conflict");
  await page.getByRole('link',{name:'+ Termin buchen',exact:true}).click();d=page.locator('#booking-plan-dialog[open]');await d.waitFor();await fill();
  await d.getByText('Gewähltes Zeitfenster nicht verfügbar.',{exact:true}).waitFor();
  assert.equal(await d.locator('.booking-time-grid button[value="15:00"]').count(),0);
  await d.getByRole('button',{name:'Speichern',exact:true}).click();
  await d.locator('.plan-errors .notice.error').waitFor();
  assert.equal(await d.locator('[name=reminder]').inputValue(),'30');
+ console.log("STAGE booking: cancel rejected duplicate");
  await d.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.waitForURL(/page=bookings$/);assert.equal(await row.count(),1);
+ console.log("STAGE booking: open saved record");
  await row.getByRole('link',{name:'Details',exact:true}).click();
  let details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.match(await details.innerText(),/KI im Unternehmen/);
  assert.equal(await details.locator('form:has(input[name=action][value=slot_reschedule])').count(),0);
  assert.equal(await details.locator('.dn-workflow > div').count(),3,'separate Outlook, Teams and reminders cards');
  assert.equal(await details.locator('.dn-detail-grid > div').count(),2);
  // Nested filter grids react to their actual width, not the viewport.
+ console.log("STAGE booking: details responsive grids");
  for(const [width,height] of sizes){
   await page.setViewportSize({width,height});
   const m=await details.locator('.dn-data-table').evaluate(t=>{
@@ -723,11 +737,13 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(await details.getByRole('button',{name:'Teams-Besprechung öffnen',exact:true}).isDisabled(),true,'no synthetic Teams link');
  const card=await details.locator('.booking-record-footer').boundingBox();
  for(const button of await details.locator('.booking-record-footer a').all()){const b=await button.boundingBox();assert.ok(b.x>=card.x-1&&b.x+b.width<=card.x+card.width+1,'footer action contained');}
+ console.log("STAGE booking: real recipient preview");
  await details.getByRole('link',{name:'E-Mail-Vorschau · Teilnehmer',exact:true}).click();
  await page.locator('main').getByText('Nur Vorschau – nicht versendet',{exact:true}).waitFor();await page.getByRole('link',{name:'Zurück zum Termin',exact:true}).click();details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.equal(new URL(page.url()).searchParams.get('record'),'details');
  await details.getByRole('link',{name:'Schließen',exact:true}).last().click();
  // Verify both visible close controls and Escape on the actual booked
  // record, including all three mobile footer actions when jobs exist.
+ console.log("STAGE booking: mobile details close controls");
  for(const [width,height] of [[320,700],[390,844]]){
   await page.setViewportSize({width,height});
   for(const method of ['header','escape','footer']){
@@ -747,20 +763,24 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   }
  }
  await page.setViewportSize({width:1920,height:1080});
+ console.log("STAGE booking: verify history protection");
  await row.getByRole('link',{name:'Löschen',exact:true}).click();
  let protectedRecord=page.locator('#booking-record-dialog[open]');await protectedRecord.waitFor();
  assert.match(await protectedRecord.innerText(),/Buchungs- und Auswertungshistorie/);
  assert.equal(await protectedRecord.locator('form:has(input[name=action][value=slot_delete])').count(),0);
  await protectedRecord.getByRole('link',{name:'Schließen',exact:true}).last().click();
+ console.log("STAGE booking: switch record tables");
  await page.locator('.record-tabs').getByRole('link',{name:'Terminserien'}).click();
  assert.equal(await page.locator('.record-tabs [aria-current=page]').innerText(),'Terminserien');
  assert.equal(await page.locator('main tbody').count(),1);
  await page.locator('.record-tabs').getByRole('link',{name:'Buchungen'}).click();
+ console.log("STAGE booking: existing appointment editor");
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  const editUrl=new URL(page.url()),id=editUrl.searchParams.get('edit');
  let editor=page.locator('#booking-plan-dialog[open]');await editor.waitFor();
  // A real existing appointment must also be usable in every supported
  // viewport, not only the new-booking route in the initial layout sweep.
+ console.log("STAGE booking: existing appointment theme and responsive matrix");
  for(const scheme of ['light','dark']){
   await page.emulateMedia({colorScheme:scheme});
   for(const [width,height] of sizes){
@@ -790,9 +810,11 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(await editor.locator('[name=reminder]').inputValue(),'30');
  await editor.locator('.booking-time-grid button[value="15:00"]').waitFor(); // current slot excluded from conflict check
  assert.equal(await editor.locator('.booking-time-grid button[value="15:00"]').getAttribute('aria-pressed'),'true');
+ console.log("STAGE booking: reject invalid edit");
  await editor.locator('[name=time]').fill('00:00');await editor.locator('[name=reminder]').selectOption('60');
  await editor.getByRole('button',{name:'Speichern',exact:true}).click();await editor.locator('.plan-errors .notice.error').waitFor();
  assert.equal(await editor.locator('[name=reminder]').inputValue(),'60','invalid edit redisplays proposed value only');
+ console.log("STAGE booking: persist rescheduled appointment");
  await editor.locator('.booking-time-grid button[value="15:15"]').waitFor();await editor.locator('.booking-time-grid button[value="15:15"]').click();
  await editor.getByRole('button',{name:'Speichern',exact:true}).click();await page.waitForURL(/page=bookings$/);
  assert.match(await row.innerText(),/15:15 Uhr/);
@@ -801,6 +823,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(await editor.locator('[name=time]').inputValue(),'15:15');
  await editor.getByRole('link',{name:'Abbrechen',exact:true}).click();
  let record;
+ console.log("STAGE booking: calendar click-through");
  await page.goto(base+'?page=calendar&month='+f.date.slice(0,7)+'&advisor_filter='+f.admin);
  assert.equal(await page.locator('.unified-month-cell').count(),42);
  await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();record=page.locator('#booking-record-dialog[open]');await record.waitFor();
@@ -817,12 +840,14 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();await record.waitFor();
  }
  await page.setViewportSize({width:1366,height:900});
+ console.log("STAGE booking: cancel appointment");
  await record.getByRole('link',{name:'Absagen',exact:true}).click();await record.waitFor();
  await record.locator('form:has(input[name=action][value=slot_cancel]) input[name=reason]').fill('CI cancellation');
  await record.locator('form:has(input[name=action][value=slot_cancel]) button.danger').click();
  await page.locator('.record-confirm-dialog .danger').click();
  await page.locator('#booking-record-dialog[open]').getByText('Abgesagt',{exact:true}).waitFor({timeout:5000}).catch(async()=>{assert.match(await page.locator('#booking-record-dialog[open]').innerText(),/Storniert|Abgesagt|cancelled/i);});
  // A free record may be removed, but only after explicit confirmation.
+ console.log("STAGE booking: create and delete free slot");
  await page.goto(base+'?page=bookings&edit=new');
  const freeForm=page.locator('form:has(input[name=action][value=slot_create])');
  await freeForm.locator('[name=type]').selectOption(String(f.type));await freeForm.locator('[name=advisor]').selectOption(String(f.admin));
@@ -834,6 +859,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await freeRow.getByRole('link',{name:'Löschen',exact:true}).click();let freeDialog=page.locator('#booking-record-dialog[open]');await freeDialog.waitFor();
  await freeDialog.locator('form:has(input[name=action][value=slot_delete]) .danger').click();
  await page.locator('.record-confirm-dialog .danger').click();await page.waitForURL(/page=bookings$/);assert.equal(await freeRow.count(),0);
+ console.log("STAGE booking: clean up working window");
  await page.goto(base+'?page=my_hours&edit=windows-'+f.admin);const hours=page.locator('main tbody tr').filter({hasText:'14:00'}).filter({hasText:'17:00'});await hours.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();
  await page.waitForURL(new RegExp('page=my_hours&edit=windows-'+f.admin+'$'));await page.setViewportSize({width:1920,height:1080});
 });
