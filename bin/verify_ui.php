@@ -27,7 +27,7 @@ try{
                 foreach(['class="layout app-shell"','class="page-heading"','class="kpi-grid"','class="dashboard-main"','class="dashboard-side dn-stack"','Systemstatus','portal-reference.css?v='.substr(hash_file('sha256',dirname(__DIR__).'/public/assets/portal-reference.css'),0,20)] as $marker)if(!str_contains($html,$marker))throw new RuntimeException('Reference component missing');
                 if(substr_count($html,'class="kpi-card ')!==4)throw new RuntimeException('Four KPI cards required');
             }
-            if($page==='theme'&&$c->allowed('landing')&&(!str_contains($html,'+ Landingpage anlegen')||!str_contains($html,'table-scroll')))throw new RuntimeException('Designerübersicht fehlt');
+            if($page==='theme'&&$c->allowed('landing')&&(!str_contains($html,'＋ Landingpage anlegen')||!str_contains($html,'table-scroll')))throw new RuntimeException('Designerübersicht fehlt');
             if($page==='portal_design'){if(!str_contains($html,'table-scroll'))throw new RuntimeException('Farbprofilübersicht fehlt');$detail=$c->page($page,'',false,['edit'=>'active']);foreach(['branding-preset-grid','branding-token-grid','data-palette-contrast','data-profile-import','data-profile-export','data-preview-mode'] as $marker)if(!str_contains($detail,$marker))throw new RuntimeException('Portalbranding fehlt');}
             if($page==='integrations'&&(!str_contains($html,'table-scroll')||!str_contains($c->page($page,'',false,['graph_connection'=>'new']),'name="tenant_id"')))throw new RuntimeException('Connector form missing');
             echo "OK $page\n";

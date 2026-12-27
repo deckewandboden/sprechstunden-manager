@@ -1203,3 +1203,10 @@ html[data-portal-palette] .table-pagination .pagination-current{font-size:.8rem;
 html[data-portal-palette] .table-pagination button{min-height:36px;padding:7px 12px;white-space:nowrap}
 html[data-portal-palette] .table-pagination button:disabled{opacity:.55;cursor:default}
 @media(max-width:520px){html[data-portal-palette] .table-pagination .pagination-actions{width:100%;justify-content:space-between}}
+
+/* Landingpage records contain three substantive text columns. Preserve their
+   previously validated readable width on phones; local table scrolling
+   is preferable to forcing long headings into narrow broken fragments. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table:has(td[data-label="Standardtyp (Formulare)"]) .workorder-table td.data-cell:is([data-label="Landingpage"],[data-label="Überschrift"],[data-label="Standardtyp (Formulare)"]){min-width:176px!important}
+}
