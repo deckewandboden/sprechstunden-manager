@@ -1410,6 +1410,15 @@ html[data-portal-palette] .app-shell .workspace #firm-logos [data-image-kind=org
 html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-card>.image-upload-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0;margin:12px 0 0}
 html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-zone{padding:18px;gap:5px;border-radius:10px;background:var(--ref-secondary)}
 html[data-portal-palette][data-theme=light][data-personal-colors=organization] .app-shell .workspace #firm-logos .dn-upload-zone{background:#f8fbff}
+@media(prefers-color-scheme:light){
+ html[data-portal-palette][data-theme=system][data-personal-colors=organization] .app-shell .workspace #firm-logos .dn-upload-zone{background:#f8fbff}
+}
+html[data-portal-palette] .app-shell .workspace #firm-logos .logo-stage img{border-radius:0}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button{display:flex;align-items:center;justify-content:center;border-radius:8px}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button[hidden]{display:none}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button.logo-remove{background:var(--ref-surface);color:var(--tp-danger-outline,#b42318);border:1px solid var(--ref-danger-border,#dba9a4)}
+html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button.logo-remove:hover{background:var(--tp-danger-outline,#b42318);color:var(--ref-surface);border-color:var(--tp-danger-outline,#b42318)}
+
 html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-zone>strong{font-size:12.5px;line-height:1.3;font-weight:700}
 html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-zone :is(small,.image-upload-status){font-size:10.833333px;line-height:1.45}
 html[data-portal-palette] .app-shell .workspace #firm-logos .dn-upload-pick>button{min-height:36px;padding:7px 14px;line-height:normal}

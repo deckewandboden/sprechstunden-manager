@@ -831,6 +831,16 @@ function pixelDifference(reference,actual){
        const a=source.parts.find(e=>e.cls.includes('dn-logo-preview')),b=target.parts.find(e=>e.cls.includes('logo-stage'));
        if(Math.abs(source.card.w-target.card.w)>1||!a||!b||['x','w'].some(k=>Math.abs(a[k]-b[k])>1)||a.radius!==b.radius)issues.push({reason:'Logo card / preview shared geometry',source:source.card,target:target.card,a,b});
        if(a&&b&&source.images.length&&target.images.length&&source.images[0].naturalWidth===target.images[0].naturalWidth&&source.images[0].naturalHeight===target.images[0].naturalHeight&&Math.abs(a.h-b.h)>1)issues.push({reason:'Same logo preview height',a,b});
+       const sourceHead=source.parts.find(e=>e.cls==='logo-variant-head'),targetHead=target.parts.find(e=>e.cls==='logo-variant-head');
+       const sourceZone=source.parts.find(e=>e.cls.includes('dn-upload-zone')),targetZone=target.parts.find(e=>e.cls.includes('dn-upload-zone'));
+       const sourceBrowse=source.buttons.find(e=>e.label==='Datei auswählen'),targetBrowse=target.buttons.find(e=>e.label==='Datei auswählen');
+       for(const [label,l,r,keys] of [['logo header',sourceHead,targetHead,['x','y','w','h']],['logo preview',a,b,['x','y','w']],['logo dropzone',sourceZone,targetZone,['x','y','w']],['logo selector',sourceBrowse,targetBrowse,w>850?['h']:[]]]){
+         if(!l||!r||keys.some(k=>Math.abs(l[k]-r[k])>1)||l.radius!==r.radius)issues.push({reason:'Shared '+label+' geometry',source:l,target:r});
+       }
+       if(sourceZone?.background!==targetZone?.background)issues.push({reason:'Light company logo dropzone surface',source:sourceZone?.background,target:targetZone?.background});
+       const remove=target.buttons.find(e=>e.label==='Entfernen');
+       if(remove&&(remove.radius!==source.buttons.find(e=>e.label==='Entfernen')?.radius||!await production.locator('button.logo-remove').getAttribute('data-confirm')))issues.push({reason:'Logo removal style or confirmation missing',remove});
+
        if(issues.length)structuralGeometry.failures.push({route,width:w,issues});
        structuralGeometry.cases.push({route,width:w,source,target});
        const pixels=pixelDifference(await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'}));
