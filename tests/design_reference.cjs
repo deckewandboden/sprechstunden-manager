@@ -354,7 +354,9 @@ function pixelDifference(reference,actual){
      await Promise.all([original.waitFor(),production.waitFor()]);
      const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'}),actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
      const pix=pixelDifference(refShot,actualShot);
-     componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix});
+     const geometry=e=>{const root=e.getBoundingClientRect();return [e,...e.querySelectorAll('fieldset,legend,h2,h3,button,input[type=radio],input[type=checkbox],.personal-choice-grid,.personal-choice,.personal-save')].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,cls:n.className,text:(n.innerText||n.name||'').trim().slice(0,65),x:Math.round(r.x-root.x),y:Math.round(r.y-root.y),w:Math.round(r.width),h:Math.round(r.height),padding:s.padding,margin:s.margin,gap:s.gap,font:s.fontSize,bg:s.backgroundColor,color:s.color};});};
+     const source=await original.evaluate(geometry),target=await production.evaluate(geometry);
+     componentResults.push({route:title,width:w,status:pix.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:pix,source,target});
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
  }
  // The old demo groups login, installation and security in one illustrative
@@ -543,6 +545,9 @@ function pixelDifference(reference,actual){
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
+ for(const d of dialogs.filter(d=>d.status==='DIFFERENT'))console.log('DIALOG GEOMETRY '+JSON.stringify({route:d.route,width:d.width,differences:d.differences}));
+ for(const c of componentResults.filter(c=>/^worktime-|^personal-appearance-|^same-data-palette-/.test(c.route)))console.log('COMPONENT GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,source:c.source,target:c.target}));
+ for(const c of componentResults.filter(c=>/^same-data-table-/.test(c.route)))console.log('TABLE GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,normalizedPixels:c.normalizedPixels,differences:c.differences?.filter(d=>['x','y','w','h','fontSize','fontWeight','padding','margin','gap','gridTemplateColumns','color','backgroundColor'].includes(d.attribute))}));
  console.log('REFERENCE COMPARISON '+JSON.stringify(counts));console.log('REFERENCE COMPONENTS '+JSON.stringify(componentResults.map(({route,status,pixels,error})=>({route,status,pixels,error}))));console.log('REFERENCE DIALOGS '+JSON.stringify(dialogs.map(({route,width,status})=>({route,width,status}))));console.log('PASS privacy rule editor persisted value; default restored');await browser.close();
  if(!results.some(r=>r.status!=='NOT_COMPARABLE'))throw Error('No reference comparison executed');
  assert.equal(structuralGeometry.failures.length,0,'Reference structural geometry: '+JSON.stringify(structuralGeometry));
