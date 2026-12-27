@@ -1656,10 +1656,11 @@ function reviewPublicTiles(label,reference,actual){
                  await actual.evaluate(([mode,targetColor])=>{document.documentElement.dataset.theme=mode;document.documentElement.dataset.personalColors=targetColor;},[mode,targetColor]);
                  const rgba=e=>{const s=getComputedStyle(e),canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d');ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);return {color:s.backgroundColor,rgba:[...ctx.getImageData(0,0,1,1).data]};};
                  const [a,b]=await Promise.all([original.evaluate(rgba),production.evaluate(rgba)]);
+                 const [fieldA,fieldB]=await Promise.all([original.locator('input[type=time]').first().evaluate(rgba),production.locator('input[type=time]').first().evaluate(rgba)]);
                  const route='worktime-surface-'+w+'-'+mode+'-'+targetColor+'-'+system;
-                 const result={route,width:w,reference:a,actual:b};
+                 const result={route,width:w,reference:a,actual:b,referenceField:fieldA,actualField:fieldB};
                  structuralGeometry.cases.push(result);
-                 if(JSON.stringify(a.rgba)!==JSON.stringify(b.rgba))structuralGeometry.failures.push(result);
+                 if(JSON.stringify(a.rgba)!==JSON.stringify(b.rgba)||JSON.stringify(fieldA.rgba)!==JSON.stringify(fieldB.rgba))structuralGeometry.failures.push(result);
                  console.log('WORKTIME PALETTE '+JSON.stringify(result));
                  if(w===1920&&mode!=='system'){
                    const pixels=pixelDifference(await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),await production.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'}));

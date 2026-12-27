@@ -714,3 +714,7 @@ Der R08.61-Dialog enthält unter dem Teams-Modus einen kontextbezogenen Erläute
 ### R08.74nd – Datumsauswahl aus dem Originalbild
 
 - Lokal ausgewertete Original-/Ist-Screenshots aus R08.74na (Chromium): 1920 px 3,21 % und 390 px 3,29 % isolierte Pixelabweichung. Abweichungen u. a. native Monatsauswahl, eingelassener Jahresrahmen, Radius der Monatsschalter sowie Breite/Position der Fußschaltflächen (2 px). Die CSS-Regeln wurden ausschließlich am Datumsauswahldialog anhand seiner gemessenen Originalmaße korrigiert; Tastaturfokus bleibt sichtbar. Die neue Kontrolle prüft alle Schaltflächen und die nativen Eingabestile in beiden Browsern. Ergebnis des neuen CI-Laufs noch offen.
+
+### R08.74ne – Dunkelmodus Schwarz-Weiß, Arbeitszeitfelder
+
+- Vollauflösender Vergleich aus R08.74na: in der monochromen Nachtansicht waren Eingabefelder und Zeile beide #202020. Die Vorlage verwendet bei identischer Zeilenfarbe #202020 die Kartenfläche #141414 für Beginn, Ende und Pause. Die anderen fünf direkten Farbzustände wurden separat aus den gerenderten Original-/Ist-Bildern abgegriffen und stimmen in beiden Flächenfarben überein. Der Fix beschränkt sich auf monochromes Dunkel und Systemmodus mit dunklem Betriebssystem. Die Farbmatrix prüft zusätzlich zum Zeilenhintergrund nun den Hintergrund eines tatsächlichen Zeitfelds. CI-Bestätigung ausstehend.

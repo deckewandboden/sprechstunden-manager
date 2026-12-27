@@ -2140,3 +2140,11 @@ html[data-portal-palette] .app-shell .workspace .reminder-operations-content{dis
 /* R08.61 has contextual meeting-mode guidance below the selector. The
    real application reports mapping/readiness, without implying live success. */
 html[data-portal-palette] .app-shell .workspace #session-plan-dialog .plan-meeting-hint{grid-column:1/-1;color:var(--ref-muted);font-size:12px;line-height:1.45;margin:-6px 0 0;overflow-wrap:anywhere;}
+
+/* R08.74ne: the reference night monochrome working-hours row is raised
+   (#202020), while its editable controls retain the card surface (#141414).
+   Other palettes intentionally keep their configured field surface. */
+html[data-portal-palette][data-theme=dark][data-personal-colors=monochrome] .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){background-color:var(--tp-surface-card,var(--panel));}
+@media(prefers-color-scheme:dark){
+ html[data-portal-palette][data-theme=system][data-personal-colors=monochrome] .app-shell .workspace .organization-hours-table .organization-hours-row input:not([type=checkbox]){background-color:var(--tp-surface-card,var(--panel));}
+}
