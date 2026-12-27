@@ -112,8 +112,15 @@ function visualReview(label,reference,actual){
          const [source,target]=await Promise.all([publication(ref,true),publication(actual,false)]),problems=[];
          for(const k of ['gap','columns','actionGap','actionAlign'])if(source[k]!==target[k])problems.push({part:'publication component',property:k,source:source[k],target:target[k]});
          for(const part of ['copy','input','label']){
-           for(const k of ['font','weight','color','background','borderRadius','padding'])if(source[part][k]!==target[part][k])problems.push({part,property:k,source:source[part][k],target:target[part][k]});
-           if(Math.abs(source[part].h-target[part].h)>1)problems.push({part,property:'height',source:source[part].h,target:target[part].h});
+           for(const k of ['font','weight','line','color','background','borderRadius','padding'])if(source[part][k]!==target[part][k])problems.push({part,property:k,source:source[part][k],target:target[part][k]});
+           for(const k of ['x','y','w','h'])if(Math.abs(source[part][k]-target[part][k])>1)problems.push({part,property:k,source:source[part][k],target:target[part][k]});
+         }
+         for(const k of ['font','line','w'])if(source.root[k]!==target.root[k])problems.push({part:'publication root',property:k,source:source.root[k],target:target.root[k]});
+         if(source.status&&target.status&&source.status.text===target.status.text){
+           // Retain accessible stronger green text in production; do not
+           // replace the live status with the reference's example value.
+           for(const k of ['font','weight','line','background','borderRadius','padding'])if(source.status[k]!==target.status[k])problems.push({part:'publication status',property:k,source:source.status[k],target:target.status[k]});
+           for(const k of ['w','h'])if(Math.abs(source.status[k]-target.status[k])>1)problems.push({part:'publication status',property:k,source:source.status[k],target:target.status[k]});
          }
          if(!target.status||!['Entwurf','Veröffentlicht','Änderungen offen'].includes(target.status.text))problems.push({part:'publication status',reason:'missing or invalid',target:target.status});
          structuralGeometry.cases.push({route:r,width:w,component:'publication-panel',reference:source,production:target,problems});

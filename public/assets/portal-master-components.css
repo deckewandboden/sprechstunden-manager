@@ -1795,20 +1795,20 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form label.pe
 /* R08.74ky: publication uses the approved URL/secondary-action component,
    with a real current publication state rather than the demo's status. */
 html[data-portal-palette] .app-shell .workspace .landing-link-bar{
- display:flex;flex-direction:column;align-items:stretch;gap:9px;
+ display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:9px;font-size:13px;line-height:normal;
 }
 html[data-portal-palette] .app-shell .workspace .landing-link-bar>label{
- display:block;margin:0;font-weight:600;width:auto;
+ display:block;margin:0;font-size:13px;font-weight:600;line-height:normal;width:auto;
 }
 html[data-portal-palette] .app-shell .workspace .landing-link-bar>.landing-url-group{
  display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:stretch;min-width:0;
 }
 html[data-portal-palette] .app-shell .workspace .landing-link-bar .landing-url-group>.public-url{
- width:100%;min-width:0;max-width:none;height:42px;min-height:42px;margin:0;padding:8px 11px;font-weight:400;line-height:normal;border-radius:8px;
+ width:100%;min-width:0;max-width:none;height:42px;min-height:42px;margin:0;padding:8px 11px!important;font-weight:400;line-height:normal;border-radius:8px;
 }
 html[data-portal-palette] .app-shell .workspace .landing-link-bar :is(button.secondary-button,a.secondary-button){
  display:inline-flex;align-items:center;justify-content:center;text-align:center;
- min-height:36px;height:auto;max-width:100%;padding:7px 14px;font-size:12px;line-height:1.2;font-weight:600;
+ min-height:36px;height:auto;max-width:100%;padding:7px 14px;font-size:13px;line-height:1.15;font-weight:600;
  white-space:normal;overflow-wrap:anywhere;margin:0;border:1px solid var(--ref-secondary-border);border-radius:8px;
  color:var(--ref-secondary-text);background:var(--ref-secondary);text-decoration:none;
 }
@@ -1860,4 +1860,20 @@ html[data-portal-palette] .app-shell .workspace .calendar-policy-form>.actions>b
  html[data-portal-palette] .app-shell .workspace .calendar-policy-form>.actions>button.save{
   min-height:42px;height:42px;
  }
+}
+
+/* R08.74ld: measured original publication geometry, verified at desktop
+   and mobile in both engines. Preserve the stronger accessible badge ink. */
+html[data-portal-palette] .app-shell .workspace .landing-link-bar>.inline-actions>.badge{
+ font-size:10px;line-height:normal;padding:5px 8px;border-radius:20px;
+}
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .landing-link-bar :is(button.secondary-button,a.secondary-button){
+  padding:0 16px;border-radius:9px;line-height:normal;
+ }
+ html[data-portal-palette] .app-shell .workspace .landing-link-bar .landing-url-group>.copy-public-url{min-height:36px}
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.landing-link-bar){padding-inline:12px}
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.landing-link-bar)>.panel-header{margin-inline:-12px;padding-inline:12px}
 }
