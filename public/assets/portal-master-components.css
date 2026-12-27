@@ -1062,3 +1062,10 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td:has(>.badge){width:1%;min-width:max-content;white-space:nowrap;text-align:left}
 }
+
+/* R08.74ff: same-data table measurements show the master uses 16px on
+   the first edge, 17px between data columns and a 12/16px action cell.
+   Keep the empty state in normal text ink, as in the original. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td):not(:first-child):not(.dn-action-col):not([colspan]){padding-left:17px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table :is(th,td).dn-action-col{padding-left:12px!important;padding-right:16px!important}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table tr[data-empty]>td{color:var(--ref-ink)}
