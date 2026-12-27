@@ -432,6 +432,12 @@ function visualReview(label,reference,actual){
            if(!target.footer?.buttons.some(b=>b.label==='Schließen'))issues.push({reason:'No close action'});
            else{
              for(const b of target.footer.buttons)if(b.x<target.footer.x-1||b.x+b.w>target.footer.x+target.footer.w+1||b.h<32)issues.push({reason:'Footer action outside visible rail',button:b,footer:target.footer});
+             for(const b of target.footer.buttons){
+               const a=source.footer?.buttons.find(x=>x.label===b.label);if(!a)continue;
+               const keys=['padding','radius','font','weight'];
+               if(keys.some(k=>a[k]!==b[k])||Math.abs(a.h-b.h)>1||Math.abs(a.w-b.w)>1)
+                 issues.push({reason:'Shared footer action geometry differs',source:a,target:b});
+             }
              for(let i=0;i<target.footer.buttons.length;i++)for(let j=i+1;j<target.footer.buttons.length;j++){const a=target.footer.buttons[i],b=target.footer.buttons[j];if(Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>1)issues.push({reason:'Footer actions overlap',a,b});}
            }
            console.log('BOOKING DETAIL COMPONENTS '+JSON.stringify({route:c.id,width:w,source,target,issues}));

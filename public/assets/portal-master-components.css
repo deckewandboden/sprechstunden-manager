@@ -1496,3 +1496,16 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form .persona
    (11px from the row origin), unlike a centered 44px label. The separate
    profile dialog has its own verified alignment and is not changed. */
 html[data-portal-palette] .app-shell .workspace .organization-hours-table .organization-hours-row>.organization-hours-day:not(.hours-profile-dialog *){margin-block:0 7px}
+
+/* R08.74im: actual booking detail footer, measured against the original
+   R08.61 dialog (desktop/mobile). Keep recipient previews conditional
+   on real jobs; apply the reference button geometry to available actions. */
+html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail) .booking-record-footer>a.button{
+ display:inline-flex;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;
+ height:36px;min-height:36px;font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px;line-height:normal
+}
+@media(max-width:600px){
+ html[data-portal-palette] .workspace .booking-record-dialog:has(.dn-booking-detail) .booking-record-footer>a.button{
+  flex:1 1 auto;font-size:16px;padding:0 16px;border-radius:9px
+ }
+}
