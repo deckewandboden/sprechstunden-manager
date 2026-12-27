@@ -80,6 +80,26 @@ function pixelDifference(reference,actual){
          const [referenceLayout,actualLayout]=await Promise.all([recordLayout(ref,0),recordLayout(actual,1)]);
          recordLayouts.push({route:r,width:w,referenceLayout,actualLayout});
        }
+       if(r==='calendar'){
+         // Record independently measured calendar styling; data/line lengths
+         // differ, so whole-card heights cannot serve as typography assertions.
+         const eventStyle=(page,source)=>page.evaluate(source=>{
+           const items=[...document.querySelectorAll(source?'.dn-calendar .dn-event':'.unified-month-grid .calendar-event')].filter(e=>e.getClientRects().length);
+           const e=items[0];if(!e)return null;
+           const cs=getComputedStyle(e),rect=e.getBoundingClientRect();
+           const time=e.querySelector(source?'.dn-event-time':'.calendar-entry-time');
+           return {count:items.length,display:cs.display,width:rect.width,height:rect.height,fontSize:cs.fontSize,lineHeight:cs.lineHeight,paddingTop:cs.paddingTop,paddingRight:cs.paddingRight,paddingBottom:cs.paddingBottom,paddingLeft:cs.paddingLeft,borderLeftWidth:cs.borderLeftWidth,borderRadius:cs.borderRadius,timeWeight:time?getComputedStyle(time).fontWeight:null};
+         },source);
+         const [reference,production]=await Promise.all([eventStyle(ref,true),eventStyle(actual,false)]);
+         console.log('CALENDAR ENTRY GEOMETRY '+JSON.stringify({width:w,reference,production}));
+         structuralGeometry.cases.push({route:r,width:w,component:'calendar-entry',reference,production});
+         if(!reference||!production||production.display!=='block')structuralGeometry.failures.push({route:r,width:w,component:'calendar-entry',reference,production});
+         else if(w===1920){
+           const properties=['fontSize','lineHeight','paddingTop','paddingRight','paddingBottom','paddingLeft','borderLeftWidth','borderRadius'];
+           const differences=properties.filter(k=>Math.abs(parseFloat(reference[k])-parseFloat(production[k]))>0.5);
+           if(differences.length)structuralGeometry.failures.push({route:r,width:w,component:'calendar-entry',differences,reference,production});
+         }
+       }
        if(r==='questions/1'){
          const get=async(page,source)=>page.evaluate(source=>{
            const root=document.querySelector(source?'.dn-question-grid':'.question-detail-workspace');

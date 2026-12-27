@@ -328,3 +328,6 @@ Der GW-Regressionstest reproduziert MariaDB 1267 (gemischte Kollationen bei LIKE
 
 ### R08.74gy – kompakter Monatskalender
 Im realen GT-Bildvergleich sind Ferienhinweise und Terminkarten gegenüber R08.61 unnötig hoch. Übernommen wird die fließende Kalenderzeile mit fett gesetzter Uhrzeit, Gastgeber und Betreff; Status sowie Buchungspuffer bleiben sichtbar. Globale Ferienhinweise enthalten nicht zusätzlich den redundanten Gastgeber `Alle`. Zeit-, Berechtigungs- und Terminlinks unverändert. Browserprüfung für die tatsächlich vorhandenen Kalenderkarten ergänzt. Neue CI noch nicht ausgewertet.
+
+### R08.74gz – unabhängiger Kalender-Komponentenabgleich
+Der Browser misst im unveränderten Master und im tatsächlichen Monatskalender Schriftgröße, Zeilenhöhe, Einzüge, Rahmen, Radius und die dargestellten Einträge; Desktop-Gleichheit dieser Eigenschaften ist eine zusätzliche strukturelle Freigabebedingung. Mobile Lesbarkeit durch den lokal scrollbareren Kalender bleibt erhalten. Vollbildvergleich unverändert.
