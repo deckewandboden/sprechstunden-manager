@@ -2565,3 +2565,14 @@ html[data-portal-palette] .app-shell .workspace .question-detail-workspace .ques
  html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-contact>.button{padding:0 16px;min-height:36px;height:auto;line-height:normal}
  html[data-portal-palette] .app-shell .workspace .question-detail-workspace>.panel:has(.question-edit-fields)>.panel-header{margin-bottom:12px}
 }
+
+/* Keep the version browser independent of publication and preview controls. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.landing-publication-body){line-height:normal;padding:0}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.landing-publication-body)>.panel-header{margin:0}
+html[data-portal-palette] .app-shell .workspace .panel>.landing-publication-body{padding:18px 21px}
+html[data-portal-palette] .app-shell .workspace .landing-history{min-width:0;background:var(--ref-surface);border:1px solid var(--ref-line);border-radius:10px;padding:0}
+html[data-portal-palette] .app-shell .workspace .landing-history>summary{cursor:pointer;padding:14px 21px;font-weight:700}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel>.landing-publication-body{padding:12px}
+ html[data-portal-palette] .app-shell .workspace .landing-history>summary{padding:12px}
+}

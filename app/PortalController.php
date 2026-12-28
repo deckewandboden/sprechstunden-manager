@@ -438,9 +438,9 @@ final class PortalController {
         $s=$this->s;$edit=$filters['edit']??'';
         if($edit===''){
             $rows=[];
-            foreach($s->rows('SELECT l.*,t.name type_name FROM landing_page_records l LEFT JOIN consultation_types t ON t.id=l.type_id AND t.organization_id=l.organization_id WHERE l.organization_id=? ORDER BY t.name,l.id',[$s->org]) as $r){
+            foreach($s->rows('SELECT l.*,t.name type_name,(SELECT COUNT(*) FROM open_session_plans op WHERE op.organization_id=l.organization_id AND op.page_id=l.id) plan_count FROM landing_page_records l LEFT JOIN consultation_types t ON t.id=l.type_id AND t.organization_id=l.organization_id WHERE l.organization_id=? ORDER BY t.name,l.id',[$s->org]) as $r){
                 $d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$id=(int)$r['id'];$live=!empty($r['published_json']);
-                $plans=$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=? AND page_id=?',[$s->org,$id])['n'];
+                $plans=$r['plan_count'];
                 $actions='<a class="button" href="?page=landing&amp;edit='.$id.'">Bearbeiten</a><a class="button" target="_blank" rel="noopener" href="?page=landing_preview&amp;id='.$id.'&amp;variant=draft">Vorschau</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Live öffnen</a>':'').V::form($live?'landing_unpublish':'landing_publish','',$live?'Zurückziehen':'Veröffentlichen',['id'=>$id],$live).($live&&($r['draft_json']!==$r['published_json']||(int)$r['type_id']!==(int)$r['published_type_id'])?V::form('landing_publish','','Änderungen veröffentlichen',['id'=>$id]):'').V::form('landing_delete','','Löschen',['id'=>$id],true);
                 $rows[]=[V::e(LandingReference::internalName($d)),V::e($d['title']),V::e($r['type_name']??'Nicht zugeordnet'),V::e($plans),V::badge(self::landingStatus($r)),$actions];
             }
@@ -469,7 +469,7 @@ final class PortalController {
             if(isset($types[(int)($submitted['type']??0)]))$type=(int)$submitted['type'];
         }
         $h='';
-        $links='';
+        $links='';$history='';$revision=$r?PortalStore::landingRevision($r):'';
         if($r){
             $live=!empty($r['published_json']);
             $status=self::landingStatus($r);
@@ -479,7 +479,7 @@ final class PortalController {
             // Keep the existing local table paginator here so inspecting versions
             // never navigates away from the editor or discards unsaved inputs.
             $versions=$s->rows('SELECT id,published_at FROM landing_page_versions WHERE organization_id=? AND page_id=? ORDER BY id DESC',[$s->org,$id]);
-            if($versions)$links.='<details><summary>Veröffentlichte Versionen</summary>'.V::table(['Version','Veröffentlicht (UTC)','Aktionen'],array_map(fn($v)=>[V::e($v['id']),V::e($v['published_at']),V::form('landing_restore','','Als Entwurf übernehmen',['id'=>$id,'version'=>$v['id']],false,'Der aktuelle Entwurf wird durch diese Fassung ersetzt. Die veröffentlichte Landingpage bleibt unverändert. Fortfahren?','secondary-button','Version '.$v['id'].' · '.$v['published_at'].' UTC')],$versions)).'</details>';
+            if($versions)$history='<details class="landing-history"><summary>Veröffentlichte Versionen</summary>'.V::table(['Version','Veröffentlicht (UTC)','Aktionen'],array_map(fn($v)=>[V::e($v['id']),V::e($v['published_at']),V::form('landing_restore','','Als Entwurf übernehmen',['id'=>$id,'version'=>$v['id'],'landing_revision'=>$revision],false,'Der aktuelle Entwurf wird durch diese Fassung ersetzt. Die veröffentlichte Landingpage bleibt unverändert. Fortfahren?','secondary-button','Version '.$v['id'].' · '.$v['published_at'].' UTC')],$versions)).'</details>';
         }
         $section=static fn(string $title,string $content):string=>'<fieldset class="r52-section form-field-full"><legend>'.V::e($title).'</legend><div class="structured-form-grid theme-field-grid">'.$content.'</div></fieldset>';
         $fields=$section('Allgemein',
@@ -507,10 +507,10 @@ final class PortalController {
         for($i=0;$i<count(LandingSections::LABELS);$i++)$assign.=V::select('section_'.$i,'Position '.($i+1),['none'=>'Ausblenden']+LandingSections::LABELS,$ordered[$i]??'none');
         $fields.=$section('Formularzuordnung und öffentliche Module',$assign);
         $h.=V::landingTabs($id,'content',$s->role('administrator'));
-        if($id)$h.=V::panel('Veröffentlichung & Vorschau',$links);
+        if($id)$h.=V::panel('Veröffentlichung & Vorschau','<div class="dn-pad landing-publication-body">'.$links.'</div>').$history;
         $save=$id&&!empty($r['published_json'])?'Entwurf speichern':'Speichern';
         $publish=$id&&!empty($r['published_json'])?'Änderungen veröffentlichen':'Veröffentlichen';
-        $form=V::editorForm(($filters['from']??'')==='theme'?'theme':'landing','landing_save',$fields,$save,['id'=>$id,'from'=>($filters['from']??'')==='theme'?'theme':'landing']);
+        $form=V::editorForm(($filters['from']??'')==='theme'?'theme':'landing','landing_save',$fields,$save,['id'=>$id,'landing_revision'=>$revision,'from'=>($filters['from']??'')==='theme'?'theme':'landing']);
         $form=str_replace('<button class="save">'.V::e($save).'</button>','<button class="save save-draft">'.V::e($save).'</button><button class="save" name="publish" value="1">'.V::e($publish).'</button>',$form);
         return $h.'<div id="landing-edit" class="landing-content-editor">'.V::panel('Inhalte',$form).'</div>';
     }
@@ -1468,8 +1468,8 @@ final class PortalController {
                 $draft=['title'=>$str('title'),'intro'=>$str('intro'),'lead'=>$str('lead'),'claim'=>$str('claim'),'privacy'=>$str('privacy'),'imprint'=>$str('imprint'),'sections'=>$sections];
                 if(array_key_exists('internal_name',$f))$draft['internal_name']=$str('internal_name');
                 foreach(LandingReference::FIELDS as $key=>$label)if(array_key_exists($key,$f))$draft[$key]=$str($key);
-                $this->savedLandingId=$s->saveLanding($str('type')==='0'?0:$i('type'),$draft,$str('publish')==='1',$str('id')==='0'?0:$i('id'));break;
-            case 'landing_restore':$s->restoreLanding($i('id'),$i('version'));break;
+                $this->savedLandingId=$s->saveLanding($str('type')==='0'?0:$i('type'),$draft,$str('publish')==='1',$str('id')==='0'?0:$i('id'),$str('landing_revision'));break;
+            case 'landing_restore':$s->restoreLanding($i('id'),$i('version'),$str('landing_revision'));break;
             case 'landing_unpublish':$s->transaction(function()use($s,$i){
                 $id=$i('id');$r=$s->landingRecord($id);
                 if(!empty($r['published_json'])&&!$s->one('SELECT id FROM landing_page_versions WHERE page_id=? AND organization_id=? LIMIT 1',[$id,$s->org]))$s->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?,?)',[$id,$r['published_type_id'],$s->org,$s->actor(),$r['published_json'],$r['published_at']]);

@@ -189,8 +189,17 @@ final class PortalStore {
         }
         if($type)$this->type($type,$published);return $type;
     }
-    public function saveLanding(int $type,array $draft,bool $publish,?int $pageId=null):int {
-        return $this->transaction(fn()=>$this->saveLandingLocked($type,$draft,$publish,$pageId));
+    public static function landingRevision(array $page):string {
+        return hash('sha256',json_encode([(int)$page['id'],(int)$page['type_id'],$page['draft_json'],(int)$page['published_type_id'],$page['published_json']],JSON_THROW_ON_ERROR));
+    }
+    private static function checkLandingRevision(array $page,?string $expected):void {
+        if($expected!==null&&!hash_equals(self::landingRevision($page),$expected))throw new \InvalidArgumentException('Die Landingpage wurde inzwischen geändert. Bitte neu öffnen und die aktuelle Fassung prüfen.');
+    }
+    public function saveLanding(int $type,array $draft,bool $publish,?int $pageId=null,?string $expected=null):int {
+        return $this->transaction(function()use($type,$draft,$publish,$pageId,$expected){
+            if($pageId&&$expected!==null)self::checkLandingRevision($this->landingRecord($pageId),$expected);
+            return $this->saveLandingLocked($type,$draft,$publish,$pageId);
+        });
     }
     public function saveLandingLocked(int $type,array $draft,bool $publish,?int $pageId=null):int {
         if($pageId===null){$record=$type?$this->one('SELECT id FROM landing_page_records WHERE type_id=? AND organization_id=? ORDER BY (id=?) DESC,id LIMIT 1',[$type,$this->org,$type]):null;$pageId=$record?(int)$record['id']:($type&&!$this->one('SELECT id FROM landing_page_records WHERE id=?',[$type])?$type:0);}
@@ -232,10 +241,11 @@ final class PortalStore {
             }
             $this->audit($publish?'landing.published':'landing.saved','landingpage',$pageId);return $pageId;
     }
-    public function restoreLanding(int $pageId,int $version):void {
+    public function restoreLanding(int $pageId,int $version,?string $expected=null):void {
         $this->requireRole('administrator','editor');$this->requireModule('consultations');
-        $this->transaction(function()use($pageId,$version){
+        $this->transaction(function()use($pageId,$version,$expected){
             $current=$this->landingRecord($pageId);
+            self::checkLandingRevision($current,$expected);
             $v=$this->one('SELECT type_id,published_json FROM landing_page_versions WHERE id=? AND page_id=? AND organization_id=?',[$version,$pageId,$this->org])??throw new \InvalidArgumentException('Version fehlt.');
             $type=(int)$v['type_id'];if($type)$this->type($type,true);$json=$v['published_json'];
             if(!$this->role('administrator')){

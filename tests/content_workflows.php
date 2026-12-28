@@ -50,7 +50,11 @@ ck($p->publicLanding($type)['title']==='Content changed','new version public');
 ck(count($s->rows('SELECT id FROM landing_page_versions WHERE type_id=?',[$type]))===2,'second version stored');
 $e->saveLanding($type,$next,true);
 ck(count($s->rows('SELECT id FROM landing_page_versions WHERE type_id=?',[$type]))===2,'identical publication not duplicated');
-$e->restoreLanding($type,$first);
+$revision=PortalStore::landingRevision($e->landingRecord($type));
+$e->restoreLanding($type,$first,$revision);
+denied(fn()=>$e->saveLanding($type,$next,true,$type,$revision),'stale editor cannot publish over restored draft');
+denied(fn()=>$e->restoreLanding($type,$first,$revision),'stale editor cannot replace latest draft');
+
 ck($p->publicLanding($type)['title']==='Content changed','restore draft only');
 ck(str_contains($c->publicPage($type,true),'Content original'),'restored content visible in preview');
 $db->beginTransaction();
