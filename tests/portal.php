@@ -31,10 +31,16 @@ $parallelDb=new class(getenv('TEST_DSN'),getenv('TEST_DB_USER'),getenv('TEST_DB_
 };
 if($parallelDb->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 $parallel=new PortalStore($parallelDb,$org,$v->user);
-$appearance=['appearance_only'=>'1','mode'=>'dark','colors'=>'contrast','density'=>'compact','motion'=>'1'];
+$appearanceToken=static function($store){
+    if(!preg_match('/name="appearance_revision" value="([a-f0-9]{64})"/',PersonalPortal::render($store),$m))throw new RuntimeException('Missing appearance revision');
+    return $m[1];
+};
+$appearance=['appearance_revision'=>$appearanceToken($v),'appearance_only'=>'1','mode'=>'dark','colors'=>'contrast','density'=>'compact','motion'=>'1'];
 $parallelDb->beforeBegin=fn()=>PersonalPortal::saveName($v,'Vorname Nachname');
 PersonalPortal::save($parallel,$appearance);
 check(PersonalPortal::get($v)['name']==='Vorname Nachname','appearance update preserves concurrent profile rename');
+rejects(fn()=>PersonalPortal::save($v,$appearance),'outdated appearance form rejected');
+$appearance['appearance_revision']=$appearanceToken($v);
 $parallelDb->beforeBegin=fn()=>PersonalPortal::save($v,array_replace($appearance,['colors'=>'monochrome','motion'=>'0']));
 PersonalPortal::saveName($parallel,'Neuer Name');
 $mergedPrefs=PersonalPortal::get($v);
@@ -353,6 +359,7 @@ $selfId=Users::create($db,$org,'account-test@example.invalid','CI-only-password-
 $self=$make($selfId);
 $self->user['email']='account-test@example.invalid';
 $accountController=new PortalController($self);
+$appearance['appearance_revision']=$appearanceToken($self);
 PersonalPortal::save($self,$appearance);
 $oldPreferences=PersonalPortal::get($self);
 $oldVersion=PortalAuth::version($db,$selfId);
