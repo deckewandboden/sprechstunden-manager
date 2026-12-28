@@ -719,7 +719,7 @@ final class PortalController {
                     if(is_array($filters['hours_draft']??null)){$draft=$filters['hours_draft'];$r['active']=($draft['work_active_'.$day]??null)==='1';foreach(['start','end','pause'] as $key){$value=$draft['work_'.$key.'_'.$day]??null;if(is_string($value)&&strlen($value)<=20)$r[$key]=$value;}}
                     $week[$day]=$r;
                 }
-                $fields=$this->weekFields($days,$week,($standard===null?'Noch keine Organisationsvorgabe gespeichert. Die dargestellten Werte werden erst beim Speichern wirksam. ':'').'Die Pause liegt mittig im Arbeitszeitfenster. Individuelle Arbeitszeiten ersetzen die Organisationsvorgabe vollständig.');
+                $fields=$this->weekFields($days,$week,($standard===null?'Erst nach dem Speichern gültig. ':'').'Die Pause liegt in der Mitte des Arbeitstags. Eigene Arbeitszeitprofile ersetzen diese Vorgabe.');
                 $form=str_replace('<form method="post" class="form">','<form method="post" class="form organization-hours-form">',V::form('hours_org_save',$fields,'Arbeitszeiten speichern',['expected'=>$version]));
                 $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
                 $standardPanel=V::panel('Wochenarbeitszeiten der Organisation','<div class="dn-pad organization-hours-body">'.$form.'</div>','','Benutzer ohne individuelles Profil übernehmen diese Vorgabe.');
