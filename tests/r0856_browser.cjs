@@ -993,7 +993,24 @@ await check('Personal settings reference layout and persisted choices, separate 
  await workProfileActions('dark');
  await page.locator('input[name=mode][value=light]').check();await page.locator('input[name=colors][value=organization]').check();await page.locator('input[name=density][value=comfortable]').check();await page.locator('input[name=motion]').uncheck();await page.locator('.personal-save button').click();
  await workProfileActions('light');
- await page.goto(base+'?page=account&section=profile');assert(await page.locator('input[name=old]').isVisible());assert.equal(await page.locator('.personal-settings-form').count(),0);
+ await page.goto(base+'?page=account&section=profile');
+ assert(await page.locator('input[name=old]').isVisible());
+ const appearance=page.locator('.personal-settings-form');
+ assert.equal(await appearance.count(),1);
+ assert.equal(await appearance.locator('input[type=password],input[name=name],input[type=email]').count(),0);
+ const identity=page.locator('form:has(input[value=personal_name]) input[name=name]');
+ const savedName=await identity.inputValue();
+ await identity.fill('Ungespeicherte Änderung');
+ await appearance.locator('input[name=motion]').check();
+ await appearance.locator('.personal-save button').click();
+ await page.goto(base+'?page=account&section=profile');
+ assert.equal(await identity.inputValue(),savedName);
+ assert(await appearance.locator('input[name=motion]').isChecked());
+ await appearance.locator('input[name=motion]').uncheck();
+ await appearance.locator('.personal-save button').click();
+ await page.goto(base+'?page=account&section=profile');
+ assert.equal(await identity.inputValue(),savedName);
+ assert.equal(await appearance.locator('input[name=motion]').isChecked(),false);
 });
 await check('Sprechstundentyp reminder templates: edit, persistence, preview, simulation and safe reset',async()=>{
  await page.goto(base+'?page=mail&announcement='+f.type);
