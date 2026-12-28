@@ -92,7 +92,7 @@ final class PortalController {
             'reports'=>$reporter->render($filters),
             'organization'=>$this->organization($filters),
             'theme'=>(new ThemeDesigner($s))->render($filters),
-            'portal_design'=>(new PortalDesignWorkspace($s))->render(is_string($filters['profile']??'')?($filters['profile']??''):'',isset($filters['edit']),is_string($filters['edit']??null)?$filters['edit']:''),
+            'portal_design'=>(new PortalDesignWorkspace($s))->render(is_string($filters['profile']??'')?($filters['profile']??''):'',isset($filters['edit']),is_string($filters['edit']??null)?$filters['edit']:'',$error&&is_array($filters['palette_retry']??null)?$filters['palette_retry']:[]),
             'configuration'=>(new ConfigurationTransfer($s))->render(),
             'modules'=>$this->modules($filters),
             'users'=>$this->users($filters),

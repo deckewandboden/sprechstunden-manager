@@ -35,9 +35,25 @@ final class PortalDesignWorkspace {
         if(($fields[$key]??null)!==$stamp)
             throw new \InvalidArgumentException('Der gespeicherte Stand hat sich geändert. Bitte öffnen Sie die Farbprofile erneut.');
     }
-    public function render(string $selected='',bool $edit=false,string $mode=''):string {
-        $this->s->requireRole('administrator');$profiles=$this->profiles();if($selected!==''&&!isset($profiles[$selected]))throw new \InvalidArgumentException('Farbprofil nicht gefunden.');$active=$this->values();$activeStamp=self::stamp('',$active);
+    public static function retry(array $fields):array {
+        if(!in_array($fields['operation']??null,['profile','rename','duplicate','save'],true))return [];
+        $name=$fields['selected_profile']??'';
+        if(!is_string($name))return [];
+        $keys=array_flip([...self::SETTINGS,'profile_name','profile_revision','active_revision'])+PortalPalette::DEFAULT;
+        return ['edit'=>$name!==''?'profile':(isset($fields['active_revision'])?'active':'new'),
+            'profile'=>$name,'palette_retry'=>array_filter(array_intersect_key($fields,$keys),'is_string')];
+    }
+    public function render(string $selected='',bool $edit=false,string $mode='',array $retry=[]):string {
+        $this->s->requireRole('administrator');$profiles=$this->profiles();if($retry&&$selected!==''&&!isset($profiles[$selected]))return $this->render();
+        if($selected!==''&&!isset($profiles[$selected]))throw new \InvalidArgumentException('Farbprofil nicht gefunden.');$active=$this->values();$activeStamp=self::stamp('',$active);
         $d=$selected!==''?$profiles[$selected]:$active;
+        $profileName=$selected;
+        if($retry){
+            // Do not turn a rejected stale form into a fresh overwrite.
+            if($selected!==''&&($retry['profile_revision']??null)!==self::stamp($selected,$d))return $this->render();
+            if($mode!=='new'&&($retry['active_revision']??null)!==$activeStamp)return $this->render();
+            $profileName=$retry['profile_name']??$selected;
+        }
         if(!$edit&&$selected===''){
             $rows=[[self::swatchLabel('Unternehmensdesign',$active),V::badge('Aktiv'),'<a class="button" href="?page=portal_design&amp;edit=active">Bearbeiten</a>']];
             foreach($profiles as $name=>$values){$rows[]=[self::swatchLabel((string)$name,$values),V::badge('Gespeichert'),V::form('portal_design_save','','Löschen',['operation'=>'delete','selected_profile'=>$name,'profile_revision'=>self::stamp((string)$name,$values)],true,'Farbprofil „'.$name.'“ löschen? Das bereits aktive Unternehmensdesign bleibt unverändert.').V::form('portal_design_save','','Übernehmen',['operation'=>'activate','selected_profile'=>$name,'profile_revision'=>self::stamp((string)$name,$values),'active_revision'=>$activeStamp]).'<a class="button" href="?page=portal_design&amp;edit=profile&amp;profile='.rawurlencode((string)$name).'">Bearbeiten</a>'];}
@@ -47,6 +63,14 @@ final class PortalDesignWorkspace {
         $h.='<form method="post" class="portal-profile-form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="portal_design_save">';
         if($mode!=='new')$h.='<input type="hidden" name="active_revision" value="'.$activeStamp.'">';
         if($selected!=='')$h.='<input type="hidden" name="profile_revision" value="'.self::stamp($selected,$d).'">';
+        // Keep the original revision in the form. Only restore editable values, never submitted metadata.
+        foreach(array_intersect_key($retry,array_flip(self::SETTINGS)+PortalPalette::DEFAULT) as $key=>$value){
+            if(!is_string($value))continue;
+            if(isset(PortalPalette::DEFAULT[$key])&&!preg_match('/^#[a-fA-F0-9]{6}$/D',$value))continue;
+            if(isset(ThemeDesign::OPTIONS[$key])&&!array_key_exists($value,ThemeDesign::OPTIONS[$key]))continue;
+            if(isset(ThemeDesign::NUMBER_RANGES[$key])&&!preg_match('/^[0-9]{1,3}$/D',$value))continue;
+            $d[$key]=$value;
+        }
         $typography=V::select('portal_font_family','Schriftfamilie',ThemeDesign::OPTIONS['portal_font_family'],$d['portal_font_family']);
         foreach(['portal_font_size'=>'Grundschrift (px)','portal_heading_size'=>'Seitenüberschrift (px)'] as $k=>$label){[$lo,$hi]=ThemeDesign::NUMBER_RANGES[$k];$typography.='<label>'.V::e($label).'<input type="number" step="1" name="'.$k.'" min="'.$lo.'" max="'.$hi.'" required value="'.V::e($d[$k]).'"></label>';}
         $typography.=V::select('theme','Standardmodus',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$d['theme']).V::select('density','Dichte',['comfortable'=>'Standard','compact'=>'Kompakt'],$d['density']).'</div><input type="hidden" name="portal_palette" value="'.V::e($d['portal_palette']).'">';
@@ -66,7 +90,7 @@ final class PortalDesignWorkspace {
         }
         $h.='<p class="r52-contrast-result" role="status"></p><section class="branding-live-preview branding-live-preview--r8"><div class="branding-preview-toolbar"><strong>Portal-Vorschau</strong><span><button type="button" data-preview-mode="light" aria-pressed="true">Hell</button><button type="button" data-preview-mode="dark" aria-pressed="false">Dunkel</button></span></div><div class="branding-preview-shell"><aside><strong>netstyle</strong><span class="active">Dashboard</span><span>Beraterprofile</span><span>Konfiguration</span></aside><div class="branding-preview-content"><h4>Überschrift</h4><p>Normaltext und <span class="preview-link">Linkfarbe</span></p><div class="preview-actions"><span class="preview-primary">Primäraktion</span><span class="preview-secondary">Sekundär</span></div><div class="preview-card">Kartenfläche</div><div class="preview-raised">Erhöhte Fläche</div></div></div></section></section>';
         $exists=$selected!==''&&isset($profiles[$selected]);
-        $h.='<section class="branding-editor-block"><h3>Eigene Farbprofile</h3><div class="branding-profile-name-row">'.V::field('profile_name','Profilname',$selected,'text',false).'<div class="theme-actions branding-profile-actions"><button class="secondary-button" name="operation" value="profile">Farbprofil speichern</button>'.($exists?'<button class="secondary-button" name="operation" value="duplicate">Duplizieren</button><button class="secondary-button" name="operation" value="rename">Umbenennen</button><button name="operation" value="delete" class="danger" data-confirm="Wirklich löschen?" formnovalidate>Löschen</button>':'').'</div></div><div class="branding-profile-transfer"><label class="profile-import-label">JSON-Datei<input type="file" accept=".json,application/json" data-profile-import></label><button class="secondary-button" type="submit" name="operation" value="export" data-profile-export formnovalidate>JSON exportieren</button></div><p data-profile-result role="status"></p></section><div class="theme-actions unified-theme-actions">'.($mode==='new'?'':'<button name="operation" class="save" value="save">'.($exists?'Als Unternehmensdesign übernehmen':'Unternehmensdesign speichern').'</button>').'<a class="button secondary-button" href="?page=portal_design">Abbrechen</a></div><input type="hidden" name="selected_profile" value="'.V::e($selected).'"></form>';
+        $h.='<section class="branding-editor-block"><h3>Eigene Farbprofile</h3><div class="branding-profile-name-row">'.V::field('profile_name','Profilname',$profileName,'text',false).'<div class="theme-actions branding-profile-actions"><button class="secondary-button" name="operation" value="profile">Farbprofil speichern</button>'.($exists?'<button class="secondary-button" name="operation" value="duplicate">Duplizieren</button><button class="secondary-button" name="operation" value="rename">Umbenennen</button><button name="operation" value="delete" class="danger" data-confirm="Farbprofil „'.V::e($selected).'“ löschen? Das bereits aktive Unternehmensdesign bleibt unverändert." data-confirm-record="'.V::e($selected).'" formnovalidate>Löschen</button>':'').'</div></div><div class="branding-profile-transfer"><label class="profile-import-label">JSON-Datei<input type="file" accept=".json,application/json" data-profile-import></label><button class="secondary-button" type="submit" name="operation" value="export" data-profile-export formnovalidate>JSON exportieren</button></div><p data-profile-result role="status"></p></section><div class="theme-actions unified-theme-actions">'.($mode==='new'?'':'<button name="operation" class="save" value="save">'.($exists?'Als Unternehmensdesign übernehmen':'Unternehmensdesign speichern').'</button>').'<a class="button secondary-button" href="?page=portal_design">Abbrechen</a></div><input type="hidden" name="selected_profile" value="'.V::e($selected).'"></form>';
         return V::panel($selected!==''?'Farbprofil bearbeiten · '.$selected:($mode==='new'?'Farbprofil anlegen':'Unternehmensdesign bearbeiten'),$h);
     }
     /** Download the current editor values without changing the saved or active profile. */
