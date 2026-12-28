@@ -90,8 +90,8 @@ final class SessionWorkspace {
         return '?page=calendar&'.($weekly?'week':'month').'='.$period.'&advisor_filter='.$advisor
             .(!$weekly&&($filters['outlook']??'')==='1'?'&outlook=1':'');
     }
-    private function planningDialog(string $title,string $editor,string $back='?page=sessions'):string{
-        return $this->render(false).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">'.V::e($title).'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$editor.'</div></dialog>';
+    private function planningDialog(string $title,string $editor,string $back='?page=sessions',?string $background=null):string{
+        return ($background??$this->render(false)).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">'.V::e($title).'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$editor.'</div></dialog>';
     }
     public function page(bool $mine,array $filters):string {
         $s=$this->s;$edit=$filters['edit']??'';
@@ -114,10 +114,26 @@ final class SessionWorkspace {
         }
         $calendar=self::calendarReturn($filters);
         if(!$s->role('administrator')){
-            $rows=array_values(array_filter($this->events(true),fn($e)=>$e['id']===$id));
+            $events=$this->events(true);
+            $rows=array_values(array_filter($events,fn($e)=>$e['id']===$id));
             $oid=empty($filters['occurrence'])?0:PortalStore::positive($filters['occurrence']);
-            if($oid&&!$s->one('SELECT id FROM open_session_occurrences WHERE id=? AND plan_id=?',[$oid,$id]))throw new \InvalidArgumentException('Einzeltermin nicht gefunden.');
-            return ($calendar?'<a class="button secondary-button" href="'.V::e($calendar).'">Zurück zum Kalender</a>':'').V::panel('Termine der Sprechstunde',self::table($rows,$s)).($oid&&GroupRegistration::capacity($cfg)>0?(new GroupRegistration($s))->adminTable($oid):'');
+            if(!$oid)return V::panel('Termine der Sprechstunde',self::table($rows,$s));
+            $event=array_values(array_filter($rows,fn($e)=>$e['occurrence_id']===$oid))[0]??throw new \InvalidArgumentException('Einzeltermin nicht gefunden.');
+            $back=$calendar??'?page=my_sessions';
+            $format=match($event['format']){'onsite'=>'Vor Ort','hybrid'=>'Hybrid',default=>'Online · Microsoft Teams'};
+            $facts=['Termin'=>self::displayDate($event['date']).' · '.$event['start'].' – '.$event['end'].' Uhr',
+                'Berater'=>$event['host'],'Landingpage'=>$event['landing'],'Wiederholung'=>$event['repeat'],'Veranstaltungsart'=>$format];
+            if($event['format']!=='online')$facts['Veranstaltungsort']=$event['place'];
+            $detail='<section class="dn-workflow" data-session-detail="'.$oid.'"><h3>'.V::e($event['name']).'</h3>'.V::badge($event['display_status']);
+            foreach($facts as $label=>$value)$detail.='<p><strong>'.V::e($label).'</strong> '.V::e($value).'</p>';
+            if($event['status']==='Geplant'&&$event['conflict']===null&&$event['format']!=='onsite'){
+                $join=OpenSessionGraphSync::link($s,$oid,$cfg);
+                if(str_starts_with($join,'https://')&&filter_var($join,FILTER_VALIDATE_URL))$detail.='<a class="button" rel="noopener noreferrer" target="_blank" href="'.V::e($join).'">Teams-Besprechung öffnen</a>';
+            }
+            $detail.='</section>';
+            if(GroupRegistration::capacity($cfg)>0)$detail.=(new GroupRegistration($s))->adminTable($oid);
+            $detail.='<div class="actions"><a class="button cancel" href="'.V::e($back).'">Schließen</a></div>';
+            return $this->planningDialog('Sprechstunde ansehen',$detail,$back,V::panel('Meine Sprechstunden',self::table($events,$s)));
         }
         if($id&&!empty($filters['occurrence'])){
             $oid=PortalStore::positive($filters['occurrence']);

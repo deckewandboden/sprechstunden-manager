@@ -60,6 +60,16 @@ deny(fn()=>$plans->save(0,$other,$page,$f,'planned'),'same page and host overlap
 deny(fn()=>(new OpenSessionPlans($make($b)))->save(0,$type,$page,$f,'planned'),'advisor cannot create plans');
 deny(fn()=>(new OpenSessionPlans($make($b)))->find($id),'advisor cannot access other plan');
 ck(count((new SessionWorkspace($make($b)))->events())===1,'own calendar scoped');
+$ownWorkspace=new SessionWorkspace($make($b));
+$ownEvent=$ownWorkspace->events(true)[0];
+$ownFilters=['edit'=>(string)$ownEvent['id'],'occurrence'=>(string)$ownEvent['occurrence_id']];
+$ownView=$ownWorkspace->page(true,$ownFilters);
+ck(str_contains($ownView,'data-session-detail="'.$ownEvent['occurrence_id'].'"')&&str_contains($ownView,'href="?page=my_sessions" aria-label="Schließen"')&&!str_contains($ownView,'value="session_edit_occurrence"'),'advisor opens a single read-only occurrence instead of recurring list');
+$ownMonth=substr($ownEvent['date'],0,7);
+$ownCalendar=$ownWorkspace->page(true,$ownFilters+['from_calendar'=>$ownMonth,'advisor_filter'=>(string)$b,'outlook'=>'1']);
+ck(str_contains($ownCalendar,'href="?page=calendar&amp;month='.$ownMonth.'&amp;advisor_filter='.$b.'&amp;outlook=1" aria-label="Schließen"'),'advisor dialog returns to selected calendar');
+deny(fn()=>$ownWorkspace->page(true,array_replace($ownFilters,['occurrence'=>'999999999'])),'unrelated occurrence cannot open in own session');
+ck(SessionWorkspace::calendarReturn(['from_calendar'=>'2027-02-29'])===null&&SessionWorkspace::calendarReturn(['from_calendar'=>'2027-02','advisor_filter'=>'3&x=1'])===null,'calendar return rejects invalid date and unrelated parameters');
 $preview=fn($id,$host,$landing,$from,$until,$repeat,$start,$end)=>$plans->previewConflicts($id,$type,$landing,$host,$from,$until,$repeat,$start,$end);
 $attemptsBefore=(int)$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=?',[$org])['n'];
 ck($preview(0,$a,$page,$date,$next,'weekly','11:00','12:00')===[$date=>'Berater belegt · Sprechstunde',$next=>'Landingpage belegt'],'series preflight distinguishes host and landingpage conflict');
