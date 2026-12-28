@@ -334,6 +334,10 @@ function reviewPublicTiles(label,reference,actual){
            return {panel:metric(panel),header:metric(panel.querySelector('.panel-header,.panel-head')),form:metric(form),label:metric(form.querySelector('legend,label')),grid:metric(grid),hint:metric(grid.nextElementSibling),actions:metric(form.querySelector('.form-actions,.actions')),save:metric(form.querySelector('button.save,button[type=submit]'))};
          });
          const [source,target]=await Promise.all([measureWeek(ref),measureWeek(actual)]);
+         for(const part of ['panel','header','form','label','grid','hint','actions','save']){
+           if(source[part].slice(0,4).some((value,index)=>Math.abs(value-target[part][index])>1))
+             structuralGeometry.failures.push({route:r,width:w,component:'organization-week-'+part,source:source[part],target:target[part]});
+         }
          console.log('ORGANIZATION WEEK FLOW '+JSON.stringify({width:w,source,target}));
          structuralGeometry.cases.push({route:'organization-week-flow',width:w,reference:source,production:target});
        }

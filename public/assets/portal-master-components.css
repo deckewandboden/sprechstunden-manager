@@ -2518,16 +2518,16 @@ html[data-portal-palette] .app-shell .workspace .panel:has(>.organization-hours-
 html[data-portal-palette] .app-shell .workspace .panel:has(>.organization-hours-body)>.panel-header{margin:0}
 html[data-portal-palette] .app-shell .workspace .panel>.organization-hours-body{padding:18px 21px}
 html[data-portal-palette] .app-shell .workspace .organization-hours-body>.organization-hours-form{margin:0;padding:0;min-width:0;grid-template-columns:minmax(0,1fr)}
-html[data-portal-palette] .app-shell .workspace .organization-hours-body .organization-hours-grid>legend{font-weight:700;margin-bottom:5px;width:100%;font-size:12px;line-height:1.35}
+html[data-portal-palette] .app-shell .workspace .organization-hours-body .organization-hours-grid>legend{padding:0!important;font-weight:700;margin-bottom:5px;width:100%;font-size:12px;line-height:1.35}
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel>.organization-hours-body{padding:12px}
- html[data-portal-palette] .app-shell .workspace .panel:has(>.organization-hours-body)>.panel-header{padding-inline:21px}
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.organization-hours-body)>.panel-header{padding:18px 21px 30px;min-height:82px}
 }
 
 html[data-portal-palette] .app-shell .workspace .panel:has(>.organization-hours-body)>.panel-header h2{line-height:normal}
 html[data-portal-palette] .app-shell .workspace .organization-hours-body .organization-hours-table{margin-top:16px}
 html[data-portal-palette] .app-shell .workspace .organization-hours-body .organization-hours-grid:has(>.organization-hours-hint){gap:5px}
-html[data-portal-palette] .app-shell .workspace .organization-hours-body>.organization-hours-form{gap:0}
+html[data-portal-palette] .app-shell .workspace .panel>.organization-hours-body>form.organization-hours-form{gap:0!important}
 html[data-portal-palette] .app-shell .workspace .organization-hours-body>.organization-hours-form>.actions{margin:4px 0 0;padding:13px 0 0}
 html[data-portal-palette] .app-shell .workspace .organization-hours-body .actions>button.save{padding:7px 14px;min-height:36px;border:0;line-height:1.15}
 @media(max-width:850px){
