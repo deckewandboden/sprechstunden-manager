@@ -83,6 +83,14 @@ ck((int)$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id
 $base=['title'=>'Independent landing','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']];
 $s->saveLanding($type,$base,true,$page);$guest->publicPageId=$page;
 ck($guest->publicLanding($type)['open']['first']===$date,'public page resolves next planned occurrence');
+$calendarStamp=static function()use($guest,$type,$page):string {
+    $landing=$guest->publicLanding($type);
+    $event=OpenConsultation::event($guest,$landing);
+    $stamp=OpenConsultation::calendarStamp($landing,$event);
+    ck(str_contains(OpenConsultation::panel($guest,$landing,false,$page),'?open_calendar='.$page.'&amp;appointment_stamp='.$stamp),'calendar download targets the visible occurrence');
+    return $stamp;
+};
+$firstStamp=$calendarStamp();
 // A raw import can predate conflict guards. Preserve it, identify it and
 // never advertise that occurrence as available to visitors.
 $legacyId=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id'];
@@ -90,9 +98,11 @@ $s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_a
 $blocked=array_values(array_filter((new SessionWorkspace($s))->events(),fn($e)=>$e['occurrence_id']===$legacyId))[0];
 ck($blocked['status']==='Geplant'&&$blocked['display_status']==='Terminkonflikt'&&!$blocked['host_available']&&!$blocked['published'],'existing conflict explicit without rewriting planning state');
 ck($guest->publicLanding($type)['open']['first']===$next,'public page skips conflicting legacy occurrence');
+ck($calendarStamp()!==$firstStamp,'calendar link after public page skips conflicting legacy occurrence');
 ck(str_contains($c->page('sessions','',false,['edit'=>(string)$id,'occurrence'=>(string)$legacyId]),'Die öffentliche Teilnahme ist bis dahin gesperrt'),'conflicting event retains actionable editor');
 $s->run('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?',[$legacyBlock,$org]);
 ck($guest->publicLanding($type)['open']['first']===$date,'removing imported conflict restores availability immediately');
+ck($calendarStamp()===$firstStamp,'calendar link after removing imported conflict restores availability immediately');
 ck((int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id']===$legacyId,'conflict readiness never rewrites the occurrence');
 
 ck($plans->find($id)['status']==='planned','publishing content does not change planning status');
@@ -105,6 +115,7 @@ $plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00'])
 ck($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id']===$occ,'occurrence ID stable on time edit');
 $plans->move($id,(int)$occ,$date,'09:00','10:00');
 ck($guest->publicLanding($type)['open']['start']==='09:00','public page uses moved individual occurrence time');
+ck($calendarStamp()!==$firstStamp,'calendar link after public page uses moved individual occurrence time');
 ck(str_contains($c->page('sessions','',false,['edit'=>(string)$id,'occurrence'=>(string)$occ]),'Einzeltermin speichern'),'calendar opens individual editor');
 $plans->remove($id,'cancel_occurrence',(int)$occ);
 ck($guest->publicLanding($type)['open']['first']===$next,'cancelled occurrence not publicly rendered');

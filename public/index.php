@@ -175,6 +175,12 @@ try {
     if(!$post&&isset($_GET['open_calendar'])){
         $pageId=PortalStore::positive($input($_GET,'open_calendar'));$s->publicPageId=$pageId;$type=$s->landingType($pageId,true);$d=$s->publicSection($type,'appointment');
         $event=OpenConsultation::event($s,$d);if(!$event)throw new PortalDenied('Kein bevorstehender Termin.');
+        // Keep legacy bare calendar links valid. New links refer to one exact time slot.
+        if(isset($_GET['appointment_stamp'])&&$input($_GET,'appointment_stamp')!==OpenConsultation::calendarStamp($d,$event)){
+            http_response_code(409);
+            echo $failure('Termin geändert','Dieser Termin wurde verschoben oder ist nicht mehr verfügbar. Bitte öffnen Sie die Landingpage erneut und prüfen Sie den aktuellen Termin.');
+            exit;
+        }
         $uid=hash('sha256',$s->org.':open:'.($d['open']['occurrence_id']??($type.':'.$event['start']->getTimestamp())));
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="sprechstunde.ics"');
         echo CalendarInvitation::ics($uid,0,$d['title'],$event['start'],$event['end']);exit;

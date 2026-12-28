@@ -139,6 +139,10 @@ final class OpenConsultation {
         $o=$d['open']??null;
         return $o&&self::host($s,(int)$o['host'],!$preview)?self::next($o,$s->organization()['timezone']):null;
     }
+    /** Identify the displayed occurrence even if the landing page is reused. */
+    public static function calendarStamp(array $d,array $event):string {
+        return hash('sha256',implode(':',[(int)($d['open']['occurrence_id']??0),$event['start']->getTimestamp(),$event['end']->getTimestamp()]));
+    }
     public static function panel(PortalStore $s,array $d,bool $preview=false,int $type=0):string {
         $o=$d['open']??null;$event=self::event($s,$d,$preview);
         $label=($d['join_label']??'')?:'Zur Sprechstunde';$calendarLabel=PortalView::e(($d['calendar_label']??'')?:'Termin speichern');
@@ -151,10 +155,11 @@ final class OpenConsultation {
         $remaining=max(0,$a->getTimestamp()-time());$days=intdiv($remaining,86400);$hours=intdiv($remaining%86400,3600);$mins=intdiv($remaining%3600,60);
         $count=$remaining===0?'Live':($days?$days.' T '.sprintf('%02d:%02d',$hours,$mins):sprintf('%02d:%02d:%02d',$hours,$mins,$remaining%60));
         $h.='</div></div><div class="count" data-start="'.$a->getTimestamp().'" data-end="'.$b->getTimestamp().'" data-live="'.($a->getTimestamp()<=time()?'1':'0').'"'.($preview?' data-preview="1"':'').'><div class="count-label">'.($remaining===0?'Jetzt':'Noch').'</div><div class="count-value'.($remaining===0?' live':'').'">'.PortalView::e($count).'</div><div class="count-detail">'.($remaining===0?'Sprechstunde läuft':'bis zum Start').'</div></div></div><div class="actions">';
-        if(GroupRegistration::capacity($o)>0){$h.=$preview?'<button type="button" disabled class="btn btn-primary">Anmelden</button>':'<a class="btn btn-primary" href="#group-register">Anmeldung / Warteliste</a>';$h.=$preview?'<button type="button" disabled class="btn btn-secondary preview-appearance">'.$calendarLabel.'</button>':'<a class="btn btn-secondary" href="?open_calendar='.$type.'">'.$calendarLabel.'</a>';return $h.'</div><p class="availability">Teilnahme nur mit bestätigter Anmeldung.</p>';}
+        $calendarUrl='?open_calendar='.$type.'&amp;appointment_stamp='.self::calendarStamp($d,$event);
+        if(GroupRegistration::capacity($o)>0){$h.=$preview?'<button type="button" disabled class="btn btn-primary">Anmelden</button>':'<a class="btn btn-primary" href="#group-register">Anmeldung / Warteliste</a>';$h.=$preview?'<button type="button" disabled class="btn btn-secondary preview-appearance">'.$calendarLabel.'</button>':'<a class="btn btn-secondary" href="'.$calendarUrl.'">'.$calendarLabel.'</a>';return $h.'</div><p class="availability">Teilnahme nur mit bestätigter Anmeldung.</p>';}
         if($event['join']&&!$preview)$h.='<a class="btn btn-primary" href="'.PortalView::e(self::url($o['link'])).'" target="_blank" rel="noopener noreferrer">'.'<span class="action-label">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></span></a>';
         elseif($o['format']!=='onsite')$h.='<button type="button" disabled class="btn btn-primary">'.'<span class="action-label">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></span></button>';
-        if(!$preview)$h.='<a class="btn btn-secondary" href="?open_calendar='.$type.'">'.$calendarLabel.'</a>';else $h.='<button type="button" disabled class="btn btn-secondary preview-appearance">'.$calendarLabel.'</button>';
+        if(!$preview)$h.='<a class="btn btn-secondary" href="'.$calendarUrl.'">'.$calendarLabel.'</a>';else $h.='<button type="button" disabled class="btn btn-secondary preview-appearance">'.$calendarLabel.'</button>';
         return $h.'</div><p class="availability">'.($o['format']==='onsite'?'Teilnahme vor Ort ohne vorherige Buchung.':($event['join']&&!$preview?'Die Sprechstunde läuft.':'Die Teilnahme wird zur Sprechstunde freigeschaltet.')).'</p>';
     }
 }
