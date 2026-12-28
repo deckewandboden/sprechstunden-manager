@@ -82,16 +82,22 @@ final class CalendarWorkspace {
         $m=$w['monday'];$selected=$w['advisor'];$dayNames=['Mo','Di','Mi','Do','Fr','Sa','So'];
         $options=$s->role('administrator')?[0=>'Alle Gastgeber']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
         $url=static fn(\DateTimeImmutable $d)=>'?page=calendar&amp;week='.$d->format('Y-m-d').'&amp;advisor_filter='.$selected;
-        $h='<div class="calendar-toolbar"><a class="button" href="?page=calendar&amp;month='.$m->format('Y-m').'&amp;advisor_filter='.$selected.'">Monatskalender</a><a class="button" href="'.$url($m->modify('-7 days')).'">← Vorwoche</a><a class="button secondary-button" href="?page=calendar&amp;week='.(new \DateTimeImmutable('today',$m->getTimezone()))->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Heute</a><a class="button" href="'.$url($m->modify('+7 days')).'">Folgewoche →</a><strong>KW '.V::e($m->format('W / o')).' · '.V::e($m->format('d.m.').'–'.$w['end']->modify('-1 day')->format('d.m.Y')).'</strong></div>';
-        $h.='<form method="get" class="form calendar-week-filter"><input type="hidden" name="page" value="calendar">'.V::field('week','Datum in der Woche',$m->format('Y-m-d'),'date').V::select('advisor_filter','Berater',$options,$selected).'<button>Zeigen</button></form>';
+        // Keep the requested day when a week crosses a month or year boundary.
+        $focus=$date!==''?new \DateTimeImmutable($date,$m->getTimezone()):$m;
+        $first=new \DateTimeImmutable('2000-01-01',$m->getTimezone());
+        $last=new \DateTimeImmutable('2100-12-31',$m->getTimezone());
+        $prev=$m>$first?'<a class="button" href="'.$url(max($first,$m->modify('-7 days'))).'">← Vorwoche</a>':'';
+        $next=$w['end']<=$last?'<a class="button" href="'.$url($w['end']).'">Folgewoche →</a>':'';
+        $h='<div class="calendar-toolbar"><a class="button" href="?page=calendar&amp;month='.$focus->format('Y-m').'&amp;advisor_filter='.$selected.'">Monatskalender</a>'.$prev.'<a class="button secondary-button" href="?page=calendar&amp;week='.(new \DateTimeImmutable('today',$m->getTimezone()))->format('Y-m-d').'&amp;advisor_filter='.$selected.'">Heute</a>'.$next.'<strong>KW '.V::e($m->format('W / o')).' · '.V::e($m->format('d.m.').'–'.$w['end']->modify('-1 day')->format('d.m.Y')).'</strong></div>';
+        $h.='<form method="get" class="form calendar-week-filter"><input type="hidden" name="page" value="calendar">'.V::field('week','Datum in der Woche',$focus->format('Y-m-d'),'date').V::select('advisor_filter','Berater',$options,$selected).'<button>Zeigen</button></form>';
         if($w['truncated'])$h.='<p class="notice error">Zu viele Einträge. Bitte einen einzelnen Berater auswählen.</p>';
         $h.='<p class="muted">Lokale Zeitzone: '.V::e($s->organization()['timezone']).' · Arbeitszeit, lokale Termine und Sperren. Externe Live-Verfügbarkeit wird bei der Buchung geprüft, nicht in dieser Wochenübersicht dargestellt.</p><div class="calendar-week">';
         foreach($w['days'] as $i=>$day){
             $d=$day['date'];$h.='<section class="calendar-day'.($d->format('Y-m-d')===(new \DateTimeImmutable('today',$d->getTimezone()))->format('Y-m-d')?' today':'').'"><h3>'.V::e($dayNames[$i].' '.$d->format('d.m.')).'</h3>';
             foreach($day['hours'] as $r)$h.='<div class="calendar-hours">'.V::e(substr($r['start_time'],0,5).'–'.substr($r['end_time'],0,5).' '.$r['advisor']).'</div>';
             foreach($day['sessions'] as $e)$h.='<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'"><strong>'.V::e($e['start'].'–'.$e['end'].' Uhr').'</strong><div>'.V::e($e['name']).'</div><small>'.V::e($e['host']).'</small>'.V::badge($e['display_status']).'</a>';
-            foreach($day['slots'] as $r)$h.=($s->enabled('appointments')?'<a href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='.$selected.'&amp;slot_edit='.(int)$r['id'].'" class="calendar-event status-'.V::e($r['status']).'">':'<div class="calendar-event status-block">').'<strong>'.V::e($s->display($r['starts_at'])).'</strong><div>'.V::e($r['type_name']).'</div><small>'.V::e($r['advisor']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').'</small>'.V::badge($r['status']).($s->enabled('appointments')?'</a>':'</div>');
-            foreach($day['blocks'] as $r)$h.=$this->blockElement($r,'<strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small>',$d,str_replace('&amp;','&',$url($m)));
+            foreach($day['slots'] as $r)$h.=($s->enabled('appointments')?'<a href="?page=calendar&amp;week='.$focus->format('Y-m-d').'&amp;advisor_filter='.$selected.'&amp;slot_edit='.(int)$r['id'].'" class="calendar-event status-'.V::e($r['status']).'">':'<div class="calendar-event status-block">').'<strong>'.V::e($s->display($r['starts_at'])).'</strong><div>'.V::e($r['type_name']).'</div><small>'.V::e($r['advisor']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').'</small>'.V::badge($r['status']).($s->enabled('appointments')?'</a>':'</div>');
+            foreach($day['blocks'] as $r)$h.=$this->blockElement($r,'<strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small>',$d,str_replace('&amp;','&',$url($focus)));
             if(!$day['slots']&&!$day['blocks']&&!$day['sessions'])$h.='<p class="muted">Keine Termine oder Sperren</p>';
             $h.='</section>';
         }
@@ -116,7 +122,7 @@ final class CalendarWorkspace {
         $name=$monthNames[(int)$m->format('n')-1].' '.$m->format('Y');
         $options=$s->role('administrator')?[0=>'Alle Berater']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
         $url=static fn(\DateTimeImmutable $d)=>'?page=calendar&amp;month='.$d->format('Y-m').'&amp;advisor_filter='.$selected;
-        $actions='<a class="button" aria-label="Vorheriger Monat" href="'.$url($m->modify('-1 month')).'">‹</a><a class="button" href="'.$url($today).'">Heute</a><a class="button" aria-label="Nächster Monat" href="'.$url($m->modify('+1 month')).'">›</a>';
+        $actions=($m->format('Y-m')>'2000-01'?'<a class="button" aria-label="Vorheriger Monat" href="'.$url($m->modify('-1 month')).'">‹</a>':'').'<a class="button" href="'.$url($today).'">Heute</a>'.($m->format('Y-m')<'2100-12'?'<a class="button" aria-label="Nächster Monat" href="'.$url($m->modify('+1 month')).'">›</a>':'');
         $info='Outlook · keine Live-Abfrage';
         $external=[];
         if($outlook){
