@@ -132,4 +132,21 @@ $batch=$worker->run();
 $status=$archive->status();
 ck($batch['imported']===10&&$batch['pending']===0&&$status['result']==='pending'&&$status['waiting']===1,'batch limit keeps remaining meeting visible despite ten successful imports');
 ck($worker->run()['imported']===1&&$archive->status()['result']==='ok'&&$archive->status()['waiting']===0,'next batch clears backlog');
+// A privacy cleanup may finish while Graph is streaming an older report.
+$privacy=new SprechstundenManager\PrivacyRetention($s);
+$privacy->save(array_replace($privacy->policy()['rules'],['attendance'=>30]),false);
+$s->run('UPDATE open_session_reports SET received_at=meeting_end WHERE occurrence_id=?',[$last]);
+$cleanup=$privacy->preview();
+ck(array_keys($cleanup['plan']['attendance'])===[$last],'only the backdated report qualifies for cleanup');
+$applied=false;
+$during=function()use($privacy,$cleanup,&$applied){
+    $counts=$privacy->apply($cleanup['digest'],true);
+    $applied=$counts['attendance']===1;
+};
+deny(fn()=>$archive->fetch($last),'in-flight Graph read must not undo attendance cleanup');
+$afterCleanup=$s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=?',[$last]);
+ck($applied&&count($afterCleanup)===1&&OpenSessionAttendance::redacted($afterCleanup[0]),'concurrent cleanup preserves anonymous count without identity or intervals');
+$before=$calls;
+deny(fn()=>$archive->fetch($last),'manual refresh cannot restore a privacy-redacted report');
+ck($worker->run()['imported']===0&&$calls===$before,'manual and automatic imports skip the protected report before network access');
 echo "Attendance archive: $n checks PASS\n";
