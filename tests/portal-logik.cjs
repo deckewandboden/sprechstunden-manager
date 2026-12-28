@@ -5,6 +5,11 @@ const sandbox={document:{querySelectorAll:()=>[],querySelector:()=>null,getEleme
 vm.createContext(sandbox);vm.runInContext(src,sandbox);
 let count=0;function check(expr,expected){assert.deepEqual(vm.runInContext(expr,sandbox),expected,expr);count++;}
 check("r52DateParse('29.02.2028')",'2028-02-29');check("r52DateParse('29.02.2027')",null);check("r52DateParse('31.04.2027')",null);check("r52DateParse('1.2.2027')",'2027-02-01');check("r52DateParse('2027-02-01')",'2027-02-01');check("r52DateParse('2027-99-31')",null);check("r52DateParse('')",null);check("r52DateLabel('2027-01-04')",'04.01.2027');check("r52DateLabel('invalid')",'');check("sortKey('31.12.2026 12:00')",'2026-12-31 12:00');check("sortKey('01.01.2027 09:00')",'2027-01-01 09:00');check("sortKey('Markus Wacker')",'Markus Wacker');check("contrast('#ffffff','#000000')",21);check("contrast('#ffffff','#ffffff')",1);check("readable('#ffffff','#fffffe')",'#000000');check("readable('#000000','#000001')",'#ffffff');check("contrast(heroColor('#ffffff'),'#ffffff')>=4.5",true);
+check("sortKey('11.01.2027 11:58:37')",'2027-01-11 11:58:37');
+check("sortKey('11.01.2027 11:58:02') < sortKey('11.01.2027 11:58:37')",true);
+check("sortKey('11.01.2027 11:59:59') < sortKey('11.01.2027 12:00:00')",true);
+check("sortKey('11.01.2027, 11:30 (Abgesagt)')",'2027-01-11 11:30');
+check("sortKey('11.01.2027 · 11:30 – 12:00')",'2027-01-11 11:30');
 console.log('PASS '+count+' JavaScript-Logikprüfungen (Node, DOM-Testdoubles; kein Browser)');
 const field=(column='')=>({value:'',dataset:{column},handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;},setCustomValidity(x){this.error=x;},fire(event='change'){this.handlers[event]?.();}});
 const s=field(), col=field(), val=field(), status=field('2'), host=field('1'), from=field(), to=field(), apply=field(), reset=field(), counter={textContent:''};

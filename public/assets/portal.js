@@ -222,8 +222,8 @@ function cellSortKey(cell){
   return cell.querySelector('time[data-scheduled-start]')?.dateTime || sortKey(cell.textContent.trim());
 }
 function sortKey(text){
-  const m=text.match(/^(\d{2})\.(\d{2})\.(\d{4})(?: (\d{2}):(\d{2}))?(?:$|\s)/);
-  if(m)return m[3]+'-'+m[2]+'-'+m[1]+' '+(m[4]||'00')+':'+(m[5]||'00');
+  const m=text.match(/^(\d{2})\.(\d{2})\.(\d{4})(?:(?:,\s*|\s+·\s+|\s+)(\d{2}):(\d{2})(?::(\d{2}))?)?(?:$|\s)/);
+  if(m)return m[3]+'-'+m[2]+'-'+m[1]+' '+(m[4]||'00')+':'+(m[5]||'00')+(m[6]?':'+m[6]:'');
   return text;
 }
 document.querySelectorAll('th .sort').forEach(button=>button.addEventListener('click',()=>{const th=button.closest('th'),table=th.closest('table');if(table.hasAttribute('data-server-table'))return;const index=th.cellIndex,asc=th.getAttribute('aria-sort')!=='ascending';for(const h of table.querySelectorAll('th')){if(h.querySelector('.sort'))h.setAttribute('aria-sort','none');const arrow=h.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}th.setAttribute('aria-sort',asc?'ascending':'descending');button.querySelector('span').textContent=asc?'↑':'↓';button.classList.add('is-active');const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));rows.sort((a,b)=>(asc?1:-1)*cellSortKey(a.cells[index]).localeCompare(cellSortKey(b.cells[index]),'de',{numeric:true}));rows.forEach(r=>table.tBodies[0].append(r));const empty=table.querySelector('tbody tr[data-empty]');if(empty)table.tBodies[0].append(empty);table.dispatchEvent(new Event('table-sorted'));}));
