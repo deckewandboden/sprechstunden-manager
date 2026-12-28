@@ -136,11 +136,21 @@ $stamp=static function(string $html):string{
     return $matches[1];
 };
 $priorStamp=$stamp($planEditor->page(false,$planInput));
+$eventStamp=static function()use($planEditor,$id,$occ,$s):string{
+    foreach($planEditor->events() as $row)if($row['id']===$id&&$row['occurrence_id']===(int)$occ){
+        $buttons=SessionWorkspace::actions($row,$s);
+        if(substr_count($buttons,'name="occurrence_revision" value="'.$row['occurrence_revision'].'"')!==2)throw new RuntimeException('Missing row action revisions');
+        return $row['occurrence_revision'];
+    }
+    throw new RuntimeException('Missing event');
+};
+$oldOccurrence=$eventStamp();
 ck($priorStamp===$stamp($planEditor->page(false,$planInput+['occurrence'=>(string)$occ])),'single and series editors share a consistent baseline');
 $plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00']),'planned',[],$priorStamp);
 $oldFields=['id'=>(string)$id,'type'=>(string)$type,'landing_id'=>(string)$page,'status'=>'planned','occurrence'=>(string)$occ,'date'=>$date,'start'=>'11:00','end'=>'12:00','plan_revision'=>$priorStamp];
 foreach($f as $key=>$value)$oldFields['open_'.$key]=$value;
-foreach(['session_save','session_edit_occurrence'] as $action){
+$oldFields['occurrence_revision']=$oldOccurrence;
+foreach(['session_save','session_edit_occurrence','session_cancel','session_delete','session_cancel_occurrence','session_occurrence_delete'] as $action){
     try{$c->act($action,$oldFields);throw new RuntimeException('Stale plan edit accepted');}
     catch(InvalidArgumentException $e){ck(str_contains($e->getMessage(),'inzwischen geändert'),'stale '.$action.' rejected before write');}
 }
@@ -155,7 +165,7 @@ ck($guest->publicLanding($type)['open']['start']==='09:00','public page uses mov
 ck($sequence()===2,'individual move advances calendar sequence again');
 ck($calendarStamp()!==$firstStamp,'calendar link after public page uses moved individual occurrence time');
 ck(str_contains($c->page('sessions','',false,['edit'=>(string)$id,'occurrence'=>(string)$occ]),'Einzeltermin speichern'),'calendar opens individual editor');
-$plans->remove($id,'cancel_occurrence',(int)$occ);
+$c->act('session_cancel_occurrence',['id'=>(string)$id,'occurrence'=>(string)$occ,'occurrence_revision'=>$eventStamp()]);
 ck($guest->publicLanding($type)['open']['first']===$next,'cancelled occurrence not publicly rendered');
 ck(!OpenConsultation::reserved($s,$a,$s->local($date.'T09:00'),$s->local($date.'T10:00')),'cancellation releases reservation');
 $plans->remove($id,'delete');

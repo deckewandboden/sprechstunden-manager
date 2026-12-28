@@ -202,10 +202,21 @@ final class OpenSessionPlans {
         $s=$this->s;
         $s->run("UPDATE open_session_plans SET status='cancelled' WHERE organization_id=? AND id=? AND NOT EXISTS (SELECT 1 FROM open_session_occurrences WHERE plan_id=? AND cancelled=0)",[$s->org,$id,$id]);
     }
-    public function remove(int $id,string $action,int $occurrence=0):void{
+    /** Also usable with rows from the dashboard join, without a query per action. */
+    public static function occurrenceRevision(array $plan,array $event):string {
+        return hash('sha256',json_encode([(int)$plan['id'],(int)$plan['type_id'],(int)$plan['page_id'],
+            (int)$plan['advisor_id'],$plan['status'],$plan['config_json'],(int)($event['occurrence_id']??$event['id']),
+            $event['local_date'],$event['starts_at'],$event['ends_at'],(int)$event['cancelled']],JSON_THROW_ON_ERROR));
+    }
+    public function remove(int $id,string $action,int $occurrence=0,?string $expected=null):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
-        $s->transaction(function()use($s,$id,$action,$occurrence){
+        $s->transaction(function()use($s,$id,$action,$occurrence,$expected){
             $r=$this->find($id);
+            if($expected!==null&&in_array($action,['cancel_occurrence','delete_occurrence'],true)){
+                $event=$s->one('SELECT id,local_date,starts_at,ends_at,cancelled FROM open_session_occurrences WHERE plan_id=? AND id=?',[$id,$occurrence]);
+                if(!$event||!hash_equals(self::occurrenceRevision($r,$event),$expected))
+                    throw new \InvalidArgumentException('Dieser Einzeltermin wurde inzwischen geändert. Bitte prüfen Sie den aktuellen Termin erneut.');
+            }else $this->verifyRevision($r,$expected);
             if($action==='delete'){
                 $this->assertNoRegistrations($id);
                 if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]))throw new \InvalidArgumentException('Vergangene Termine müssen für die Historie erhalten bleiben.');

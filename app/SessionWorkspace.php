@@ -13,7 +13,7 @@ final class SessionWorkspace {
     public static function actions(array $e,PortalStore $s,bool $compact=false):string {
         if(!$s->role('administrator'))return '<a class="button" href="'.self::link($e,$s).'">Öffnen</a>';
         $record=$e['name'].' · '.self::displayDate($e['date']).' · '.$e['start'].' – '.$e['end'].' Uhr · '.$e['host'];
-        $fields=['id'=>$e['id'],'occurrence'=>$e['occurrence_id']];
+        $fields=['id'=>$e['id'],'occurrence'=>$e['occurrence_id'],'occurrence_revision'=>$e['occurrence_revision']];
         return '<div class="inline-actions"><a class="button" href="'.self::link($e,$s).'">'.(!$e['future']||$e['status']==='Abgesagt'||!empty($e['change_block'])?'Öffnen':'Bearbeiten').'</a>'.
             ($compact?'':'<a class="button" href="?preview='.(int)$e['page_id'].'" target="_blank" rel="noopener">Vorschau</a>').
             ($e['future']&&$e['status']!=='Abgesagt'?V::form('session_cancel_occurrence','','Absagen',$fields,true,'Diesen Einzeltermin absagen? Weitere Termine der Serie bleiben bestehen.','button',$record):'').
@@ -45,7 +45,7 @@ final class SessionWorkspace {
             $ongoing=$status==='Geplant'&&$a->getTimestamp()<=$now;
             $displayStatus=$conflict!==null?'Terminkonflikt':($linkMissing?'Link fehlt':($ongoing?'Läuft gerade':$status));
             $landing=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);
-            $out[]=['change_block'=>OpenSessionPlans::changeBlock($r),'landing'=>LandingReference::internalName($landing)?:'Landingpage','repeat'=>match($cfg['repeat']??'once'){'weekly'=>'Wöchentlich','biweekly'=>'14-tägig','monthly'=>'Monatlich',default=>'Einmalig'},'id'=>(int)$r['id'],'page_id'=>(int)$r['page_id'],'occurrence_id'=>(int)$r['occurrence_id'],'name'=>$r['name'],'date'=>$r['local_date'],'start'=>$a->format('H:i'),'end'=>$b->format('H:i'),'host_id'=>$owner,'host'=>$host?($host['public_name']?:'Beratungsteam'):'Gastgeber nicht verfügbar','published'=>(bool)$published&&$conflict===null,'future'=>$a->getTimestamp()>$now,'ongoing'=>$ongoing,'ended'=>$b->getTimestamp()<=$now,'status'=>$status,'display_status'=>$displayStatus,'host_available'=>(bool)$host&&$conflict===null,'conflict'=>$conflict,'format'=>$format,'place'=>$cfg['place']??'','link_missing'=>$linkMissing];
+            $out[]=['occurrence_revision'=>OpenSessionPlans::occurrenceRevision($r,$r),'change_block'=>OpenSessionPlans::changeBlock($r),'landing'=>LandingReference::internalName($landing)?:'Landingpage','repeat'=>match($cfg['repeat']??'once'){'weekly'=>'Wöchentlich','biweekly'=>'14-tägig','monthly'=>'Monatlich',default=>'Einmalig'},'id'=>(int)$r['id'],'page_id'=>(int)$r['page_id'],'occurrence_id'=>(int)$r['occurrence_id'],'name'=>$r['name'],'date'=>$r['local_date'],'start'=>$a->format('H:i'),'end'=>$b->format('H:i'),'host_id'=>$owner,'host'=>$host?($host['public_name']?:'Beratungsteam'):'Gastgeber nicht verfügbar','published'=>(bool)$published&&$conflict===null,'future'=>$a->getTimestamp()>$now,'ongoing'=>$ongoing,'ended'=>$b->getTimestamp()<=$now,'status'=>$status,'display_status'=>$displayStatus,'host_available'=>(bool)$host&&$conflict===null,'conflict'=>$conflict,'format'=>$format,'place'=>$cfg['place']??'','link_missing'=>$linkMissing];
         }
         return $out;
     }
@@ -165,7 +165,7 @@ final class SessionWorkspace {
             $summary='<p>'.V::e($types[$type]??'Sprechstunde').' · '.V::e($pages[$page]??'Landingpage').' · '.V::e($a->format('d.m.Y H:i').' – '.$b->format('H:i')).' Uhr</p>';
             if($editable)$summary.='<p>Änderungen betreffen nur diesen Einzeltermin, nicht die gesamte Serie.</p>';
             elseif($o['cancelled']||$r['status']==='cancelled')$summary.=V::badge('Abgesagt');
-            elseif($canCancel)$summary.='<p>'.V::e($block).'</p>'.V::form('session_cancel_occurrence','','Einzeltermin absagen',['id'=>$id,'occurrence'=>$oid],true,confirmationRecord:$record);
+            elseif($canCancel)$summary.='<p>'.V::e($block).'</p>'.V::form('session_cancel_occurrence','','Einzeltermin absagen',['id'=>$id,'occurrence'=>$oid,'occurrence_revision'=>OpenSessionPlans::occurrenceRevision($r,$o)],true,confirmationRecord:$record);
             elseif($r['status']==='draft')$summary.=V::badge('Entwurf');
             elseif($b->getTimestamp()>time())$summary.=V::badge('Läuft gerade');
             else $summary.=V::badge('Abgelaufen');
@@ -198,7 +198,7 @@ final class SessionWorkspace {
             }
             if($editable){
                 // Keep cancellation independent from validation and unsaved editor values.
-                $detail=$editor.'<form id="cancel-this-occurrence" hidden method="post"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="session_cancel_occurrence"><input type="hidden" name="id" value="'.$id.'"><input type="hidden" name="occurrence" value="'.$oid.'"></form>';
+                $detail=$editor.'<form id="cancel-this-occurrence" hidden method="post"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="session_cancel_occurrence"><input type="hidden" name="id" value="'.$id.'"><input type="hidden" name="occurrence" value="'.$oid.'"><input type="hidden" name="occurrence_revision" value="'.OpenSessionPlans::occurrenceRevision($r,$o).'"></form>';
                 if(($cfg['meeting_mode']??'manual')==='graph')$detail.=V::panel('Synchronisierung',$summary);
             }else{
                 $detail=V::panel('Einzeltermin','<div id="session-occurrence-fields">'.$summary.'</div>',$series);
@@ -236,9 +236,9 @@ final class SessionWorkspace {
             $rows=[];$zone=new \DateTimeZone($s->organization()['timezone']);
             $seriesName=$s->type((int)$r['type_id'],false)['name'];
             foreach($s->rows('SELECT o.id,o.local_date,o.starts_at,o.ends_at,o.cancelled,'.OpenSessionPlans::DEPENDENCIES.' FROM open_session_occurrences o WHERE o.plan_id=? ORDER BY starts_at',[$id]) as $o){
-                $future=strtotime($o['starts_at'].' UTC')>time();$record=$seriesName.' · '.self::displayDate($o['local_date']).' · '.PortalStore::fromUtc($o['starts_at'])->setTimezone($zone)->format('H:i').' – '.PortalStore::fromUtc($o['ends_at'])->setTimezone($zone)->format('H:i').' Uhr';$rows[]=[V::e(self::displayDate($o['local_date'])),V::badge($o['cancelled']?'Abgesagt':($r['status']==='draft'?'Entwurf':($future?'Geplant':(strtotime($o['ends_at'].' UTC')>time()?'Läuft gerade':'Abgelaufen')))),'<a class="button" href="?page=sessions&amp;edit='.$id.'&amp;occurrence='.$o['id'].'">Öffnen</a>'.($future&&!$o['cancelled']?V::form('session_cancel_occurrence','','Absagen',['id'=>$id,'occurrence'=>$o['id']],true,confirmationRecord:$record):'').($future?V::form('session_occurrence_delete','','Löschen',['id'=>$id,'occurrence'=>$o['id']],true,confirmationRecord:$record,blockedReason:OpenSessionPlans::changeBlock($o)):'')];
+                $future=strtotime($o['starts_at'].' UTC')>time();$record=$seriesName.' · '.self::displayDate($o['local_date']).' · '.PortalStore::fromUtc($o['starts_at'])->setTimezone($zone)->format('H:i').' – '.PortalStore::fromUtc($o['ends_at'])->setTimezone($zone)->format('H:i').' Uhr';$rows[]=[V::e(self::displayDate($o['local_date'])),V::badge($o['cancelled']?'Abgesagt':($r['status']==='draft'?'Entwurf':($future?'Geplant':(strtotime($o['ends_at'].' UTC')>time()?'Läuft gerade':'Abgelaufen')))),'<a class="button" href="?page=sessions&amp;edit='.$id.'&amp;occurrence='.$o['id'].'">Öffnen</a>'.($future&&!$o['cancelled']?V::form('session_cancel_occurrence','','Absagen',['id'=>$id,'occurrence'=>$o['id'],'occurrence_revision'=>OpenSessionPlans::occurrenceRevision($r,$o)],true,confirmationRecord:$record):'').($future?V::form('session_occurrence_delete','','Löschen',['id'=>$id,'occurrence'=>$o['id'],'occurrence_revision'=>OpenSessionPlans::occurrenceRevision($r,$o)],true,confirmationRecord:$record,blockedReason:OpenSessionPlans::changeBlock($o)):'')];
             }
-            $h.=V::panel('Einzeltermine',V::table(['Datum','Status','Aktionen'],$rows),($canCancel?V::form('session_cancel','','Zukünftige Termine absagen',['id'=>$id],true,confirmationRecord:$seriesName):'').(!$past?V::form('session_delete','','Löschen',['id'=>$id],true,confirmationRecord:$seriesName,blockedReason:$seriesBlock):''));
+            $h.=V::panel('Einzeltermine',V::table(['Datum','Status','Aktionen'],$rows),($canCancel?V::form('session_cancel','','Zukünftige Termine absagen',['id'=>$id,'plan_revision'=>$revision],true,confirmationRecord:$seriesName):'').(!$past?V::form('session_delete','','Löschen',['id'=>$id,'plan_revision'=>$revision],true,confirmationRecord:$seriesName,blockedReason:$seriesBlock):''));
         }
         return $this->planningDialog($id?'Sprechstunde bearbeiten':'Sprechstunde planen',$h);
     }

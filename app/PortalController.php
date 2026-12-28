@@ -1477,9 +1477,9 @@ final class PortalController {
             case 'attendance_archive_enable':case 'attendance_archive_disable':(new OpenSessionAttendance($s))->configure($action==='attendance_archive_enable');break;
             case 'session_attendance':(new OpenSessionAttendance($s))->fetch($i('occurrence'));break;
             case 'session_attendance_delete':(new OpenSessionAttendance($s))->delete($i('occurrence'));break;
-            case 'session_occurrence_delete':(new OpenSessionPlans($s))->remove($i('id'),'delete_occurrence',$i('occurrence'));break;
+            case 'session_occurrence_delete':(new OpenSessionPlans($s))->remove($i('id'),'delete_occurrence',$i('occurrence'),$str('occurrence_revision'));break;
             case 'session_delete':case 'session_cancel':case 'session_cancel_occurrence':
-                (new OpenSessionPlans($s))->remove($i('id'),substr($action,8),$action==='session_cancel_occurrence'?$i('occurrence'):0);break;
+                (new OpenSessionPlans($s))->remove($i('id'),substr($action,8),$action==='session_cancel_occurrence'?$i('occurrence'):0,$str($action==='session_cancel_occurrence'?'occurrence_revision':'plan_revision'));break;
             case 'landing_save':
                 $sections=LandingSections::DEFAULT;if(array_key_exists('section_0',$f)){$sections=[];for($j=0;$j<count(LandingSections::LABELS);$j++)$sections[]=array_key_exists('section_'.$j,$f)?$str('section_'.$j):'none';}
                 $draft=['title'=>$str('title'),'intro'=>$str('intro'),'lead'=>$str('lead'),'claim'=>$str('claim'),'privacy'=>$str('privacy'),'imprint'=>$str('imprint'),'sections'=>$sections];
