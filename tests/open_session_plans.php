@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
+require_once dirname(__DIR__).'/app/Slots.php';
 use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,OpenSessionPlans,SessionWorkspace,ConsultationTypes,Users,OpenConsultation};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
@@ -30,6 +31,12 @@ ck($plans->previewConflicts(0,$type,$page,$a,$date,$date,'once','11:00','12:00')
 $s->deleteCalendarPeriod($closure);
 $hint=$s->saveCalendarPeriod('school','CI nonblocking school holiday',$date,$date,'CI Region',false);
 $id=$plans->save(0,$type,$page,$f,'planned');
+$rejectSlot=function(string $from,string $to,string $message)use($db,$org,$type,$a,$s,$date){
+    try{\SprechstundenManager\Slots::create($db,$org,$type,$a,$s->local($date.'T'.$from),$s->local($date.'T'.$to));}
+    catch(RuntimeException $e){ck($e->getMessage()==='Overlapping slot'&&!$db->inTransaction(),$message);return;}
+    throw new RuntimeException('Unexpected slot accepted');
+};
+$rejectSlot('11:15','11:45','direct slot creation respects open session and rolls back');
 $s->deleteCalendarPeriod($hint);
 deny(fn()=>$s->saveCalendarPeriod('company','CI company close',$date,$date,'',true),'existing open session prevents company closure');
 ck($s->landingType($page)===0,'planning never rewrites independent page');
@@ -53,6 +60,7 @@ deny(fn()=>$preview(0,$a,$page,$date,$date,'once','12:00','11:00'),'preflight re
 $slotStart=$s->local($date.'T13:00');
 $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$type,$a,PortalStore::utc($slotStart),PortalStore::utc($slotStart->modify('+30 minutes'))]);$previewSlot=$s->id();
 $s->run('INSERT INTO slot_buffers(slot_id,minutes) VALUES(?,?)',[$previewSlot,15]);
+$rejectSlot('13:30','14:00','direct slot creation respects trailing buffer');
 ck($preview(0,$a,$page2,$date,$date,'once','13:30','13:45')===[$date=>'Berater belegt · Beratungstermin'],'preview detects individual booking buffer');
 deny(fn()=>$plans->save(0,$type,$page2,array_replace($f,['start'=>'13:30','end'=>'13:45']),'planned'),'save rejects same individual booking buffer');
 ck($preview(0,$a,$page2,$date,$date,'once','13:45','14:00')===[$date=>null],'half-open interval permits exact buffer boundary');
