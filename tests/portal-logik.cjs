@@ -56,11 +56,13 @@ button.click();assert.equal(tree.hidden,false);assert.equal(button.attrs['aria-e
  vm.runInNewContext(src.slice(src.indexOf('function allowCountdownRefresh('),src.indexOf('for(const timer of document.querySelectorAll(\'.count')),ctx);
  const refresh=(state='live',now=100000)=>ctx.allowCountdownRefresh(80,120,state,now);
  assert.equal(refresh(),true);assert.equal(refresh(),false);
- ctx.location.search='?public=2';assert.equal(refresh(),true);
+ ctx.location.search='?public=2&extra=ignore';assert.equal(refresh(),true);
+ assert.equal([...storage.keys()].some(k=>k.includes('ignore')),false);
+ ctx.location.search='?public=2';assert.equal(refresh(),false);
  Object.defineProperty(ctx,'sessionStorage',{get(){throw Error('blocked')}});
  assert.equal(refresh('ended'),true);assert.equal(ctx.history.state.keep,7);
  assert.equal(refresh('ended'),false);assert.equal(refresh('ended',160001),true);
  ctx.history.replaceState=()=>{throw Error('blocked')};assert.equal(refresh(),false);
- count+=8;
+ count+=10;
 }
 console.log('PASS '+count+' JavaScript-Logikprüfungen gesamt (einschließlich Filter, Reset, Datumsbereich und Menübaum; kein Browser)');

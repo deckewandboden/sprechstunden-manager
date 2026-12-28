@@ -264,7 +264,8 @@ if(questionForm){
 }
 // Persist a reload guard across refreshes even when session storage is denied.
 function allowCountdownRefresh(start,end,state,now){
-  const key='r02-reload-'+location.pathname+location.search+'-'+start+'-'+end+'-'+state;
+  const page=location.search.match(/[?&]public=([0-9]+)(?:&|$)/)?.[1]||'default';
+  const key='r02-reload-'+page+'-'+start+'-'+end+'-'+state;
   const recent=value=>Number.isFinite(value)&&value>0&&now>=value&&now-value<60000;
   try{
     if(recent(Number(sessionStorage.getItem(key))))return false;
