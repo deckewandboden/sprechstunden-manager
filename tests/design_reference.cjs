@@ -149,9 +149,13 @@ function reviewPublicTiles(label,reference,actual){
            const root=document.querySelector(source?'.r53-public-row':'.landing-link-bar'),group=root.querySelector(source?'.r53-url-group':'.landing-url-group'),actions=root.querySelector(source?'.r53-link-actions':'.inline-actions'),origin=root.getBoundingClientRect();
            const measure=e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return {x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,font:c.fontSize,weight:c.fontWeight,line:c.lineHeight,color:c.color,background:c.backgroundColor,border:c.border,borderRadius:c.borderRadius,padding:c.padding};};
            const input=group.querySelector('input'),copy=group.querySelector('button'),status=actions.querySelector(source?'.status-badge':'.badge'),label=root.querySelector('label');
-           return {root:measure(root),group:measure(group),copy:measure(copy),input:measure(input),label:measure(label),status:status?{text:status.textContent.trim(),...measure(status)}:null,gap:getComputedStyle(group).gap,columns:getComputedStyle(group).gridTemplateColumns.split(/\s+/).length,actionGap:getComputedStyle(actions).gap,actionAlign:getComputedStyle(actions).justifyContent};
+           return {panel:measure(root.closest('.panel')),root:measure(root),group:measure(group),copy:measure(copy),input:measure(input),label:measure(label),status:status?{text:status.textContent.trim(),...measure(status)}:null,gap:getComputedStyle(group).gap,columns:getComputedStyle(group).gridTemplateColumns.split(/\s+/).length,actionGap:getComputedStyle(actions).gap,actionAlign:getComputedStyle(actions).justifyContent};
          },source);
          const [source,target]=await Promise.all([publication(ref,true),publication(actual,false)]),problems=[];
+         for(const key of ['x','y','w','h']){
+           const outer=block=>block.panel[key]-(key==='h'?block.root.h:0);
+           if(Math.abs(outer(source)-outer(target))>1)problems.push({part:'publication frame',property:key,source:outer(source),target:outer(target)});
+         }
          for(const k of ['gap','columns','actionGap','actionAlign'])if(source[k]!==target[k])problems.push({part:'publication component',property:k,source:source[k],target:target[k]});
          for(const part of ['copy','input','label']){
            for(const k of ['font','weight','line','color','background','borderRadius','padding'])if(source[part][k]!==target[part][k])problems.push({part,property:k,source:source[part][k],target:target[part][k]});

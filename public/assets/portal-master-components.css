@@ -1837,7 +1837,7 @@ html[data-portal-palette] .app-shell .workspace .personal-settings-form label.pe
 /* R08.74ky: publication uses the approved URL/secondary-action component,
    with a real current publication state rather than the demo's status. */
 html[data-portal-palette] .app-shell .workspace .landing-link-bar{
- display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:9px;font-size:13px;line-height:normal;
+ display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:9px;font-size:13px;line-height:normal;margin-bottom:0;
 }
 html[data-portal-palette] .app-shell .workspace .landing-link-bar>label{
  display:block;margin:0;font-size:13px;font-weight:600;line-height:normal;width:auto;
