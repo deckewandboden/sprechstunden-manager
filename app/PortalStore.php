@@ -779,6 +779,7 @@ final class PortalStore {
         $this->recordRevision($r,$target,self::utc($start),self::utc($end),$kind);
         if($r['status']==='booked'){
             $b=$this->one('SELECT id FROM bookings WHERE slot_id=?',[$r['id']])??throw new \RuntimeException('Buchung fehlt.');
+            BookingGraphSync::moved($this,(int)$b['id']);
             DeliveryQueue::changed($this,(int)$b['id'],self::utc($start));
         }
         $this->audit('slot.'.$kind,'slot',(int)$r['id']);

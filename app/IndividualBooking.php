@@ -96,6 +96,7 @@ final class IndividualBooking {
             $s->run("UPDATE consultation_slots SET status='open' WHERE id=?",[$r['slot_id']]);
             $s->run("UPDATE consultation_slots SET status='booked' WHERE id=?",[$target]);
             $this->history($r,$target,$slot['starts_at'],$revisions+1,'rescheduled');$change=$s->id();
+            BookingGraphSync::moved($s,(int)$r['booking_id']);
             DeliveryQueue::changed($s,(int)$r['booking_id'],$slot['starts_at']);$this->notice($r,'booking_moved',$slot['starts_at'],$change);
             $s->audit('booking.self_rescheduled','booking',(int)$r['booking_id']);
         });

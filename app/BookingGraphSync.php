@@ -9,6 +9,11 @@ final class BookingGraphSync {
     private static function booking(PortalStore $s,int $id):?array {
         return $s->one("SELECT b.id,sl.status,sl.advisor_id,sl.starts_at,sl.ends_at,COALESCE(bd.topic_name,t.name) name,c.email FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id LEFT JOIN booking_details bd ON bd.booking_id=b.id JOIN contacts c ON c.id=b.contact_id AND c.organization_id=sl.organization_id WHERE sl.organization_id=? AND b.id=?",[$s->org,$id]);
     }
+    /** Mark the local data dirty without losing the owned Outlook event or a pending recovery state. */
+    public static function moved(PortalStore $s,int $booking):void {
+        if(!$s->db->inTransaction())throw new \LogicException('Terminänderung erfordert eine Transaktion.');
+        $s->run("UPDATE booking_graph_events SET payload_hash=NULL WHERE organization_id=? AND booking_id=? AND state IN ('synced','updating','deleting')",[$s->org,$booking]);
+    }
     public static function link(PortalStore $s,int $id):string {
         $r=self::booking($s,$id);if(!$r||$r['status']!=='booked')return '';
         $g=$s->one("SELECT * FROM booking_graph_events WHERE organization_id=? AND booking_id=? AND state='synced'",[$s->org,$id]);
