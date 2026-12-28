@@ -977,8 +977,8 @@ final class PortalController {
             $s->requireModule('calendar');$s->requireModule('contacts');$s->requireRole('administrator','advisor');
             $draft=is_array($filters['booking_draft']??null)?$filters['booking_draft']:[];
             $val=static fn(string $key):string=>is_string($draft[$key]??null)?$draft[$key]:'';
-            $contacts=[0=>'Neuen Kontakt eingeben'];foreach($s->bookingContacts() as $c)$contacts[$c['id']]=$c['display_name'].' · '.$c['email'];
-            $selected=$val('contact');if($selected==='')$selected=(string)(array_key_first(array_diff_key($contacts,[0=>true]))??0);if(!array_key_exists($selected,$contacts))$selected='0';
+            $contacts=[''=>'Kontakt auswählen',0=>'Neuen Kontakt eingeben'];foreach($s->bookingContacts() as $c)$contacts[$c['id']]=$c['display_name'].' · '.$c['email'];
+            $selected=$val('contact');if(!array_key_exists($selected,$contacts))$selected='';
             $advisors=$this->advisors();$advisor=$val('advisor')?:((isset($advisors[$s->actor()]))?(string)$s->actor():'');
             $topics=[0=>'Kein Beratungsthema'];$defaults=[];
             foreach($s->rows('SELECT t.id,t.name,t.duration_minutes,d.advisor_id,d.reminder_minutes FROM consultation_topics t LEFT JOIN topic_defaults d ON d.topic_id=t.id WHERE t.organization_id=? AND t.active=1 ORDER BY t.name',[$s->org]) as $topic){
@@ -1519,6 +1519,7 @@ final class PortalController {
                 $reminder=$str('reminder');if($reminder!=='default'&&(!ctype_digit($reminder)||(int)$reminder>10080))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
                 $s->updateBooking($i('id'),$i('advisor'),$str('date').'T'.$str('time'),$reminder==='default'?null:(int)$reminder);break;
             case 'booking_plan':
+                if($str('contact')==='')throw new \InvalidArgumentException('Bitte einen Kontakt auswählen oder einen neuen Kontakt eingeben.');
                 $reminder=$str('reminder');if($reminder!==''&&$reminder!=='default'&&!in_array($reminder,['0','15','30','60','120','1440','2880','10080'],true))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
                 $s->planBooking($i('type'),$i('advisor'),$str('date').'T'.$str('time'),$str('contact')==='0'?0:$i('contact'),$str('email'),$str('name'),in_array($str('topic'),['','0'],true)?null:$i('topic'),in_array($reminder,['','default'],true)?null:(int)$reminder);break;
             case 'book_internal':$s->book($i('type'),$i('id'),$str('email'),$str('name'),false);break;

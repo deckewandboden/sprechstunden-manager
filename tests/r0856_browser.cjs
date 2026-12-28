@@ -680,6 +680,13 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  console.log("STAGE booking: open new appointment");
  await page.goto(base+'?page=bookings');await page.getByRole('link',{name:'+ Termin buchen',exact:true}).click();
  let d=page.locator('#booking-plan-dialog[open]');await d.waitFor();
+ const recipient=d.locator('[name=contact]');
+ assert.equal(await recipient.inputValue(),'');
+ assert.equal(await recipient.evaluate(el=>el.validity.valueMissing),true);
+ assert.equal(await d.locator('.booking-new-contact').isVisible(),false);
+ await recipient.selectOption('0');
+ assert.equal(await d.locator('.booking-new-contact').isVisible(),true);
+ assert.equal(await d.locator('.booking-new-contact input[required]:enabled').count(),2);
  const fill=async()=>{
   await d.locator('[name=advisor]').selectOption(String(f.admin));
   await d.locator('[name=contact]').selectOption(String(f.contact));
