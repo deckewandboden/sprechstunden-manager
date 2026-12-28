@@ -17,7 +17,7 @@ final class BookingGraphSync {
     public static function link(PortalStore $s,int $id):string {
         $r=self::booking($s,$id);if(!$r||$r['status']!=='booked')return '';
         $g=$s->one("SELECT * FROM booking_graph_events WHERE organization_id=? AND booking_id=? AND state='synced'",[$s->org,$id]);
-        if(!$g||(int)$g['advisor_id']!==(int)$r['advisor_id'])return '';
+        if(!$g||!is_string($g['payload_hash'])||(int)$g['advisor_id']!==(int)$r['advisor_id'])return '';
         $body=GraphCalendarWriter::bookingPayload($r['name'],$r['starts_at'],$r['ends_at'],$r['email']);
         return hash_equals($g['payload_hash'],hash('sha256',json_encode($body,JSON_THROW_ON_ERROR)))?(string)$g['join_url']:'';
     }
