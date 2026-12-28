@@ -1861,7 +1861,13 @@ function reviewPublicTiles(label,reference,actual){
        const shared={x:Math.abs((a.x-source.children[1].x)-(b.x-target.children[1].x)),y:Math.abs((a.y-source.children[1].y)-(b.y-target.children[1].y)),w:Math.abs(a.w-b.w),h:Math.abs(a.h-b.h)};
        if(Object.values(shared).some(n=>n>1))issues.push({field:i,shared});
      }
-     assert(await production.locator('.account-profile-photo button.save').isVisible(),'image save remains independently actionable');
+     const photo=production.locator('.account-profile-photo');
+     assert(await photo.locator('button.save').isHidden(),'no empty image submission action');
+     await photo.locator('input[type=file]').setInputFiles({name:'portrait.webp',mimeType:'image/webp',buffer:Buffer.from((await fs.readFile(path.join(__dirname,'reference_logo.webp.b64'),'utf8')).trim(),'base64')});
+     await photo.locator('canvas.local-image-preview').waitFor({state:'visible',timeout:8000});
+     assert(await photo.locator('button.save').isVisible(),'image save remains independently actionable after selection');
+     await photo.locator('button.cancel').click();
+     assert(await photo.locator('button.save').isHidden()&&await photo.locator('input[type=file]').evaluate(e=>!e.files.length),'reset restores initial photo view');
      const uploadGeometry=async(root,selector)=>root.locator(selector).evaluate(n=>{const r=n.getBoundingClientRect();return [...n.children,...n.querySelectorAll('.portal-dropzone,form>.actions,.dn-upload-pick,button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).clipPath==='none').map(e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:e.className,text:e.tagName==='BUTTON'?e.textContent.trim():undefined,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,margin:s.margin,padding:s.padding,gap:s.gap,display:s.display};});});
      const referenceUpload=await uploadGeometry(original,'.dn-upload-card'),actualUpload=await uploadGeometry(production,'.account-profile-photo');
      const sourceZone=referenceUpload.find(e=>e.cls.includes('dn-upload-zone')),targetZone=actualUpload.find(e=>e.cls.includes('dn-upload-zone'));

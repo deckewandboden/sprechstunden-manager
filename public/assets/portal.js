@@ -865,11 +865,16 @@ document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach(ca
   throw Error('Image exceeds upload budget');
  };
  let generation=0;
- const clear=()=>{generation++;canvas.hidden=true;existing.forEach(e=>e.hidden=false);input.setCustomValidity('');status.hidden=false;status.textContent='Keine neue Datei ausgewählt';if(remove)remove.hidden=true;};
+ const photoActions=card.classList.contains('account-profile-photo')?form.querySelector('.dn-upload-actions'):null;
+ const syncPhotoActions=()=>{if(photoActions)photoActions.hidden=!input.files?.length;};
+ syncPhotoActions();
+ if(photoActions)window.addEventListener('pageshow',syncPhotoActions);
+ const clear=()=>{generation++;if(photoActions)photoActions.hidden=true;canvas.hidden=true;existing.forEach(e=>e.hidden=false);input.setCustomValidity('');status.hidden=false;status.textContent='Keine neue Datei ausgewählt';if(remove)remove.hidden=true;};
  if(remove)remove.addEventListener('click',()=>{input.value='';clear();browse?.focus();});
  const show=message=>{status.hidden=false;status.textContent=message;};
  const select=async()=>{
   clear();const file=input.files?.[0];if(!file)return;
+  syncPhotoActions();
   if(remove)remove.hidden=false;
   const ticket=generation;
   if(file.size>sourceLimit||(file.type&&!['image/png','image/jpeg','image/webp'].includes(file.type))){
@@ -908,7 +913,7 @@ document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach(ca
   }
  };
  input.addEventListener('change',select);
- input.form?.addEventListener('reset',clear);
+ input.form?.addEventListener('reset',()=>{const returnFocus=photoActions?.contains(document.activeElement);clear();if(returnFocus)browse?.focus();});
  card.addEventListener('dragover',event=>{if(Array.from(event.dataTransfer?.types||[]).includes('Files')){event.preventDefault();card.classList.add('is-dragover');}});
  card.addEventListener('dragleave',event=>{if(!card.contains(event.relatedTarget))card.classList.remove('is-dragover');});
  card.addEventListener('drop',event=>{
