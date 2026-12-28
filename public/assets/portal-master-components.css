@@ -2478,3 +2478,7 @@ html[data-portal-palette] .app-shell .workspace .account-public-fields .theme-fi
 html[data-portal-palette] .app-shell .workspace .account-public-fields :is(.profile-section,.profile-full,.actions){grid-column:1/-1}
 html[data-portal-palette] .app-shell .workspace .account-public-fields label{min-width:0}
 @media(max-width:850px){html[data-portal-palette] .app-shell .workspace .account-public-fields .theme-field-grid{grid-template-columns:minmax(0,1fr)}}
+
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .page-heading:not(:has(.record-back)):has(+.panel .master-profile-grid){margin-bottom:0}
+}

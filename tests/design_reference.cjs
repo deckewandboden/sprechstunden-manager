@@ -1881,6 +1881,15 @@ function reviewPublicTiles(label,reference,actual){
        const r=n.getBoundingClientRect();const geometry=el=>{const b=el.getBoundingClientRect(),s=getComputedStyle(el);return {x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:s.fontSize,radius:s.borderRadius,color:s.color,background:s.backgroundColor,overflow:el.scrollWidth>el.clientWidth+3};};
        return {width:r.width,height:r.height,columns:getComputedStyle(n).gridTemplateColumns,gap:getComputedStyle(n).gap,children:[...n.children].map(geometry),fields:[...n.querySelectorAll('input:not([type=hidden],[type=file])')].filter(el=>el.getClientRects().length).map(el=>({...geometry(el),type:el.type,label:el.labels?.[0]?.textContent.trim()||'',readOnly:el.readOnly}))};
      });
+     const contactMetrics=el=>el.evaluate(n=>{
+       const panel=n.closest('.panel'),rect=panel.getBoundingClientRect();
+       const box=e=>{const b=e.getBoundingClientRect(),cs=getComputedStyle(e);return [e.name||e.tagName,Math.round(b.x-rect.x),Math.round(b.y-rect.y),b.width,b.height,cs.fontSize,cs.lineHeight,cs.padding,cs.gap]};
+       return {top:rect.top+scrollY,height:rect.height,fields:[...panel.querySelectorAll('.structured-form-grid :is(input,textarea,select),.account-public-fields :is(input,textarea,select)')].filter(e=>e.type!=='hidden').map(box)};
+     });
+     const refContact=await contactMetrics(original),appContact=await contactMetrics(production);
+     console.log('ACCOUNT CONTACT METRICS '+JSON.stringify({w,refContact,appContact}));
+     assert.equal(await actual.locator('.account-public-fields textarea[name=bio]').getAttribute('rows'),'3');
+     assert.ok(appContact.fields.findIndex(f=>f[0]==='published')>=0 && appContact.fields.at(-1)[0]==='bio','profile status precedes full-width bio');
      const source=await measure(original),target=await measure(production);
      assert.equal(target.fields.length,2,'two visible account identity fields');
      assert.equal(target.fields[1].type,'email','account email field');
