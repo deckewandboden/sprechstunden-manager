@@ -224,9 +224,15 @@ function reviewPublicTiles(label,reference,actual){
          const contactTable=page=>page.evaluate(()=>{
            const table=document.querySelector('.dn-contact-columns');
            const header=table?.querySelector('th');if(!table||!header)return null;
-           return {fontSize:getComputedStyle(table).fontSize,paddingLeft:getComputedStyle(header).paddingLeft};
+           return {fontSize:getComputedStyle(table).fontSize,paddingLeft:getComputedStyle(header).paddingLeft,paddingRight:getComputedStyle(header).paddingRight};
          });
          const [referenceContact,productionContact]=await Promise.all([contactTable(ref),contactTable(actual)]);
+         const summaryMetrics=page=>page.locator('.dn-question-summary').first().evaluate(el=>{
+           const s=getComputedStyle(el);
+           return [s.lineHeight,s.borderRadius,s.padding,s.gap,el.getBoundingClientRect().height];
+         });
+         const [left,right]=await Promise.all([summaryMetrics(ref),summaryMetrics(actual)]);
+         console.log('QUESTION SUMMARY',JSON.stringify({w,left,right,referenceContact,productionContact}));
          structuralGeometry.cases.push({route:r,width:w,component:'question-contact-table',reference:referenceContact,production:productionContact});
          if(!referenceContact||!productionContact||Object.keys(referenceContact).some(k=>referenceContact[k]!==productionContact[k]))structuralGeometry.failures.push({route:r,width:w,component:'question-contact-table',reference:referenceContact,production:productionContact});
          const questionSelect=page=>page.evaluate(()=>{

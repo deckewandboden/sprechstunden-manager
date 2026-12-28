@@ -735,7 +735,7 @@ html[data-portal-palette] .app-shell .workspace .panel>.form>fieldset.r52-sectio
    real content, notes, contact and editor panels. All later workflow actions
    remain accessible beneath the master sections. */
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary{
- display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:16px 21px;margin:0 0 20px;border:1px solid var(--ref-line);border-radius:8px;background:var(--ref-surface);}
+ line-height:normal;display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:16px 21px;margin:0 0 20px;border:1px solid var(--ref-line);border-radius:10px;background:var(--ref-surface);}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary>span:not(.badge){display:grid;gap:4px;min-width:0;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary small{color:var(--ref-muted);font-size:12px;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary strong{font-size:13px;font-weight:650;overflow-wrap:anywhere;}
@@ -748,7 +748,9 @@ html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-n
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-note small{color:var(--ref-muted);}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-contact-columns{width:100%;border-collapse:collapse;table-layout:fixed;white-space:normal;margin:0 0 12px;line-height:normal;font-size:13px;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-contact-columns :is(td,th){border-bottom:1px solid var(--ref-line);padding:10px;text-align:left;overflow-wrap:anywhere;line-height:normal;}
-html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-contact-columns th{color:var(--ref-muted);background:transparent;padding-inline:16px;}
+html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-contact-columns th{color:var(--ref-muted);background:transparent;}
+html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-contact-columns :is(td,th):first-child{padding-left:16px;}
+html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-contact-columns :is(td,th):last-child{padding-right:16px;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-edit-fields{grid-column:1/-1;display:grid;gap:14px;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-edit-fields>label{display:flex;flex-direction:column;gap:12px;font-size:13px;font-weight:600;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-edit-fields>label>*{min-width:0;width:100%;font-weight:400;}
@@ -758,7 +760,7 @@ html[data-portal-palette] .app-shell .workspace .question-detail-workspace .ques
  height:40px!important;min-height:40px!important;box-sizing:border-box;
  padding:9px 36px 9px 12px!important;
 }
-@media(max-width:520px){html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:14px 12px;}}
+@media(max-width:520px){html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px;}}
 
 /* R08.74ci: independently measured field and section rhythm from R08.61. */
 html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){
