@@ -250,6 +250,9 @@ function reviewPublicTiles(label,reference,actual){
          },labels);
          const [demo,live]=await Promise.all([measureSame(ref),measureSame(actual)]);
          console.log('SAME CONTENT QUESTION',JSON.stringify({w,demo,live}));
+         const sameCase={route:r,width:w,component:'question-summary-same-content',reference:demo,production:live};
+         structuralGeometry.cases.push(sameCase);
+         if(!demo.rows||!live.rows||demo.rows.length!==live.rows.length||demo.width!==live.width||demo.height!==live.height||demo.rows.some((row,i)=>row.some((v,j)=>Math.abs(v-live.rows[i][j])>0.1)))structuralGeometry.failures.push(sameCase);
          const summaryCase={route:r,width:w,component:'question-summary',reference:left,production:right};
          structuralGeometry.cases.push(summaryCase);
          // Text varies between fixtures. Compare wrapping rules at both widths and the single-line desktop height.
