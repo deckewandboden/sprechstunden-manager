@@ -152,6 +152,7 @@ $importCsv=$r->csv('sessions',$f);
 ck(substr_count($importCsv,'Importiert')===2&&!str_contains($importCsv,'Bericht fehlt'),'same CSV switches from missing to imported after actual local archive');
 
 $meetingDetail=$r->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]);
+ck(str_contains($r->detailActions,'Termin öffnen')&&str_contains($r->detailActions,'occurrence='.$ids[0]['id'].'"'),'completed meeting opens correct read-only occurrence');
 ck(str_contains($meetingDetail,'Termin &amp; Anwesenheitsbericht')&&str_contains($meetingDetail,'person@example.invalid')&&str_contains($meetingDetail,'report_person='),'meeting report detail links to participant journey');
 ck(str_contains($meetingDetail,'Attendance page two')&&str_contains($meetingDetail,'Berichtsstatus')&&str_contains($meetingDetail,'Importiert')&&str_contains($meetingDetail,'Terminstatus'),'report detail shows actual landingpage and separate statuses');
 ck($r->detailDescription===(new DateTimeImmutable($next))->format('d.m.Y').' · 11:00 – 12:00 Uhr','report heading shows correct local appointment time');
@@ -178,6 +179,9 @@ foreach($requests as [$url,$body])if(str_starts_with($url,'https://graph.microso
 ck(str_contains($r->render($f),'CI Participant'),'administrator participant history displayed');
 $planId=$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$ids[0]['id']])['plan_id'];
 $detail=$c->page('sessions','',false,['edit'=>(string)$planId,'occurrence'=>(string)$ids[0]['id']]);
+ck(preg_match('~href="([^"]+)">Zur Auswertung</a>~',$detail,$match)===1,'direct report link available');
+parse_str(parse_url(html_entity_decode($match[1]),PHP_URL_QUERY),$query);
+ck($query['page']==='reports'&&$query['report_tab']==='sessions'&&(int)$query['report_session']===(int)$ids[0]['id']&&str_contains($r->render($query),'person@example.invalid'),'open exact report from occurrence without restricting history to one day');
 ck(str_contains($detail,'Teilnehmer dieser Sprechstunde')&&str_contains($detail,'CI Participant'),'individual meeting displays identified attendees');
 ck(substr_count($detail,'person@example.invalid')===1,'individual meeting deduplicates identity and excludes organizer');
 $att->delete((int)$ids[0]['id']);

@@ -85,6 +85,9 @@ try {
  $s->run("UPDATE open_session_occurrences SET starts_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE),ends_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) WHERE id=?",[$oid]);
  ck(str_contains($c->page('sessions'),'Läuft gerade'),'session list flags live occurrence');
  ck(str_contains($c->page('sessions','',false,['edit'=>(string)$plan]),'Läuft gerade'),'series view flags live occurrence');
+ $liveReport=(new SprechstundenManager\Reporting($s))->data(['year'=>'all'])['sessions'];
+ $liveMeeting=array_column($liveReport['meetings'],null,'id')[$oid];
+ ck($liveMeeting['status']==='Läuft gerade'&&$liveMeeting['report_status']==='Ausstehend','live session not counted as overdue report');
  ck(str_contains($openDetail(),'Läuft gerade'),'ongoing event is not expired');
  ck(str_contains($groups->manage($mb)['join'],'group-private'),'confirmed guest obtains link only during meeting');
  $s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) SELECT ?,?,starts_at,ends_at,'absence','CI imported live conflict' FROM open_session_occurrences WHERE id=?",[$org,$admin,$oid]);$block=$s->id();

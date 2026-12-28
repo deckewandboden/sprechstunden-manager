@@ -161,7 +161,7 @@ final class SessionWorkspace {
                     $label=($archiveState['state']??'')==='deleted'?'Bericht erneut importieren':'Microsoft-Anwesenheitsbericht abrufen';
                     $summary.=$refreshReason===null?V::form('session_attendance','',$label,['id'=>$id,'occurrence'=>$oid]):'<div class="form"><div class="actions"><button type="button" class="save" disabled aria-describedby="attendance-refresh-protection">'.V::e($label).'</button></div></div>';
                 }
-                $summary.='<a class="button" href="?page=reports&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">Zur Auswertung</a></div>';
+                $summary.='<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$oid.'&amp;year='.$a->format('Y').'">Zur Auswertung</a></div>';
             }
             if($editable){
                 // Keep cancellation independent from validation and unsaved editor values.
