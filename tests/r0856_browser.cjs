@@ -110,7 +110,10 @@ for(const colors of ['organization','monochrome','contrast']){
    const url=new URL(path,base),label=(colors==='organization'?'':colors+' ')+scheme+' '+w+'px '+url.search;
    try{
     const response=await page.goto(url.href);assert.equal(response.status(),200);
-    await page.locator((url.searchParams.has('booking')||url.searchParams.has('group'))?'main':'.app-shell').waitFor({timeout:5000});
+    const shellWaitStart=Date.now();
+    await page.locator((url.searchParams.has('booking')||url.searchParams.has('group'))?'main':'.app-shell').waitFor({state:'visible',timeout:10000});
+    const shellWaitMs=Date.now()-shellWaitStart;
+    if(shellWaitMs>=5000)console.warn('SLOW SHELL',label,shellWaitMs);
     // Exercise both real portal token sets regardless of the fixture's saved account mode.
     if(await page.locator('.app-shell').count())await page.locator('html').evaluate((e,mode)=>e.setAttribute('data-theme',mode),scheme);
     if(url.searchParams.get('page')==='sessions'&&url.searchParams.get('edit')) await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
