@@ -352,6 +352,15 @@ final class PortalStore {
         }
         return $rows;
     }
+    private function persistBreaks(int $advisor,array $breaks):void {
+        if($breaks)$this->setting('hours_breaks_'.$advisor,json_encode($breaks,JSON_THROW_ON_ERROR));
+        else $this->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->org,'hours_breaks_'.$advisor]);
+    }
+    private function pruneBreaks(int $advisor):void {
+        $week=array_fill(1,7,[]);
+        $this->restoreProfileBreaks($advisor,$this->hoursProfile($advisor),$week);
+        $this->persistBreaks($advisor,array_filter($week));
+    }
     /** Replace a weekly profile atomically; retain unchanged window IDs. */
     public function saveHoursProfile(int $advisor,string $mode,array $days,array $extras,string $expected):void {
         $this->hoursProfileScope($advisor);
@@ -388,8 +397,7 @@ final class PortalStore {
                 $this->audit('hours.created','working_hours',$this->id());
             }
             $this->validateEffectiveHours($advisor);
-            if($breaks)$this->setting('hours_breaks_'.$advisor,json_encode($breaks,JSON_THROW_ON_ERROR));
-            else $this->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->org,'hours_breaks_'.$advisor]);
+            $this->persistBreaks($advisor,$breaks);
             $this->audit('hours.profile_updated','user',$advisor);
         });
     }
@@ -506,6 +514,7 @@ final class PortalStore {
             if($old){
                 $this->run('UPDATE working_hours SET weekday=?,start_time=?,end_time=? WHERE organization_id=? AND id=?',[$weekday,$start,$end,$this->org,$edit]);
                 if($this->organizationHours()!==null)$this->validateEffectiveHours($advisor);else $this->validateHoursChange($old);
+                $this->pruneBreaks($advisor);
                 $this->audit('hours.updated','working_hours',$edit);return $edit;
             }
             $wasInherited=!$this->hasIndividualHours($advisor)&&$this->organizationHours()!==null;
@@ -521,6 +530,7 @@ final class PortalStore {
             $this->hoursProfileScope((int)$r['advisor_id']);
             $this->run('DELETE FROM working_hours WHERE id=?',[$id]);
             if($this->organizationHours()!==null)$this->validateEffectiveHours((int)$r['advisor_id']);else $this->validateHoursChange($r);
+            $this->pruneBreaks((int)$r['advisor_id']);
             $this->audit('hours.removed','working_hours',$id);
         });
     }

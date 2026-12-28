@@ -672,7 +672,7 @@ final class PortalController {
                 }
                 $mode=$draft['mode']??($old?'individual':'standard');
                 $fields=V::select('advisor','Berater',$choices,$draft['advisor']??$id).V::select('mode','Arbeitszeitregel',['standard'=>'Organisationsstandard verwenden','individual'=>'Individuelle Arbeitszeiten'],$mode);
-                $fields.=$this->weekFields($days,$week,'Pausen liegen mittig. Der Wechsel zum Standard löscht eigene Zeiten. Bestehende Termine werden geprüft.');
+                $fields.=$this->weekFields($days,$week,'Pausen liegen in der Mitte der Arbeitszeit. Der Wechsel zum Organisationsstandard löscht eigene Zeitfenster. Bestehende Termine werden geprüft.');
                 if($extra){
                     $fields.='<fieldset><legend>Weitere Zeitfenster (bestehende individuelle Zeiten)</legend>';
                     foreach($extra as $n=>$r){

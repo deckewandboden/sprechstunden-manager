@@ -72,6 +72,10 @@ try {
  ck(!$s->withinWorkingHours($other,$s->local($date.'T10:20'),$s->local($date.'T10:40')),'midpoint break remains unavailable');
  $s->saveHoursProfile($other,'individual',$withBreak,$extras,PortalStore::hoursProfileDigest($breakRows));
  ck($breakRows===$s->hoursProfile($other),'saving unchanged break retains window IDs');
+ $morning=(int)$breakRows[0]['id'];
+ $s->addHours($other,$workday,'09:00','10:00',$morning);
+ $s->addHours($other,$workday,'09:00','10:15',$morning);
+ ck(str_contains($editProfile(),'name="work_pause_'.$workday.'" value="0"')&&str_contains($editProfile(),'name="extra[1][start_time]"'),'editing an individual segment clears obsolete pause grouping permanently');
  $s->saveHoursProfile($other,'individual',$week,$extras,PortalStore::hoursProfileDigest($breakRows));
  ck(str_contains($editProfile(),'name="work_pause_'.$workday.'" value="0"')&&$s->withinWorkingHours($other,$s->local($date.'T10:20'),$s->local($date.'T10:40')),'removing break restores actual availability');
  $rows=$s->hoursProfile($other);ck(count($rows)===2,'individual atomic profile includes additional time window');
