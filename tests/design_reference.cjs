@@ -1888,6 +1888,10 @@ function reviewPublicTiles(label,reference,actual){
      });
      const refContact=await contactMetrics(original),appContact=await contactMetrics(production);
      console.log('ACCOUNT CONTACT METRICS '+JSON.stringify({w,refContact,appContact}));
+     for(const [name,refName] of [['phone','phone'],['email','publicEmail'],['website','website'],['function','jobTitle']]){
+       const f=appContact.fields.find(a=>a[0]===name),r=refContact.fields.find(a=>a[0]===refName);
+       assert.ok(f&&r&&[1,3,4].every(k=>Math.abs(f[k]-r[k])<1)&&f[5]===r[5]&&f[7]===r[7],'Account field geometry '+name+' '+JSON.stringify([f,r]));
+     }
      assert.equal(await actual.locator('.account-public-fields textarea[name=bio]').getAttribute('rows'),'3');
      assert.ok(appContact.fields.findIndex(f=>f[0]==='published')>=0 && appContact.fields.at(-1)[0]==='bio','profile status precedes full-width bio');
      const source=await measure(original),target=await measure(production);

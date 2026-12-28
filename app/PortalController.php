@@ -532,7 +532,16 @@ final class PortalController {
         }
         $bio='<label class="profile-full form-field-full">Kurzprofil<textarea name="bio" rows="'.($return==='account'?3:4).'">'.V::e($p['bio']??'').'</textarea></label>';
         $publication=V::select('published','Profilstatus',[0=>'Entwurf',1=>'Veröffentlicht'],(int)($p['published']??0));
-        $fields=$account.'<fieldset class="'.$sectionClass.'"><legend>Öffentliches Beraterprofil</legend><div class="'.$gridClass.'">'.($return!=='profiles'?V::field('name','Öffentlicher Name',$p['public_name']??''):'').V::field('company','Unternehmen / Partner',$p['public_company']??'','text',false).V::field('function','Funktion / Titel',$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??'','text',false).V::field('phone','Telefon',$p['public_phone']??'','tel',false).V::field('email','Öffentliche E-Mail',$p['public_email']??'','email',false).V::field('website','Website',$p['public_website']??'','url',false).V::select('show_contact','Kontaktdaten anzeigen',[1=>'Ja',0=>'Nein'],(int)($p['public_contact_visible']??1)).($return==='account'?$publication.$bio:$bio.$publication).'</div></fieldset>';
+        $nameField=($return!=='profiles'?V::field('name','Öffentlicher Name',$p['public_name']??''):'');
+        $companyField=V::field('company','Unternehmen / Partner',$p['public_company']??'','text',false);
+        $jobField=V::field('function','Funktion / Titel',$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??'','text',false);
+        $phoneField=V::field('phone','Telefon',$p['public_phone']??'','tel',false);
+        $emailField=V::field('email','Öffentliche E-Mail',$p['public_email']??'','email',false);
+        $websiteField=V::field('website','Website',$p['public_website']??'','url',false);
+        $contacts=$return==='account'
+            ?$phoneField.$emailField.$websiteField.$jobField.$nameField.$companyField
+            :$nameField.$companyField.$jobField.$phoneField.$emailField.$websiteField;
+        $fields=$account.'<fieldset class="'.$sectionClass.'"><legend>Öffentliches Beraterprofil</legend><div class="'.$gridClass.'">'.$contacts.V::select('show_contact','Kontaktdaten anzeigen',[1=>'Ja',0=>'Nein'],(int)($p['public_contact_visible']??1)).($return==='account'?$publication.$bio:$bio.$publication).'</div></fieldset>';
         return ($return==='profiles'?V::editorForm('profiles','profile',$fields,'Speichern',['id'=>$id]+($s->role('administrator')?['original_login_email'=>$identity['email']]:[])):V::form($return==='account'?'profile_self':'profile_user',$fields,$return==='account'?'Öffentliches Profil speichern':'Speichern',['id'=>$id])) .($return==='users'?($s->enabled('consultations')&&$identity['active']?'<p><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Persönliche Landingpage-Gestaltung bearbeiten</a></p>':''):'' );
     }
     /** Shared reference identity cell for advisor and account tables. */
