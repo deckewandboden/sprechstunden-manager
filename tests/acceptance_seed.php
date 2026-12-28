@@ -72,10 +72,13 @@ $portalFields=array_intersect_key($palette,array_flip(\SprechstundenManager\Port
 $portalFields['portal_font_size']='10';$portalFields['portal_palette']='custom';
 $controller->act('portal_design_save',$portalFields+['operation'=>'profile','profile_name'=>'CI Farbe']);
 ck(str_contains($controller->page('portal_design'),'CI Farbe'),'named color profile persisted');
-$controller->act('portal_design_save',$portalFields+['operation'=>'save']);
+$paletteEditor=$controller->page('portal_design','',false,['edit'=>'profile','profile'=>'CI Farbe']);
+ck(preg_match('/name="active_revision" value="([a-f0-9]{64})"/',$paletteEditor,$liveStamp)===1,'company design revision rendered');
+ck(preg_match('/name="profile_revision" value="([a-f0-9]{64})"/',$paletteEditor,$savedStamp)===1,'saved palette revision rendered');
+$controller->act('portal_design_save',$portalFields+['operation'=>'save','active_revision'=>$liveStamp[1],'selected_profile'=>'CI Farbe','profile_revision'=>$savedStamp[1]]);
 ck(\SprechstundenManager\ThemeDesigner::global($s)['portal_font_size']==='10','company typography persisted');
 ck(\SprechstundenManager\ThemeDesigner::global($s)['font_size']===$palette['font_size'],'public typography unchanged');
-$controller->act('portal_design_save',['operation'=>'delete','selected_profile'=>'CI Farbe']);
+$controller->act('portal_design_save',['operation'=>'delete','selected_profile'=>'CI Farbe','profile_revision'=>$savedStamp[1]]);
 ck(!str_contains($controller->page('portal_design'),'CI Farbe'),'named profile deleted');
 
 }finally{foreach(glob($folder.'/*') as $file)unlink($file);rmdir($folder);}
