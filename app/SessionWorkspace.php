@@ -138,7 +138,7 @@ final class SessionWorkspace {
             else $summary.=V::badge('Abgelaufen');
             if(($cfg['meeting_mode']??'manual')==='graph'){
                 $g=$s->one('SELECT state,join_url,error_code FROM open_session_graph_events WHERE organization_id=? AND occurrence_id=?',[$s->org,$oid]);
-                $summary.='<p><strong>Microsoft Outlook / Teams:</strong> '.V::e(match($g['state']??''){ 'synced'=>'Synchronisiert','unknown'=>'Schreibergebnis unklar – Microsoft-Kalender prüfen','failed'=>'Zuordnung prüfen','deleted'=>'Entfernt',default=>'Synchronisierung ausstehend; erfordert Freigabe und Cron.'}).'</p>';
+                $summary.='<p><strong>Microsoft Outlook / Teams:</strong> '.V::e(match($g['state']??''){ 'synced'=>OpenSessionGraphSync::isCurrent($s,$oid)?'Synchronisiert':($o['cancelled']||$r['status']!=='planned'?'Entfernung in Outlook ausstehend':'Aktualisierung ausstehend – Kalenderzuordnung und Synchronisierung prüfen.'),'unknown'=>'Schreibergebnis unklar – Microsoft-Kalender prüfen','failed'=>'Zuordnung prüfen','deleted'=>'Entfernt',default=>'Synchronisierung ausstehend; erfordert Freigabe und Cron.'}).'</p>';
             }
             if(!$future&&!$o['cancelled']&&$b->getTimestamp()<=time()&&$status==='planned'&&$s->enabled('reports')){
                 $report=$s->one('SELECT received_at FROM open_session_reports WHERE occurrence_id=?',[$oid]);

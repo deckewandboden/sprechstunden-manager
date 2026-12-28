@@ -32,6 +32,8 @@ $sync=new OpenSessionGraphSync($worker,new GraphCalendarWriter($config,$transpor
 ck($sync->run()['synced']===1,'Graph event created');ck(count($calls)===2&&$calls[1][0]==='POST'&&str_contains($calls[1][1],'/users/organizer%40example.invalid/events'),'correct organizer resource');
 $body=json_decode($calls[1][3],true);ck($body['isOnlineMeeting']&&$body['onlineMeetingProvider']==='teamsForBusiness'&&isset($body['transactionId']),'real Teams event payload');
 ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='https://teams.microsoft.com/l/meetup-join/fixture-only','confirmed provider link persisted');
+$dialog=fn()=>(new PortalController($s))->page('sessions','',false,['edit'=>(string)$plan,'occurrence'=>(string)$oid]);
+ck(str_contains($dialog(),'Synchronisiert'),'confirmed event shows synchronized state');
 ck($sync->run()['synced']===0&&count($calls)===2,'second worker does not recreate event');
 $changed=$entry;$changed['mailboxes'][$admin]='other-organizer@example.invalid';
 $remapped=new PortalStore($db,$org,null,new GraphAvailability($changed));
@@ -42,8 +44,12 @@ ck($sync->run()['failed']===1&&count($calls)===2,'mapping mismatch counted exact
 ck($sync->run()['failed']===0&&count($calls)===2,'mapping failure held for review');
 $db->prepare("UPDATE open_session_graph_events SET state='synced',error_code=NULL,mapping_key=? WHERE organization_id=? AND occurrence_id=?")->execute([$read->calendarIdentity($admin),$org,$oid]);
 $plans->move($plan,$oid,$date,'13:00','14:00');ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='','old link withheld during change');
+ck(str_contains($dialog(),'Aktualisierung ausstehend')&&!OpenSessionGraphSync::isCurrent($s,$oid),'stale event no longer shown as synchronized');
 ck($sync->run()['synced']===1&&$calls[2][0]==='PATCH','same event updated');ck(!isset(json_decode($calls[2][3],true)['isOnlineMeeting']),'meeting provider preserved on PATCH');
-$plans->remove($plan,'cancel_occurrence',$oid);ck($sync->run()['deleted']===1&&$calls[3][0]==='DELETE','cancel only owned event');ck($sync->run()['deleted']===0,'cancel idempotent');
+ck(OpenSessionGraphSync::isCurrent($s,$oid),'updated event current again');
+$plans->remove($plan,'cancel_occurrence',$oid);
+ck(str_contains($dialog(),'Entfernung in Outlook ausstehend'),'cancelled event pending remote removal');
+ck($sync->run()['deleted']===1&&$calls[3][0]==='DELETE','cancel only owned event');ck($sync->run()['deleted']===0,'cancel idempotent');
 ck($plans->find($plan)['status']==='cancelled','last individual cancellation closes the plan');
 $series=$plans->save(0,$type,$page,array_replace($fields,['repeat'=>'weekly','last'=>(new DateTimeImmutable($date))->modify('+7 days')->format('Y-m-d'),'meeting_mode'=>'manual']),'planned');
 $pair=$s->rows('SELECT id FROM open_session_occurrences WHERE plan_id=? ORDER BY starts_at',[$series]);

@@ -8,14 +8,22 @@ final class OpenSessionGraphSync {
     public function __construct(private PortalStore $s,private GraphCalendarWriter $writer){}
     public static function link(PortalStore $s,int $occurrence,array $config):string {
         if(($config['meeting_mode']??'manual')!=='graph')return (string)($config['link']??'');
-        $r=$s->one("SELECT g.join_url,g.mapping_key,g.payload_hash,g.advisor_id graph_advisor,p.advisor_id,o.starts_at,o.ends_at,t.name FROM open_session_graph_events g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id WHERE g.organization_id=? AND g.occurrence_id=? AND g.state='synced' AND p.status='planned' AND o.cancelled=0",[$s->org,$occurrence]);
-        if(!$r||(int)$r['graph_advisor']!==(int)$r['advisor_id'])return '';
-        if($r['ends_at']<=gmdate('Y-m-d H:i:s'))return (string)$r['join_url'];
+        return (string)(self::confirmedEvent($s,$occurrence)['join_url']??'');
+    }
+    public static function isCurrent(PortalStore $s,int $occurrence):bool {
+        return self::confirmedEvent($s,$occurrence)!==null;
+    }
+    private static function confirmedEvent(PortalStore $s,int $occurrence):?array {
+        $r=$s->one("SELECT g.join_url,g.mapping_key,g.payload_hash,g.advisor_id graph_advisor,p.advisor_id,p.config_json,o.starts_at,o.ends_at,t.name FROM open_session_graph_events g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id WHERE p.organization_id=g.organization_id AND g.organization_id=? AND g.occurrence_id=? AND g.state='synced' AND p.status='planned' AND o.cancelled=0",[$s->org,$occurrence]);
+        if(!$r||(int)$r['graph_advisor']!==(int)$r['advisor_id'])return null;
+        $config=OpenSessionPlans::config($r);
+        if(($config['meeting_mode']??'manual')!=='graph')return null;
+        if($r['ends_at']<=gmdate('Y-m-d H:i:s'))return $r;
         // A confirmed URL belongs to the organizer mailbox used for creation.
         // Never publish it after remapping while the next worker is pending.
-        if(!$s->enabled('integrations')||$s->graph?->calendarIdentity((int)$r['advisor_id'])!==$r['mapping_key'])return '';
+        if(!$s->enabled('integrations')||$s->graph?->calendarIdentity((int)$r['advisor_id'])!==$r['mapping_key'])return null;
         $body=GraphCalendarWriter::payload($r['name'],$r['starts_at'],$r['ends_at'],$config['place'],$config['format']!=='onsite');
-        return hash_equals($r['payload_hash'],hash('sha256',json_encode($body,JSON_THROW_ON_ERROR)))?(string)$r['join_url']:'';
+        return hash_equals($r['payload_hash'],hash('sha256',json_encode($body,JSON_THROW_ON_ERROR)))?$r:null;
     }
     private function desired(int $occurrence):?array {
         $s=$this->s;$r=$s->one("SELECT o.id,o.starts_at,o.ends_at,p.advisor_id,p.config_json,t.name FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id JOIN users u ON u.id=p.advisor_id WHERE p.organization_id=? AND o.id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() AND t.active=1 AND u.active=1",[$s->org,$occurrence]);
