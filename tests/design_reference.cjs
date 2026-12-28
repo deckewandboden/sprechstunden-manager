@@ -236,6 +236,11 @@ function reviewPublicTiles(label,reference,actual){
          });
          const [originalFlow,liveFlow]=await Promise.all([questionFlow(ref,'.dn-question-grid'),questionFlow(actual,'.question-detail-workspace')]);
          console.log('QUESTION DETAIL FLOW '+JSON.stringify({width:w,originalFlow,liveFlow}));
+         for(const [idx,part] of ['question','notes','contact','edit'].entries()){
+           const dims=item=>[item.content[0]-item.panel[0],item.content[1],...(idx===2?item.action.slice(1,3):[item.content[2]])];
+           const expected=dims(originalFlow[idx]),observed=dims(liveFlow[idx]);
+           if(expected.some((value,j)=>Math.abs(value-observed[j])>1))structuralGeometry.failures.push({route:r,width:w,component:'question-'+part,expected,observed});
+         }
          const summaryMetrics=page=>page.locator('.dn-question-summary').first().evaluate(el=>{
            const s=getComputedStyle(el);
            return [s.lineHeight,s.borderRadius,s.padding,s.gap,s.display,s.flexWrap,el.getBoundingClientRect().height];

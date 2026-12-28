@@ -2556,3 +2556,12 @@ html[data-portal-palette] .app-shell .workspace .question-detail-workspace .ques
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel>:is(.question-note-body,.question-contact){padding:12px}
 }
+
+/* Align the first field within its own panel even when the previous email wraps. */
+html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-contact>.button{padding:7px 14px;min-height:36px;line-height:1.15}
+html[data-portal-palette] .app-shell .workspace .question-detail-workspace>.panel:has(.question-edit-fields)>.panel-header{margin-bottom:18px}
+html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-edit-fields>label{line-height:15px}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-contact>.button{padding:0 16px;min-height:36px;height:auto;line-height:normal}
+ html[data-portal-palette] .app-shell .workspace .question-detail-workspace>.panel:has(.question-edit-fields)>.panel-header{margin-bottom:12px}
+}
