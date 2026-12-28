@@ -798,6 +798,11 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(new URL(page.url()).searchParams.get('sort'),'0');
  assert.equal(await page.locator('main input[name=q]').first().inputValue(),'workflow-contact');
  await page.goto(base+'?page=bookings');
+ const bookingNav=page.locator('.panel-header .record-tabs[aria-label="Terminverwaltung"]');
+ assert.equal(await bookingNav.locator('a').count(),3);
+ await bookingNav.getByRole('link',{name:'Terminänderungen'}).click();
+ assert.equal(await bookingNav.locator('[aria-current=page]').innerText(),'Terminänderungen');
+ await bookingNav.getByRole('link',{name:'Buchungen'}).click();
  console.log("STAGE booking: open saved record");
  await row.getByRole('link',{name:'Details',exact:true}).click();
  let details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.match(await details.innerText(),/KI im Unternehmen/);

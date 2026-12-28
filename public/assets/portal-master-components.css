@@ -2576,3 +2576,18 @@ html[data-portal-palette] .app-shell .workspace .landing-history>summary{cursor:
  html[data-portal-palette] .app-shell .workspace .panel>.landing-publication-body{padding:12px}
  html[data-portal-palette] .app-shell .workspace .landing-history>summary{padding:12px}
 }
+
+/* Keep the three booking views in the list header. The table keeps its
+   own scroll container; navigation and creation actions wrap outside it. */
+html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]){
+ display:flex;flex-flow:row wrap;align-items:center;justify-content:flex-end;min-width:0;max-width:100%;gap:8px;
+}
+html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-label="Terminverwaltung"]{
+ display:flex;flex-flow:row wrap;align-items:center;gap:4px;max-width:100%;min-width:0;margin:0;padding:0;border:0;
+}
+html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-label="Terminverwaltung"] a{
+ display:inline-flex;align-items:center;justify-content:center;min-height:36px;margin:0;padding:6px 10px;box-sizing:border-box;
+}
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-label="Terminverwaltung"]{flex:1 0 100%;justify-content:flex-start}
+}
