@@ -657,7 +657,8 @@ final class PortalController {
                 if(!$choices)return $this->hoursProfileDialog($page,'Arbeitszeitprofil anlegen','<p>Alle Berater haben bereits ein individuelles Profil. Bestehende Profile können in der Übersicht bearbeitet werden.</p><div class="actions"><a class="button" href="?page='.$page.'">Schließen</a></div>');
                 $old=$new?[]:$s->hoursProfile($id);$standard=$s->organizationHours();$week=[];$extra=[];
                 foreach($days as $d=>$name)$week[$d]=$old?['active'=>false,'start'=>'09:00','end'=>'17:00','pause'=>0]:($standard[$d]??['active'=>$d<=5,'start'=>'09:00','end'=>'17:00','pause'=>0]);
-                foreach($old as $r){
+                $remaining=$old?$s->restoreProfileBreaks($id,$old,$week):[];
+                foreach($remaining as $r){
                     $d=(int)$r['weekday'];$a=substr($r['start_time'],0,5);$b=substr($r['end_time'],0,5);
                     if(!$week[$d]['active'])$week[$d]=['active'=>true,'start'=>$a,'end'=>$b,'pause'=>0];
                     else $extra[]=['weekday'=>$d,'start_time'=>$a,'end_time'=>$b];
@@ -671,7 +672,7 @@ final class PortalController {
                 }
                 $mode=$draft['mode']??($old?'individual':'standard');
                 $fields=V::select('advisor','Berater',$choices,$draft['advisor']??$id).V::select('mode','Arbeitszeitregel',['standard'=>'Organisationsstandard verwenden','individual'=>'Individuelle Arbeitszeiten'],$mode);
-                $fields.=$this->weekFields($days,$week,'Individuelle Zeiten ersetzen die Organisationsvorgabe vollständig. Beim Wechsel zum Organisationsstandard werden individuelle Zeitfenster zurückgesetzt. Änderungen werden gegen bestehende Termine geprüft.');
+                $fields.=$this->weekFields($days,$week,'Pausen liegen mittig. Der Wechsel zum Standard löscht eigene Zeiten. Bestehende Termine werden geprüft.');
                 if($extra){
                     $fields.='<fieldset><legend>Weitere Zeitfenster (bestehende individuelle Zeiten)</legend>';
                     foreach($extra as $n=>$r){

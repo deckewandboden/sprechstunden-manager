@@ -149,7 +149,7 @@ final class PortalStore {
             foreach(['portal_images','portal_image_files'] as $table)$this->run("DELETE FROM ".$table." WHERE organization_id=? AND owner_id=? AND kind IN ('internal_avatar','public_avatar')",[$this->org,$id]);
             foreach(['user_recovery_codes','password_reset_tokens','user_mfa','user_security','advisor_profiles','user_roles'] as $table)$this->run('DELETE FROM '.$table.' WHERE user_id=?',[$id]);
             try{$this->run('DELETE FROM users WHERE organization_id=? AND id=?',[$this->org,$id]);}catch(\PDOException $e){if($e->getCode()==='23000')throw new \InvalidArgumentException('Das Konto ist mit Vorgängen oder der Historie verknüpft. Bitte deaktivieren statt löschen.');throw $e;}
-            $this->run('DELETE FROM organization_settings WHERE organization_id=? AND (setting_key=? OR setting_key=? OR setting_key=? OR LEFT(setting_key,?)=?)',[$this->org,'advisor_function_'.$id,'personal_'.$id,'public_layout_'.$id,strlen('public_layout_'.$id.'_'),'public_layout_'.$id.'_']);
+            $this->run('DELETE FROM organization_settings WHERE organization_id=? AND (setting_key=? OR setting_key=? OR setting_key=? OR setting_key=? OR LEFT(setting_key,?)=?)',[$this->org,'hours_breaks_'.$id,'advisor_function_'.$id,'personal_'.$id,'public_layout_'.$id,strlen('public_layout_'.$id.'_'),'public_layout_'.$id.'_']);
             $this->audit('user.deleted','user',$id);
         });
     }
@@ -326,6 +326,32 @@ final class PortalStore {
     public static function hoursProfileDigest(array $rows):string {
         return hash('sha256',json_encode($rows,JSON_THROW_ON_ERROR));
     }
+    /** Restore only explicitly saved breaks whose actual availability windows still exist. */
+    public function restoreProfileBreaks(int $advisor,array $rows,array &$week):array {
+        $this->hoursProfileScope($advisor);
+        $raw=$this->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->org,'hours_breaks_'.$advisor]);
+        if(!$raw)return $rows;
+        $saved=json_decode($raw['setting_value'],true);
+        if(!is_array($saved))return $rows;
+        $windows=[];
+        foreach($rows as $idx=>$r)$windows[(int)$r['weekday'].'/'.substr($r['start_time'],0,5).'/'.substr($r['end_time'],0,5)]=$idx;
+        foreach($saved as $day=>$rule){
+            if(!isset($week[$day])||!is_array($rule)||empty($rule['active'])||empty($rule['pause']))continue;
+            $candidate=array_fill(1,7,['active'=>false,'start'=>'09:00','end'=>'17:00','pause'=>0]);
+            $candidate[$day]=$rule;
+            try{$parts=self::windowsFromWeek($candidate);}catch(\InvalidArgumentException){continue;}
+            $matched=[];
+            foreach($parts as $part){
+                $key=$day.'/'.$part['start_time'].'/'.$part['end_time'];
+                if(!isset($windows[$key]))continue 2;
+                $matched[]=$windows[$key];
+            }
+            if(!$matched)continue;
+            $week[$day]=$rule;
+            foreach($matched as $idx)unset($rows[$idx]);
+        }
+        return $rows;
+    }
     /** Replace a weekly profile atomically; retain unchanged window IDs. */
     public function saveHoursProfile(int $advisor,string $mode,array $days,array $extras,string $expected):void {
         $this->hoursProfileScope($advisor);
@@ -345,7 +371,8 @@ final class PortalStore {
             if($previous&&(int)$previous['weekday']===(int)$r['weekday']&&$previous['end_time']>$r['start_time'])throw new \InvalidArgumentException('Arbeitszeiten überlappen.');
             $previous=$r;
         }
-        $this->transaction(function()use($advisor,$windows,$expected){
+        $breaks=$mode==='individual'?array_filter(self::validatedOrganizationHours($days),static fn($r)=>$r['active']&&$r['pause']>0):[];
+        $this->transaction(function()use($advisor,$windows,$expected,$breaks){
             $old=$this->hoursProfile($advisor);
             if(!hash_equals(self::hoursProfileDigest($old),$expected))throw new \InvalidArgumentException('Das Arbeitszeitprofil wurde zwischenzeitlich geändert. Bitte neu laden.');
             $key=static fn($r)=>(int)$r['weekday'].'/'.substr($r['start_time'],0,5).'/'.substr($r['end_time'],0,5);
@@ -361,6 +388,8 @@ final class PortalStore {
                 $this->audit('hours.created','working_hours',$this->id());
             }
             $this->validateEffectiveHours($advisor);
+            if($breaks)$this->setting('hours_breaks_'.$advisor,json_encode($breaks,JSON_THROW_ON_ERROR));
+            else $this->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->org,'hours_breaks_'.$advisor]);
             $this->audit('hours.profile_updated','user',$advisor);
         });
     }
