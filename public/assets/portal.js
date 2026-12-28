@@ -262,13 +262,31 @@ if(questionForm){
     questionForm.addEventListener('submit',e=>{if(!dialog.open){e.preventDefault();open();}else if(!valid(second)){e.preventDefault();}else if([...first.querySelectorAll('input,textarea,select')].some(el=>!el.checkValidity())){e.preventDefault();dialog.close();valid(first);}});
   }
 }
+// Persist a reload guard across refreshes even when session storage is denied.
+function allowCountdownRefresh(start,end,state,now){
+  const key='r02-reload-'+location.pathname+location.search+'-'+start+'-'+end+'-'+state;
+  const recent=value=>Number.isFinite(value)&&value>0&&now>=value&&now-value<60000;
+  try{
+    if(recent(Number(sessionStorage.getItem(key))))return false;
+    sessionStorage.setItem(key,String(now));
+    return true;
+  }catch{
+    try{
+      const data=history.state;
+      if(data!=null&&(typeof data!=='object'||Array.isArray(data)))return false;
+      if(data?.smCountdown?.key===key&&recent(data.smCountdown.at))return false;
+      history.replaceState({...data,smCountdown:{key,at:now}},'');
+      return true;
+    }catch{return false;}
+  }
+}
 for(const timer of document.querySelectorAll('.count[data-start][data-end]')){
   const start=Number(timer.dataset.start)*1000,end=Number(timer.dataset.end)*1000;
   let previous=timer.dataset.live==='1'?'live':'before';
   const tick=()=>{
     const now=Date.now(),state=now>=end?'ended':now>=start?'live':'before';
-    if(previous!==state&&timer.dataset.preview!=='1'&&(!sessionStorage.getItem('r02-reload-'+start+'-'+state)||Date.now()-Number(sessionStorage.getItem('r02-reload-'+start+'-'+state))>60000)){
-      sessionStorage.setItem('r02-reload-'+start+'-'+state,String(Date.now()));location.reload();return;
+    if(previous!==state&&timer.dataset.preview!=='1'&&allowCountdownRefresh(start,end,state,now)){
+      previous=state;location.reload();return;
     }
     previous=state;const label=timer.querySelector('.count-label'),value=timer.querySelector('.count-value'),detail=timer.querySelector('.count-detail');
     if(state==='live'){label.textContent='Jetzt';value.textContent='Live';value.classList.add('live');detail.textContent='Sprechstunde läuft';}

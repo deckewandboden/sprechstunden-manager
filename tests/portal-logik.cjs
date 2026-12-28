@@ -50,4 +50,17 @@ const tree={hidden:false},button={textContent:'⌃',attrs:{'aria-controls':'tree
 vm.runInNewContext(src.slice(src.indexOf("document.querySelectorAll('.dn-tree-toggle')"),src.indexOf("// Authentication appearance")),{document:{querySelectorAll:()=>[button],getElementById:()=>tree}});
 button.click();assert.equal(tree.hidden,true);assert.equal(button.attrs['aria-expanded'],'false');count++;
 button.click();assert.equal(tree.hidden,false);assert.equal(button.attrs['aria-expanded'],'true');count++;
+{
+ const storage=new Map();
+ const ctx={location:{pathname:'/',search:'?public=1'},sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},history:{state:{keep:7},replaceState(v){this.state=v}}};
+ vm.runInNewContext(src.slice(src.indexOf('function allowCountdownRefresh('),src.indexOf('for(const timer of document.querySelectorAll(\'.count')),ctx);
+ const refresh=(state='live',now=100000)=>ctx.allowCountdownRefresh(80,120,state,now);
+ assert.equal(refresh(),true);assert.equal(refresh(),false);
+ ctx.location.search='?public=2';assert.equal(refresh(),true);
+ Object.defineProperty(ctx,'sessionStorage',{get(){throw Error('blocked')}});
+ assert.equal(refresh('ended'),true);assert.equal(ctx.history.state.keep,7);
+ assert.equal(refresh('ended'),false);assert.equal(refresh('ended',160001),true);
+ ctx.history.replaceState=()=>{throw Error('blocked')};assert.equal(refresh(),false);
+ count+=8;
+}
 console.log('PASS '+count+' JavaScript-Logikprüfungen gesamt (einschließlich Filter, Reset, Datumsbereich und Menübaum; kein Browser)');
