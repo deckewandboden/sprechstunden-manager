@@ -1035,3 +1035,23 @@ for(const link of document.querySelectorAll('.page-heading-actions a:is(.dn-plan
   new ResizeObserver(updatePlus).observe(link);
   document.fonts.ready.then(updatePlus);
 }
+
+// Firefox can resolve the fragment before the final form layout is available.
+// Correct only covered management targets, leaving restored scroll positions alone.
+function revealPortalAnchor(){
+  const hash=location.hash;
+  if(!/^#(?:profile-edit|profile-design|graph-assignment|graph-edit|user-images|firm-logos|reminder-monitor|landing-edit|advisor-create|open-session-fields)$/.test(hash))return;
+  const target=document.getElementById(hash.slice(1));
+  const header=document.querySelector('.workspace .topbar');
+  if(!target||!header||target.closest('dialog'))return;
+  const adjust=()=>{
+    if(location.hash!==hash||!target.isConnected||!target.getClientRects().length)return;
+    const top=target.getBoundingClientRect().top;
+    const edge=header.getBoundingClientRect().bottom;
+    if(top<edge&&edge>0)window.scrollBy({top:Math.floor(top-edge-14),behavior:'instant'});
+  };
+  adjust();
+  requestAnimationFrame(adjust);
+}
+window.addEventListener('pageshow',event=>{if(!event.persisted)revealPortalAnchor();});
+window.addEventListener('hashchange',revealPortalAnchor);
