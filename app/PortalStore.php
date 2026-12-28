@@ -215,6 +215,12 @@ final class PortalStore {
                 $last=$this->one('SELECT type_id,published_json FROM landing_page_versions WHERE page_id=? AND organization_id=? ORDER BY id DESC LIMIT 1',[$pageId,$this->org]);
                 if(!$last&&!empty($prior['published_json']))$this->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?,?)',[$pageId,$prior['published_type_id'],$this->org,$this->actor(),$prior['published_json'],$prior['published_at']]);
                 $this->run('UPDATE landing_page_records SET published_type_id=?,published_json=draft_json,published_at=UTC_TIMESTAMP() WHERE id=?',[$type?:null,$pageId]);
+                // Release only unverified holds tied to the previous notice. The
+                // historical requests and all verified participation stay intact.
+                if(!empty($prior['published_json'])&&(json_decode($prior['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']??null)!==$clean['privacy']){
+                    $this->run("UPDATE booking_requests SET verify_until=UTC_TIMESTAMP() WHERE organization_id=? AND page_id=? AND verify_until>UTC_TIMESTAMP() AND BINARY privacy_url<>BINARY ?",[$this->org,$pageId,$clean['privacy']]);
+                    $this->run("UPDATE group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id SET g.status='expired',g.verify_hash=NULL,g.hold_seat=0,g.updated_at=UTC_TIMESTAMP() WHERE p.organization_id=? AND p.page_id=? AND g.status='pending' AND BINARY g.privacy_url<>BINARY ?",[$this->org,$pageId,$clean['privacy']]);
+                }
                 if(!$last||$last['published_json']!==$json||(int)$last['type_id']!==$type)$this->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json) VALUES(?,?,?,?,?)',[$pageId,$type?:null,$this->org,$this->actor(),$json]);
             }
             $this->audit($publish?'landing.published':'landing.saved','landingpage',$pageId);return $pageId;

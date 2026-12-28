@@ -63,6 +63,7 @@ final class GroupRegistration {
         return $s->transaction(function()use($s,$token){
             $r=$this->token($token,'verify_hash');$e=$this->event((int)$r['occurrence_id']);$base=$this->base();
             if(!$base||!$this->available($e)||$r['status']!=='pending'||$r['verify_until']<=gmdate('Y-m-d H:i:s'))throw new PortalDenied('Link ungültig oder abgelaufen.');
+            if($r['privacy_url']!==PortalStore::legalUrl(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']))throw new PortalDenied('Die Datenschutzhinweise wurden geändert. Bitte neu anmelden.');
             $this->promote($e);$status=($r['hold_seat']||$this->remaining($e)>0)?'confirmed':'waiting';
             $manage=bin2hex(random_bytes(32));$hash=hash('sha256',$manage);
             $contact=ContactLifecycle::findOrReactivate($s,$r['email'],$r['display_name'],'','group',(int)$e['advisor_id']);
@@ -137,7 +138,7 @@ final class GroupRegistration {
     public function guardMail(array $mail,bool $checkConflict=true):bool {
         $s=$this->s;$r=$s->one('SELECT g.* FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND g.id=?',[$s->org,$mail['entity_id']]);
         if(!$r||$r['email']!==$mail['recipient'])return false;$e=$this->event((int)$r['occurrence_id']);
-        if($mail['kind']==='group_verify')return $this->available($e,$checkConflict)&&$r['status']==='pending'&&$r['verify_until']>gmdate('Y-m-d H:i:s')&&hash_equals((string)$r['verify_hash'],$mail['guard_hash'])&&$e['starts_at']===$mail['occurrence_start'];
+        if($mail['kind']==='group_verify')return $this->available($e,$checkConflict)&&$r['privacy_url']===(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']??null)&&$r['status']==='pending'&&$r['verify_until']>gmdate('Y-m-d H:i:s')&&hash_equals((string)$r['verify_hash'],$mail['guard_hash'])&&$e['starts_at']===$mail['occurrence_start'];
         if(!$r['manage_hash']||!hash_equals($r['manage_hash'],$mail['guard_hash']))return false;
         return match($mail['kind']){'group_ack'=>in_array($r['status'],['confirmed','waiting'],true)&&$this->available($e,$checkConflict),'group_promoted'=>$r['status']==='confirmed'&&$this->available($e,$checkConflict),'group_cancelled'=>$r['status']==='cancelled','group_event_cancelled'=>$r['status']==='event_cancelled',default=>false};
     }

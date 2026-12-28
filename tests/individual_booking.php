@@ -146,6 +146,10 @@ try {
  ck((int)$s->one('SELECT COUNT(*) n FROM booking_cancellations WHERE booking_id=?',[$id])['n']===1,'one cancellation record');
  deny(fn()=>$manager->move($manage,$first),'cancelled booking cannot rebook');
  $jobs=$s->rows('SELECT kind,state FROM delivery_jobs WHERE booking_id=?',[$id]);ck(in_array('cancellation',array_column($jobs,'kind'),true),'cancellation queued');
+ $manager->request($page,$type,$first,$email,'Person');
+ $s->saveLanding($type,['title'=>'Independent booking landing','intro'=>'CI','privacy'=>'https://example.invalid/Privacy','imprint'=>'https://example.invalid/imprint','sections'=>['bookings']],true,$page);
+ ck(in_array($first,array_map('intval',array_column($guest->publicSlots($type),'id')),true),'a changed published notice releases the former pending slot');
+ ck($manager->manage($manage)['status']==='cancelled','publishing keeps verified booking history');
  $other=new PortalStore($db,$org+10000,null,null,$path);deny(fn()=>(new IndividualBooking($other))->manage($manage),'tenant scope prevents cross-organization token access');
  echo "Individual booking suite PASS\n";
 } finally {foreach(glob($dir.'/*')?:[] as $f)unlink($f);rmdir($dir);}

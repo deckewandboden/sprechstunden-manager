@@ -194,6 +194,11 @@ try {
  ck($s->one('SELECT status FROM group_registrations WHERE occurrence_id=?',[$lateOpen])['status']==='expired','expiry sweep reaches occurrences beyond first 200 unchanged holds');
  $choices=$groups->screen('manage',$mw);
  ck(str_contains($choices,'value="'.$lateOpen.'"'),'reschedule reaches available occurrence beyond 100 full earlier candidates');
+ $updated=['title'=>'Independent group landing','intro'=>'CI','privacy'=>'https://example.invalid/Privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']];
+ $s->saveLanding(0,$updated,false,$page);
+ ck($groups->occupied($firstBlocked)===1,'privacy draft does not affect a reservation');
+ $s->saveLanding(0,$updated,true,$page);
+ ck($groups->occupied($firstBlocked)===0&&$groups->manage($mw)['status']==='confirmed','new notice releases old holds without changing confirmed registrations');
 
 
 

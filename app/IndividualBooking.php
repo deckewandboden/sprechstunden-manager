@@ -105,7 +105,7 @@ final class IndividualBooking {
         if($mail['kind']==='booking_verify'){
             $r=$s->one("SELECT br.* FROM booking_requests br JOIN consultation_slots sl ON sl.id=br.slot_id AND sl.organization_id=br.organization_id AND sl.status='open' AND sl.starts_at=br.starts_at WHERE br.organization_id=? AND br.id=? AND br.verify_until>UTC_TIMESTAMP() AND br.starts_at>UTC_TIMESTAMP()",[$s->org,$mail['entity_id']]);
             if(!$r||$r['email']!==$mail['recipient']||!hash_equals($r['verify_hash'],$mail['guard_hash']))return false;
-            try{$old=$s->publicPageId;$this->page((int)$r['page_id'],(int)$r['type_id']);return $s->enabled('appointments')&&$s->enabled('calendar')&&$s->enabled('contacts');}catch(\Throwable){return false;}finally{$s->publicPageId=$old;}
+            try{$old=$s->publicPageId;$this->page((int)$r['page_id'],(int)$r['type_id']);return $s->enabled('appointments')&&$s->enabled('calendar')&&$s->enabled('contacts')&&$r['privacy_url']===PortalStore::legalUrl($s->publicSection((int)$r['type_id'],'bookings')['privacy']);}catch(\Throwable){return false;}finally{$s->publicPageId=$old;}
         }
         $r=$s->one('SELECT a.*,sl.status,sl.starts_at FROM booking_access a JOIN bookings b ON b.id=a.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id JOIN contacts c ON c.id=b.contact_id AND c.email=a.email WHERE a.organization_id=? AND a.booking_id=?',[$s->org,$mail['entity_id']]);
         if(!$r||!$r['token_hash']||$r['email']!==$mail['recipient']||!hash_equals($r['token_hash'],$mail['guard_hash']))return false;
