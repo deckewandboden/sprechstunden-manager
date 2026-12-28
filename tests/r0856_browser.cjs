@@ -334,6 +334,31 @@ async function check(name,fn){
   await fs.writeFile('/tmp/sm-r0856-browser/failure-'+slug+'.txt',await page.locator('body').innerText({timeout:5000}).catch(()=>''));
  }finally{clearTimeout(deadline);}
 }
+await check('Calendar download is bound to the displayed public occurrence',async()=>{
+ const guest=await browser.newPage();
+ try{
+  const url=base+'?public='+f.published;
+  assert.equal((await guest.goto(url)).status(),200);
+  const href=await guest.locator('.landing-hero a[href*="open_calendar="]').getAttribute('href',{timeout:5000});
+  const download=new URL(href,url);
+  assert.equal(download.searchParams.get('open_calendar'),String(f.published));
+  assert.match(download.searchParams.get('appointment_stamp')||'',/^[a-f0-9]{64}$/);
+  const response=await guest.request.get(download.href);
+  assert.equal(response.status(),200);
+  assert.match(response.headers()['content-type'],/^text\/calendar/);
+  const body=await response.text();
+  assert.match(body,/BEGIN:VEVENT/);
+  download.searchParams.set('appointment_stamp','outdated');
+  const stale=await guest.request.get(download.href);
+  assert.equal(stale.status(),409);
+  assert.match(await stale.text(),/Termin geändert/);
+  assert(!stale.headers()['content-disposition']);
+  download.searchParams.delete('appointment_stamp');
+  const legacy=await guest.request.get(download.href);
+  assert.equal(legacy.status(),200);
+  assert.equal((await legacy.text()).match(/^UID:.+/m)?.[0],body.match(/^UID:.+/m)?.[0]);
+ }finally{await guest.close();}
+});
 await check('Approved topbar activity shortcut opens the actual admin log',async()=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=dashboard');
  const shortcut=page.locator('.topbar-audit-link');assert(await shortcut.isVisible());
