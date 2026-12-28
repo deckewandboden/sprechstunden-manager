@@ -230,4 +230,32 @@ ck($afterDelete['total']['deleted']===1&&array_sum(array_column($afterDelete['gr
 ck(str_contains($r->render($f+['report_tab'=>'sessions']),'data-status="gelöscht"')&&str_contains($r->csv('sessions',$f),'Gelöscht'),'report list and CSV distinguish manual deletion');
 ck(str_contains($r->render($query),'Kein automatischer Wiederimport')&&!str_contains($r->detailActions,'report_attendance'),'deleted detail does not offer personal CSV');
 ck($att->fetch((int)$ids[0]['id'])===3&&$r->data($f)['sessions']['total']['deleted']===0,'explicit reimport restores report status');
+// Two independent organizations may connect the same Teams organizer. Only
+// the original occurrence owns the unique report, even when the caller can read it.
+$db->exec("INSERT INTO organizations(name,timezone) VALUES('Second archive CI','Europe/Berlin')");
+$org2=(int)$db->lastInsertId();
+$admin2=Users::create($db,$org2,'archive-other-org@example.invalid','CI-open-only-password-123!','administrator');
+$otherStore=new PortalStore($db,$org2,['id'=>$admin2,'organization_id'=>$org2,'email'=>'archive-other-org@example.invalid','roles'=>PortalAuth::roles($db,$admin2),'session_version'=>PortalAuth::version($db,$admin2)]);
+$otherStore->setModules(PortalStore::MODULES);
+(new PortalController($otherStore))->act('profile',['id'=>(string)$admin2,'name'=>'Host CI','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$otherType=ConsultationTypes::create($db,$org2,'Second archive',60);
+$otherStore->saveLanding($otherType,$base+['open_settings'=>array_replace($fields,['host'=>(string)$admin2,'first'=>$next,'last'=>$next])],true,0);
+$otherId=(int)$otherStore->one('SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=?',[$org2])['id'];
+$otherConfig=array_replace($config,['mailboxes'=>[$admin2=>'host@example.invalid'],'mailbox_users'=>[$admin2=>$config['mailbox_users'][$a]]]);
+$seenRecords=false;
+$otherStore->graph=new GraphAvailability($otherConfig,function($url,$headers,$body)use($reports,$records,&$seenRecords){
+    if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'mock-only'];
+    if(str_contains($url,'?%24filter='))return ['value'=>[['id'=>'meeting']]];
+    if(str_ends_with($url,'/attendanceReports'))return ['value'=>[$reports[0]]];
+    if(str_ends_with($url,'/attendanceRecords')){$seenRecords=true;return ['value'=>$records];}
+    throw new LogicException('Unexpected URL');
+});
+$ownerSnapshot=$storedReport($firstOccurrence);
+try{
+    (new OpenSessionAttendance($otherStore))->fetch($otherId);
+    throw new RuntimeException('Cross-organization report duplicate accepted');
+}catch(InvalidArgumentException $e){
+    ck($seenRecords&&str_contains($e->getMessage(),'anderen Termin')&&$e->getPrevious() instanceof PDOException,'database collision rejects duplicate report assignment after Graph read');
+}
+ck($storedReport($firstOccurrence)===$ownerSnapshot&&$storedReport($otherId)===[null,[]],'duplicate report preserves owner and leaves no foreign participants');
 echo "Attendance: $n checks PASS\n";

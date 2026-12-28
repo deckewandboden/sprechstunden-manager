@@ -198,14 +198,30 @@ final class OpenSessionAttendance {
             $a=PortalStore::utc($report['start']);$b=PortalStore::utc($report['end']);
             foreach($s->rows("SELECT o.id occurrence_id,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$b,$a]) as $other)
                 if(OpenSessionGraphSync::link($s,(int)$other['occurrence_id'],OpenSessionPlans::config($other))===$cfg['link'])throw new \InvalidArgumentException('Der Bericht überlappt mehrere Termine desselben Teams-Links. Keine automatische Zuordnung.');
-            $existing=$s->one('SELECT occurrence_id,report_key FROM open_session_reports WHERE occurrence_id=? OR report_key=?',[$id,$report['key']]);
-            if($existing&&((int)$existing['occurrence_id']!==$id||$existing['report_key']!==$report['key']))throw new \InvalidArgumentException('Der Bericht ist einem anderen Termin zugeordnet oder hat sich geändert. Keine automatische Überschreibung.');
-            $s->run('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,UTC_TIMESTAMP(),?,?) ON DUPLICATE KEY UPDATE received_at=VALUES(received_at),meeting_start=VALUES(meeting_start),meeting_end=VALUES(meeting_end)',[$id,$report['key'],$a,$b]);
+            $this->storeReport($id,$report['key'],$a,$b);
             $s->run('DELETE FROM open_session_attendees WHERE occurrence_id=?',[$id]);
             foreach($rows as $p)$s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)',[$id,$p['key'],$p['participant'],$p['name'],$p['email'],$p['seconds'],$p['first'],$p['last'],json_encode($p['intervals'],JSON_THROW_ON_ERROR)]);
             $this->mark($id,'imported');
             $s->audit('open_session.attendance_imported','open_session_occurrence',$id);return count($rows);
         });}catch(\InvalidArgumentException $e){if(!$auto)throw $e;$this->retry($id,$snapshot,'assignment_conflict');return null;}
+    }
+    /** The organization lock does not serialize two organizations using the same
+     * Microsoft tenant. A competing insert must never update the winning report. */
+    private function storeReport(int $id,string $key,string $start,string $end):void {
+        $s=$this->s;
+        $conflict='Der Bericht ist einem anderen Termin zugeordnet oder hat sich geändert. Keine automatische Überschreibung.';
+        $existing=$s->one('SELECT report_key FROM open_session_reports WHERE occurrence_id=?',[$id]);
+        if($existing){
+            if($existing['report_key']!==$key)throw new \InvalidArgumentException($conflict);
+            $s->run('UPDATE open_session_reports SET received_at=UTC_TIMESTAMP(),meeting_start=?,meeting_end=? WHERE occurrence_id=? AND report_key=?',[$start,$end,$id,$key]);
+            return;
+        }
+        try{
+            $s->run('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,UTC_TIMESTAMP(),?,?)',[$id,$key,$start,$end]);
+        }catch(\PDOException $e){
+            if((int)($e->errorInfo[1]??0)!==1062)throw $e;
+            throw new \InvalidArgumentException($conflict,0,$e);
+        }
     }
     private function retry(int $id,array $snapshot,string $code):void{
         $this->s->transaction(function()use($id,$snapshot,$code){
