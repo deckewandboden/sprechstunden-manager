@@ -673,7 +673,8 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  const day=new Date(f.date+'T12:00:00Z').getUTCDay()||7;
  await page.goto(base+'?page=my_hours&edit=new');
  await page.locator('[name=weekday]').selectOption(String(day));
- await page.locator('[name=start]').fill('14:00');await page.locator('[name=end]').fill('17:00');
+ // The existing weekly 11–12 open session must remain inside this first working window.
+ await page.locator('[name=start]').fill('10:00');await page.locator('[name=end]').fill('17:00');
  await page.locator('form:has(input[name=action][value=hours_add]) button.save').click();
  await page.waitForURL(/page=my_hours$/);
  console.log("STAGE booking: open new appointment");
@@ -691,6 +692,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  };
  console.log("STAGE booking: populate inputs and wait for availability");
  await fill();await d.locator('.booking-time-grid button[value="15:00"]').waitFor();
+ assert.equal(await d.locator('.booking-time-grid button[value="11:00"]').count(),0,'open session prevents simultaneous consultation');
  const originalViewport=page.viewportSize();
  console.log("STAGE booking: responsive time choices");
  for(const width of [1920,1366,1024,768,390,320]){
@@ -894,7 +896,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await freeDialog.locator('form:has(input[name=action][value=slot_delete]) .danger').click();
  await page.locator('.record-confirm-dialog .danger').click();await page.waitForURL(/page=bookings$/);assert.equal(await freeRow.count(),0);
  console.log("STAGE booking: clean up working window");
- await page.goto(base+'?page=my_hours&edit=windows-'+f.admin);const hours=page.locator('main tbody tr').filter({hasText:'14:00'}).filter({hasText:'17:00'});await hours.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();
+ await page.goto(base+'?page=my_hours&edit=windows-'+f.admin);const hours=page.locator('main tbody tr').filter({hasText:'10:00'}).filter({hasText:'17:00'});await hours.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();
  await page.waitForURL(new RegExp('page=my_hours&edit=windows-'+f.admin+'$'));await page.setViewportSize({width:1920,height:1080});
 });
 await check('Landingpage content/design reference tabs and copy control; calendar filter alignment',async()=>{

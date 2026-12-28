@@ -120,11 +120,16 @@ final class PortalStore {
             $this->audit('module.removed','organization',$this->org);
         });
     }
+    private function assertNoUpcomingCover(int $id):void {
+        if($this->one("SELECT b.id FROM absence_details d JOIN calendar_blocks b ON b.id=d.block_id WHERE b.organization_id=? AND b.kind='absence' AND d.replacement_id=? AND b.ends_at>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))
+            throw new \InvalidArgumentException('Bitte zuerst die laufende oder künftige Vertretung ändern.');
+    }
     public function setUser(int $id,bool $active):void {
         $this->requireRole('administrator');
         $this->transaction(function()use($id,$active){
             if(!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Benutzer fehlt.');
             if(!$active){
+                $this->assertNoUpcomingCover($id);
                 if(OpenConsultation::reserved($this,$id,new \DateTimeImmutable('now',new \DateTimeZone('UTC')),new \DateTimeImmutable('2101-01-02',new \DateTimeZone('UTC'))))throw new \InvalidArgumentException('Zuerst künftige Sprechstunden bearbeiten.');
                 if($id===$this->actor())throw new \InvalidArgumentException('Eigenes Konto kann nicht deaktiviert werden.');
                 if(!$this->one("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.organization_id=? AND u.active=1 AND u.id<>? AND r.code='administrator' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Letzter Administrator.');
@@ -140,6 +145,7 @@ final class PortalStore {
         require_once __DIR__.'/PortalImages.php';
         PortalImages::transaction($this,function(array &$files)use($id){
             if($id===$this->actor()||!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Eigenes oder unbekanntes Konto kann nicht gelöscht werden.');
+            $this->assertNoUpcomingCover($id);
             if($this->graphConfigPath!==null){$raw=Config::load($this->graphConfigPath)['graph']??null;$entries=is_array($raw)?($raw['connections']??[$raw]):[];foreach($entries as $entry)if(isset($entry['mailboxes'][$id]))throw new \InvalidArgumentException('Bitte zuerst die Graph-Postfachzuordnung entfernen.');}
             if($this->graph&&$this->graph->mapped($id))throw new \InvalidArgumentException('Bitte zuerst die Graph-Postfachzuordnung entfernen.');
             if($this->one('SELECT id FROM open_session_plans WHERE organization_id=? AND advisor_id=? LIMIT 1',[$this->org,$id]))throw new \InvalidArgumentException('Konto ist mit Sprechstunden verknüpft. Bitte deaktivieren statt löschen.');
@@ -159,6 +165,7 @@ final class PortalStore {
         if(!$roles||count(array_filter($roles,'is_string'))!==count($roles)||array_diff($roles,['administrator','advisor','editor','viewer']))throw new \InvalidArgumentException('Ungültige Rolle.');
         $this->transaction(function()use($id,$roles){
             if($id===$this->actor()||!$this->one('SELECT id FROM users WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Eigenes oder unbekanntes Konto.');
+            if(!in_array('advisor',$roles,true))$this->assertNoUpcomingCover($id);
             if(!array_intersect($roles,['administrator','advisor'])&&OpenConsultation::reserved($this,$id,new \DateTimeImmutable('now',new \DateTimeZone('UTC')),new \DateTimeImmutable('2101-01-02',new \DateTimeZone('UTC'))))throw new \InvalidArgumentException('Künftige Sprechstunden zuerst einem anderen Gastgeber zuweisen.');
             if(!in_array('advisor',$roles,true)&&$this->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>UTC_TIMESTAMP() LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Künftige Termine zuerst bearbeiten.');
             if(!in_array('advisor',$roles,true)&&$this->one("SELECT q.id FROM questions q JOIN question_assignments a ON a.question_id=q.id WHERE q.organization_id=? AND a.advisor_id=? AND q.status<>'closed' LIMIT 1",[$this->org,$id]))throw new \InvalidArgumentException('Offene Fragen zuerst übertragen oder abschließen.');
@@ -584,8 +591,14 @@ final class PortalStore {
             if($meta&&$kind==='absence'){
                 $reason=$meta['reason']??null;$replacement=$meta['replacement']??null;
                 if(!is_string($reason)||!isset(self::ABSENCE_REASONS[$reason])||($replacement!==null&&(!is_int($replacement)||$advisor===null||$advisor===$replacement)))throw new \InvalidArgumentException('Ungültige Vertretung oder Abwesenheitsart.');
-                if($replacement!==null)$this->advisor($replacement);
+                if($replacement!==null){
+                    $this->advisor($replacement);
+                    if($this->one("SELECT id FROM calendar_blocks WHERE organization_id=? AND advisor_id=? AND kind='absence' AND starts_at<? AND ends_at>? AND id<>? LIMIT 1",[$this->org,$replacement,self::utc($b),self::utc($a),$edit]))
+                        throw new \InvalidArgumentException('Die gewählte Vertretung ist in diesem Zeitraum selbst abwesend.');
+                }
             }elseif($meta)throw new \InvalidArgumentException('Vertretung ist nur für Abwesenheiten möglich.');
+            if($kind==='absence'&&$advisor!==null&&$this->one("SELECT b.id FROM calendar_blocks b JOIN absence_details d ON d.block_id=b.id WHERE b.organization_id=? AND b.kind='absence' AND d.replacement_id=? AND b.starts_at<? AND b.ends_at>? AND b.id<>? LIMIT 1",[$this->org,$advisor,self::utc($b),self::utc($a),$edit]))
+                throw new \InvalidArgumentException('Für diesen Zeitraum ist bereits eine Vertretung übernommen. Bitte zuerst die Vertretung ändern oder die Administration informieren.');
             if($kind!=='holiday'||$this->calendarPolicy()['holiday'])$this->assertCalendarBlockFree($advisor,$a,$b);
             if($edit){
                 $this->run('UPDATE calendar_blocks SET advisor_id=?,starts_at=?,ends_at=?,kind=?,label=? WHERE organization_id=? AND id=?',[$advisor,self::utc($a),self::utc($b),$kind,$label,$this->org,$edit]);
