@@ -81,6 +81,14 @@ $third=$attendanceRow('three','person','2025-01-01 10:40:00','2025-01-01 10:45:0
 $overlap=array_replace($first,['seconds_attended'=>2100,'last_leave_at'=>$second['last_leave_at'],'intervals_json'=>json_encode(array_merge(json_decode($first['intervals_json'],true),json_decode($second['intervals_json'],true)))]);
 ck(OpenSessionAttendance::summaries([$overlap])[0]['seconds_attended']===1800,'overlap inside one record counted once');
 ck(OpenSessionAttendance::summaries([$overlap,$second])[0]['seconds_attended']===1800,'raw sum cannot inflate combined duration');
+$shortRecord=array_replace($first,['seconds_attended'=>60]);
+$uncertain=OpenSessionAttendance::summaries([$shortRecord,$third])[0];
+ck($uncertain['duration_lower_bound']&&$uncertain['seconds_attended']===300,'contradictory 20-minute interval cannot inflate one reported minute plus five verified minutes');
+$partial=array_replace($overlap,['seconds_attended'=>2160,'intervals_json'=>json_encode(array_merge(json_decode($overlap['intervals_json'],true),[['join'=>null,'leave'=>null,'seconds'=>60]]))]);
+$uncertain=OpenSessionAttendance::summaries([$partial,$second])[0];
+ck($uncertain['duration_lower_bound']&&$uncertain['seconds_attended']===1800,'unplaced time cannot inflate the verified multi-device lower bound');
+$uncertain=OpenSessionAttendance::summaries([$partial])[0];
+ck($uncertain['duration_lower_bound']&&$uncertain['seconds_attended']===1800,'a single incomplete multi-device record also displays a lower bound');
 $alreadyUnioned=OpenSessionAttendance::summaries([array_replace($overlap,['seconds_attended'=>1800]),$third])[0];
 ck($alreadyUnioned['seconds_attended']===2100&&!$alreadyUnioned['duration_lower_bound'],'already deduplicated provider total with returning visitor');
 ck(OpenSessionAttendance::minutes(59,true)==='≥ 0.9'&&OpenSessionAttendance::minutes(59)==='1','lower bounds never round upwards');

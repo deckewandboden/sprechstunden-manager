@@ -68,9 +68,27 @@ final class OpenSessionAttendance {
                 }
                 $duration=self::coveredSeconds($local);
                 if(!$valid||($reported!==$sum&&$reported!==$duration)){
-                    // With no further record there is no cross-record overlap to estimate.
-                    if(count($g)===1)break;
-                    $incomplete=true;$fallback=max($fallback,$reported);
+                    // A missing connection may overlap the known ones even
+                    // inside a single Teams record. Preserve a lone raw total
+                    // when it is the only evidence available.
+                    if(count($g)===1){
+                        if($local){
+                            $r['seconds_attended']=min($reported,$duration);
+                            $r['duration_lower_bound']=true;
+                        }
+                        break;
+                    }
+                    $incomplete=true;
+                    // Contradictory intervals cannot contribute more time than
+                    // this record reports. Keep the smaller total as a floor
+                    // but do not assume where within those spans it belongs.
+                    if($duration>$reported){
+                        $fallback=max($fallback,$reported);
+                        continue;
+                    }
+                    // If one record contains simultaneous connections plus
+                    // unplaced time, its raw total can count the overlap twice.
+                    if(!$local)$fallback=max($fallback,$reported);
                 }
                 foreach($local as $span)$spans[]=$span;
                 if(count($g)===1)$r['seconds_attended']=$duration;
