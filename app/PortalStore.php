@@ -761,6 +761,8 @@ final class PortalStore {
     }
     private function moveLocked(array $r,int $target,\DateTimeImmutable $start,\DateTimeImmutable $end,string $kind):void {
         $this->advisor($target);
+        if($r['status']==='open'&&$this->one('SELECT id FROM booking_requests WHERE organization_id=? AND slot_id=? AND verify_until>UTC_TIMESTAMP() LIMIT 1',[$this->org,$r['id']]))
+            throw new \InvalidArgumentException('Dieser Termin ist bis zur Bestätigung vorübergehend reserviert. Bitte warten Sie mit Änderungen bis zum Ablauf der Reservierung.');
         $policy=new BookingPolicy($this);$buffer=$policy->minutes((int)$r['id']);
         if($start->getTimestamp()<=time()||$start->getTimestamp()>time()+366*86400||!$policy->available($target,$start,$end,$buffer,(int)$r['id']))throw new \InvalidArgumentException('Vertretung oder Zeit inklusive Terminpuffer nicht verfügbar.');
         if($r['status']==='booked'){

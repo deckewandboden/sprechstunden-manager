@@ -96,11 +96,21 @@ try {
  ck(!$s->one('SELECT id FROM contacts WHERE organization_id=?',[$org]),'no contact before verification');
  ck(!in_array($first,array_map('intval',array_column($guest->publicSlots($type),'id')),true),'hold hidden from public availability');
  deny(fn()=>$owner->deleteSlot($first),'held slot cannot delete');
+ deny(fn()=>$owner->reschedule($first,$date.'T15:00'),'pending verification protects the selected time');
+ deny(fn()=>$s->transfer($first,$other),'pending verification protects the selected advisor');
+ ck(!$s->one('SELECT slot_id FROM slot_revisions WHERE slot_id=?',[$first]),'rejected changes leave no slot revision');
  ck((int)$s->one('SELECT COUNT(*) n FROM booking_requests WHERE slot_id=?',[$first])['n']===1,'held request history preserved');
  deny(fn()=>$s->book($type,$first,'staff@example.invalid','Staff',false),'admin cannot book concurrently held slot');
  $channels=[];$connector=function()use(&$channels){$ch=new IndividualFixtureChannel();$channels[]=$ch;return $ch;};
  ck($out->dispatch($cfg,$connector)===1,'verification mail dispatched once');
- $token=$channels[0]->token('confirm');$manage=$manager->confirm($token);$r=$manager->manage($manage);$id=(int)$r['booking_id'];
+ $token=$channels[0]->token('confirm');
+ // Simulate expiration during processing, after the initial verification.
+ $db->exec("CREATE TRIGGER ci_expire_request AFTER INSERT ON booking_access FOR EACH ROW UPDATE booking_requests SET verify_until=UTC_TIMESTAMP() WHERE organization_id=NEW.organization_id AND email=NEW.email");
+ try{
+    deny(fn()=>$manager->confirm($token),'expired during final write');
+    ck(!$s->one('SELECT id FROM bookings WHERE slot_id=?',[$first])&&!$s->one('SELECT id FROM contacts WHERE organization_id=?',[$org])&&$s->one('SELECT status FROM consultation_slots WHERE id=?',[$first])['status']==='open','expired confirmation rolls back booking, identity and slot');
+ }finally{$db->exec('DROP TRIGGER ci_expire_request');}
+ $manage=$manager->confirm($token);$r=$manager->manage($manage);$id=(int)$r['booking_id'];
  ck($r['status']==='booked'&&(int)$r['slot_id']===$first,'verified request creates booking');
  deny(fn()=>$s->deleteSlot($first),'booked slot permanently protected');
  deny(fn()=>$manager->confirm($token),'single-use confirmation');

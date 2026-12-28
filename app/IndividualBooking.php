@@ -47,7 +47,10 @@ final class IndividualBooking {
             $booking=$s->bookLocked((int)$r['type_id'],(int)$r['slot_id'],$r['email'],$r['display_name'],true,(int)$r['id']);
             $manage=bin2hex(random_bytes(32));$mh=$this->hash($manage);
             $s->run('INSERT INTO booking_access(booking_id,organization_id,page_id,email,token_hash,privacy_url) VALUES(?,?,?,?,?,?)',[$booking,$s->org,$r['page_id'],$r['email'],$mh,$r['privacy_url']]);
-            $s->run('DELETE FROM booking_requests WHERE id=?',[$r['id']]);
+            // The calendar check can outlast the remaining reservation. Consume
+            // only a still-valid request or roll back the booking and all side effects.
+            if($s->run('DELETE FROM booking_requests WHERE organization_id=? AND id=? AND verify_hash=? AND verify_until>UTC_TIMESTAMP() AND starts_at>UTC_TIMESTAMP()',[$s->org,$r['id'],$hash])!==1)
+                throw new PortalDenied('Link ungültig oder abgelaufen.');
             if(!(new MessageOutbox($s))->queue('booking_access',$booking,$r['email'],'Ihr persönlicher Terminlink',"Ihr Beratungstermin wurde gebucht. Änderungen und Absagen können Sie hier vornehmen:\n".$base.'?booking=manage#'.$manage,$mh))throw new PortalDenied('Verwaltungslink konnte nicht vorbereitet werden.');
             $s->audit('booking.verified','booking',$booking);return $manage;
         });
