@@ -434,6 +434,13 @@ function reviewPublicTiles(label,reference,actual){
          structuralGeometry.cases.push(result);
          if(issues.length)structuralGeometry.failures.push(result);
        }
+       if(r==='reports'||r.startsWith('reports/')){
+         const blocks=page=>page.evaluate(()=>Array.from(document.querySelectorAll('main .panel')).slice(0,12).map(e=>{
+           const box=e.getBoundingClientRect();
+           return [e.querySelector('h2,h3')?.textContent?.trim().slice(0,36),box.top,box.height];
+         }));
+         console.log('REPORT PANEL FLOW',JSON.stringify({r,w,source:await blocks(refContent),target:await blocks(actualContent)}));
+       }
        // Report single-pixel offsets separately from the established geometry and strict RGBA checks.
        const edges=[];
        for(const [name,style] of Object.entries(m)){

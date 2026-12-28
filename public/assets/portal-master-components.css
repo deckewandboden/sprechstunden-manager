@@ -2411,3 +2411,18 @@ html[data-portal-palette] .app-shell .workspace #profile-edit>.panel>fieldset.pr
 }
 
 
+
+/* R08.61 report panels use normal line boxes and the same panel body inset. */
+html[data-portal-palette] .app-shell .workspace .report-data-basis{line-height:normal}
+html[data-portal-palette] .app-shell .workspace .report-data-basis p{margin:0 0 10px}
+html[data-portal-palette] .app-shell .workspace .report-history-note{margin:18px 0 0;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .report-detail-info>.report-detail-extension{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-top:2px}
+html[data-portal-palette] .app-shell .workspace .report-detail-info>.report-detail-extension small{font-size:inherit}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.report-bars){padding:0;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.report-bars)>.panel-header{margin:0}
+html[data-portal-palette] .app-shell .workspace .report-bars{padding:18px 21px;min-width:0}
+html[data-portal-palette] .app-shell .workspace .report-month-bar span:last-child{color:var(--ref-muted)}
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace .report-bars,
+ html[data-portal-palette] .app-shell .workspace .report-data-basis{padding:12px}
+}
