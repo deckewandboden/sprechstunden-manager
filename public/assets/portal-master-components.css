@@ -2536,3 +2536,13 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-body .action
  html[data-portal-palette] .app-shell .workspace .organization-hours-body>.organization-hours-form>.actions{padding-top:16px}
  html[data-portal-palette] .app-shell .workspace .organization-hours-body .actions>button.save{padding:0 17px;min-height:42px;width:100%;line-height:normal}
 }
+
+/* Keep the subject in the panel description, and the full question in the reference body. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.question-body){padding:0;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.question-body)>.panel-header{margin:0;gap:12px}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.question-body)>.panel-header h2{line-height:normal}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.question-body)>.panel-header p{overflow-wrap:anywhere;white-space:pre-wrap}
+html[data-portal-palette] .app-shell .workspace .panel>.question-body{padding:18px 21px}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel>.question-body{padding:12px}
+}

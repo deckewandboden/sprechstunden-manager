@@ -1079,6 +1079,27 @@ final class PortalController {
         };
         return $tabs.$p->panel('bookings','list','Buchungen',['Datum','Uhrzeit','Thema','Berater','Kontakt','Status','Synchronisation','Aktionen'],$source,$columns,$filters,$cells,[3,5,6],'x.starts_at','x.starts_at DESC,x.id DESC','x.starts_at DESC,x.id DESC',$args,['administrator','advisor'],$zone,$s->enabled('calendar')?'<a class="button" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a><a class="button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':'','Outlook-Kalenderprüfung, Einladungen und Erinnerungsstatus. Termindaten werden aus der Datenbank angezeigt.',$displaySearch);
     }
+    /** Inbox state and question history use independent filters. No arbitrary return URL. */
+    private static function inboxState(array $filters):array {
+        if(($filters['scope']??null)!=='inbox'||($filters['reset']??null)==='1')return [];
+        $out=['scope'=>'inbox'];
+        foreach(['q','column','contains','from','to','sort','direction','order','p'] as $name){
+            $value=$filters[$name]??null;
+            if(is_string($value)&&$value!=='')$out[$name]=mb_substr($value,0,250);
+        }
+        foreach([0,4,5] as $idx){
+            $value=$filters['quick'][$idx]??null;
+            if(is_string($value)&&$value!=='')$out['quick'][$idx]=mb_substr($value,0,250);
+        }
+        return $out;
+    }
+    public static function questionReturn(array $request):array {
+        $raw=$request['inbox']??null;
+        if(!is_string($raw)||strlen($raw)>14000)return [];
+        $data=json_decode($raw,true,4);
+        $state=is_array($data)?self::inboxState($data):[];
+        return $state?['inbox'=>json_encode($state,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE)]:[];
+    }
     private function questions(array $filters=[]):string{
         $s=$this->s;[$scope,$args]=$s->scope('a.advisor_id');$p=new PortalTablePage($s);
         $source="SELECT q.*,c.display_name,c.email,t.name type_name,a.advisor_id,COALESCE(NULLIF(pr.public_name,''),u.email,'Nicht zugewiesen') advisor_name,CASE WHEN op.id IS NOT NULL THEN oo.starts_at END occurrence_starts,CASE WHEN op.id IS NOT NULL THEN oo.cancelled END occurrence_cancelled,op.status occurrence_status FROM questions q JOIN contacts c ON c.id=q.contact_id AND c.organization_id=q.organization_id JOIN consultation_types t ON t.id=q.type_id AND t.organization_id=q.organization_id LEFT JOIN question_assignments a ON a.question_id=q.id LEFT JOIN users u ON u.id=a.advisor_id AND u.organization_id=q.organization_id LEFT JOIN advisor_profiles pr ON pr.user_id=u.id LEFT JOIN question_occurrences qo ON qo.question_id=q.id LEFT JOIN open_session_occurrences oo ON oo.id=qo.occurrence_id LEFT JOIN open_session_plans op ON op.id=oo.plan_id AND op.organization_id=q.organization_id WHERE q.organization_id=?".$scope;
@@ -1093,7 +1114,9 @@ final class PortalController {
             $time=$p->localTimestamp('x.occurrence_starts',$bounds['first_date'],$bounds['last_date'],$zone);
             $search[1]="CASE WHEN x.occurrence_starts IS NULL THEN 'Nicht zugeordnet' ELSE CONCAT(DATE_FORMAT(".$time.",'%d.%m.%Y, %H:%i'),CASE WHEN x.occurrence_cancelled=1 OR x.occurrence_status='cancelled' THEN ' (Abgesagt)' ELSE '' END) END";
         }
-        return $p->panel('questions','inbox','Eingang',['Sprechstundentyp','Konkreter Termin','Kontakt','Frage','Zuständig','Status','Aktionen'],$source,$columns,$filters,fn($r)=>[V::e($r['type_name']),V::e($r['occurrence_starts']?$local($r['occurrence_starts']).($r['occurrence_cancelled']||$r['occurrence_status']==='cancelled'?' (Abgesagt)':''):'Nicht zugeordnet'),V::e($r['display_name']).'<br>'.V::e($r['email']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div>',V::e($r['advisor_name']??'Nicht zugewiesen'),V::badge($r['status']),'<a class="button" href="?question_detail='.(int)$r['id'].'">Bearbeiten</a>'.($s->role('administrator')?V::form('question_delete','','Löschen',['id'=>$r['id']],true):'')],[0,4,5],'x.occurrence_starts','x.id DESC','x.id DESC',$args,['administrator','advisor'],$zone,searchColumns:$search);
+        $inbox=self::inboxState($filters);
+        $suffix=$inbox?'&amp;inbox='.rawurlencode(json_encode($inbox,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE)):'';
+        return $p->panel('questions','inbox','Eingang',['Sprechstundentyp','Konkreter Termin','Kontakt','Frage','Zuständig','Status','Aktionen'],$source,$columns,$filters,fn($r)=>[V::e($r['type_name']),V::e($r['occurrence_starts']?$local($r['occurrence_starts']).($r['occurrence_cancelled']||$r['occurrence_status']==='cancelled'?' (Abgesagt)':''):'Nicht zugeordnet'),V::e($r['display_name']).'<br>'.V::e($r['email']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div>',V::e($r['advisor_name']??'Nicht zugewiesen'),V::badge($r['status']),'<a class="button" href="?question_detail='.(int)$r['id'].$suffix.'">Bearbeiten</a>'.($s->role('administrator')?V::form('question_delete','','Löschen',['id'=>$r['id']],true):'')],[0,4,5],'x.occurrence_starts','x.id DESC','x.id DESC',$args,['administrator','advisor'],$zone,searchColumns:$search);
     }
     private function contacts(array $filters=[]):string{
         $s=$this->s;
@@ -1596,14 +1619,16 @@ final class PortalController {
     }
     public function questionDetail(int $id,string $message='',bool $error=false,array $filters=[]):string {
         $this->guard('questions');$s=$this->s;$w=new QuestionWorkflow($s);$q=$w->question($id);$draft=$w->draft($id);
-        $back='<a class="button secondary-button record-back" href="?page=questions">‹ Zurück zur Übersicht</a>';
+        $return=self::questionReturn($filters);
+        $overview='questions'.($return?'&'.http_build_query(json_decode($return['inbox'],true),'','&',PHP_QUERY_RFC3986):'');
+        $back='<a class="button secondary-button record-back" href="?page='.V::e($overview).'">‹ Zurück zur Übersicht</a>';
         $title='Frage '.str_pad((string)$id,4,'0',STR_PAD_LEFT);
         $anonymous=PrivacyRetention::placeholder($s,(int)$q['contact_id']);
         $local=static fn(string $utc)=>PortalStore::fromUtc($utc)->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('d.m.Y, H:i');
         $owner=$q['advisor_id']?$s->one('SELECT COALESCE(p.public_name,u.email) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.id=?',[$s->org,$q['advisor_id']]):null;
         $cell=static fn(string $label,string $value)=>'<span><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></span>';
         $h='<div class="dn-question-summary">'.V::badge($q['status']).$cell('Sprechstundentyp',$q['type_name']).(!empty($q['topic_name'])?$cell('Beratungsthema',$q['topic_name']):'').$cell('Konkreter Termin',$q['occurrence_starts']?$local($q['occurrence_starts']).($q['occurrence_cancelled']||$q['occurrence_status']==='cancelled'?' (Abgesagt)':''):'Nicht zugeordnet').$cell('Zuständig',$owner['name']??'Nicht zugewiesen').$cell('Eingereicht',$local($q['created_at'])).'</div>';
-        $h.=V::panel('Fragestellung','<div class="question-text"><div class="question-subject">'.V::e($q['subject']).'</div><div class="prewrap">'.V::e($q['body']).'</div></div>');
+        $h.=V::panel('Fragestellung','<div class="dn-pad question-body"><div class="question-text prewrap">'.V::e($q['body']).'</div></div>','',$q['subject']);
         if($anonymous)return V::shell('Frage – anonymisierte Historie',$h.'<p>Die personenbezogenen Inhalte wurden bereinigt. Eine erneute Bearbeitung ist nicht möglich.</p>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:'Anonymisierte Historie');
         $notePage=$w->notesPage($id,is_scalar($filters['notes_page']??null)?(int)$filters['notes_page']:1);$notes=$notePage['notes'];
         $notesBody=$notes?'<div class="question-notes">'.implode('',array_map(fn($r)=>'<article class="dn-note"><div><strong>'.V::e($r['actor_name']).'</strong><small>'.V::e($local($r['created_at'])).'</small></div><p class="prewrap">'.V::e($r['note_body']).'</p></article>',$notes)).'</div>':'<p class="muted question-empty-notes">Noch keine internen Notizen.</p>';
@@ -1611,7 +1636,7 @@ final class PortalController {
             $page=$notePage['page'];$pages=$notePage['pages'];$total=$notePage['total'];$size=$notePage['size'];
             // Keep the audit filter state on the same record; only the note
             // page parameter changes. No caller-supplied route can be used.
-            $notesQuery=['question_detail'=>$id]+array_intersect_key($filters,array_flip(['scope','q','column','contains','quick','from','to','sort','direction','order','p']));
+            $notesQuery=['question_detail'=>$id]+$return+array_intersect_key($filters,array_flip(['scope','q','column','contains','quick','from','to','sort','direction','order','p']));
             $link=static fn(int $n):string=>'?'.http_build_query($notesQuery+['notes_page'=>$n],'','&',PHP_QUERY_RFC3986);
             $previous=$page===1?'<button type="button" class="secondary-button" disabled aria-label="Vorherige Notizenseite">‹ Zurück</button>':'<a class="button secondary-button" aria-label="Vorherige Notizenseite" href="'.V::e($link($page-1)).'">‹ Zurück</a>';
             $next=$page===$pages?'<button type="button" class="secondary-button" disabled aria-label="Nächste Notizenseite">Weiter ›</button>':'<a class="button secondary-button" aria-label="Nächste Notizenseite" href="'.V::e($link($page+1)).'">Weiter ›</a>';
@@ -1634,7 +1659,7 @@ final class PortalController {
         if($s->role('administrator'))$fields.=V::select('advisor','Zuständig',[0=>'Unverändert']+$this->advisors(),$q['advisor_id']??0);
         else $fields.='<label>Zuständig<input readonly value="'.V::e($owner['name']??''). '"></label>';
         $fields.=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$q['status']);
-        $h.=V::panel('Bearbeitung',V::editorForm('questions','question','<div class="question-edit-fields">'.$fields.'</div>','Speichern',['id'=>$id,'return_detail'=>1]).V::form('question_note',V::area('note','Interne Notiz hinzufügen'),'Notiz hinzufügen',['id'=>$id]));
+        $h.=V::panel('Bearbeitung',V::editorForm($overview,'question','<div class="question-edit-fields">'.$fields.'</div>','Speichern',['id'=>$id,'return_detail'=>1]).V::form('question_note',V::area('note','Interne Notiz hinzufügen'),'Notiz hinzufügen',['id'=>$id]));
         $h.=V::panel('Antwort vorbereiten','<p>Antwort speichern und anschließend gesondert zur Zustellung freigeben. '.V::badge($draft['state']??'draft').'</p>'.V::form('question_answer',V::area('answer','Antworttext',$draft['draft_body']??'').'<label class="check"><input type="checkbox" name="prepared" value="1"'.(($draft['state']??'')==='prepared'?' checked':'').'> Antwort zur Zustellung vorbereiten</label>','Speichern',['id'=>$id]));
         $mailRows=$s->rows("SELECT subject,state,created_at,error_code FROM message_outbox WHERE organization_id=? AND kind='question_reply' AND entity_id=? ORDER BY id DESC",[$s->org,$id]);
         $h.=V::panel('Antwortversand',((new MessageOutbox($s))->configured()?((($draft['state']??'')==='prepared')?V::form('question_send','','Antwort senden',['id'=>$id],true,'Die gespeicherte Antwort an den angegebenen Kontakt senden?'):'<p>Speichern Sie zuerst eine vorbereitete Antwort.</p>'):'<p>E-Mail-Versand noch nicht freigegeben.</p>').V::table(['Betreff','Status','Angelegt (UTC)','Fehlercode'],array_map(fn($r)=>[V::e($r['subject']),V::badge($r['state']),V::e($r['created_at']),V::e($r['error_code'])],$mailRows)));
@@ -1643,7 +1668,7 @@ final class PortalController {
         $history=new PortalTablePage($s);$zone=CalendarRules::timezone($s->organization()['timezone']);
         $bounds=$s->one('SELECT MIN(x.created_at) first_event,MAX(x.created_at) last_event FROM ('.$events.') x',[$s->org,$id]);
         $date=$history->localTimestamp('x.created_at',$bounds['first_event'],$bounds['last_event'],$zone);
-        $h.=$history->panel('questions','question-history','Änderungshistorie',['Zeitpunkt','Benutzer','Aktion'],$events,['x.created_at','x.actor_name',$history->labels('x.event_code',$labels)],$filters,fn($row)=>[V::e($local($row['created_at'])),V::e($row['actor_name']),V::e($labels[$row['event_code']]??$row['event_code'])],[2],'x.created_at','x.id DESC','x.id DESC',[$id],['administrator','advisor'],$zone,'','Gespeicherte Vorgangsereignisse.',[0=>"DATE_FORMAT(".$date.",'%d.%m.%Y, %H:%i')"],['question_detail'=>$id]+($notePage['page']>1?['notes_page'=>$notePage['page']]:[]));
+        $h.=$history->panel('questions','question-history','Änderungshistorie',['Zeitpunkt','Benutzer','Aktion'],$events,['x.created_at','x.actor_name',$history->labels('x.event_code',$labels)],$filters,fn($row)=>[V::e($local($row['created_at'])),V::e($row['actor_name']),V::e($labels[$row['event_code']]??$row['event_code'])],[2],'x.created_at','x.id DESC','x.id DESC',[$id],['administrator','advisor'],$zone,'','Gespeicherte Vorgangsereignisse.',[0=>"DATE_FORMAT(".$date.",'%d.%m.%Y, %H:%i')"],['question_detail'=>$id]+$return+($notePage['page']>1?['notes_page'=>$notePage['page']]:[]));
         return V::shell($title,'<div class="question-detail-workspace">'.$h.'</div>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:$q['display_name'].' · '.($q['company']!==''?$q['company']:$q['email']));
     }
     public function mailPreview(int $id,string $context=''):string {

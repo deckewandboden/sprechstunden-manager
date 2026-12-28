@@ -2462,6 +2462,26 @@ await check('Public published page and private draft',async()=>{
  await ask.locator('[name=privacy]').check();
  await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded'}),ask.locator('.contact-dialog button[type=submit]').click()]);
  await guest.getByText('Ihre Frage wurde gespeichert.',{exact:false}).first().waitFor();
+ const inboxParams={scope:'inbox',q:'ci-question-company',order:'3.asc',p:'1'};
+ await page.goto(base+'?page=questions&'+new URLSearchParams(inboxParams));
+ const submitted=page.locator('.dn-data-table:has(#server-table-questions-inbox) tbody tr').filter({hasText:'ci-question-company@example.invalid'}).first();
+ await submitted.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ await page.locator('.question-body').waitFor();
+ assert.match(await page.locator('.question-body').innerText(),/Sprechstunde vereinbaren/);
+ const verifyInboxLink=async locator=>{
+  const url=new URL(await locator.getAttribute('href'),base);
+  assert.equal(url.searchParams.get('page'),'questions');
+  for(const [key,val] of Object.entries(inboxParams))assert.equal(url.searchParams.get(key),val);
+ };
+ await verifyInboxLink(page.locator('form:has(.question-edit-fields) a.cancel'));
+ const noteForm=page.locator('form:has(input[name=action][value=question_note])');
+ await noteForm.locator('[name=note]').fill('Interne Prüfung des Rückwegs');
+ await noteForm.locator('button.save').click();
+ await page.locator('.question-notes').getByText('Interne Prüfung des Rückwegs',{exact:true}).first().waitFor();
+ const backToInbox=page.locator('a.record-back[href*="page=questions"]').first();
+ await verifyInboxLink(backToInbox);
+ await backToInbox.click();
+ await submitted.waitFor();
  await page.goto(base+'?page=contacts&scope=active&q=ci-question-company');
  const record=page.locator('.dn-data-table:has(#server-table-contacts-active) tbody tr').filter({hasText:'ci-question-company@example.invalid'});
  await record.getByRole('link',{name:'Bearbeiten',exact:true}).click();
