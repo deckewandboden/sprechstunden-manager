@@ -1492,7 +1492,7 @@ final class PortalController {
                     PersonalPortal::saveIdentity($s,$s->actor(),$str('name'),$str('login_email'));
                 }else PersonalPortal::saveName($s,$str('name'));
                 break;
-            case 'personal_preferences':PersonalPortal::save($s,['appearance_only'=>$str('appearance_only'),'name'=>$str('name'),'mode'=>$str('mode'),'colors'=>$str('colors'),'density'=>$str('density'),'motion'=>$str('motion')==='1'?'1':'0']);break;
+            case 'personal_preferences':PersonalPortal::save($s,['appearance_only'=>$str('appearance_only'),'appearance_revision'=>$str('appearance_revision'),'name'=>$str('name'),'mode'=>$str('mode'),'colors'=>$str('colors'),'density'=>$str('density'),'motion'=>$str('motion')==='1'?'1':'0']);break;
             case 'public_layout_admin':case 'public_layout_self':$id=$i('id');if($action==='public_layout_self'&&$id!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');LandingLayout::save($s,$id,$str('offer')==='0'?0:$i('offer'),$f);break;
             case 'user_advisor_grant':case 'advisor_grant':$s->requireRole('administrator');$s->transaction(function()use($s,$i){
                 $id=$i('id');self::profilePermit($s,$id);

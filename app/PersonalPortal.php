@@ -33,12 +33,21 @@ final class PersonalPortal {
     private static function choice(string $value,array $allowed):string {
         if(!in_array($value,$allowed,true))throw new \InvalidArgumentException('Ungültige persönliche Auswahl.');return $value;
     }
+    private static function appearanceRevision(array $p,array $company):string {
+        return hash('sha256',json_encode([
+            $p['mode'],$p['colors'],$p['density'],$p['motion'],
+            $p['mode']==='organization'?$company['theme']:null,
+            $p['density']==='organization'?$company['density']:null
+        ],JSON_THROW_ON_ERROR));
+    }
     public static function save(PortalStore $s,array $f):void {
         if(!$s->actor()||!empty($s->user['mfa_setup_required']))throw new PortalDenied('Nur eigene Einstellungen.');
         $s->transaction(function()use($s,$f){
             if(($f['appearance_only']??'')==='1'){
                 $current=self::get($s);
                 $company=ThemeDesign::fromSettings(Organization::settings($s->db,$s->org));
+                if(($f['appearance_revision']??'')!==self::appearanceRevision($current,$company))
+                    throw new \InvalidArgumentException('Die Darstellung wurde zwischenzeitlich geändert. Bitte laden Sie die Einstellungen neu.');
                 $f['name']=$current['name'];
                 if($current['mode']==='organization'&&($f['mode']??null)===$company['theme'])$f['mode']='organization';
                 if($current['density']==='organization'&&($f['density']??null)===$company['density'])$f['density']='organization';
@@ -103,6 +112,6 @@ final class PersonalPortal {
         $fields.=self::cards('colors','Farbdarstellung',['organization'=>'Unternehmen','monochrome'=>'Schwarz-Weiß','contrast'=>'Hoher Kontrast'],$p['colors'],'Unternehmensfarben verwenden das zentrale Branding. Schwarz-Weiß und hoher Kontrast gelten nur für Sie.');
         $fields.=self::cards('density','Dichte',['comfortable'=>'Standard','compact'=>'Kompakt'],$p['density']==='organization'?$company['density']:$p['density'],'Kompakt reduziert Tabellen- und Formabstände, ohne Funktionen auszublenden.');
         $fields.='<label class="personal-motion"><input type="checkbox" name="motion" value="1"'.($p['motion']==='1'?' checked':'').'><span><strong>Bewegung reduzieren</strong><small>Reduziert Übergänge und Animationen.</small></span></label>';
-        return '<section class="panel personal-settings-card"><div class="panel-header"><h2>Darstellung</h2></div><form method="post" class="personal-settings-form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="personal_preferences"><input type="hidden" name="appearance_only" value="1"><fieldset class="personal-display"><legend>Persönliches Erscheinungsbild</legend>'.$fields.'</fieldset><div class="personal-save"><button class="save">Persönliche Einstellungen speichern</button></div></form></section>';
+        return '<section class="panel personal-settings-card"><div class="panel-header"><h2>Darstellung</h2></div><form method="post" class="personal-settings-form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="personal_preferences"><input type="hidden" name="appearance_only" value="1"><input type="hidden" name="appearance_revision" value="'.self::appearanceRevision($p,$company).'"><fieldset class="personal-display"><legend>Persönliches Erscheinungsbild</legend>'.$fields.'</fieldset><div class="personal-save"><button class="save">Persönliche Einstellungen speichern</button></div></form></section>';
     }
 }

@@ -1098,9 +1098,28 @@ await check('Personal settings reference layout and persisted choices, separate 
   await page.setViewportSize(prior);
  }
  assert.equal(await page.locator('input[name=old]').count(),0);
+ const olderAppearance=await page.locator('.personal-settings-form').evaluate(form=>Object.fromEntries(new FormData(form)));
+ assert.match(olderAppearance.appearance_revision,/^[a-f0-9]{64}$/);
  await page.locator('input[name=mode][value=dark]').check();await page.locator('input[name=colors][value=contrast]').check();await page.locator('input[name=density][value=compact]').check();await page.locator('input[name=motion]').check();
  await page.locator('.personal-save button').click();
  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');assert.equal(await page.locator('html').getAttribute('data-personal-colors'),'contrast');assert.equal(await page.locator('html').getAttribute('data-density'),'compact');assert.equal(await page.locator('html').getAttribute('data-reduced-motion'),'1');
+ const rejectedAppearance=await page.request.post(base+'?page=account',{form:olderAppearance});
+ assert.equal(rejectedAppearance.status(),422);
+ assert.match(await rejectedAppearance.text(),/Darstellung wurde zwischenzeitlich/);
+ const independent=await browser.newContext({colorScheme:'light'});
+ try{
+  const fresh=await independent.newPage();
+  await fresh.goto(base);
+  await fresh.locator('input[name=email]').fill('webadmin@example.invalid');
+  await fresh.locator('input[name=password]').fill('CI-web-only-password-123!');
+  await fresh.locator('form:has(input[name=action][value=login]) button.save').click();
+  await fresh.locator('.app-shell').waitFor();
+  await fresh.goto(base+'?page=account&section=profile');
+  for(const [key,value] of Object.entries({'data-theme':'dark','data-personal-colors':'contrast','data-density':'compact','data-reduced-motion':'1'}))
+   assert.equal(await fresh.locator('html').getAttribute(key),value,key);
+  const saved=await fresh.locator('.personal-settings-form').evaluate(form=>Object.fromEntries(new FormData(form)));
+  assert.deepEqual([saved.mode,saved.colors,saved.density,saved.motion],['dark','contrast','compact','1']);
+ }finally{await independent.close();}
  await workProfileActions('dark');
  await page.locator('input[name=mode][value=light]').check();await page.locator('input[name=colors][value=organization]').check();await page.locator('input[name=density][value=comfortable]').check();await page.locator('input[name=motion]').uncheck();await page.locator('.personal-save button').click();
  await workProfileActions('light');
