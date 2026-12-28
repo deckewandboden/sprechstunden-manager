@@ -125,7 +125,11 @@ final class Reporting {
                         if($s->role('administrator')){
                             $identity=$pk??('anon:'.$id.':'.$at['record_key']);
                             $persons[$identity]??=['id'=>hash('sha256',$identity),'name'=>$at['display_name'],'email'=>$at['email'],'visits'=>0,'seconds'=>0,'duration_lower_bound'=>false,'events'=>[],'history'=>[]];
-                            $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['duration_lower_bound']=$persons[$identity]['duration_lower_bound']||$at['duration_lower_bound'];$persons[$identity]['events'][]=$r['local_date'].' · '.$r['type_name'];$persons[$identity]['history'][]=[...$stamp,'date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'duration_lower_bound'=>$at['duration_lower_bound'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];
+                            // Rows arrive chronologically. The directory uses the latest identity
+                            // in this period, while each visit retains its own reported name.
+                            $persons[$identity]['name']=$at['display_name'];
+                            $persons[$identity]['email']=$at['email'];
+                            $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['duration_lower_bound']=$persons[$identity]['duration_lower_bound']||$at['duration_lower_bound'];$persons[$identity]['events'][]=$r['local_date'].' · '.$r['type_name'];$persons[$identity]['history'][]=[...$stamp,'name'=>$at['display_name'],'email'=>$at['email'],'date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'duration_lower_bound'=>$at['duration_lower_bound'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];
                         }
                     }
                     $count=count($keys);$tot['participations']+=$count;
@@ -200,7 +204,7 @@ final class Reporting {
         $q=V::e(self::query($f));$back='<a class="button secondary-button" href="?page=reports&amp;report_tab=sessions&amp;'.$q.'">‹ Zur Übersicht</a>';
         $csv=$r['report']?'<a class="button secondary-button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
-        $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($p['name']),V::e($p['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
+        $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($e['name']),V::e($e['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
         $zone=new \DateTimeZone($f['zone']);$starts=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$ends=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
         $this->detailTitle=$r['type'];$this->detailDescription=$starts->format('d.m.Y · H:i').' – '.$ends->format($starts->format('Y-m-d')===$ends->format('Y-m-d')?'H:i':'d.m.Y H:i').' Uhr';$this->detailActions=$back.$csv.'<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'">Termin öffnen</a>';
         $summary='<div class="report-detail-shell"><div class="report-detail-info">';
@@ -318,13 +322,13 @@ final class Reporting {
             $matches=array_values(array_filter($d['sessions']['participants'],fn($r)=>$r['id']===$person));
             if(!$matches)throw new \InvalidArgumentException('Teilnehmer im gewählten Zeitraum nicht gefunden.');
             $r=$matches[0];$write(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Teilnehmer','E-Mail','Erster Beitritt (UTC)','Letztes Verlassen (UTC)','Sekunden','Dauerstatus','Quelle','Termin-ID','Beginn (UTC)','Ende (UTC)']);
-            foreach($r['history'] as $e)$write([$e['date'],$e['type'],$e['advisor'],$e['topics'],$r['name'],$r['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams',$e['id'],$e['starts_at'],$e['ends_at']]);
+            foreach($r['history'] as $e)$write([$e['date'],$e['type'],$e['advisor'],$e['topics'],$e['name'],$e['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams',$e['id'],$e['starts_at'],$e['ends_at']]);
         }elseif($kind==='attendance'){
             $raw=$input['occurrence']??'';if(!is_string($raw))throw new \InvalidArgumentException('Ungültiger Termin.');$id=PortalStore::positive($raw);
             $matches=array_values(array_filter($d['sessions']['meetings'],fn($r)=>$r['id']===$id&&$r['report']));
             if(!$matches)throw new PortalDenied('Anwesenheitsbericht nicht verfügbar.');
             $meeting=$matches[0];$write(['Datum','Sprechstundentyp','Teilnehmer','E-Mail','Erster Beitritt (UTC)','Letztes Verlassen (UTC)','Sekunden','Dauerstatus','Quelle','Termin-ID','Beginn (UTC)','Ende (UTC)']);
-            foreach($d['sessions']['participants'] as $r)foreach($r['history'] as $e)if($e['id']===$id)$write([$meeting['date'],$meeting['type'],$r['name'],$r['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams',$meeting['id'],$meeting['starts_at'],$meeting['ends_at']]);
+            foreach($d['sessions']['participants'] as $r)foreach($r['history'] as $e)if($e['id']===$id)$write([$meeting['date'],$meeting['type'],$e['name'],$e['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams',$meeting['id'],$meeting['starts_at'],$meeting['ends_at']]);
         }elseif($kind==='sessions'){
             $write(['Datum','Sprechstundentyp','Berater','Themen','Status','Teilnahmen','Berichtsstatus','Termin-ID','Beginn (UTC)','Ende (UTC)']);
             foreach($d['sessions']['meetings'] as $r)$write([$r['date'],$r['type'],$r['advisor'],$r['topics'],$r['status'],$r['count']??'',self::reportStatusLabel($r['report_status']),$r['id'],$r['starts_at'],$r['ends_at']]);

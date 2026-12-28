@@ -155,6 +155,22 @@ $person=array_values(array_filter($d['participants'],fn($p)=>$p['email']==='pers
 ck(count($person['history'])===2&&$person['duration_lower_bound']&&$person['seconds']===2400,'individual participant history and conservative duration');
 ck(array_column($person['history'],'date')===[$date,$next],'participant history starts with the latest documented meeting');
 ck($d['participants'][0]['id']===$person['id'],'participant list prioritizes recurring guests');
+$db->beginTransaction();
+try{
+    $s->run("UPDATE open_session_attendees SET display_name='CI New Name' WHERE occurrence_id=? AND email=?",[$secondOccurrence,'person@example.invalid']);
+    $renamed=new Reporting($s);
+    $visitors=$renamed->data($f)['sessions']['participants'];
+    $current=array_values(array_filter($visitors,fn($v)=>$v['id']===$person['id']))[0];
+    ck($current['name']==='CI New Name'&&$current['visits']===2&&$current['seconds']===$person['seconds'],'latest reported name without splitting visitors or changing time');
+    ck(array_column($current['history'],'name')===['CI New Name','CI Participant'],'each occurrence keeps the attendee name reported for that date');
+    $historyCsv=$renamed->csv('person',$f+['report_person'=>$person['id']]);
+    ck(str_contains($historyCsv,'CI New Name')&&str_contains($historyCsv,'CI Participant'),'personal CSV preserves both names');
+    foreach([[$firstOccurrence,'CI Participant','CI New Name'],[$secondOccurrence,'CI New Name','CI Participant']] as [$oid,$expected,$wrong]){
+        $detailHtml=$renamed->render($f+['report_tab'=>'sessions','report_session'=>(string)$oid]);
+        $detailCsv=$renamed->csv('attendance',$f+['occurrence'=>(string)$oid]);
+        foreach([$detailHtml,$detailCsv] as $document)ck(str_contains($document,$expected)&&!str_contains($document,$wrong),'meeting report uses that occurrence identity only');
+    }
+}finally{$db->rollBack();}
 $personCsv=$r->csv('person',$f+['report_person'=>$person['id']]);
 $latestPos=strpos($personCsv,$date);$previousPos=strpos($personCsv,$next);
 ck($latestPos!==false&&$previousPos!==false&&$latestPos<$previousPos,'personal export follows the same newest-first history');
