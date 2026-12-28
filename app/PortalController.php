@@ -1068,7 +1068,15 @@ final class PortalController {
         $zone=CalendarRules::timezone($s->organization()['timezone']);
         $local=static fn(string $utc)=>PortalStore::fromUtc($utc)->setTimezone($zone)->format('d.m.Y, H:i');
         $columns=['x.type_name',"COALESCE(CAST(x.occurrence_starts AS CHAR),'Nicht zugeordnet')","CONCAT_WS(' ',x.display_name,x.email)","CONCAT_WS(' ',x.subject,x.body)",'x.advisor_name',$p->labels('x.status',V::STATUS_LABELS)];
-        return $p->panel('questions','inbox','Eingang',['Sprechstundentyp','Konkreter Termin','Kontakt','Frage','Zuständig','Status','Aktionen'],$source,$columns,$filters,fn($r)=>[V::e($r['type_name']),V::e($r['occurrence_starts']?$local($r['occurrence_starts']).($r['occurrence_cancelled']||$r['occurrence_status']==='cancelled'?' (Abgesagt)':''):'Nicht zugeordnet'),V::e($r['display_name']).'<br>'.V::e($r['email']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div>',V::e($r['advisor_name']??'Nicht zugewiesen'),V::badge($r['status']),'<a class="button" href="?question_detail='.(int)$r['id'].'">Bearbeiten</a>'.($s->role('administrator')?V::form('question_delete','','Löschen',['id'=>$r['id']],true):'')],[0,4,5],'x.occurrence_starts','x.id DESC','x.id DESC',$args,['administrator','advisor'],$zone);
+        $search=[];
+        if(($filters['scope']??null)==='inbox'&&($filters['reset']??null)!=='1'&&
+           ((is_string($filters['q']??null)&&trim($filters['q'])!=='')||
+            (($filters['column']??null)==='1'&&is_string($filters['contains']??null)&&trim($filters['contains'])!==''))){
+            $bounds=$s->one('SELECT MIN(x.occurrence_starts) first_date,MAX(x.occurrence_starts) last_date FROM ('.$source.') x',[$s->org,...$args]);
+            $time=$p->localTimestamp('x.occurrence_starts',$bounds['first_date'],$bounds['last_date'],$zone);
+            $search[1]="CASE WHEN x.occurrence_starts IS NULL THEN 'Nicht zugeordnet' ELSE CONCAT(DATE_FORMAT(".$time.",'%d.%m.%Y, %H:%i'),CASE WHEN x.occurrence_cancelled=1 OR x.occurrence_status='cancelled' THEN ' (Abgesagt)' ELSE '' END) END";
+        }
+        return $p->panel('questions','inbox','Eingang',['Sprechstundentyp','Konkreter Termin','Kontakt','Frage','Zuständig','Status','Aktionen'],$source,$columns,$filters,fn($r)=>[V::e($r['type_name']),V::e($r['occurrence_starts']?$local($r['occurrence_starts']).($r['occurrence_cancelled']||$r['occurrence_status']==='cancelled'?' (Abgesagt)':''):'Nicht zugeordnet'),V::e($r['display_name']).'<br>'.V::e($r['email']),'<strong>'.V::e($r['subject']).'</strong><div class="prewrap">'.V::e($r['body']).'</div>',V::e($r['advisor_name']??'Nicht zugewiesen'),V::badge($r['status']),'<a class="button" href="?question_detail='.(int)$r['id'].'">Bearbeiten</a>'.($s->role('administrator')?V::form('question_delete','','Löschen',['id'=>$r['id']],true):'')],[0,4,5],'x.occurrence_starts','x.id DESC','x.id DESC',$args,['administrator','advisor'],$zone,searchColumns:$search);
     }
     private function contacts(array $filters=[]):string{
         $s=$this->s;

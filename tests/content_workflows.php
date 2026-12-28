@@ -119,6 +119,14 @@ try {
     $localDate=PortalStore::fromUtc('2098-01-10 10:00:00')->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('Y-m-d');
     $filtered=$advisorController->page('questions','',false,$baseFilter+['quick'=>[5=>'Abgeschlossen'],'from'=>$localDate,'to'=>$localDate,'column'=>'3','contains'=>'000']);
     ck(str_contains($filtered,'1 von ')&&str_contains($filtered,'CI-Inbox-History 000')&&!str_contains($filtered,'CI-Inbox-History 001')&&str_contains($filtered,'?question_detail='.$oldQuestion),'question history combined local date state and column filters');
+    $shownTime=PortalStore::fromUtc('2098-01-10 10:00:00')->setTimezone(CalendarRules::timezone($s->organization()['timezone']))->format('d.m.Y, H:i');
+    $byTime=$advisorController->page('questions','',false,$baseFilter+['column'=>'1','contains'=>$shownTime]);
+    ck(str_contains($byTime,'CI-Inbox-History 000')&&!str_contains($byTime,'CI-Inbox-History 001'),'column filter matches displayed local time on oldest page');
+    $byTime=$advisorController->page('questions','',false,['scope'=>'inbox','q'=>$shownTime]);
+    ck(str_contains($byTime,'CI-Inbox-History 000'),'full-text filter matches displayed local time');
+    $s->run('UPDATE open_session_occurrences SET cancelled=1 WHERE id=?',[$occ]);
+    $byTime=$advisorController->page('questions','',false,$baseFilter+['column'=>'1','contains'=>$shownTime.' (Abgesagt)']);
+    ck(str_contains($byTime,'CI-Inbox-History 000'),'cancelled label searchable alongside local time');
     $sorted=$c->page('questions','',false,$baseFilter+['order'=>'3.asc']);
     ck(str_contains($sorted,'CI-Inbox-History 000')&&!str_contains($sorted,'CI-Inbox-History 304'),'question history full-result sorting');
     denied(fn()=>(new PortalController($v))->page('questions','',false,$baseFilter),'question history viewer denied');
