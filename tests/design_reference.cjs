@@ -538,18 +538,20 @@ function reviewPublicTiles(label,reference,actual){
              if(['contacts','users','session-types'].includes(r)&&letterCase.changed){
                // Render isolated, disposable diagnostic variants after capturing both
                // originals. They cannot affect the result recorded above.
-               const copy=await actual.context().newPage();
+               const copy=await browser.newPage({storageState:await actual.context().storageState()});
                try{
                  await copy.setViewportSize({width:w,height:h});
                  await copy.goto(actual.url());
                  const head=copy.locator('.page-heading').first();
-                 for(const variant of ['normal','transparent','static','plain','inline','grid','full']){
+                 for(const variant of ['normal','transparent','static','plain','inline','grid','full','zero','color']){
                    const undo=await head.evaluateHandle((h,v)=>{
                      const e=h.querySelector('a[data-create-label]'),txt=e.textContent,old=e.innerHTML;
                      const style=document.createElement('style');document.head.append(style);
                      const css='a[data-create-label]';
                      if(v==='transparent')style.textContent=css+'>span::before{visibility:visible!important;color:transparent!important}';
                      if(v==='static')style.textContent=css+'{position:relative!important}'+css+'>span{position:static!important}'+css+'>span>i{left:12px!important;top:auto!important}';
+                     if(v==='zero')style.textContent=css+'>span>i{display:none!important}';
+                     if(v==='color')style.textContent=css+'>span::before{content:none!important}'+css+'>span::first-letter{color:transparent!important}',e.innerHTML='<span>＋'+txt.slice(1)+'</span>';
                      if(v==='plain')e.textContent='＋'+txt.slice(1);
                      if(v==='inline')e.innerHTML='<span style="visibility:hidden">＋</span>'+txt.slice(1);
                      if(v==='grid')style.textContent=css+'{display:inline-grid!important;align-items:center!important;justify-items:center!important;}';
