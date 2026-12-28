@@ -46,6 +46,19 @@ $s->run('INSERT INTO question_topics(question_id,topic_id) VALUES(?,?)',[$q,$que
 $s->run('INSERT INTO question_occurrences(question_id,occurrence_id,linked_at) VALUES(?,?,?)',[$q,$oid,$old]);
 $s->run('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,?,?,?)',[$oid,hash('sha256','privacy-report'),$end,$old,$end]);
 foreach([1,2] as $n)$s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,?,?,?,?)',[$oid,hash('sha256','record-'.$n),hash('sha256','privacy-subject@example.invalid'),'Sensitive name','privacy-subject@example.invalid',60*$n]);
+$db->beginTransaction();
+try{
+    // One visitor joined twice. A distinct guest has a record ID matching the visitor's identity key.
+    $s->run("INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,NULL,'Guest',NULL,20)",[$oid,hash('sha256','privacy-subject@example.invalid')]);
+    $summary=fn()=>OpenSessionAttendance::summaries($s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=?',[$oid]));
+    ck(count($summary())===2,'known visitor and guest counted separately before report cleanup');
+    $mask=Closure::bind(function(int $id){$this->maskAttendance($id);},$p,PrivacyRetention::class);
+    $mask($oid);
+    $masked=$summary();
+    ck(count($masked)===2&&count(array_filter($masked,[OpenSessionAttendance::class,'redacted']))===2,'report cleanup retains two anonymous counts without times or identities');
+    $mask($oid);
+    ck(count($summary())===2,'repeat cleanup keeps participation counts stable');
+}finally{$db->rollBack();}
 $s->run("INSERT INTO group_registrations(occurrence_id,contact_id,email,display_name,status,manage_hash,verified_at,privacy_url,requested_at,updated_at) VALUES(?,?,?,?,'confirmed',?,?,?, ?,?)",[$oid,$contact,'privacy-subject@example.invalid','Sensitive name',hash('sha256','privacy-group'),$old,'https://example.invalid/privacy',$old,$old]);$group=$s->id();
 $s->run("INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,guard_hash,state,created_at,updated_at) VALUES(?,'question_reply',?,?,?,?,?,'sent',?,?)",[$org,$q,hash('sha256','privacy-mail'),'privacy-subject@example.invalid','Sensitive mail',hash('sha256','privacy-guard'),$old,$old]);$mail=$s->id();
 $s->run('INSERT INTO booking_details(booking_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,?)',[$booking,'Privacy fixture topic',30,1]);

@@ -197,7 +197,9 @@ final class PrivacyRetention {
     private function maskAttendance(int $id,?string $email=null):void {
         $s=$this->s;
         $rows=$s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=?'.($email!==null?' AND email=?':'').' ORDER BY seconds_attended DESC,record_key',$email!==null?[$id,$email]:[$id]);
-        $seen=[];foreach($rows as $a){$key=$a['participant_key']??$a['record_key'];$s->run('DELETE FROM open_session_attendees WHERE occurrence_id=? AND record_key=?',[$id,$a['record_key']]);if(isset($seen[$key]))continue;$seen[$key]=true;
+        // Match the report grouping. Anonymous record identifiers and known
+        // participant identifiers belong to independent namespaces.
+        $seen=[];foreach($rows as $a){$key=$a['participant_key']??('anon:'.$a['record_key']);$s->run('DELETE FROM open_session_attendees WHERE occurrence_id=? AND record_key=?',[$id,$a['record_key']]);if(isset($seen[$key]))continue;$seen[$key]=true;
             // Preserve a count but no individual durations, intervals, identity or stable external record key.
             $s->run("INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,NULL,'Anonymisierte Teilnahme',NULL,0)",[$id,bin2hex(random_bytes(32))]);
         }
