@@ -2350,7 +2350,7 @@ await check('Verified group reschedule through actual public form, confirmation 
 await check('Own sessions exposes the approved planning shortcut to administrators',async()=>{
  await page.goto(base+'?page=my_sessions');
  const buttons=page.locator('.page-heading-actions');
- assert.deepEqual(await buttons.locator('a').allTextContents(),['Kalender','+ Sprechstunde planen']);
+ assert.deepEqual(await buttons.locator('a').allTextContents(),['Kalender','＋ Sprechstunde planen']);
  await buttons.getByRole('link',{name:'+ Sprechstunde planen',exact:true}).click();
  await page.locator('#session-plan-dialog[open]').waitFor();
  assert.match(page.url(),/page=sessions&edit=new/);

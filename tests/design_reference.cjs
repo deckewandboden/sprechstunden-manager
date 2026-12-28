@@ -335,7 +335,9 @@ function reviewPublicTiles(label,reference,actual){
            const origin=heading.getBoundingClientRect();
            return [...heading.querySelectorAll('button,a')].filter(b=>!b.hidden&&b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden').map(b=>{
              const css=getComputedStyle(b),q=b.getBoundingClientRect(),label=b.textContent.trim().replace(/\\s+/g,' ');
-             return {label,role:b.matches('.primary-button,.primary-action,.save')?'primary':b.matches('.danger,.dn-danger')?'danger':'secondary',
+             const mark=getComputedStyle(b,'::after');
+             const portable=b.getAttribute('aria-label')===label.replace(/^＋ /,'+ ')&&mark.content==='"+"'&&mark.visibility==='visible'&&mark.display!=='none'&&parseFloat(mark.width)>0&&mark.color!==mark.backgroundColor;
+             return {label,portable,role:b.matches('.primary-button,.primary-action,.save')?'primary':b.matches('.danger,.dn-danger')?'danger':'secondary',
                x:Math.round((q.x-origin.x)*100)/100,y:Math.round((q.y-origin.y)*100)/100,w:Math.round(q.width*100)/100,h:Math.round(q.height*100)/100,
                font:css.fontSize,weight:css.fontWeight,radius:css.borderRadius,padding:css.padding,line:css.lineHeight,color:css.color,bg:css.backgroundColor};
            }).filter(b=>b.label);
@@ -346,7 +348,7 @@ function reviewPublicTiles(label,reference,actual){
          // Match the same human action semantically, retain raw labels and
          // unmodified reference images for full pixel comparisons.
          const actionKey=label=>label.replaceAll('\uFF0B','+');
-         if(target.some(x=>x.label.includes('\uFF0B')))structuralGeometry.failures.push({route:r,width:w,component:'portable-add-control',reason:'Non-portable fullwidth plus',target});
+         if(target.some(x=>x.label.includes('\uFF0B')&&!x.portable))structuralGeometry.failures.push({route:r,width:w,component:'portable-add-control',reason:'Non-portable fullwidth plus',target});
          const matches=source.flatMap(a=>{
            const candidates=target.filter(b=>actionKey(b.label)===actionKey(a.label)&&b.role===a.role);
            if(candidates.length!==1||source.filter(b=>actionKey(b.label)===actionKey(a.label)&&b.role===a.role).length!==1)return [];

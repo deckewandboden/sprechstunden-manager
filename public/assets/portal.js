@@ -945,17 +945,11 @@ document.querySelectorAll('select[data-question-occurrence]').forEach(select=>{
  type.addEventListener('change',sync);sync();
 });
 
-/* When U+FF0B renders as the font's missing-glyph box, cover just
-   that character. Leave the text run and normal fonts untouched. */
+/* Render the same portable plus even with fallback fonts that display
+   a code-point box instead of a missing-glyph marker. */
 for(const link of document.querySelectorAll('.page-heading-actions a:is(.dn-plan-action,[data-create-label])')){
   if(!link.firstChild?.nodeValue?.startsWith('＋ '))continue;
-  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-  if(!ctx)continue;
   const updatePlus=()=>{
-    const s=getComputedStyle(link);
-    ctx.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
-    const glyph=ch=>{ctx.clearRect(0,0,64,64);ctx.fillText(ch,4,36);return canvas.toDataURL();};
-    if(glyph('＋')!==glyph('\u0378')){link.classList.remove('dn-plus-fallback');return;}
     const range=document.createRange();range.setStart(link.firstChild,0);range.setEnd(link.firstChild,1);
     const box=range.getBoundingClientRect();
     if(!box.width)return;
@@ -963,6 +957,7 @@ for(const link of document.querySelectorAll('.page-heading-actions a:is(.dn-plan
     link.style.setProperty('--plus-width',box.width+'px');
     link.classList.add('dn-plus-fallback');
   };
+  updatePlus();
   new ResizeObserver(updatePlus).observe(link);
   document.fonts.ready.then(updatePlus);
 }
