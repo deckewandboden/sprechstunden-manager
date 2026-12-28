@@ -2252,8 +2252,8 @@ await check('Public published page and private draft',async()=>{
  await ask.locator('[name=privacy]').check();
  await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded'}),ask.locator('.contact-dialog button[type=submit]').click()]);
  await guest.getByText('Ihre Frage wurde gespeichert.',{exact:false}).first().waitFor();
- await page.goto(base+'?page=contacts&q=ci-question-company');
- const record=page.locator('#server-table-contacts-active tbody tr').filter({hasText:'ci-question-company@example.invalid'});
+ await page.goto(base+'?page=contacts&scope=active&q=ci-question-company');
+ const record=page.locator('.dn-data-table:has(#server-table-contacts-active) tbody tr').filter({hasText:'ci-question-company@example.invalid'});
  await record.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  const saved=page.locator('#contact-editor-dialog[open]');
  for(const [name,value] of Object.entries({first_name:'Anna Maria',last_name:'von Beispiel',company:'CI Frageunternehmen'})){
