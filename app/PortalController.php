@@ -1468,10 +1468,10 @@ final class PortalController {
             case 'landing_assign':$s->transaction(function()use($s,$i){$type=$i('id');$id=$i('landing_id');$s->type($type,true);$r=$s->landingRecord($id);if($r['type_id']!==null)throw new \InvalidArgumentException('Landingpage ist bereits zugeordnet.');$s->run('UPDATE landing_page_records SET type_id=? WHERE id=? AND organization_id=?',[$type,$id,$s->org]);$s->audit('landing.assigned','landingpage',$id);});break;
             case 'session_save':
                 $fields=[];foreach(['host','first','last','start','end','repeat','format','place','link','exceptions','meeting_mode','capacity'] as $k)$fields[$k]=$str('open_'.$k);
-                (new OpenSessionPlans($s))->save($str('id')==='0'?0:$i('id'),$i('type'),$i('landing_id'),$fields,$str('status'),is_array($f['topics']??null)?$f['topics']:[]);break;
+                (new OpenSessionPlans($s))->save($str('id')==='0'?0:$i('id'),$i('type'),$i('landing_id'),$fields,$str('status'),is_array($f['topics']??null)?$f['topics']:[],$str('plan_revision'));break;
             case 'session_edit_occurrence':
                 $fields=['first'=>$str('date'),'start'=>$str('start'),'end'=>$str('end')];foreach(['host','format','place','link','meeting_mode','capacity'] as $k)$fields[$k]=$str('open_'.$k);
-                $this->savedSessionId=(new OpenSessionPlans($s))->editOccurrence($i('id'),$i('occurrence'),$i('type'),$i('landing_id'),$fields,$str('status'),is_array($f['topics']??null)?$f['topics']:[]);break;
+                $this->savedSessionId=(new OpenSessionPlans($s))->editOccurrence($i('id'),$i('occurrence'),$i('type'),$i('landing_id'),$fields,$str('status'),is_array($f['topics']??null)?$f['topics']:[],$str('plan_revision'));break;
             case 'group_attendance':(new GroupRegistration($s))->attendance($i('id'),$i('occurrence'),$str('attendance'));break;
             case 'session_move':(new OpenSessionPlans($s))->move($i('id'),$i('occurrence'),$str('date'),$str('start'),$str('end'));break;
             case 'attendance_archive_enable':case 'attendance_archive_disable':(new OpenSessionAttendance($s))->configure($action==='attendance_archive_enable');break;

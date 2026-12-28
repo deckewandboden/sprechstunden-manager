@@ -90,11 +90,22 @@ final class OpenSessionPlans {
         }
         return $out;
     }
-    public function save(int $id,int $type,int $page,array $fields,string $status,array $topics=[]):int{
+    /** Snapshot of the editable schedule, excluding asynchronous delivery and sync status. */
+    public function revision(array $plan):string {
+        $id=(int)$plan['id'];
+        $topics=$this->s->rows('SELECT topic_id FROM open_session_topics WHERE plan_id=? ORDER BY topic_id',[$id]);
+        $occurrences=$this->s->rows('SELECT id,local_date,starts_at,ends_at,cancelled,individually_edited FROM open_session_occurrences WHERE plan_id=? ORDER BY id',[$id]);
+        return hash('sha256',json_encode([$id,$plan['type_id'],$plan['page_id'],$plan['advisor_id'],$plan['status'],$plan['config_json'],$topics,$occurrences],JSON_THROW_ON_ERROR));
+    }
+    private function verifyRevision(array $plan,?string $expected):void {
+        if($expected!==null&&!hash_equals($this->revision($plan),$expected))
+            throw new \InvalidArgumentException('Die Sprechstunde wurde inzwischen geändert. Bitte schließen Sie den Dialog und öffnen Sie die aktuelle Planung erneut.');
+    }
+    public function save(int $id,int $type,int $page,array $fields,string $status,array $topics=[],?string $expected=null):int{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         if(!in_array($status,['draft','planned'],true))throw new \InvalidArgumentException('Ungültiger Planungsstatus.');
-        return $s->transaction(function()use($id,$type,$page,$fields,$status,$s,$topics){
-            if($id){$old=$this->find($id);$this->assertNoRegistrations($id);if(!empty(self::config($old)['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND (starts_at<=UTC_TIMESTAMP() OR individually_edited=1) LIMIT 1',[$id]))throw new \InvalidArgumentException('Begonnene oder einzeln bearbeitete Serien bleiben für die Historie erhalten. Bitte zukünftige Termine absagen und neu planen.');}
+        return $s->transaction(function()use($id,$type,$page,$fields,$status,$s,$topics,$expected){
+            if($id){$old=$this->find($id);$this->verifyRevision($old,$expected);$this->assertNoRegistrations($id);if(!empty(self::config($old)['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND (starts_at<=UTC_TIMESTAMP() OR individually_edited=1) LIMIT 1',[$id]))throw new \InvalidArgumentException('Begonnene oder einzeln bearbeitete Serien bleiben für die Historie erhalten. Bitte zukünftige Termine absagen und neu planen.');}
             $s->type($type,true);$l=$s->landingRecord($page);
             $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$fields);
             OpenConsultation::assertUnoccupied($s,$cfg,$id);
@@ -156,11 +167,11 @@ final class OpenSessionPlans {
     }
     /** Change one future occurrence without regenerating the remainder of its series.
      * Its stable ID follows it into a one-time plan; archived occurrences never change. */
-    public function editOccurrence(int $id,int $occurrence,int $type,int $page,array $fields,string $status,array $topics):int {
+    public function editOccurrence(int $id,int $occurrence,int $type,int $page,array $fields,string $status,array $topics,?string $expected=null):int {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         if(!in_array($status,['draft','planned'],true))throw new \InvalidArgumentException('Ungültiger Planungsstatus.');
-        return $s->transaction(function()use($s,$id,$occurrence,$type,$page,$fields,$status,$topics){
-            $prior=$this->find($id);$this->assertNoRegistrations($id,$occurrence);
+        return $s->transaction(function()use($s,$id,$occurrence,$type,$page,$fields,$status,$topics,$expected){
+            $prior=$this->find($id);$this->verifyRevision($prior,$expected);$this->assertNoRegistrations($id,$occurrence);
             if(!$s->one('SELECT id FROM open_session_occurrences WHERE id=? AND plan_id=? AND cancelled=0 AND starts_at>UTC_TIMESTAMP()',[$occurrence,$id]))throw new \InvalidArgumentException('Nur zukünftige, nicht abgesagte Einzeltermine können bearbeitet werden.');
             $s->type($type,true);$l=$s->landingRecord($page);
             $cfg=OpenConsultation::validated($s,['enabled'=>'1','repeat'=>'once','last'=>$fields['first']??'','exceptions'=>'']+$fields);

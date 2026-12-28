@@ -129,7 +129,23 @@ ck(count((new SessionWorkspace($s))->events())===2,'unpublishing never deletes p
 deny(fn()=>$c->act('landing_delete',['id'=>(string)$page,'landing_revision'=>PortalStore::landingRevision($s->landingRecord($page))]),'linked page deletion protected');
 $s->saveLanding($type,$base,true,$page);
 $occ=$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id'];
-$plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00']),'planned');
+$planEditor=new SessionWorkspace($s);
+$planInput=['edit'=>(string)$id];
+$stamp=static function(string $html):string{
+    if(!preg_match('/name="plan_revision" value="([a-f0-9]{64})"/',$html,$matches))throw new RuntimeException('Missing planning revision');
+    return $matches[1];
+};
+$priorStamp=$stamp($planEditor->page(false,$planInput));
+ck($priorStamp===$stamp($planEditor->page(false,$planInput+['occurrence'=>(string)$occ])),'single and series editors share a consistent baseline');
+$plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00']),'planned',[],$priorStamp);
+$oldFields=['id'=>(string)$id,'type'=>(string)$type,'landing_id'=>(string)$page,'status'=>'planned','occurrence'=>(string)$occ,'date'=>$date,'start'=>'11:00','end'=>'12:00','plan_revision'=>$priorStamp];
+foreach($f as $key=>$value)$oldFields['open_'.$key]=$value;
+foreach(['session_save','session_edit_occurrence'] as $action){
+    try{$c->act($action,$oldFields);throw new RuntimeException('Stale plan edit accepted');}
+    catch(InvalidArgumentException $e){ck(str_contains($e->getMessage(),'inzwischen geändert'),'stale '.$action.' rejected before write');}
+}
+ck($stamp($planEditor->page(false,$planInput+['session_draft'=>$oldFields]))===$priorStamp,'validation redisplay cannot silently refresh outdated plan');
+ck($stamp($planEditor->page(false,$planInput))!==$priorStamp,'reopening loads current schedule revision');
 ck($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id']===$occ,'occurrence ID stable on time edit');
 ck($sequence()===1,'calendar sequence advances when the plan start changes');
 $plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00']),'planned');

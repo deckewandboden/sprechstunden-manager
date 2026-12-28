@@ -137,6 +137,8 @@ final class SessionWorkspace {
             $detail.='<div class="actions"><a class="button cancel" href="'.V::e($back).'">Schließen</a></div>';
             return $this->planningDialog('Sprechstunde ansehen',$detail,$back,V::panel('Meine Sprechstunden',self::table($events,$s)));
         }
+        // Never refresh a stale edit token when redisplaying rejected input.
+        $revision=is_array($posted)?(is_string($posted['plan_revision']??null)?$posted['plan_revision']:''):($r?(new OpenSessionPlans($s))->revision($r):'');
         if($id&&!empty($filters['occurrence'])){
             $oid=PortalStore::positive($filters['occurrence']);
             $o=$s->one('SELECT o.*,'.OpenSessionPlans::DEPENDENCIES.' FROM open_session_occurrences o WHERE o.id=? AND o.plan_id=?',[$oid,$id])??throw new \InvalidArgumentException('Einzeltermin nicht gefunden.');
@@ -159,7 +161,7 @@ final class SessionWorkspace {
             // The editor remains available to resolve conflicts without deleting the plan.
             if($conflict!==null)$fields='<p class="form-field-full notice error" role="alert">'.V::e($conflict).'. Bitte Termin oder Berater korrigieren. Die öffentliche Teilnahme ist bis dahin gesperrt.</p>'.$fields;
             $back=$calendar??'?page=sessions';
-            $editor=$editable?V::dialogForm(substr($back,strlen('?page=')),'session_edit_occurrence',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid]):'';
+            $editor=$editable?V::dialogForm(substr($back,strlen('?page=')),'session_edit_occurrence',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid,'plan_revision'=>$revision]):'';
             $summary='<p>'.V::e($types[$type]??'Sprechstunde').' · '.V::e($pages[$page]??'Landingpage').' · '.V::e($a->format('d.m.Y H:i').' – '.$b->format('H:i')).' Uhr</p>';
             if($editable)$summary.='<p>Änderungen betreffen nur diesen Einzeltermin, nicht die gesamte Serie.</p>';
             elseif($o['cancelled']||$r['status']==='cancelled')$summary.=V::badge('Abgesagt');
@@ -228,7 +230,7 @@ final class SessionWorkspace {
         $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).V::field('open_place','Veranstaltungsort',$v('place'),'text',false).$this->meetingControls($v('host'),$v('format','online'),$v('meeting_mode','manual'),$v('link'),$v('repeat','once')!=='once').'<div class="plan-participation">'.V::field('open_capacity','Teilnehmerlimit (0 = offen)',$v('capacity','0'),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$status) .'</div></div></fieldset>';
         $canCancel=$id&&$r['status']!=='cancelled'&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0 LIMIT 1',[$id]);
         $seriesBlock=$id?(new OpenSessionPlans($s))->planBlock($id):'';
-        $editor=($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten.'.($canCancel?' Zukünftige Termine können unten abgesagt werden.':'').'</p>':V::dialogForm('sessions','session_save',$fields,'Speichern',['id'=>$id]);
+        $editor=($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten.'.($canCancel?' Zukünftige Termine können unten abgesagt werden.':'').'</p>':V::dialogForm('sessions','session_save',$fields,'Speichern',['id'=>$id,'plan_revision'=>$revision]);
         $h=$seriesBlock!==''?'<p>'.V::e($seriesBlock).'</p>':$editor;
         if($id){
             $rows=[];$zone=new \DateTimeZone($s->organization()['timezone']);
