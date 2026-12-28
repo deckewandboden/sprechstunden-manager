@@ -2471,3 +2471,10 @@ html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-up
 @container (min-width:540px){
  .booking-record-dialog .dn-workflow>.booking-outlook>a.button{grid-area:1 / 2 / 4 / 3;align-self:center;justify-self:end}
 }
+
+/* Keep private identity and public contact controls adjacent, independently saved. */
+html[data-portal-palette] .app-shell .workspace .account-public-fields .profile-section{min-width:0;margin:0;padding:12px 0 0;border:0}
+html[data-portal-palette] .app-shell .workspace .account-public-fields .theme-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+html[data-portal-palette] .app-shell .workspace .account-public-fields :is(.profile-section,.profile-full,.actions){grid-column:1/-1}
+html[data-portal-palette] .app-shell .workspace .account-public-fields label{min-width:0}
+@media(max-width:850px){html[data-portal-palette] .app-shell .workspace .account-public-fields .theme-field-grid{grid-template-columns:minmax(0,1fr)}}

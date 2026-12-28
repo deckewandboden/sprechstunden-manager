@@ -79,7 +79,7 @@ final class PersonalPortal {
         });
     }
     public static function identity(PortalStore $s):string {
-        return V::form('personal_name',V::field('name','Name (intern)',self::displayName($s,$s->actor())).'<label>Login-E-Mail<input type="email" value="'.V::e($s->user['email']).'" readonly></label>','Profil speichern');
+        return V::form('personal_name',V::field('name','Name',self::displayName($s,$s->actor())).($s->role('administrator')?V::field('login_email','Login-E-Mail',$s->user['email'],'email'):'<label>Login-E-Mail<input type="email" value="'.V::e($s->user['email']).'" readonly></label>'),'Profil speichern');
     }
     // Markup from the approved R08.61 settings component. The labels and
     // miniature previews describe the real, persisted personal preferences.

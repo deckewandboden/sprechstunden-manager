@@ -1344,6 +1344,13 @@ await check('User management: own and other accounts, identity, roles, images, p
  await page.locator('input[name=old]').waitFor({state:'visible'});
  assert.equal(await page.locator('form:has(input[name=action][value=personal_name]) input[name=name]').inputValue(),'CI Eigenes Konto');
  assert.equal(await page.locator('.master-profile-grid').count(),2);
+ const identityPanel=page.locator('.panel:has(.master-profile-grid):has(input[value=personal_name])').first();
+ assert.equal(await identityPanel.locator('input[name=login_email]').count(),1);
+ assert(await identityPanel.locator('input[name=login_email]').isEditable());
+ for(const key of ['phone','email','website','function','bio','show_contact','published']){
+   assert(await identityPanel.locator('form:has(input[value=profile_self]) [name='+key+']').isVisible(),key+' in first panel');
+ }
+ assert.equal(await page.locator('#profile-design').count(),1);
  assert.equal(await page.locator('.master-profile-grid form form').count(),0,'no nested image/identity/profile forms');
  assert.equal(await page.locator('.master-profile-grid').first().locator('input[type=file]').count(),1,'one private image with identity');
  assert.equal(await page.locator('.master-profile-grid').last().locator('input[type=file]').count(),1,'one public image with public profile');
