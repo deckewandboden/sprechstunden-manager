@@ -435,6 +435,13 @@ function reviewPublicTiles(label,reference,actual){
          if(issues.length)structuralGeometry.failures.push(result);
        }
        if(r==='reports'||r.startsWith('reports/')){
+         if(w===1920){
+           const source=m.table?.top,target=n.table?.top;
+           const result={route:r,width:w,component:'report-table-start',source,target,issues:[]};
+           if(!Number.isFinite(source)||source!==target)result.issues.push('top');
+           structuralGeometry.cases.push(result);
+           if(result.issues.length)structuralGeometry.failures.push(result);
+         }
          const blocks=page=>page.evaluate(()=>Array.from(document.querySelectorAll('main .panel')).slice(0,12).map(e=>{
            const box=e.getBoundingClientRect();
            return [e.querySelector('h2,h3')?.textContent?.trim().slice(0,36),box.top,box.height];

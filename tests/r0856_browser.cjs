@@ -1797,6 +1797,13 @@ await check('Monthly calendar event opens editor',async()=>{
 });
 await check('Reports are reachable and tabs and year filter work',async()=>{
  await page.goto(base+'?page=reports&year=all');
+ const yearSelect=page.locator('.report-filter select[name=year]');
+ const lowerDate=page.locator('.report-filter .r52-date-display').first();
+ await yearSelect.selectOption('2026');
+ await lowerDate.fill('01.01.2027');
+ assert(await lowerDate.evaluate(n=>!n.validity.valid),'dates outside selected year blocked');
+ await yearSelect.selectOption('all');
+ assert(await lowerDate.evaluate(n=>n.validity.valid&&n.value===''),'all years clears invalid date and limits');
  const overview=page.locator('.report-kpis>.r60-kpi');
  assert.equal(await overview.count(),6);
  assert.deepEqual(await overview.locator('span').allTextContents(),['Abgelaufene Sprechstunden','Beratungsthemen','Teilnahmen','Identifizierte Teilnehmer','Wiederkehrende Teilnehmer','Fehlende Berichte']);

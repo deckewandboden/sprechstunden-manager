@@ -29,11 +29,17 @@ final class Reporting {
     public function filters(array $input):array {
         $this->guard();$s=$this->s;$zone=CalendarRules::timezone($s->organization()['timezone']);$today=new \DateTimeImmutable('today',$zone);
         $get=static function(string $k,string $default)use($input):string{$v=$input[$k]??$default;if(!is_string($v))throw new \InvalidArgumentException('Ungültiger Filter.');return $v;};
-        $year=$get('year',preg_match('/^\d{4}-\d{2}-\d{2}$/D',$get('from',''))?substr($get('from',''),0,4):$today->format('Y'));if($year!=='all'&&!preg_match('/^(20[0-9]{2}|2100)$/D',$year))throw new \InvalidArgumentException('Ungültiges Auswertungsjahr.');
+        $anchor=$get('from','')!==''?$get('from',''):$get('until','');
+        $year=$get('year',preg_match('/^\d{4}-\d{2}-\d{2}$/D',$anchor)?substr($anchor,0,4):$today->format('Y'));if($year!=='all'&&!preg_match('/^(20[0-9]{2}|2100)$/D',$year))throw new \InvalidArgumentException('Ungültiges Auswertungsjahr.');
         $fromDefault=$year==='all'?'2000-01-01':$year.'-01-01';$untilDefault=$year==='all'?'2100-12-31':$year.'-12-31';
-        $from=$this->date($get('from','')?:$fromDefault,$zone);
-        $until=$this->date($get('until','')?:$untilDefault,$zone);
-        if($until<$from||($year!=='all'&&$from->diff($until)->days>365))throw new \InvalidArgumentException('Auswertung: höchstens 366 aufeinanderfolgende Kalendertage.');
+        $from=$this->date($get('from','')===''?$fromDefault:$get('from',''),$zone);
+        $until=$this->date($get('until','')===''?$untilDefault:$get('until',''),$zone);
+        if($until<$from)throw new \InvalidArgumentException('Das Bis-Datum darf nicht vor dem Von-Datum liegen.');
+        if($year!=='all'&&$from->diff($until)->days>365)throw new \InvalidArgumentException('Auswertung: höchstens 366 aufeinanderfolgende Kalendertage.');
+        if($year!=='all'&&($from->format('Y')!==$year||$until->format('Y')!==$year)){
+            if(isset($input['year']))throw new \InvalidArgumentException('Beide Daten müssen im gewählten Jahr liegen. Für mehrere Jahre bitte „Alle Jahre“ auswählen.');
+            $year='all';
+        }
         $id=static function(string $raw):int{return $raw==='0'?0:PortalStore::positive($raw);};
         $type=$id($get('type_filter','0'));$advisor=$id($get('advisor_filter','0'));
         $topic=$id($get('topic_filter','0'));if($topic&&!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=?',[$s->org,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');

@@ -31,7 +31,14 @@ $q1=$guest->intake($type,'report-secret@example.invalid','Private visitor','Priv
 $q2=$guest->intake($type,'report-secret@example.invalid','Private visitor','Private subject 2','Private body 2');
 $q3=$guest->intake($type,'report-secret@example.invalid','Private visitor','Private subject 3','Private body 3',$topic);
 $s->question($q1,'open',$advisor);$s->question($q2,'in_progress',$other);$s->question($q3,'closed',null);
-$r=new Reporting($v);$input=['from'=>$today->format('Y-m-d'),'until'=>$day->format('Y-m-d'),'type_filter'=>(string)$type];
+$r=new Reporting($v);
+denied(fn()=>$r->filters(['year'=>'2026','from'=>'2027-01-01','until'=>'2027-01-02']),'explicit year applies to both bounds');
+denied(fn()=>$r->csv('appointments',['year'=>'2026','from'=>'2026-12-31','until'=>'2027-01-01']),'exports enforce selected year');
+ck($r->filters(['year'=>'2024'])['until']==='2024-12-31','complete leap year');
+ck($r->filters(['until'=>'2024-02-29'])['from']==='2024-01-01','infer year from upper bound alone');
+$span=$r->filters(['from'=>'2026-12-31','until'=>'2027-01-01']);
+ck($span['year']==='all'&&$r->filters(['year'=>$span['year'],'from'=>$span['from'],'until'=>$span['until']])===$span,'implicit cross-year interval round-trips through navigation');
+$input=['from'=>$today->format('Y-m-d'),'until'=>$day->format('Y-m-d'),'type_filter'=>(string)$type];
 $d=$r->data($input);
 ck($d['filters']['zone']===$zone->getName(),'local timezone filter');
 ck($d['appointments']['total']['slots']===5,'all slots counted');

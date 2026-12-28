@@ -728,7 +728,14 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 document.addEventListener('DOMContentLoaded',()=>{
  const form=document.querySelector('.report-filter');if(!form)return;const year=form.elements.year,from=form.elements.from,until=form.elements.until;
- year?.addEventListener('change',()=>{from.value=year.value==='all'?'':year.value+'-01-01';until.value=year.value==='all'?'':year.value+'-12-31';from.r52Sync?.(true);until.r52Sync?.(true);});
+ const restrictDates=()=>{
+   for(const date of [from,until]){
+     date.min=(year.value==='all'?'2000':year.value)+'-01-01';
+     date.max=(year.value==='all'?'2100':year.value)+'-12-31';
+   }
+ };
+ restrictDates();
+ year?.addEventListener('change',()=>{restrictDates();from.value=year.value==='all'?'':year.value+'-01-01';until.value=year.value==='all'?'':year.value+'-12-31';from.r52Sync?.(true);until.r52Sync?.(true);});
 });
 
 // A read-only preview uses the saved draft or published snapshot, never test data.

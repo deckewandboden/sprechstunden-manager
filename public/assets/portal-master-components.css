@@ -2426,3 +2426,5 @@ html[data-portal-palette] .app-shell .workspace .report-month-bar span:last-chil
  html[data-portal-palette] .app-shell .workspace .report-bars,
  html[data-portal-palette] .app-shell .workspace .report-data-basis{padding:12px}
 }
+
+html[data-portal-palette] .app-shell .workspace .grid.report-kpis{margin-bottom:20px}
