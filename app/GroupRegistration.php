@@ -61,7 +61,10 @@ final class GroupRegistration {
             $this->promote($e);$status=($r['hold_seat']||$this->occupied((int)$r['occurrence_id'])<self::capacity(OpenSessionPlans::config($e)))?'confirmed':'waiting';
             $manage=bin2hex(random_bytes(32));$hash=hash('sha256',$manage);
             $contact=ContactLifecycle::findOrReactivate($s,$r['email'],$r['display_name'],'','group',(int)$e['advisor_id']);
-            $s->run('UPDATE group_registrations SET contact_id=?,status=?,hold_seat=0,verify_hash=NULL,verify_until=NULL,manage_hash=?,verified_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=?',[$contact,$status,$hash,$r['id']]);
+            // Promotion may have consumed an expiring hold. Check the database clock
+            // again on the final write and roll back all changes on a stale token.
+            if($s->run("UPDATE group_registrations SET contact_id=?,status=?,hold_seat=0,verify_hash=NULL,verify_until=NULL,manage_hash=?,verified_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=? AND status='pending' AND verify_hash=? AND verify_until>UTC_TIMESTAMP() AND UTC_TIMESTAMP()<?",[$contact,$status,$hash,$r['id'],$r['verify_hash'],$e['starts_at']])!==1)
+                throw new PortalDenied('Link ungültig oder abgelaufen.');
             $this->enqueue($r,$e,'group_ack',$status==='confirmed'?'Anmeldung bestätigt':'Warteliste bestätigt',$this->date($e)."\n".($status==='confirmed'?'Ihr Platz ist reserviert.':'Sie stehen auf der Warteliste.')."\nIhr persönlicher Verwaltungslink:\n".$base.'?group=manage#'.$manage,$hash);
             $s->audit('group.verified','group_registration',(int)$r['id']);return $manage;
         });

@@ -59,7 +59,14 @@ try {
  $s->run('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?',[$block,$org]);
  ck($out->dispatch($cfg,$connector)===2&&count($channels)===2,'confirmation mail deduplicated and dispatched after conflict resolved');
  $a=$channels[0]->token('confirm');$b=$channels[1]->token('confirm');
- $mb=$groups->confirm($b);$ma=$groups->confirm($a);
+ $mb=$groups->confirm($b);
+ // Advance this connection's clock beyond A's hold while PHP still sees a valid token.
+ $db->exec('SET timestamp='.(time()+1900));
+ try{
+     deny(fn()=>$groups->confirm($a),'expired seat cannot be claimed after waitlist promotion');
+     ck(!$s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND status='confirmed'",[$oid]),'late confirmation and its provisional promotion rolled back together');
+ }finally{$db->exec('SET timestamp=0');}
+ $ma=$groups->confirm($a);
  ck($groups->manage($ma)['status']==='confirmed'&&$groups->manage($mb)['status']==='waiting','reserved seat and waitlist even on reversed confirmation order');
  deny(fn()=>$groups->confirm($a),'confirmation token single use');
  deny(fn()=>$groups->manage(str_repeat('a',64)),'invalid management token');
