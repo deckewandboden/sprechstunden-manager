@@ -488,6 +488,25 @@ function reviewPublicTiles(label,reference,actual){
 
              }
            }
+           if(w===1920&&data.actions.some(a=>a.originalPlus)){
+             // Measure the actual lettering independently of the button box and plus glyph.
+             const lettering=root=>{
+               const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+               for(let node;node=walker.nextNode();){
+                 if(!/^[＋+] /.test(node.data)||!node.parentElement.closest('a,button'))continue;
+                 const range=document.createRange();
+                 range.setStart(node,2);range.setEnd(node,node.length);
+                 const box=range.getBoundingClientRect(),base=root.getBoundingClientRect();
+                 return {label:node.data.slice(2),left:box.left-base.left,right:box.right-base.left,top:box.top-base.top};
+               }
+               return null;
+             };
+             const [a,b]=await Promise.all([original.evaluate(lettering),live.evaluate(lettering)]);
+             const issues=!a||!b||a.label!==b.label?['label']:['left','right','top'].filter(k=>Math.abs(a[k]-b[k])>0.5);
+             const test={route:r,width:w,component:'create-lettering',source:a,target:b,issues};
+             structuralGeometry.cases.push(test);
+             if(issues.length)structuralGeometry.failures.push(test);
+           }
            // Avoid a sticky header covering a crop after navigation to an
            // account subsection. Keep the untouched route image above.
            const location=el=>el.evaluate(e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {x:r.x,y:r.y,w:r.width,h:r.height,scrollY:scrollY,hit:hit?.className?.toString().slice(0,100),visible:!!hit&&e.contains(hit),background:[e,e.parentElement,e.parentElement.parentElement].map(n=>getComputedStyle(n).backgroundColor)};});
