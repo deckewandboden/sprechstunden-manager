@@ -89,7 +89,7 @@ final class GroupRegistration {
         // unavailable occurrences must not hide a later genuinely available seat.
         $after=['1000-01-01 00:00:00',0];
         do{
-            $batch=$s->rows("SELECT o.id,o.starts_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.type_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at>UTC_TIMESTAMP() AND NOT EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id AND g.active_email=?) AND (o.starts_at>? OR (o.starts_at=? AND o.id>?)) ORDER BY o.starts_at,o.id LIMIT 100",[$s->org,$e['type_id'],$e['page_id'],$e['occurrence_id'],$r['email'],$after[0],$after[0],$after[1]]);
+            $batch=$s->rows("SELECT o.id,o.starts_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.type_id=? AND p.page_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at>UTC_TIMESTAMP() AND NOT EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id AND g.active_email=? AND (g.status<>'pending' OR g.verify_until IS NULL OR g.verify_until>UTC_TIMESTAMP())) AND (o.starts_at>? OR (o.starts_at=? AND o.id>?)) ORDER BY o.starts_at,o.id LIMIT 100",[$s->org,$e['type_id'],$e['page_id'],$e['occurrence_id'],$r['email'],$after[0],$after[0],$after[1]]);
             foreach($batch as $candidate){
                 $after=[$candidate['starts_at'],(int)$candidate['id']];
                 $target=$this->event((int)$candidate['id']);
@@ -108,8 +108,8 @@ final class GroupRegistration {
             $r=$this->token($token,'manage_hash');$old=$this->event((int)$r['occurrence_id']);$target=$this->event($targetId);$base=$this->base();
             if(!$base||!$this->available($old,false)||!$this->available($target)||!in_array($r['status'],['confirmed','waiting'],true)||$targetId===(int)$old['occurrence_id']||(int)$old['type_id']!==(int)$target['type_id']||(int)$old['page_id']!==(int)$target['page_id']||!$r['contact_id']||!$r['verified_at'])throw new PortalDenied('Umbuchung nicht verfügbar.');
             $smtp=SmtpProbe::deliverySettings($s->privateConfig());if($smtp['staging']&&strcasecmp($smtp['test_recipient'],$r['email'])!==0)throw new PortalDenied('In dieser Testinstallation sind nur freigegebene Testadressen möglich.');
-            if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND active_email=?',[$targetId,$r['email']]))throw new \InvalidArgumentException('Zu diesem Termin besteht bereits ein Anmeldungsvorgang. Bitte wählen Sie einen anderen Termin.');
             $this->promote($target);
+            if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND active_email=?',[$targetId,$r['email']]))throw new \InvalidArgumentException('Zu diesem Termin besteht bereits ein Anmeldungsvorgang. Bitte wählen Sie einen anderen Termin.');
             if($this->occupied($targetId)>=self::capacity(OpenSessionPlans::config($target)))throw new \InvalidArgumentException('Der gewählte Termin ist inzwischen belegt. Ihre bisherige Anmeldung bleibt unverändert.');
             $privacy=PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']);
             // The terms must be the same as those the verified participant accepted.

@@ -146,11 +146,17 @@ try {
  $tokens=[];foreach(array_slice($channels,$i) as $ch){try{$tokens[]=$ch->token('confirm');}catch(RuntimeException){}}
  ck(count($tokens)===1,'one new verification token for waiting guest');$mw=$groups->confirm($tokens[0]);
  ck($groups->manage($mw)['status']==='waiting','source waiting list before move');
+ $s->run("INSERT INTO group_registrations(occurrence_id,email,display_name,status,hold_seat,verify_until,privacy_url) VALUES(?,?,?,'pending',1,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 5 MINUTE),?)",[$oid4,$groups->manage($mr)['email'],'Prior attempt','https://example.invalid/privacy']);
+ $attempt=$s->id();
+ deny(fn()=>$groups->move($mr,$oid4),'live verification on target protects reserved seat');
+ $s->run('UPDATE group_registrations SET verify_until=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) WHERE id=?',[$attempt]);
  ck(str_contains($groups->screen('manage',$mr),'group_move'),'participant can choose a compatible free occurrence');
  deny(fn()=>$groups->move($mr,$oid2),'cancelled target rejected without releasing source');
  deny(fn()=>$groups->move($mr,$oid3),'same target rejected');
  ck($groups->manage($mr)['status']==='confirmed','source still confirmed after invalid move');
  $new=$groups->move($mr,$oid4);
+ ck($s->one('SELECT status FROM group_registrations WHERE id=?',[$attempt])['status']==='expired','move releases expired target attempt without a prior sweep');
+ $s->run("DELETE FROM group_registrations WHERE id=? AND status='expired'",[$attempt]);
  ck($new!==$mr&&$groups->manage($new)['status']==='confirmed'&&(int)$groups->manage($new)['occurrence_id']===$oid4,'new distinct verified confirmed registration');
  ck($groups->manage($mr)['status']==='cancelled'&&$groups->manage($mw)['status']==='confirmed','old row retained, waiting guest promoted');
  ck((int)$groups->manage($new)['contact_id']===$contact,'same contact identity across rescheduling');
