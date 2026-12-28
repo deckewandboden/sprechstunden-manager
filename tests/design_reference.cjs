@@ -488,6 +488,7 @@ function reviewPublicTiles(label,reference,actual){
 
              }
            }
+           let letterCase;
            if(w===1920&&data.actions.some(a=>a.originalPlus)){
              // Measure the actual lettering independently of the button box and plus glyph.
              const lettering=root=>{
@@ -502,10 +503,8 @@ function reviewPublicTiles(label,reference,actual){
                return null;
              };
              const [a,b]=await Promise.all([original.evaluate(lettering),live.evaluate(lettering)]);
-             const issues=!a||!b||a.label!==b.label?['label']:['left','right','top'].filter(k=>Math.abs(a[k]-b[k])>0.5);
-             const test={route:r,width:w,component:'create-lettering',source:a,target:b,issues};
-             structuralGeometry.cases.push(test);
-             if(issues.length)structuralGeometry.failures.push(test);
+             const issues=!a||!b||a.label!==b.label?['label']:['left','right'].filter(k=>Math.abs(a[k]-b[k])>0.5);
+             letterCase={route:r,width:w,component:'create-lettering',source:a,target:b,issues};
            }
            // Avoid a sticky header covering a crop after navigation to an
            // account subsection. Keep the untouched route image above.
@@ -516,6 +515,25 @@ function reviewPublicTiles(label,reference,actual){
            if(r==='settings'||viewing.some(p=>!p.visible))console.log('HEADER VIEWPORT '+JSON.stringify({route,width:w,prior,viewing}));
            const refImg=await original.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),actualImg=await live.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'});
            const pixels=pixelDifference(refImg,actualImg);
+           if(letterCase){
+             // A fallback font changes Firefox's Range.top even when the ink is
+             // identical. Compare every rendered row in the text columns instead.
+             const a=PNG.sync.read(refImg),b=PNG.sync.read(actualImg);
+             const left=Math.floor(letterCase.source?.left),right=Math.ceil(letterCase.source?.right);
+             if(a.width!==b.width||a.height!==b.height||!(left>=0&&right<=a.width&&right>left))letterCase.issues.push('bounds');
+             else{
+               let changed=0;
+               for(let y=0;y<a.height;y++)for(let x=left;x<right;x++){
+                 const pos=4*(y*a.width+x);
+                 if(a.data.readUInt32BE(pos)!==b.data.readUInt32BE(pos))changed++;
+               }
+               letterCase.changed=changed;
+               if(changed)letterCase.issues.push('lettering pixels');
+             }
+             structuralGeometry.cases.push(letterCase);
+             if(letterCase.issues.length)structuralGeometry.failures.push(letterCase);
+             console.log('CREATE LETTERING '+JSON.stringify(letterCase));
+           }
            headerComponents.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
          }catch(e){headerComponents.push({route,width:w,status:'NOT_COMPARABLE',error:e.message});}
        }
