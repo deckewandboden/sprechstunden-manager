@@ -2024,6 +2024,38 @@ await check('Independent session planning: conflict, input retention, single occ
  assert.equal(await page.locator('#session-plan-dialog').getByRole('link',{name:'Zurück zur Übersicht',exact:true}).count(),0);await page.locator('#session-plan-dialog form:has(input[name=action][value=session_edit_occurrence])').getByRole('link',{name:'Abbrechen',exact:true}).click();
  const changed=page.locator('tbody tr').filter({hasText:'13:00 – 14:00 Uhr'});
  await changed.waitFor();
+ // Return to the exact calendar that opened an individual session, even after a 422.
+ {
+   const occurrenceId=new URL(await changed.getByRole('link',{name:'Bearbeiten'}).getAttribute('href'),page.url()).searchParams.get('occurrence');
+   assert(occurrenceId);
+   for(const weekly of [true,false]){
+     const origin=base+'?page=calendar&'+(weekly?'week='+f.date:'month='+f.date.slice(0,7))+'&advisor_filter='+f.admin+(weekly?'':'&outlook=1');
+     await page.goto(origin);
+     const entry=page.locator('a.calendar-event.status-session[href*="occurrence='+occurrenceId+'&"]').first();
+     for(const way of weekly?['close','cancel']:['escape','save']){
+       await entry.click();await edit.waitFor({timeout:10000});
+       const header=page.locator('#session-plan-dialog header a.cancel').first();
+       assert.equal(await header.evaluate(a=>a.href),origin);
+       if(way==='close')await header.click();
+       if(way==='cancel')await edit.getByRole('link',{name:'Abbrechen',exact:true}).click();
+       if(way==='escape')await page.keyboard.press('Escape');
+       if(way==='save'){
+         const save=edit.getByRole('button',{name:'Einzeltermin speichern'});
+         await edit.locator('input[name=start]').fill('11:00');
+         await edit.locator('input[name=end]').fill('12:00');
+         const invalid=page.waitForResponse(r=>r.request().method()==='POST'&&r.request().isNavigationRequest(),{timeout:10000});
+         await save.click();assert.equal((await invalid).status(),422);
+         await page.locator('#session-plan-dialog[open] .plan-errors .error').waitFor({timeout:10000});
+         assert.equal(await header.evaluate(a=>a.href),origin);
+         await edit.locator('input[name=start]').fill('13:00');
+         await edit.locator('input[name=end]').fill('14:00');
+         await save.click();
+       }
+       await page.waitForURL(u=>u.href===origin,{timeout:10000});
+       await entry.waitFor({timeout:10000});
+     }
+   }
+ }
  await page.goto(base+'?page=dashboard');
  const dash=page.locator('.dashboard-main .panel').filter({has:page.getByRole('heading',{name:'Nächste Sprechstunden',exact:true})});
  const dr=dash.locator('tbody tr').filter({hasText:'13:00 – 14:00 Uhr'});

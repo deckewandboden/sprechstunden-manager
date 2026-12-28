@@ -79,8 +79,19 @@ final class SessionWorkspace {
         else $hint=$onsite?'Outlook-Termin je Termin. Anlage erst nach Freigabe und erfolgreicher Synchronisierung.':'Separates Teams-Meeting je Termin. Der Link wird nach Freigabe und erfolgreicher Synchronisierung bereitgestellt.';
         return '<p class="form-field-full plan-meeting-hint" data-graph-module="'.($module?'1':'0').'" data-graph-hosts="'.V::e(json_encode($mapped,JSON_THROW_ON_ERROR)).'" role="status">'.V::e($hint).'</p>';
     }
-    private function planningDialog(string $title,string $editor):string{
-        return $this->render(false).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">'.V::e($title).'</h2><a class="button cancel" href="?page=sessions" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$editor.'</div></dialog>';
+    /** Only rebuild known internal destinations. Never redirect to a submitted URL. */
+    public static function calendarReturn(array $filters):?string {
+        $period=$filters['from_calendar']??null;
+        $advisor=$filters['advisor_filter']??'0';
+        if(!is_string($period)||!is_string($advisor)||!preg_match('/^\d{1,10}$/D',$advisor)
+            ||!preg_match('/^(20\d\d|2100)-(\d\d)(?:-(\d\d))?$/D',$period,$m)
+            ||!checkdate((int)$m[2],(int)($m[3]??1),(int)$m[1]))return null;
+        $weekly=isset($m[3]);
+        return '?page=calendar&'.($weekly?'week':'month').'='.$period.'&advisor_filter='.$advisor
+            .(!$weekly&&($filters['outlook']??'')==='1'?'&outlook=1':'');
+    }
+    private function planningDialog(string $title,string $editor,string $back='?page=sessions'):string{
+        return $this->render(false).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">'.V::e($title).'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$editor.'</div></dialog>';
     }
     public function page(bool $mine,array $filters):string {
         $s=$this->s;$edit=$filters['edit']??'';
@@ -101,11 +112,12 @@ final class SessionWorkspace {
             foreach(['host','first','last','start','end','repeat','format','place','link','meeting_mode','capacity'] as $k)$cfg[$k]=is_string($posted['open_'.$k]??null)?$posted['open_'.$k]:'';
             $cfg['exceptions']=preg_split('/[\s,;]+/',is_string($posted['open_exceptions']??null)?$posted['open_exceptions']:'',-1,PREG_SPLIT_NO_EMPTY);
         }
+        $calendar=self::calendarReturn($filters);
         if(!$s->role('administrator')){
             $rows=array_values(array_filter($this->events(true),fn($e)=>$e['id']===$id));
             $oid=empty($filters['occurrence'])?0:PortalStore::positive($filters['occurrence']);
             if($oid&&!$s->one('SELECT id FROM open_session_occurrences WHERE id=? AND plan_id=?',[$oid,$id]))throw new \InvalidArgumentException('Einzeltermin nicht gefunden.');
-            return V::panel('Termine der Sprechstunde',self::table($rows,$s)).($oid&&GroupRegistration::capacity($cfg)>0?(new GroupRegistration($s))->adminTable($oid):'');
+            return ($calendar?'<a class="button secondary-button" href="'.V::e($calendar).'">Zurück zum Kalender</a>':'').V::panel('Termine der Sprechstunde',self::table($rows,$s)).($oid&&GroupRegistration::capacity($cfg)>0?(new GroupRegistration($s))->adminTable($oid):'');
         }
         if($id&&!empty($filters['occurrence'])){
             $oid=PortalStore::positive($filters['occurrence']);
@@ -128,7 +140,8 @@ final class SessionWorkspace {
             $conflict=OpenConsultation::occurrenceConflict($s,array_replace($r,$o,['occurrence_id'=>$oid]));
             // The editor remains available to resolve conflicts without deleting the plan.
             if($conflict!==null)$fields='<p class="form-field-full notice error" role="alert">'.V::e($conflict).'. Bitte Termin oder Berater korrigieren. Die öffentliche Teilnahme ist bis dahin gesperrt.</p>'.$fields;
-            $editor=$editable?V::dialogForm('sessions','session_edit_occurrence',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid]):'';
+            $back=$calendar??'?page=sessions';
+            $editor=$editable?V::dialogForm(substr($back,strlen('?page=')),'session_edit_occurrence',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid]):'';
             $summary='<p>'.V::e($types[$type]??'Sprechstunde').' · '.V::e($pages[$page]??'Landingpage').' · '.V::e($a->format('d.m.Y H:i').' – '.$b->format('H:i')).' Uhr</p>';
             if($editable)$summary.='<p>Änderungen betreffen nur diesen Einzeltermin, nicht die gesamte Serie.</p>';
             elseif($o['cancelled']||$r['status']==='cancelled')$summary.=V::badge('Abgesagt');
@@ -181,7 +194,7 @@ final class SessionWorkspace {
                 $detail.=V::panel('Teilnehmer dieser Sprechstunde',OpenSessionAttendance::redactionNote($redacted).V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees),'<a class="button" href="?export=report_attendance&amp;occurrence='.$oid.'&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">CSV exportieren</a>');
             }
             if(GroupRegistration::capacity($cfg)>0)$detail.=(new GroupRegistration($s))->adminTable($oid);
-            return $this->planningDialog('Sprechstunde bearbeiten',$detail.($editable?'':'<div class="actions"><a class="button cancel" href="?page=sessions">Zurück zur Übersicht</a></div>'));
+            return $this->planningDialog('Sprechstunde bearbeiten',$detail.($editable?'':'<div class="actions"><a class="button cancel" href="'.V::e($back).'">Zurück zur Übersicht</a></div>'),$back);
         }
         $past=$r&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]);$individual=$r&&(!empty($cfg['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND individually_edited=1 LIMIT 1',[$id]));
         if(!$types||!$pages)return $this->planningDialog('Sprechstunde planen',V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>'));

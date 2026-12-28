@@ -628,7 +628,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 // Planning editor: one date for a single occurrence, explicit end date for a series.
 document.addEventListener('DOMContentLoaded',()=>{
  const dialog=document.querySelector('#session-plan-dialog');
- if(dialog){const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href='?page=sessions';});}
+ if(dialog){const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href=dialog.querySelector('header a.cancel').href;});}
  // The same location and integration controls are used in new and existing plans.
  const syncLocation=(format,place,link,meetingMode)=>{
   if(format.value!=='onsite'&&meetingMode?.dataset.restoreLink){
