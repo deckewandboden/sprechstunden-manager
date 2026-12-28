@@ -2010,6 +2010,11 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  await page.waitForFunction(()=>document.querySelector('input[name=nameplate_bg]+button.sm-color-trigger').disabled);
  await sourceColor.evaluate(e=>e.disabled=false);
  await swatch.click();
+ await picker.locator('.cp-code').fill('#12345680');
+ assert.equal(await picker.locator('.cp-code').inputValue(),'#12345680');
+ await picker.getByRole('button',{name:'Farbe übernehmen'}).click();
+ assert(await picker.isVisible());assert.equal(await sourceColor.inputValue(),original);
+ assert.match(await picker.locator('.cp-code').evaluate(e=>e.validationMessage),/Transparenz/);
  await picker.locator('.cp-code').fill('#123XYZ');
  await picker.getByRole('button',{name:'Farbe übernehmen'}).click();
  assert(await picker.isVisible());assert.equal(await sourceColor.inputValue(),original);
