@@ -611,6 +611,7 @@ final class PortalController {
         $advisor=$filter==='0'?0:PortalStore::positive($filter);
         $workspace=new CalendarWorkspace($s);
         $weekly=$date!=='';
+        if(!$weekly&&$advisor>0&&($filters['keep_outlook_for']??null)===(string)$advisor)$filters['outlook']='1';
         $view=$weekly?$workspace->render($date,$advisor):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1');
         if(isset($filters['block_edit'])){
             if(isset($filters['slot_edit']))throw new \InvalidArgumentException('Bitte nur einen Kalendereintrag bearbeiten.');

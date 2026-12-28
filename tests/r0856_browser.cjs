@@ -889,6 +889,22 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  console.log("STAGE booking: calendar click-through");
  await page.goto(base+'?page=calendar&month='+f.date.slice(0,7)+'&advisor_filter='+f.admin+'&outlook=1');
  assert.equal(await page.locator('.unified-month-cell').count(),42);
+ const initialCalendar=page.url();
+ for(const name of ['Vorheriger Monat','Heute','Nächster Monat']){
+  const href=await page.getByRole('link',{name,exact:true}).getAttribute('href');
+  assert.equal(new URL(href,base).searchParams.get('outlook'),'1');
+ }
+ await page.locator('.unified-month-filter button').click();
+ await page.waitForURL(u=>u.searchParams.get('keep_outlook_for')===String(f.admin));
+ await page.getByRole('link',{name:'Outlook ausblenden'}).click();
+ await page.waitForURL(u=>!u.searchParams.has('keep_outlook_for')&&!u.searchParams.has('outlook'));
+ assert.doesNotMatch(await page.getByRole('link',{name:'Nächster Monat'}).getAttribute('href'),/outlook/);
+ await page.goto(initialCalendar);
+ await page.locator('.unified-month-filter select').selectOption('0');
+ await page.locator('.unified-month-filter button').click();
+ await page.waitForURL(u=>u.searchParams.get('advisor_filter')==='0');
+ assert.equal(await page.getByRole('link',{name:'Outlook ausblenden'}).count(),0);
+ await page.goto(initialCalendar);
  await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();record=page.locator('#booking-record-dialog[open]');await record.waitFor();
  assert.match(page.url(),/page=calendar/);assert.equal(new URL(page.url()).searchParams.get('month'),f.date.slice(0,7));
  await page.setViewportSize({width:390,height:844});
