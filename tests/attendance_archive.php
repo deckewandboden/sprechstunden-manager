@@ -65,7 +65,10 @@ $stored=fn()=>(int)$s->one('SELECT COUNT(*) n FROM open_session_reports r JOIN o
 ck($stored()===55&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$first])!==null,'55 archived reports including inaccessible oldest report');
 $before=$calls;ck($worker->run()['imported']===0&&$calls===$before,'already archived reports never automatically fetched again');
 $f=['from'=>$yesterday->modify('-101 days')->format('Y-m-d'),'until'=>$yesterday->format('Y-m-d')];
+$selects=static fn():int=>(int)$db->query("SHOW SESSION STATUS LIKE 'Com_select'")->fetchColumn(1);
+$before=$selects();
 $data=(new Reporting($s))->data($f)['sessions'];
+ck($selects()-$before<55,'annual report avoids a separate SELECT for every archived meeting');
 ck($data['total']['reports']===55&&$data['total']['participations']===55&&$data['total']['identified']===1,'historical statistics use complete local report archive');
 ck(count($data['participants'])===1&&$data['participants'][0]['visits']===55,'participant history across all 55 occurrences');
 $retry=$insert(55);$fail=true;

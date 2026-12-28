@@ -77,26 +77,50 @@ final class Reporting {
         foreach($rows as &$r)foreach(array_keys($total) as $k){$r[$k]=(int)$r[$k];$total[$k]+=$r[$k];}
         unset($r);return ['total'=>$total,'topics'=>$rows];
     }
+    private function sessionRows(array $rows):\Generator {
+        $s=$this->s;
+        $marks=static fn(array $ids):string=>implode(',',array_fill(0,count($ids),'?'));
+        // Keep interval payloads bounded and preserve chronological order across batches.
+        for($offset=0,$n=count($rows);$offset<$n;$offset+=25){
+            $batch=array_slice($rows,$offset,25);
+            $plans=array_values(array_unique(array_column($batch,'plan_id')));
+            $groups=$reports=$byPlan=$registrations=$attendees=[];
+            foreach($batch as $r){
+                if(GroupRegistration::capacity(OpenSessionPlans::config($r))>0)$groups[]=$r['occurrence_id'];
+                if($r['received_at']!==null)$reports[]=$r['occurrence_id'];
+            }
+            foreach($s->rows('SELECT ot.plan_id,t.id,t.name FROM open_session_topics ot JOIN consultation_topics t ON t.id=ot.topic_id WHERE t.organization_id=? AND ot.plan_id IN ('.$marks($plans).') ORDER BY ot.plan_id,t.name,t.id',[$s->org,...$plans]) as $v)$byPlan[$v['plan_id']][]=$v;
+            if($groups){
+                $extra=$s->role('administrator')?',contact_id,display_name,email,verified_at':'';
+                foreach($s->rows('SELECT occurrence_id,status,attendance,verify_until'.$extra.' FROM group_registrations WHERE occurrence_id IN ('.$marks($groups).') ORDER BY occurrence_id,display_name,id',$groups) as $v)$registrations[$v['occurrence_id']][]=$v;
+            }
+            if($reports){
+                foreach($s->rows('SELECT occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id IN ('.$marks($reports).') ORDER BY occurrence_id,seconds_attended DESC,display_name,record_key',$reports) as $v)$attendees[$v['occurrence_id']][]=$v;
+            }
+            foreach($batch as $r)yield [$r,$byPlan[$r['plan_id']]??[],$registrations[$r['occurrence_id']]??[],$attendees[$r['occurrence_id']]??[]];
+        }
+    }
+
     private function sessionData(array $f):array {
         $s=$this->s;$where='p.organization_id=? AND o.starts_at>=? AND o.starts_at<?';$args=[$s->org,$f['fromUtc'],$f['endUtc']];
         if($f['type']){$where.=' AND p.type_id=?';$args[]=$f['type'];}
         if($f['advisor']){$where.=' AND p.advisor_id=?';$args[]=$f['advisor'];}
         if($f['topic']){$where.=' AND EXISTS(SELECT 1 FROM open_session_topics ot WHERE ot.plan_id=p.id AND ot.topic_id=?)';$args[]=$f['topic'];}
-        $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.local_date,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,p.page_id,l.draft_json landing_draft_json,r.received_at,ars.state AS archive_state FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id AND ap.published=1 LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state ars ON ars.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
+        $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.local_date,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,p.page_id,l.draft_json landing_draft_json,r.received_at,ars.state AS archive_state FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id AND ap.published=1 LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state ars ON ars.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
         $tot=['planned'=>0,'draft'=>0,'cancelled'=>0,'past'=>0,'reports'=>0,'missing'=>0,'deleted'=>0,'not_applicable'=>0,'participations'=>0,'identified'=>0,'topics'=>0,'repeat'=>0,'unknown'=>0,'redacted'=>0];$meetings=[];$topics=[];$persons=[];$known=[];$registrationMeetings=[];$registrationPeople=[];$registrationTotals=['sessions'=>0,'confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'past_confirmed'=>0,'present'=>0,'absent'=>0,'unknown'=>0];$groups=['month'=>[],'type'=>[],'topic'=>[],'advisor'=>[]];
         $now=time();$zone=new \DateTimeZone($f['zone']);
-        foreach($rows as $r){
+        foreach($this->sessionRows($rows) as [$r,$planTopics,$signups,$records]){
             $localStart=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);
             $localEnd=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $stamp=['starts_at'=>$r['starts_at'],'ends_at'=>$r['ends_at'],'scheduled'=>$localStart->format('d.m.Y H:i').' – '.$localEnd->format($localStart->format('Y-m-d')===$localEnd->format('Y-m-d')?'H:i':'d.m.Y H:i')];
             $id=(int)$r['occurrence_id'];$status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':($r['status']==='draft'?'Entwurf':(strtotime($r['ends_at'].' UTC')<=$now?'Abgelaufen':(strtotime($r['starts_at'].' UTC')<=$now?'Läuft gerade':'Geplant')));
             $key=match($status){'Abgesagt'=>'cancelled','Entwurf'=>'draft','Abgelaufen'=>'past',default=>'planned'};$tot[$key]++;
             $labels=[];$topicGroups=[];
-            foreach($s->rows('SELECT t.id,t.name FROM open_session_topics ot JOIN consultation_topics t ON t.id=ot.topic_id WHERE ot.plan_id=? ORDER BY t.name',[$r['plan_id']]) as $topic){$labels[]=$topic['name'];$topicGroups[$topic['id']]=$topic['name'];if($status==='Abgelaufen')$topics[$topic['id']]=true;}
+            foreach($planTopics as $topic){$labels[]=$topic['name'];$topicGroups[$topic['id']]=$topic['name'];if($status==='Abgelaufen')$topics[$topic['id']]=true;}
             $cfg=OpenSessionPlans::config($r);$capacity=GroupRegistration::capacity($cfg);
             if($capacity>0){
                 $registered=['confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'present'=>0,'absent'=>0,'unknown'=>0];
-                foreach($s->rows('SELECT contact_id,display_name,email,status,attendance,verified_at,verify_until FROM group_registrations WHERE occurrence_id=? ORDER BY display_name,id',[$id]) as $reg){
+                foreach($signups as $reg){
                     $state=$reg['status']==='pending'&&$reg['verify_until']<=gmdate('Y-m-d H:i:s')?'expired':$reg['status'];
                     $registered[$state]++;
                     if($status==='Abgelaufen'&&$state==='confirmed')$registered[$reg['attendance']]++;
@@ -117,7 +141,7 @@ final class Reporting {
                 }
                 else{
                     $tot['reports']++;$keys=[];
-                    foreach(OpenSessionAttendance::summaries($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$id])) as $at){
+                    foreach(OpenSessionAttendance::summaries($records) as $at){
                         $pk=$at['participant_key'];$key=$pk??('anon:'.$at['record_key']);
                         if(isset($keys[$key]))continue;$keys[$key]=true;
                         if(OpenSessionAttendance::redacted($at)){$redacted++;$tot['redacted']++;continue;}
