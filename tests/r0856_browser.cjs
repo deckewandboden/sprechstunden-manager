@@ -1805,6 +1805,16 @@ await check('Every management entry is a table, dedicated editors and actual typ
   }
   if(route==='topics'){
    assert.match(await row.innerText(),/Markus Wacker/);assert.match(await row.innerText(),/30 Minuten vorher/);
+   const bar=page.locator('main .dn-data-toolbar').first();
+   const status=bar.locator('.dn-advanced-toolbar select.table-status');
+   await status.selectOption({label:'Aktiv'});
+   await bar.locator('.table-search').fill(name);
+   await bar.locator('.dn-advanced-toolbar .table-apply').click();
+   assert.equal(await page.locator('main tbody tr:visible').count(),1);
+   assert(await row.isVisible());
+   await bar.locator('.table-reset').click();
+   assert.equal(await status.inputValue(),'');
+   assert.equal(await bar.locator('.table-search').inputValue(),'');
    assert.equal(await page.locator('main .table-scroll').count(),1,'topic overview contains only its own table');
    assert.deepEqual(await row.locator('td.action-cell :is(a,button)').allTextContents(),['Bearbeiten','Löschen']);
    await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();

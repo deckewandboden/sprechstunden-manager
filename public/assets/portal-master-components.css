@@ -2607,3 +2607,16 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
    white-space:normal;overflow-wrap:anywhere;box-sizing:border-box;
  }
 }
+
+/* Keep the primary topic search at full width and place archive status
+   with the other column filters. Use the actual table container width. */
+@container(min-width:761px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table.has-extra-filter .dn-data-toolbar .dn-aligned-toolbar.dn-advanced-toolbar>.dn-toolbar-fields{
+   grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ }
+}
+@container(min-width:441px) and (max-width:760px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table.has-extra-filter .dn-data-toolbar .dn-advanced-toolbar>.dn-toolbar-fields>.table-quick{
+   grid-column:1/-1!important;
+ }
+}
