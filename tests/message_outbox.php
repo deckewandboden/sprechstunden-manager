@@ -106,7 +106,16 @@ try{$templates->save('question_reply','No mandatory placeholder','{{inhalt}}');t
 ck(str_contains((new PortalController($s))->page('mail','',false,['edit'=>'question_reply']),'CI {{betreff}}'),'template persisted in editor');
 $q=$public->intake($type,$email,'CI recipient','Test question','Body');$w=new QuestionWorkflow($s);$w->answer($q,'First prepared reply',true);$w->send($q);$w->answer($q,'Changed draft',false);
 ck($out->dispatch($cfg,fn()=>throw new RuntimeException('stale'))===0,'edited reply superseded');
-$w->answer($q,'Final reply',true);$w->send($q);
+$w->answer($q,'Prior version',true);
+$previous=QuestionWorkflow::answerVersion($w->question($q),$w->draft($q));
+$w->answer($q,'Final reply',true,$previous);
+$handler=new PortalController($s);
+foreach(['question_answer','question_send'] as $action){
+    try{$handler->act($action,['id'=>(string)$q,'answer'=>'Obsolete','prepared'=>'1','answer_version'=>$previous]);throw new RuntimeException('Stale reply accepted');}
+    catch(InvalidArgumentException $e){ck(str_contains($e->getMessage(),'Empfänger oder Antwort'),'stale version rejected for '.$action);}
+}
+ck($w->draft($q)['draft_body']==='Final reply','fresh draft preserved');
+$handler->act('question_send',['id'=>(string)$q,'answer_version'=>QuestionWorkflow::answerVersion($w->question($q),$w->draft($q))]);
 $ch=new NotificationChannel($reply);ck($out->dispatch($cfg,fn()=>$ch)===1,'prepared reply sent');
 $mime=implode('', $ch->writes);ck(str_contains($mime,chunk_split(base64_encode("Hallo,\nFinal reply\nCI Organisation"),76,"\r\n")),'custom template used on actual send');
 $templates->reset('question_reply');ck(!$templates->get('question_reply')['custom'],'template reset');

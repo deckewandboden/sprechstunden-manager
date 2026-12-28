@@ -1584,8 +1584,8 @@ final class PortalController {
             case 'mail_announcement_reset':(new AnnouncementTemplates($s))->reset($i('type'));break;
             case 'mail_template_save':(new MailTemplates($s))->save($str('kind'),$str('subject'),$str('body'));break;
             case 'mail_template_reset':(new MailTemplates($s))->reset($str('kind'));break;
-            case 'question_send':(new QuestionWorkflow($s))->send($i('id'));break;
-            case 'question_answer':(new QuestionWorkflow($s))->answer($i('id'),$str('answer'),$str('prepared')==='1');break;
+            case 'question_send':(new QuestionWorkflow($s))->send($i('id'),$str('answer_version'));break;
+            case 'question_answer':(new QuestionWorkflow($s))->answer($i('id'),$str('answer'),$str('prepared')==='1',$str('answer_version'));break;
             case 'contact_archive':(new ContactLifecycle($s))->archive($i('id'));break;
             case 'contact_delete':(new ContactLifecycle($s))->delete($i('id'));break;
             case 'contact_restore':(new ContactLifecycle($s))->restore($i('id'));break;
@@ -1660,9 +1660,10 @@ final class PortalController {
         else $fields.='<label>Zuständig<input readonly value="'.V::e($owner['name']??''). '"></label>';
         $fields.=V::select('status','Status',['open'=>'Offen','in_progress'=>'In Bearbeitung','closed'=>'Abgeschlossen'],$q['status']);
         $h.=V::panel('Bearbeitung',V::editorForm($overview,'question','<div class="question-edit-fields">'.$fields.'</div>','Speichern',['id'=>$id,'return_detail'=>1]).V::form('question_note',V::area('note','Interne Notiz hinzufügen'),'Notiz hinzufügen',['id'=>$id]));
-        $h.=V::panel('Antwort vorbereiten','<p>Antwort speichern und anschließend gesondert zur Zustellung freigeben. '.V::badge($draft['state']??'draft').'</p>'.V::form('question_answer',V::area('answer','Antworttext',$draft['draft_body']??'').'<label class="check"><input type="checkbox" name="prepared" value="1"'.(($draft['state']??'')==='prepared'?' checked':'').'> Antwort zur Zustellung vorbereiten</label>','Speichern',['id'=>$id]));
+        $answerFields=['id'=>$id,'answer_version'=>QuestionWorkflow::answerVersion($q,$draft)];
+        $h.=V::panel('Antwort vorbereiten','<p>Antwort speichern und anschließend gesondert zur Zustellung freigeben. '.V::badge($draft['state']??'draft').'</p>'.V::form('question_answer',V::area('answer','Antworttext',$draft['draft_body']??'').'<label class="check"><input type="checkbox" name="prepared" value="1"'.(($draft['state']??'')==='prepared'?' checked':'').'> Antwort zur Zustellung vorbereiten</label>','Speichern',$answerFields));
         $mailRows=$s->rows("SELECT subject,state,created_at,error_code FROM message_outbox WHERE organization_id=? AND kind='question_reply' AND entity_id=? ORDER BY id DESC",[$s->org,$id]);
-        $h.=V::panel('Antwortversand',((new MessageOutbox($s))->configured()?((($draft['state']??'')==='prepared')?V::form('question_send','','Antwort senden',['id'=>$id],true,'Die gespeicherte Antwort an den angegebenen Kontakt senden?'):'<p>Speichern Sie zuerst eine vorbereitete Antwort.</p>'):'<p>E-Mail-Versand noch nicht freigegeben.</p>').V::table(['Betreff','Status','Angelegt (UTC)','Fehlercode'],array_map(fn($r)=>[V::e($r['subject']),V::badge($r['state']),V::e($r['created_at']),V::e($r['error_code'])],$mailRows)));
+        $h.=V::panel('Antwortversand',((new MessageOutbox($s))->configured()?((($draft['state']??'')==='prepared')?V::form('question_send','','Antwort senden',$answerFields,true,'Die gespeicherte Antwort an '.$q['email'].' senden?'):'<p>Speichern Sie zuerst eine vorbereitete Antwort.</p>'):'<p>E-Mail-Versand noch nicht freigegeben.</p>').V::table(['Betreff','Status','Angelegt (UTC)','Fehlercode'],array_map(fn($r)=>[V::e($r['subject']),V::badge($r['state']),V::e($r['created_at']),V::e($r['error_code'])],$mailRows)));
         $events="SELECT a.id,a.created_at,a.event_code,COALESCE(p.public_name,'System') actor_name FROM audit_events a LEFT JOIN users u ON u.id=a.actor_id AND u.organization_id=a.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE a.organization_id=? AND a.entity_type='question' AND a.entity_id=?";
         $labels=['question.updated'=>'Bearbeitung gespeichert','question.note_added'=>'Interne Notiz hinzugefügt','question.answer_prepared'=>'Antwort vorbereitet','question.answer_draft'=>'Antwortentwurf gespeichert','question.answer_queued'=>'Antwort zur Zustellung vorgemerkt','question.created'=>'Frage eingereicht'];
         $history=new PortalTablePage($s);$zone=CalendarRules::timezone($s->organization()['timezone']);

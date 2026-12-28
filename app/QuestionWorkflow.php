@@ -28,17 +28,26 @@ final class QuestionWorkflow {
             $s->run('INSERT INTO question_notes(question_id,actor_id,note_body) VALUES(?,?,?)',[$id,$s->actor(),$body]);$note=$s->id();$s->audit('question.note_added','question',$id);return $note;
         });
     }
-    public function answer(int $id,string $body,bool $prepared):void {
+    public static function answerVersion(array $q,?array $draft):string {
+        return hash('sha256',json_encode([$q['id'],$q['contact_id'],$q['email'],$q['subject'],$q['body'],$draft['draft_body']??null,$draft['state']??null],JSON_THROW_ON_ERROR));
+    }
+    private static function checkAnswerVersion(array $q,?array $draft,?string $expected):void {
+        if($expected!==null&&!hash_equals(self::answerVersion($q,$draft),$expected))
+            throw new \InvalidArgumentException('Frage, Empfänger oder Antwort wurden geändert. Bitte den aktuellen Stand prüfen. Es wurde nichts gespeichert oder versendet.');
+    }
+    public function answer(int $id,string $body,bool $prepared,?string $expected=null):void {
         $s=$this->s;$body=PortalStore::text($body,10000);
-        $s->transaction(function()use($s,$id,$body,$prepared){
+        $s->transaction(function()use($s,$id,$body,$prepared,$expected){
             $q=$this->question($id);if(PrivacyRetention::placeholder($s,(int)$q['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');
+            if($expected!==null)self::checkAnswerVersion($q,$this->draft($id),$expected);
             $s->run('INSERT INTO question_answers(question_id,actor_id,draft_body,state) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE actor_id=VALUES(actor_id),draft_body=VALUES(draft_body),state=VALUES(state),updated_at=UTC_TIMESTAMP()',[$id,$s->actor(),$body,$prepared?'prepared':'draft']);
             $s->audit($prepared?'question.answer_prepared':'question.answer_draft','question',$id);
         });
     }
-    public function send(int $id):void {
-        $s=$this->s;$s->transaction(function()use($s,$id){
+    public function send(int $id,?string $expected=null):void {
+        $s=$this->s;$s->transaction(function()use($s,$id,$expected){
             $q=$this->question($id);if(PrivacyRetention::placeholder($s,(int)$q['contact_id']))throw new PortalDenied('Anonymisierte Historie ist schreibgeschützt.');$draft=$this->draft($id);
+            self::checkAnswerVersion($q,$draft,$expected);
             if(!$draft||$draft['state']!=='prepared')throw new \InvalidArgumentException('Bitte Antwort zuerst zur Zustellung vorbereiten.');
             $outbox=new MessageOutbox($s);
             if(!$outbox->configured())throw new \InvalidArgumentException('E-Mail-Versand noch nicht freigegeben oder öffentliche URL fehlt.');
