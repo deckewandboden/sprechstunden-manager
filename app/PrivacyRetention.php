@@ -290,7 +290,7 @@ final class PrivacyRetention {
         foreach($rows as &$r){
             $id=(int)$r['id'];
             $details=$s->one('SELECT b.created_at,sl.type_id,t.name consultation_type,sl.advisor_id,bc.reason cancellation_reason,d.topic_id,d.topic_name,d.reminder_minutes,d.advisor_reminder,a.page_id,a.privacy_url,a.created_at access_created_at FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id JOIN consultation_types t ON t.id=sl.type_id AND t.organization_id=sl.organization_id LEFT JOIN booking_cancellations bc ON bc.booking_id=b.id AND bc.organization_id=sl.organization_id LEFT JOIN booking_details d ON d.booking_id=b.id LEFT JOIN booking_access a ON a.booking_id=b.id AND a.organization_id=sl.organization_id WHERE sl.organization_id=? AND b.contact_id=? AND b.id=?',[$s->org,$contact,$id]);
-            if($details===null)throw new LogicException('Unvollständiger Datenauszug.');
+            if($details===null)throw new \LogicException('Unvollständiger Datenauszug.');
             $r+=$details;
             $r['self_changes']=$s->rows('SELECT old_starts_at,new_starts_at,kind,created_at FROM booking_self_changes WHERE organization_id=? AND booking_id=? ORDER BY id',[$s->org,$id]);
             $r['deliveries']=$s->rows('SELECT j.kind,j.due_at,j.state,j.processed_at,j.generation,d.generation transmission_generation,d.state transmission_state,d.attempts,d.updated_at transmission_updated_at FROM delivery_jobs j LEFT JOIN delivery_transmissions d ON d.job_id=j.id WHERE j.organization_id=? AND j.booking_id=? ORDER BY j.id,d.generation',[$s->org,$id]);

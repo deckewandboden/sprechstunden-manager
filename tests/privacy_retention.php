@@ -67,6 +67,14 @@ deny(fn()=>$p->apply($first['digest'],true),'obsolete preview rejected');
 deny(fn()=>$p->apply($plan['digest'],false),'explicit confirmation required');
 deny(fn()=>$p->exportContact($contact,false),'identity confirmation required for export');
 $export=$p->exportContact($contact,true);
+// Exercise the guard with a valid booking belonging to another contact.
+$readBookings=Closure::bind(function(array $rows,int $owner){return $this->exportBookings($rows,$owner);},$p,PrivacyRetention::class);
+try{
+    $readBookings([['id'=>$booking]],$active);
+    throw new RuntimeException('FAIL unrelated booking exported');
+}catch(\LogicException $ex){
+    ck($ex->getMessage()==='Unvollständiger Datenauszug.','inconsistent booking reference stops export without exposing unrelated data');
+}
 ck($export['contact']['company']==='Sensitive company','data access includes company');
 ck($export['contact']['first_name']==='Sensitive'&&$export['contact']['last_name']==='name'&&$export['contact']['notes']==='Sensitive contact note'&&$export['contact']['source']==='Manuell'&&(int)$export['contact']['owner_user_id']===$advisor,'data access includes structured names, note, source and responsibility');
 ck($export['questions'][0]['question']['body']==='Sensitive body'&&count($export['attendance'])===2,'export contains related question and attendance');
