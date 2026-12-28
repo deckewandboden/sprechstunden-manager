@@ -2242,6 +2242,23 @@ await check('Public published page and private draft',async()=>{
  await questions.getByRole('button',{name:'Voraussetzungen aktivieren'}).click();
  await questions.getByText('Aktiv',{exact:true}).waitFor();
  await guest.reload();assert(await guest.locator('#reference-question-form').isVisible());
+ const ask=guest.locator('#reference-question-form');
+ await ask.locator('[name=body]').fill('Können wir eine Sprechstunde vereinbaren?');
+ await ask.locator('.step-next').click();
+ await ask.locator('[name=first_name]').fill('Anna Maria');
+ await ask.locator('[name=last_name]').fill('von Beispiel');
+ await ask.locator('[name=company]').fill('CI Frageunternehmen');
+ await ask.locator('[name=email]').fill('ci-question-company@example.invalid');
+ await ask.locator('[name=privacy]').check();
+ await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded'}),ask.locator('.contact-dialog button[type=submit]').click()]);
+ await guest.getByText('Ihre Frage wurde gespeichert.',{exact:false}).first().waitFor();
+ await page.goto(base+'?page=contacts&q=ci-question-company');
+ const record=page.locator('#server-table-contacts-active tbody tr').filter({hasText:'ci-question-company@example.invalid'});
+ await record.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ const saved=page.locator('#contact-editor-dialog[open]');
+ for(const [name,value] of Object.entries({first_name:'Anna Maria',last_name:'von Beispiel',company:'CI Frageunternehmen'})){
+   assert.equal(await saved.locator('input[name='+name+']').inputValue(),value);
+ }
  assert.notEqual((await guest.goto(base+'?public='+f.unassigned)).status(),200);
  await guest.close();
 });

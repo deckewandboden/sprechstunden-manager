@@ -925,11 +925,11 @@ final class PortalStore {
             }
             $this->audit('booking.created','booking',$id);return $id;
     }
-    public function intake(int $type,string $email,string $name,string $subject,string $body,?int $topic=null):int {
-        return $this->transaction(function()use($type,$email,$name,$subject,$body,$topic){
+    public function intake(int $type,string $email,string $name,string $subject,string $body,?int $topic=null,string $company='',string $first='',string $last=''):int {
+        return $this->transaction(function()use($type,$email,$name,$subject,$body,$topic,$company,$first,$last){
             $this->requireModule('questions');$this->publicSection($type,'questions');
             if($topic!==null&&!$this->one('SELECT c.id FROM consultation_topics c JOIN type_topics x ON x.topic_id=c.id WHERE c.organization_id=? AND c.active=1 AND x.type_id=? AND c.id=?',[$this->org,$type,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');
-            $contact=ContactLifecycle::findOrReactivate($this,$email,$name,'','question');
+            $contact=ContactLifecycle::findOrReactivate($this,$email,$name,$company,'question',null,$first,$last);
             $id=Questions::create($this->db,$this->org,$contact,$type,ContactInput::subject($subject),ContactInput::body($body));if($topic!==null)$this->run('INSERT INTO question_topics(question_id,topic_id) VALUES(?,?)',[$id,$topic]);$this->audit('question.created','question',$id);return $id;
         });
     }

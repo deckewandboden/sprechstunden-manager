@@ -226,14 +226,14 @@ try {
         if(!$type||($submitted!==''?PortalStore::positive($submitted)!==$type:$default!==$type))throw new PortalDenied('Der zugeordnete Termin hat sich geändert. Bitte die Landingpage neu laden.');
         if($action==='public_book')(new IndividualBooking($public))->request($pageId,$type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
         elseif($action==='public_question'){
-            $name=$input($_POST,'name');$body=$input($_POST,'body');
+            $name=$input($_POST,'name');$body=$input($_POST,'body');$company=$first=$last='';
             if(isset($_POST['first_name'])||isset($_POST['last_name'])){
                 $first=ContactInput::name($input($_POST,'first_name'));$last=ContactInput::name($input($_POST,'last_name'));
                 if(mb_strlen($first)>80||mb_strlen($last)>80||mb_strlen($body)>2000)throw new \InvalidArgumentException('Eingaben zu lang.');
                 $name=$first.' '.$last;$company=PortalStore::text($input($_POST,'company'),160,false);
                 $body=ContactInput::body($body);if($company!=='')$body="Unternehmen: ".$company."\n\n".$body;
             }
-            $public->intake($type,$input($_POST,'email'),$name,$input($_POST,'subject'),$body,in_array($input($_POST,'topic'),['','0'],true)?null:PortalStore::positive($input($_POST,'topic')));
+            $public->intake($type,$input($_POST,'email'),$name,$input($_POST,'subject'),$body,in_array($input($_POST,'topic'),['','0'],true)?null:PortalStore::positive($input($_POST,'topic')),$company,$first,$last);
         }
         else {
             if($input($_POST,'consent')!=='1')throw new \InvalidArgumentException('Einwilligung fehlt.');

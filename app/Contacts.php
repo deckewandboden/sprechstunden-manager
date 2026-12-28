@@ -4,11 +4,15 @@ namespace SprechstundenManager;
 require_once __DIR__.'/ContactInput.php';
 final class Contacts {
  public const SOURCES=['unknown'=>'Nicht erfasst','question'=>'Frage','booking'=>'Beratungstermin','group'=>'Sprechstunde','reminder'=>'Erinnerung','manual'=>'Manuell'];
- public static function createOrFind(\PDO $db,int $org,string $email,string $name,string $company='',string $source='unknown',?int $owner=null): int {
+ public static function createOrFind(\PDO $db,int $org,string $email,string $name,string $company='',string $source='unknown',?int $owner=null,string $first='',string $last=''): int {
   $email=ContactInput::email($email); $name=ContactInput::name($name); $company=ContactInput::company($company);
+  if($first!==''||$last!==''){
+   $first=ContactInput::name($first);$last=ContactInput::name($last);
+   if(mb_strlen($first)>80||mb_strlen($last)>80||self::structuredName($first,$last)!==$name)throw new \InvalidArgumentException('Ungültiger Vor- oder Nachname.');
+  }
   self::checkAssignment($db,$org,$source,$owner);
-  $q=$db->prepare('INSERT INTO contacts (organization_id,email,display_name,company,source,owner_user_id) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)');
-  $q->execute([$org,$email,$name,$company,$source,$owner]); return (int)$db->lastInsertId();
+  $q=$db->prepare('INSERT INTO contacts (organization_id,email,display_name,company,source,owner_user_id,first_name,last_name) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)');
+  $q->execute([$org,$email,$name,$company,$source,$owner,$first,$last]); return (int)$db->lastInsertId();
  }
  public static function find(\PDO $db,int $org,int $id): ?array {
   $q=$db->prepare('SELECT id,email,display_name,company,first_name,last_name,source,owner_user_id,notes FROM contacts WHERE organization_id=? AND id=?');
