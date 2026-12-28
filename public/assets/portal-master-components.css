@@ -143,10 +143,10 @@ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absenc
 /* R08.61 record editor: the reference uses an unpadded panel and a padded
  * body (.dn-pad), not a padded panel with a negatively offset heading.
  * Retain direct form children for the PHP POST and existing event handlers. */
-html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:is(:last-child,:has(+fieldset.profile-section)) > fieldset.r52-section){
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:last-child > fieldset.r52-section,>.panel-header + .form + fieldset.profile-section:last-child){
  padding:0;line-height:normal;
 }
-html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:is(:last-child,:has(+fieldset.profile-section)) > fieldset.r52-section)>.panel-header{
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:last-child > fieldset.r52-section,>.panel-header + .form + fieldset.profile-section:last-child)>.panel-header{
  margin:0;
 }
 html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){
