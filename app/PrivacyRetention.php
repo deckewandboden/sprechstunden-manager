@@ -273,6 +273,11 @@ final class PrivacyRetention {
                 $d=$this->caseData($c);
                 if(array_sum(array_map('count',$d)))throw new \InvalidArgumentException('E-Mail-Änderung bei verknüpften Vorgängen erfordert eine manuelle Identitätsprüfung und Auflösung der Verknüpfungen; keine Historie wird überschrieben.');
                 if($s->one('SELECT id FROM contacts WHERE organization_id=? AND email=? AND id<>?',[$s->org,$email,$id]))throw new \InvalidArgumentException('Diese E-Mail existiert bereits; keine automatische Zusammenführung.');
+                // Email-only records can exist before a contact is created. Do not
+                // attach them to a different person via a correction or later erase
+                // them through that person's retention case.
+                $destination=$this->caseData(['id'=>$id,'email'=>$email]);
+                if(array_sum(array_map('count',$destination)))throw new \InvalidArgumentException('Zur neuen E-Mail-Adresse liegen bereits Vorgänge vor. Bitte die Zuordnung vor der Änderung prüfen.');
             }
             Contacts::rename($s->db,$s->org,$id,$name,$company);$s->run('UPDATE contacts SET email=? WHERE organization_id=? AND id=?',[$email,$s->org,$id]);
             $s->audit('privacy.contact_corrected','contact',$id);

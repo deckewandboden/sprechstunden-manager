@@ -81,6 +81,12 @@ ck(!str_contains(json_encode($export),'token_hash')&&!str_contains(json_encode($
 deny(fn()=>(new PrivacyRetention($v))->exportContact($contact,true),'viewer export denied');
 deny(fn()=>$p->correct($contact,'Other','changed@example.invalid',true),'linked email not silently changed');
 Contacts::details($db,$org,$active,'Active','person','','manual',$advisor,'');
+$otherAddress='unlinked-request@example.invalid';
+$s->run('UPDATE booking_requests SET email=? WHERE organization_id=? AND id=?',[$otherAddress,$org,$exportRequest]);
+deny(fn()=>$p->correct($active,'Wrong person',$otherAddress,true,'Wrong firm'),'correction cannot claim a pending request without a contact');
+$unchanged=Contacts::find($db,$org,$active);
+ck($unchanged['email']==='privacy-active@example.invalid'&&$unchanged['display_name']==='Active person'&&$unchanged['company']===''&&!$p->exportContact($active,true)['pending_requests'],'rejected correction leaves contact and export unchanged');
+$s->run('UPDATE booking_requests SET email=? WHERE organization_id=? AND id=?',['privacy-subject@example.invalid',$org,$exportRequest]);
 $p->correct($active,'Verified name','privacy-corrected@example.invalid',true,'Verified company');
 ck(Contacts::find($db,$org,$active)['company']==='Verified company','verified company correction');
 ck(Contacts::find($db,$org,$active)['email']==='privacy-corrected@example.invalid','verified unlinked correction');
