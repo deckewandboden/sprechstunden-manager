@@ -14,15 +14,19 @@ const body={rows:rows.slice(),append(row){this.rows=this.rows.filter(r=>r!==row)
 }},table={tBodies:[body],tHead:{rows:[{cells:rows[0].cells}]},handlers:{},addEventListener(k,fn){this.handlers[k]=fn;},querySelectorAll:()=>[],querySelector:k=>k==='tbody tr[data-empty]'?body.rows.find(r=>r.hasAttribute('data-empty')):null};
 const sel={'.table-search':s,'.table-column':col,'.table-column-value':val,'.table-counter':counter,'.table-filter-dates':{dataset:{dateColumn:'0'}},'.table-date-from':from,'.table-date-to':to,'.table-reset':reset};
 let activePager=null;
-const toolbar={parentElement:{querySelector:()=>activePager},nextElementSibling:{querySelector:()=>table},querySelector:k=>sel[k],querySelectorAll:k=>k==='.table-quick'?[status,host]:k==='.table-apply'?[apply]:[]};
+const toolbar={...field(),parentElement:{querySelector:()=>activePager},nextElementSibling:{querySelector:()=>table},querySelector:k=>sel[k],querySelectorAll:k=>k==='.table-quick'?[status,host]:k==='.table-apply'?[apply]:[]};
 vm.runInNewContext(src.slice(src.indexOf("document.querySelectorAll('.table-tools').forEach"),src.indexOf('// The portal displays local dates')),{document:{querySelectorAll:()=>[toolbar]}});
 function visible(n){assert.equal(body.rows.filter(r=>!r.hidden&&!r.hasAttribute('data-empty')).length,n);assert.equal(counter.textContent,n+' von 3 Einträgen');count++;}
 apply.fire('click');visible(3);
 status.value='Entwurf';status.fire();visible(2);
 host.value='Markus';host.fire();visible(1);
 from.value='2027-02-01';from.fire();visible(1);
-to.value='2027-01-31';to.fire();assert.match(to.error,/Bis-Datum/);count++;
+to.value='2027-01-31';to.fire();assert.match(to.error,/Bis-Datum/);visible(0);count++;
 reset.fire('click');visible(3);assert.equal(to.error,'');count++;
+from.r52Display={validity:{valid:false},dataset:{},matches:selector=>selector==='.r52-date-display'};
+toolbar.handlers.input({target:from.r52Display});visible(0);
+assert.match(table.querySelector('tbody tr[data-empty]').cells[0].textContent,/gültiges Datum/);
+delete from.r52Display;from.fire();visible(3);
 s.value='Alex';s.fire('input');visible(1);
 s.value='Bearbeiten';s.fire('input');visible(0);assert.match(table.querySelector('tbody tr[data-empty]').cells[0].textContent,/Keine Einträge entsprechen/);count++;
 reset.fire('click');col.value='1';val.value='Mark';val.fire('input');visible(2);
