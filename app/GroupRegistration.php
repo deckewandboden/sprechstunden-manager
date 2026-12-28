@@ -17,6 +17,11 @@ final class GroupRegistration {
     public function occupied(int $oid):int {
         return (int)$this->s->one("SELECT COUNT(*) n FROM group_registrations WHERE occurrence_id=? AND (status='confirmed' OR (status='pending' AND hold_seat=1 AND verify_until>UTC_TIMESTAMP()))",[$oid])['n'];
     }
+    /** Seats available to a new guest after verified wait-list guests advance. */
+    private function remaining(array $event):int {
+        $reserved=$this->s->one("SELECT COUNT(*) n FROM group_registrations WHERE occurrence_id=? AND (status IN ('confirmed','waiting') OR (status='pending' AND hold_seat=1 AND verify_until>UTC_TIMESTAMP()))",[$event['occurrence_id']]);
+        return max(0,self::capacity(OpenSessionPlans::config($event))-(int)$reserved['n']);
+    }
     private function base():?string{return MessageOutbox::base($this->s->privateConfig());}
     private function enqueue(array $r,array $e,string $kind,string $subject,string $body,string $guard):void {
         (new MessageOutbox($this->s))->queue($kind,(int)$r['id'],$r['email'],$subject,$body,$guard,(int)$e['occurrence_id'],$e['starts_at']);
@@ -42,7 +47,7 @@ final class GroupRegistration {
             $this->promote($e);
             // Keep each finished registration immutable. Only an ongoing attempt is unique.
             if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND active_email=?',[$oid,$email]))return;
-            $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$hold=(int)($this->occupied($oid)<self::capacity(OpenSessionPlans::config($e)));
+            $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$hold=(int)($this->remaining($e)>0);
             $privacy=PortalStore::legalUrl(json_decode($e['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']);
             $s->run("INSERT INTO group_registrations(occurrence_id,email,display_name,status,hold_seat,verify_hash,verify_until,privacy_url) VALUES(?,?,?,'pending',?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE),?)",[$oid,$email,$name,$hold,$hash,$privacy]);$id=$s->id();
             $this->enqueue(['id'=>$id,'email'=>$email],$e,'group_verify','Anmeldung bestätigen',$this->date($e)."\nBestätigen Sie Ihre Adresse innerhalb von 30 Minuten:\n".$base.'?group=confirm#'.$token,$hash);
@@ -58,7 +63,7 @@ final class GroupRegistration {
         return $s->transaction(function()use($s,$token){
             $r=$this->token($token,'verify_hash');$e=$this->event((int)$r['occurrence_id']);$base=$this->base();
             if(!$base||!$this->available($e)||$r['status']!=='pending'||$r['verify_until']<=gmdate('Y-m-d H:i:s'))throw new PortalDenied('Link ungültig oder abgelaufen.');
-            $this->promote($e);$status=($r['hold_seat']||$this->occupied((int)$r['occurrence_id'])<self::capacity(OpenSessionPlans::config($e)))?'confirmed':'waiting';
+            $this->promote($e);$status=($r['hold_seat']||$this->remaining($e)>0)?'confirmed':'waiting';
             $manage=bin2hex(random_bytes(32));$hash=hash('sha256',$manage);
             $contact=ContactLifecycle::findOrReactivate($s,$r['email'],$r['display_name'],'','group',(int)$e['advisor_id']);
             // Promotion may have consumed an expiring hold. Check the database clock
@@ -93,10 +98,8 @@ final class GroupRegistration {
             foreach($batch as $candidate){
                 $after=[$candidate['starts_at'],(int)$candidate['id']];
                 $target=$this->event((int)$candidate['id']);
-                if(!$this->available($target)||$this->occupied((int)$target['occurrence_id'])>=self::capacity(OpenSessionPlans::config($target)))continue;
+                if(!$this->available($target)||!$this->remaining($target))continue;
                 if(PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy'])!==$r['privacy_url'])continue;
-                // Do not display a seat that belongs to a verified wait-list guest.
-                if($s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND status='waiting' LIMIT 1",[$target['occurrence_id']]))continue;
                 $out[(int)$target['occurrence_id']]=$this->date($target);
                 if(count($out)>=100)break 2;
             }
@@ -110,7 +113,7 @@ final class GroupRegistration {
             $smtp=SmtpProbe::deliverySettings($s->privateConfig());if($smtp['staging']&&strcasecmp($smtp['test_recipient'],$r['email'])!==0)throw new PortalDenied('In dieser Testinstallation sind nur freigegebene Testadressen möglich.');
             $this->promote($target);
             if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND active_email=?',[$targetId,$r['email']]))throw new \InvalidArgumentException('Zu diesem Termin besteht bereits ein Anmeldungsvorgang. Bitte wählen Sie einen anderen Termin.');
-            if($this->occupied($targetId)>=self::capacity(OpenSessionPlans::config($target)))throw new \InvalidArgumentException('Der gewählte Termin ist inzwischen belegt. Ihre bisherige Anmeldung bleibt unverändert.');
+            if(!$this->remaining($target))throw new \InvalidArgumentException('Der gewählte Termin ist inzwischen belegt. Ihre bisherige Anmeldung bleibt unverändert.');
             $privacy=PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy']);
             // The terms must be the same as those the verified participant accepted.
             if($privacy!==$r['privacy_url'])throw new \InvalidArgumentException('Die Datenschutzhinweise wurden geändert. Bitte melden Sie sich für den gewünschten Termin neu an.');
@@ -156,7 +159,7 @@ final class GroupRegistration {
     }
     public static function label(string $state):string{return match($state){'pending'=>'Bestätigung ausstehend','confirmed'=>'Bestätigt','waiting'=>'Warteliste','cancelled'=>'Abgesagt','event_cancelled'=>'Termin abgesagt','expired'=>'Abgelaufen',default=>'Unbekannt'};}
     public function publicForm(array $d,int $page,bool $preview):string {
-        $o=$d['open'];$oid=(int)$o['occurrence_id'];$capacity=self::capacity($o);$e=$this->event($oid);$n=max(0,$capacity-$this->occupied($oid));
+        $o=$d['open'];$oid=(int)$o['occurrence_id'];$capacity=self::capacity($o);$e=$this->event($oid);$n=$this->remaining($e);
         $h='<p>'.V::e($n.' von '.$capacity.' Plätzen verfügbar').'. Bei voller Belegung ist eine Wartelistenanmeldung möglich.</p>';
         if($preview)return V::panel('Anmeldung zur Sprechstunde',$h.'<p>Vorschau – keine Anmeldung möglich.</p>');
         if(!$this->available($e)||!$this->base())return V::panel('Anmeldung zur Sprechstunde','<p>Die Anmeldung ist derzeit geschlossen.</p>');

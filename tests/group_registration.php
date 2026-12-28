@@ -124,7 +124,10 @@ try {
  $plan2=$plans->save(0,$type,$page,$fields,'planned');$oid2=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan2])['id'];
  $groups->request($page,$oid2,'c@example.invalid','C');$groups->request($page,$oid2,'d@example.invalid','D');$i=count($channels);ck($out->dispatch($cfg,$connector)===2,'new group confirmation mail');
  $md=$groups->confirm($channels[$i+1]->token('confirm'));ck($groups->manage($md)['status']==='waiting','new waiting guest');
- $s->run("UPDATE group_registrations SET verify_until=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE occurrence_id=? AND status='pending'",[$oid2]);$groups->sweep();
+ $s->run("UPDATE group_registrations SET verify_until=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE occurrence_id=? AND status='pending'",[$oid2]);
+ ck($groups->occupied($oid2)===0&&str_contains($groups->publicForm(['open'=>['occurrence_id'=>$oid2,'capacity'=>1]],$page,false),'0 von 1 Plätzen verfügbar'),'landing page reserves the released seat for the verified waitlist before sweep');
+ ck($groups->manage($md)['status']==='waiting','reading seat count does not trigger a promotion');
+ $groups->sweep();
  ck($groups->manage($md)['status']==='confirmed','expired holds promote verified waiting guest');
  $plans->remove($plan2,'cancel_occurrence',$oid2);ck($groups->manage($md)['status']==='event_cancelled','event cancellation retains history');
  ck($out->dispatch($cfg,$connector)===1,'stale promotion superseded, event cancellation sent');
