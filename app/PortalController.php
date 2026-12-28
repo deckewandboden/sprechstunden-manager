@@ -712,13 +712,15 @@ final class PortalController {
             }
             $standard=$s->organizationHours();$standardPanel='';
             if(!$personal){
+                $version=PortalStore::hoursProfileDigest($standard??[]);
+                if(($filters['hours_expected']??null)!==$version)unset($filters['hours_draft']);
                 $week=[];foreach($days as $day=>$name){
                     $r=$standard[$day]??['active'=>$day<=5,'start'=>'09:00','end'=>'17:00','pause'=>0];
                     if(is_array($filters['hours_draft']??null)){$draft=$filters['hours_draft'];$r['active']=($draft['work_active_'.$day]??null)==='1';foreach(['start','end','pause'] as $key){$value=$draft['work_'.$key.'_'.$day]??null;if(is_string($value)&&strlen($value)<=20)$r[$key]=$value;}}
                     $week[$day]=$r;
                 }
                 $fields=$this->weekFields($days,$week,($standard===null?'Noch keine Organisationsvorgabe gespeichert. Die dargestellten Werte werden erst beim Speichern wirksam. ':'').'Die Pause liegt mittig im Arbeitszeitfenster. Individuelle Arbeitszeiten ersetzen die Organisationsvorgabe vollständig.');
-                $form=str_replace('<form method="post" class="form">','<form method="post" class="form organization-hours-form">',V::form('hours_org_save',$fields,'Arbeitszeiten speichern'));
+                $form=str_replace('<form method="post" class="form">','<form method="post" class="form organization-hours-form">',V::form('hours_org_save',$fields,'Arbeitszeiten speichern',['expected'=>$version]));
                 $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
                 $standardPanel=V::panel('Wochenarbeitszeiten der Organisation','<div class="dn-pad organization-hours-body">'.$form.'</div>','','Benutzer ohne individuelles Profil übernehmen diese Vorgabe.');
             }
@@ -1519,7 +1521,7 @@ final class PortalController {
             case 'calendar_policy_save':$s->saveCalendarPolicy(isset($f['holiday'])?$bool('holiday'):false,isset($f['school'])?$bool('school'):false);break;
             case 'calendar_period_save':$s->saveCalendarPeriod($str('kind'),$str('label'),$str('start'),$str('end'),$str('region'),isset($f['closed'])?$bool('closed'):false,$str('id')==='0'?0:$i('id'),array_key_exists('notes',$f)?$str('notes'):null);break;
             case 'calendar_period_delete':$s->deleteCalendarPeriod($i('id'));break;
-            case 'hours_org_save':$days=[];foreach(range(1,7) as $day)$days[$day]=['active'=>array_key_exists('work_active_'.$day,$f)?$bool('work_active_'.$day):false,'start'=>$str('work_start_'.$day),'end'=>$str('work_end_'.$day),'pause'=>$str('work_pause_'.$day)];$s->saveOrganizationHours($days);break;
+            case 'hours_org_save':$days=[];foreach(range(1,7) as $day)$days[$day]=['active'=>array_key_exists('work_active_'.$day,$f)?$bool('work_active_'.$day):false,'start'=>$str('work_start_'.$day),'end'=>$str('work_end_'.$day),'pause'=>$str('work_pause_'.$day)];$s->saveOrganizationHours($days,$str('expected'));break;
             case 'hours_profile_save':
                 $days=[];foreach(range(1,7) as $day)$days[$day]=['active'=>array_key_exists('work_active_'.$day,$f)?$bool('work_active_'.$day):false,'start'=>$str('work_start_'.$day),'end'=>$str('work_end_'.$day),'pause'=>$str('work_pause_'.$day)];
                 $extras=$f['extra']??[];if(!is_array($extras)||($str('mode')==='individual'&&(!ctype_digit($str('extra_count'))||(int)$str('extra_count')!==count($extras))))throw new \InvalidArgumentException('Ungültige oder unvollständige Zeitfenster.');

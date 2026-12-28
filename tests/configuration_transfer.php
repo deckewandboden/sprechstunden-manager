@@ -42,7 +42,12 @@ $guest->intake($type,'source-contact-transfer@example.invalid','CI private conta
 (new ReminderConsent($guest))->request($type,'source-contact-transfer@example.invalid','CI private contact');
 $draft=array_replace($landing,['title'=>'Latest editable draft']);$s->saveLanding($type,$draft,false);
 $standard=[];foreach(range(1,7) as $day)$standard[$day]=['active'=>$day<=5,'start'=>'09:00','end'=>'17:00','pause'=>30];
-$s->saveOrganizationHours($standard);$s->saveCalendarPolicy(false,true);
+$before=PortalStore::hoursProfileDigest($s->organizationHours()??[]);
+$s->saveOrganizationHours($standard,$before);
+$stale=$standard;$stale[1]['start']='08:40';
+denied(fn()=>$s->saveOrganizationHours($stale,$before),'stale concurrent weekly update rejected');
+ck($s->organizationHours()===$standard,'concurrent weekly save cannot overwrite current hours');
+$s->saveCalendarPolicy(false,true);
 $source=new ConfigurationTransfer($s);$target=new ConfigurationTransfer($t);
 $json=$source->export();$doc=ConfigurationTransfer::decode($json);
 ck($doc['format']===ConfigurationTransfer::FORMAT,'versioned portable file');

@@ -413,10 +413,13 @@ final class PortalStore {
             $this->audit('hours.profile_updated','user',$advisor);
         });
     }
-    public function saveOrganizationHours(array $days):void {
+    public function saveOrganizationHours(array $days,?string $expected=null):void {
         $this->requireRole('administrator');$this->requireModule('calendar');$days=self::validatedOrganizationHours($days);
-        $this->transaction(function()use($days){
+        $this->transaction(function()use($days,$expected){
             $this->requireModule('calendar');
+            if($expected!==null&&!hash_equals(self::hoursProfileDigest($this->organizationHours()??[]),$expected)){
+                throw new \InvalidArgumentException('Die Wochenarbeitszeiten wurden zwischenzeitlich geändert. Der aktuelle Stand wurde geladen. Bitte prüfen und erneut bearbeiten.');
+            }
             $this->setting('calendar_default_hours',json_encode($days,JSON_THROW_ON_ERROR));
             foreach($this->rows("SELECT u.id FROM users u WHERE u.organization_id=? AND u.active=1 AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code IN ('administrator','advisor'))",[$this->org]) as $host){$advisor=(int)$host['id'];if(!$this->hasIndividualHours($advisor))$this->validateEffectiveHours($advisor);}
             $this->audit('hours.organization_updated','organization',$this->org);

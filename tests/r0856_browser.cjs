@@ -622,6 +622,13 @@ await check('Organization work hours reference grid and responsive alignment',as
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=hours');
  const grid=page.locator('.organization-hours-grid');assert.equal(await grid.locator('.organization-hours-row').count(),7);
  assert.equal(await grid.locator('input[type=checkbox]').count(),7);
+ const fields=await grid.evaluate(e=>Object.fromEntries(new FormData(e.closest('form'))));
+ assert.match(fields.expected,/^[a-f0-9]{64}$/);
+ const stale=await page.request.post(base+'?page=hours',{form:{...fields,expected:'0'.repeat(64),work_start_1:'04:41'}});
+ assert.equal(stale.status(),422);
+ const staleHtml=await stale.text();
+ assert.match(staleHtml,/Wochenarbeitszeiten wurden zwischenzeitlich geändert/);
+ assert(!staleHtml.includes('name="work_start_1" value="04:41"'));
  const day=grid.locator('[name=work_active_6]'),time=grid.locator('[name=work_start_6]'),wasChecked=await day.isChecked();
  const initial=await time.inputValue();await day.uncheck();
  assert.equal(await time.isDisabled(),true,'inactive days are disabled');
