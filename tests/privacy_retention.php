@@ -112,6 +112,11 @@ ck((new PrivacyRetention(new PortalStore($db,$org)))->automatic()['contacts']===
 ck(!Contacts::find($db,$org,$held),'released old contact removed');
 $reports=(new \SprechstundenManager\Reporting($s))->data(['year'=>'2020']);
 ck($reports['sessions']['total']['participations']===1,'redacted attendance aggregate remains');
+ck($reports['sessions']['total']['redacted']===1&&$reports['sessions']['total']['unknown']===0,'retained counts distinct from unknown guests');
+$redactedReport=(new \SprechstundenManager\Reporting($s))->render(['year'=>'2020','report_tab'=>'sessions','report_session'=>(string)$oid]);
+ck(str_contains($redactedReport,'Anonymisierte Teilnahmen: 1.')&&!str_contains($redactedReport,'Verlauf öffnen'),'redaction disclosed without an individual history');
+$redactedDialog=$c->page('sessions','',false,['edit'=>(string)$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$oid])['plan_id'],'occurrence'=>(string)$oid]);
+ck(str_contains($redactedDialog,'Anonymisierte Teilnahmen: 1.')&&!str_contains($redactedDialog,'>Anonymisierte Teilnahme<'),'no fabricated zero-minute attendance after erasure');
 ck(count($reports['sessions']['participants'])===0&&count($reports['sessions']['registration_people'])===0,'redacted rows not exposed as identifiable personal histories');
 deny(fn()=>(new \SprechstundenManager\GroupRegistration($s))->attendance($group,$oid,'present'),'redacted group person cannot be edited');
 // Category deadlines must also work for a non-archived contact. Retain the active contact

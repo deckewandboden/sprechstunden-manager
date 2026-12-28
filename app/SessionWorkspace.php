@@ -171,13 +171,14 @@ final class SessionWorkspace {
                 $detail=V::panel('Einzeltermin','<div id="session-occurrence-fields">'.$summary.'</div>',$series);
             }
             if(isset($report)&&$report){
-                $seen=[];$attendees=[];
+                $seen=[];$attendees=[];$redacted=0;
                 foreach(OpenSessionAttendance::summaries($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$oid])) as $at){
+                    if(OpenSessionAttendance::redacted($at)){$redacted++;continue;}
                     $key=$at['participant_key']??('anon:'.$at['record_key']);if(isset($seen[$key]))continue;$seen[$key]=true;
                     $fmt=fn($v)=>$v===null?'–':PortalStore::fromUtc($v)->setTimezone($zone)->format('d.m.Y H:i:s');
                     $attendees[]=[V::e($at['display_name']),V::e($at['email']??'Nicht identifizierbar'),V::e($fmt($at['first_join_at'])),V::e($fmt($at['last_leave_at'])),V::e(OpenSessionAttendance::minutes($at['seconds_attended'],$at['duration_lower_bound']))];
                 }
-                $detail.=V::panel('Teilnehmer dieser Sprechstunde',V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees),'<a class="button" href="?export=report_attendance&amp;occurrence='.$oid.'&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">CSV exportieren</a>');
+                $detail.=V::panel('Teilnehmer dieser Sprechstunde',OpenSessionAttendance::redactionNote($redacted).V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees),'<a class="button" href="?export=report_attendance&amp;occurrence='.$oid.'&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">CSV exportieren</a>');
             }
             if(GroupRegistration::capacity($cfg)>0)$detail.=(new GroupRegistration($s))->adminTable($oid);
             return $this->planningDialog('Sprechstunde bearbeiten',$detail.($editable?'':'<div class="actions"><a class="button cancel" href="?page=sessions">Zurück zur Übersicht</a></div>'));

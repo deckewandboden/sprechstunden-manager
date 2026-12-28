@@ -92,6 +92,14 @@ final class OpenSessionAttendance {
         }
         return $seconds;
     }
+    /** Retention placeholders have no source interval payload, unlike anonymous Teams guests. */
+    public static function redacted(array $row):bool {
+        return $row['participant_key']===null&&$row['email']===null&&$row['display_name']==='Anonymisierte Teilnahme'
+            &&(int)$row['seconds_attended']===0&&$row['first_join_at']===null&&$row['last_leave_at']===null&&$row['intervals_json']===null;
+    }
+    public static function redactionNote(int $count):string{
+        return $count>0?'<p class="muted">Anonymisierte Teilnahmen: '.$count.'. In der Gesamtzahl enthalten. Namen und Anwesenheitszeiten wurden entfernt.</p>':'';
+    }
     public static function minutes(int $seconds,bool $lowerBound=false):string{
         return ($lowerBound?'≥ ':'').(string)($lowerBound?intdiv($seconds,6)/10:round($seconds/60,1));
     }

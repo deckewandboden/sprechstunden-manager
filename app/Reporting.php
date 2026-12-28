@@ -77,7 +77,7 @@ final class Reporting {
         if($f['advisor']){$where.=' AND p.advisor_id=?';$args[]=$f['advisor'];}
         if($f['topic']){$where.=' AND EXISTS(SELECT 1 FROM open_session_topics ot WHERE ot.plan_id=p.id AND ot.topic_id=?)';$args[]=$f['topic'];}
         $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.local_date,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,p.page_id,l.draft_json landing_draft_json,r.received_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
-        $tot=['planned'=>0,'draft'=>0,'cancelled'=>0,'past'=>0,'reports'=>0,'missing'=>0,'not_applicable'=>0,'participations'=>0,'identified'=>0,'topics'=>0,'repeat'=>0,'unknown'=>0];$meetings=[];$topics=[];$persons=[];$known=[];$registrationMeetings=[];$registrationPeople=[];$registrationTotals=['sessions'=>0,'confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'past_confirmed'=>0,'present'=>0,'absent'=>0,'unknown'=>0];$groups=['month'=>[],'type'=>[],'topic'=>[],'advisor'=>[]];
+        $tot=['planned'=>0,'draft'=>0,'cancelled'=>0,'past'=>0,'reports'=>0,'missing'=>0,'not_applicable'=>0,'participations'=>0,'identified'=>0,'topics'=>0,'repeat'=>0,'unknown'=>0,'redacted'=>0];$meetings=[];$topics=[];$persons=[];$known=[];$registrationMeetings=[];$registrationPeople=[];$registrationTotals=['sessions'=>0,'confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'past_confirmed'=>0,'present'=>0,'absent'=>0,'unknown'=>0];$groups=['month'=>[],'type'=>[],'topic'=>[],'advisor'=>[]];
         $now=time();
         foreach($rows as $r){
             $id=(int)$r['occurrence_id'];$status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':($r['status']==='draft'?'Entwurf':(strtotime($r['ends_at'].' UTC')<=$now?'Abgelaufen':(strtotime($r['starts_at'].' UTC')<=$now?'Läuft gerade':'Geplant')));
@@ -98,7 +98,7 @@ final class Reporting {
                 foreach(array_keys($registered) as $k)$registrationTotals[$k]+=$registered[$k];
                 if($status==='Abgelaufen')$registrationTotals['past_confirmed']+=$registered['confirmed'];
             }
-            $count=null;$keys=[];$identifiedKeys=[];
+            $count=null;$keys=[];$identifiedKeys=[];$redacted=0;
             if($status==='Abgelaufen'){
                 if($r['received_at']===null){if(OpenSessionAttendance::expected($cfg))$tot['missing']++;else $tot['not_applicable']++;}
                 else{
@@ -106,8 +106,9 @@ final class Reporting {
                     foreach(OpenSessionAttendance::summaries($s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=? ORDER BY seconds_attended DESC,display_name,record_key',[$id])) as $at){
                         $pk=$at['participant_key'];$key=$pk??('anon:'.$at['record_key']);
                         if(isset($keys[$key]))continue;$keys[$key]=true;
+                        if(OpenSessionAttendance::redacted($at)){$redacted++;$tot['redacted']++;continue;}
                         if($pk!==null){$known[$pk]=($known[$pk]??0)+1;$identifiedKeys[$pk]=true;}else $tot['unknown']++;
-                        if($s->role('administrator')&&!($pk===null&&$at['email']===null&&$at['display_name']==='Anonymisierte Teilnahme'&&(int)$at['seconds_attended']===0)){
+                        if($s->role('administrator')){
                             $identity=$pk??('anon:'.$id.':'.$at['record_key']);
                             $persons[$identity]??=['id'=>hash('sha256',$identity),'name'=>$at['display_name'],'email'=>$at['email'],'visits'=>0,'seconds'=>0,'duration_lower_bound'=>false,'events'=>[],'history'=>[]];
                             $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['duration_lower_bound']=$persons[$identity]['duration_lower_bound']||$at['duration_lower_bound'];$persons[$identity]['events'][]=$r['local_date'].' · '.$r['type_name'];$persons[$identity]['history'][]=['date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'duration_lower_bound'=>$at['duration_lower_bound'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];
@@ -125,7 +126,7 @@ final class Reporting {
             $page=json_decode((string)($r['landing_draft_json']??''),true);
             $pageName=is_array($page)&&is_string($page['title']??null)&&trim($page['title'])!==''?$page['title']:'Landingpage #'.(int)$r['page_id'];
             $reportStatus=$r['received_at']!==null?'Importiert':(in_array($status,['Abgesagt','Entwurf'],true)||!OpenSessionAttendance::expected($cfg)?'Nicht vorgesehen':($status==='Abgelaufen'?'Fehlt':'Ausstehend'));
-            $meetings[]=['id'=>$id,'plan'=>(int)$r['plan_id'],'date'=>$r['local_date'],'starts_at'=>$r['starts_at'],'ends_at'=>$r['ends_at'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'page_name'=>$pageName,'report_status'=>$reportStatus,'status'=>$status,'count'=>$count,'report'=>$r['received_at']!==null];
+            $meetings[]=['id'=>$id,'plan'=>(int)$r['plan_id'],'date'=>$r['local_date'],'starts_at'=>$r['starts_at'],'ends_at'=>$r['ends_at'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'page_name'=>$pageName,'report_status'=>$reportStatus,'redacted'=>$redacted,'status'=>$status,'count'=>$count,'report'=>$r['received_at']!==null];
         }
         foreach($groups as &$group)foreach($group as &$entry){$entry['identified']=count($entry['identified_keys']);unset($entry['identified_keys']);}unset($group,$entry);
         $tot['identified']=count($known);$tot['topics']=count($topics);$tot['repeat']=count(array_filter($known,fn($n)=>$n>1));ksort($groups['month']);
@@ -187,7 +188,7 @@ final class Reporting {
         foreach(['Beratungsthema'=>$r['topics']?:'–','Berater / Gastgeber'=>$r['advisor'],'Landingpage'=>$r['page_name'],'Teilnehmer'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
         $summary.='<div><small>Berichtsstatus</small>'.V::badge(self::reportStatusLabel($r['report_status'])).'</div><div class="report-detail-extension"><small>Terminstatus</small>'.V::badge($r['status']).'</div>';
         $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div></div>');
-        $h.=V::panel('Teilnehmer dieser Sprechstunde',($r['report']?'': '<p>Kein Microsoft-Anwesenheitsbericht vorhanden. Die Teilnehmerzahl ist unbekannt.</p>').V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],$rows));
+        $h.=V::panel('Teilnehmer dieser Sprechstunde',($r['report']?OpenSessionAttendance::redactionNote($r['redacted']): '<p>Kein Microsoft-Anwesenheitsbericht vorhanden. Die Teilnehmerzahl ist unbekannt.</p>').V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],$rows));
         $groups=array_values(array_filter($x['registration_people'],fn($g)=>$g['id']===$id));
         if($groups)$h.=V::panel('Gruppenanmeldungen (getrennt vom Teams-Bericht)',V::table(['Name','E-Mail','Anmeldestatus','Anwesenheit'],array_map(fn($g)=>[V::e($g['name']),V::e($g['email']),V::e($g['status']),V::e(match($g['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'})],$groups)));
         return $h;
@@ -218,6 +219,7 @@ final class Reporting {
             $tot=$d['sessions']['total'];
             $basis='<p class="muted">Importierte Microsoft-Teams-Berichte ohne Organisator; terminübergreifende Personenzuordnung nur über gemeldete E-Mail-Adressen. ≥ = Mindestdauer bei unvollständigen Intervallen. Abgelaufen ist nicht gleich durchgeführt.</p><div>'.V::e($tot['reports']).' von '.V::e($tot['past']).' abgelaufenen Terminen mit Anwesenheitsbericht · '.V::e($tot['unknown']).' nicht eindeutig identifizierte Teilnahmen. <span class="muted">'.$scope.'</span></div>';
         }
+        if(!empty($d['sessions']['total']['redacted']))$basis.=OpenSessionAttendance::redactionNote($d['sessions']['total']['redacted']);
         $h.=V::panel('Datenbasis','<div class="report-data-basis">'.$basis.'</div>');
         if($d['sessions']!==null){
             $x=$d['sessions'];$t=$x['total'];
