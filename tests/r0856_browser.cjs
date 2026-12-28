@@ -2442,6 +2442,24 @@ await check('Public published page and private draft',async()=>{
  assert.notEqual((await guest.goto(base+'?public='+f.unassigned)).status(),200);
  await guest.close();
 });
+await check('Sticky header leaves profile and Graph fragment targets visible',async()=>{
+ const original=page.viewportSize();
+ try{
+  for(const [width,height] of [[1366,900],[390,844]]){
+   await page.setViewportSize({width,height});
+   for(const anchor of ['profile-design','graph-assignment','graph-edit']){
+    const route='?page=profiles&advisor='+f.admin+(anchor==='graph-edit'?'&graph_connection=new':'')+'#'+anchor;
+    await page.goto(base+route);
+    await page.waitForLoadState('load');
+    const target=page.locator('#'+anchor);
+    await target.waitFor();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const [bar,block]=await Promise.all([page.locator('.workspace .topbar').boundingBox(),target.boundingBox()]);
+    assert(block.y>=bar.y+bar.height-1 && block.y<height-10,JSON.stringify({anchor,width,bar,block}));
+   }
+  }
+ }finally{await page.setViewportSize(original)}
+});
 await check('Graph navigation: empty state, new, cancel, existing connection, individual assignment and detach',async()=>{
  const panel=page.locator('#graph-assignment'), editor=page.locator('#graph-edit');
  for(const route of ['?page=profiles&advisor='+f.admin,'?page=users&edit='+f.admin,'?page=account&section=profile']){

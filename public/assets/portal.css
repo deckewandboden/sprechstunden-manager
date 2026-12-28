@@ -409,7 +409,7 @@ html[data-portal-palette] .workspace .month-event,html[data-portal-palette] .wor
 html[data-portal-palette] .workspace .month-event>*{display:block;}
 html[data-portal-palette] .workspace a:is(.month-event,.calendar-event):hover{outline:2px solid var(--primary);outline-offset:1px;}
 html[data-portal-palette] .workspace :is(.month-day,.calendar-day).today{box-shadow:inset 0 0 0 2px var(--primary);}
-html[data-portal-palette] .workspace :is(#landing-edit,#profile-edit,#advisor-create,#open-session-fields,[id^="slot-"]){scroll-margin-top:90px;}
+html[data-portal-palette] .workspace :is(#landing-edit,#profile-edit,#profile-design,#graph-assignment,#graph-edit,#user-images,#firm-logos,#reminder-monitor,#advisor-create,#open-session-fields,[id^="slot-"]){scroll-margin-top:90px;}
 html[data-portal-palette] .workspace .selected-row{outline:2px solid var(--primary);outline-offset:-2px;}
 @media(max-width:850px){
   html[data-portal-palette] .workspace .table-filter-row{grid-template-columns:repeat(2,minmax(0,1fr));}
