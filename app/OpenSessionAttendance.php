@@ -50,40 +50,50 @@ final class OpenSessionAttendance {
         foreach($groups as $g){
             usort($g,fn($a,$b)=>(int)$b['seconds_attended']<=>(int)$a['seconds_attended']?:strcmp($a['record_key'],$b['record_key']));
             $r=$g[0];$r['seconds_attended']=(int)$r['seconds_attended'];$r['duration_lower_bound']=false;
+            // A single Teams record can also contain concurrent connections.
+            $spans=[];$incomplete=false;$fallback=0;
+            foreach($g as $a){
+                foreach(['first_join_at','last_leave_at'] as $k){
+                    if($a[$k]!==null&&($r[$k]===null||($k==='first_join_at'?$a[$k]<$r[$k]:$a[$k]>$r[$k])))$r[$k]=$a[$k];
+                }
+                $intervals=json_decode($a['intervals_json']??'null',true);
+                $reported=(int)$a['seconds_attended'];
+                $valid=is_array($intervals)&&array_is_list($intervals);
+                $local=[];$sum=0;
+                foreach($valid?$intervals:[] as $i){
+                    if(!is_array($i)||!is_string($i['join']??null)||!is_string($i['leave']??null)){$valid=false;continue;}
+                    $start=strtotime($i['join'].' UTC');$end=strtotime($i['leave'].' UTC');
+                    if($start===false||$end===false||$end<$start){$valid=false;continue;}
+                    $local[]=[$start,$end];$sum+=$end-$start;
+                }
+                $duration=self::coveredSeconds($local);
+                if(!$valid||($reported!==$sum&&$reported!==$duration)){
+                    // With no further record there is no cross-record overlap to estimate.
+                    if(count($g)===1)break;
+                    $incomplete=true;$fallback=max($fallback,$reported);
+                }
+                foreach($local as $span)$spans[]=$span;
+                if(count($g)===1)$r['seconds_attended']=$duration;
+            }
             if(count($g)>1){
-                $spans=[];$complete=true;
-                foreach($g as $a){
-                    foreach(['first_join_at','last_leave_at'] as $k){
-                        if($a[$k]!==null&&($r[$k]===null||($k==='first_join_at'?$a[$k]<$r[$k]:$a[$k]>$r[$k])))$r[$k]=$a[$k];
-                    }
-                    $intervals=json_decode($a['intervals_json']??'null',true);
-                    if(!is_array($intervals)||!array_is_list($intervals)||(!$intervals&&(int)$a['seconds_attended']>0)){$complete=false;continue;}
-                    $sum=0;
-                    foreach($intervals as $i){
-                        if(!is_array($i)||!is_string($i['join']??null)||!is_string($i['leave']??null)){$complete=false;continue;}
-                        $start=strtotime($i['join'].' UTC');$end=strtotime($i['leave'].' UTC');
-                        if($start===false||$end===false||$end<$start){$complete=false;continue;}
-                        $spans[]=[$start,$end];$sum+=$end-$start;
-                    }
-                    if($sum!==(int)$a['seconds_attended'])$complete=false;
-                }
-                usort($spans,fn($a,$b)=>$a[0]<=>$b[0]?:$a[1]<=>$b[1]);
-                $union=0;$start=null;$end=null;
-                foreach($spans as [$a,$b]){
-                    if($start===null){$start=$a;$end=$b;}
-                    elseif($a<=$end)$end=max($end,$b);
-                    else{$union+=$end-$start;$start=$a;$end=$b;}
-                }
-                if($start!==null)$union+=$end-$start;
-                $r['seconds_attended']=max($r['seconds_attended'],$union);
-                $r['duration_lower_bound']=!$complete;
+                $r['seconds_attended']=max($fallback,self::coveredSeconds($spans));
+                $r['duration_lower_bound']=$incomplete;
             }
             $out[]=$r;
         }
         return $out;
     }
+    private static function coveredSeconds(array $spans):int{
+        usort($spans,fn($a,$b)=>$a[0]<=>$b[0]?:$a[1]<=>$b[1]);
+        $seconds=0;$end=null;
+        foreach($spans as [$a,$b]){
+            $seconds+=max(0,$b-max($a,$end??$a));
+            $end=max($b,$end??$b);
+        }
+        return $seconds;
+    }
     public static function minutes(int $seconds,bool $lowerBound=false):string{
-        return ($lowerBound?'≥ ':'').(string)round($seconds/60,1);
+        return ($lowerBound?'≥ ':'').(string)($lowerBound?intdiv($seconds,6)/10:round($seconds/60,1));
     }
     private function target(int $id):array{
         $s=$this->s;

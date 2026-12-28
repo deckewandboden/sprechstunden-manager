@@ -69,6 +69,12 @@ $attendanceRow=fn($id,$participant,$from,$until,$seconds,$intervals)=>['record_k
 $first=$attendanceRow('one','person','2025-01-01 10:00:00','2025-01-01 10:20:00',1200,[['join'=>'2025-01-01 10:00:00','leave'=>'2025-01-01 10:20:00','seconds'=>1200]]);
 $second=$attendanceRow('two','person','2025-01-01 10:15:00','2025-01-01 10:30:00',900,[['join'=>'2025-01-01 10:15:00','leave'=>'2025-01-01 10:30:00','seconds'=>900]]);
 $third=$attendanceRow('three','person','2025-01-01 10:40:00','2025-01-01 10:45:00',300,[['join'=>'2025-01-01 10:40:00','leave'=>'2025-01-01 10:45:00','seconds'=>300]]);
+$overlap=array_replace($first,['seconds_attended'=>2100,'last_leave_at'=>$second['last_leave_at'],'intervals_json'=>json_encode(array_merge(json_decode($first['intervals_json'],true),json_decode($second['intervals_json'],true)))]);
+ck(OpenSessionAttendance::summaries([$overlap])[0]['seconds_attended']===1800,'overlap inside one record counted once');
+ck(OpenSessionAttendance::summaries([$overlap,$second])[0]['seconds_attended']===1800,'raw sum cannot inflate combined duration');
+$alreadyUnioned=OpenSessionAttendance::summaries([array_replace($overlap,['seconds_attended'=>1800]),$third])[0];
+ck($alreadyUnioned['seconds_attended']===2100&&!$alreadyUnioned['duration_lower_bound'],'already deduplicated provider total with returning visitor');
+ck(OpenSessionAttendance::minutes(59,true)==='≥ 0.9'&&OpenSessionAttendance::minutes(59)==='1','lower bounds never round upwards');
 $anonymous=$attendanceRow('four',null,null,null,300,[]);
 $dedup=OpenSessionAttendance::summaries([$first,$second,$third,$anonymous]);
 ck(count($dedup)===2&&$dedup[0]['seconds_attended']===2100&&!$dedup[0]['duration_lower_bound']&&$dedup[0]['first_join_at']==='2025-01-01 10:00:00'&&$dedup[0]['last_leave_at']==='2025-01-01 10:45:00','overlapping connections unioned and repeat arrival retained');
