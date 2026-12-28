@@ -48,7 +48,16 @@ ck(str_contains($missingHtml,'Berichtsstatus')&&substr_count($missingHtml,'data-
 ck(substr_count($missingHtml,'href="?export=report_sessions')===0&&str_contains($r->detailActions,'export=report_sessions'),'single accessible sessions export in page heading');
 $missingCsv=$r->csv('sessions',$f);
 ck(str_contains($missingCsv,'Berichtsstatus')&&substr_count($missingCsv,'Bericht fehlt')===2,'aggregate CSV explicitly preserves missing report status');
-$missingViewer=new Reporting($make($v));$viewerHtml=$missingViewer->render($f+['report_tab'=>'sessions']);
+$missingViewer=new Reporting($make($v));
+ck(str_contains($missingViewer->csv('sessions',$f),'Host CI'),'published host appears in session exports');
+$db->prepare("UPDATE advisor_profiles SET published=0,public_name='Private draft CI' WHERE user_id=?")->execute([$a]);
+$draftView=$missingViewer->render($f+['report_tab'=>'sessions']);
+$draftCsv=$missingViewer->csv('sessions',$f);
+foreach([$draftView,$draftCsv] as $output){
+    ck(!str_contains($output,'Private draft CI')&&str_contains($output,'Berater #'.$a),'session list and export follow the advisor filter for unpublished profiles');
+}
+$db->prepare("UPDATE advisor_profiles SET published=1,public_name='Host CI' WHERE user_id=?")->execute([$a]);
+$viewerHtml=$missingViewer->render($f+['report_tab'=>'sessions']);
 ck(substr_count($viewerHtml,'data-status="bericht fehlt"')===2&&!str_contains($viewerHtml,'report_session='),'viewer can read aggregate status without individual attendance access');
 
 ck($missingRows[0]['starts_at']===$ids[0]['starts_at']&&$missingRows[0]['ends_at']===$ids[0]['ends_at'],'report retains exact UTC occurrence interval');

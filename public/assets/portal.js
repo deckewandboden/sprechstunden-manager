@@ -204,12 +204,15 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
   tools.querySelector('.table-reset')?.addEventListener('click',()=>{for(const field of [search,col,value,...quick,from,to])if(field){field.value='';field.r52Sync?.(true);}originalRows.forEach(row=>table.tBodies[0].append(row));for(const th of table.querySelectorAll('th')){if(th.querySelector('.sort'))th.setAttribute('aria-sort','none');const arrow=th.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}filter();});
 });
 // The portal displays local dates as DD.MM.YYYY; lexical/numeric collation is not chronological.
+function cellSortKey(cell){
+  return cell.querySelector('time[data-scheduled-start]')?.dateTime || sortKey(cell.textContent.trim());
+}
 function sortKey(text){
   const m=text.match(/^(\d{2})\.(\d{2})\.(\d{4})(?: (\d{2}):(\d{2}))?(?:$|\s)/);
   if(m)return m[3]+'-'+m[2]+'-'+m[1]+' '+(m[4]||'00')+':'+(m[5]||'00');
   return text;
 }
-document.querySelectorAll('th .sort').forEach(button=>button.addEventListener('click',()=>{const th=button.closest('th'),table=th.closest('table');if(table.hasAttribute('data-server-table'))return;const index=th.cellIndex,asc=th.getAttribute('aria-sort')!=='ascending';for(const h of table.querySelectorAll('th')){if(h.querySelector('.sort'))h.setAttribute('aria-sort','none');const arrow=h.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}th.setAttribute('aria-sort',asc?'ascending':'descending');button.querySelector('span').textContent=asc?'↑':'↓';button.classList.add('is-active');const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));rows.sort((a,b)=>(asc?1:-1)*sortKey(a.cells[index].textContent.trim()).localeCompare(sortKey(b.cells[index].textContent.trim()),'de',{numeric:true}));rows.forEach(r=>table.tBodies[0].append(r));const empty=table.querySelector('tbody tr[data-empty]');if(empty)table.tBodies[0].append(empty);table.dispatchEvent(new Event('table-sorted'));}));
+document.querySelectorAll('th .sort').forEach(button=>button.addEventListener('click',()=>{const th=button.closest('th'),table=th.closest('table');if(table.hasAttribute('data-server-table'))return;const index=th.cellIndex,asc=th.getAttribute('aria-sort')!=='ascending';for(const h of table.querySelectorAll('th')){if(h.querySelector('.sort'))h.setAttribute('aria-sort','none');const arrow=h.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}th.setAttribute('aria-sort',asc?'ascending':'descending');button.querySelector('span').textContent=asc?'↑':'↓';button.classList.add('is-active');const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));rows.sort((a,b)=>(asc?1:-1)*cellSortKey(a.cells[index]).localeCompare(cellSortKey(b.cells[index]),'de',{numeric:true}));rows.forEach(r=>table.tBodies[0].append(r));const empty=table.querySelector('tbody tr[data-empty]');if(empty)table.tBodies[0].append(empty);table.dispatchEvent(new Event('table-sorted'));}));
 const consentToken=document.querySelector('form input[name="token"], form input[name="reset_token"]');
 if(consentToken&&/^#[a-f0-9]{64}$/.test(location.hash)){
   consentToken.value=location.hash.slice(1);
