@@ -72,12 +72,18 @@ try {
  $contact=(int)$s->one("SELECT id FROM contacts WHERE organization_id=? AND email='a@example.invalid'",[$org])['id'];
  ck(str_contains($c->page('contacts','',false,['contact'=>(string)$contact]),'Gruppenanmeldungen'),'contact history links group registration');
  deny(fn()=>(new ContactLifecycle($s))->delete($contact),'linked contact protected');
+ $openDetail=fn()=>explode('id="session-plan-dialog"',$c->page('sessions','',false,['edit'=>(string)$plan,'occurrence'=>(string)$oid]),2)[1]??'';
+ $detail=$openDetail();
+ ck(str_contains($detail,'Anmeldungen vorhanden')&&str_contains($detail,'Einzeltermin absagen')&&!str_contains($detail,'session_edit_occurrence'),'registration prevents unsafe edits but still permits cancellation');
+ $seriesDetail=explode('id="session-plan-dialog"',$c->page('sessions','',false,['edit'=>(string)$plan]),2)[1]??'';
+ ck(str_contains($seriesDetail,'data-confirm-blocked="Anmeldungen vorhanden')&&!str_contains($seriesDetail,'value="session_save"'),'series deletion and editing guarded before submission');
  deny(fn()=>$plans->remove($plan,'delete_occurrence',$oid),'registered event cannot be deleted');
  deny(fn()=>$plans->move($plan,$oid,$date,'13:00','14:00'),'registered event cannot be silently moved');
  $groups->cancel($ma);
  ck($groups->manage($mb)['status']==='confirmed'&&$groups->occupied($oid)===1,'waiting list promoted after cancellation');
  ck($out->dispatch($cfg,$connector)===2,'cancellation and promotion mails dispatched');
  $s->run("UPDATE open_session_occurrences SET starts_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE),ends_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) WHERE id=?",[$oid]);
+ ck(str_contains($openDetail(),'Läuft gerade'),'ongoing event is not expired');
  ck(str_contains($groups->manage($mb)['join'],'group-private'),'confirmed guest obtains link only during meeting');
  $s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) SELECT ?,?,starts_at,ends_at,'absence','CI imported live conflict' FROM open_session_occurrences WHERE id=?",[$org,$admin,$oid]);$block=$s->id();
  ck($groups->manage($mb)['status']==='confirmed'&&$groups->manage($mb)['join']==='','conflicting live occurrence suppresses join without deleting registration');

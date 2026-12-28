@@ -104,12 +104,24 @@ final class OpenSessionPlans {
             $s->audit('open_session.saved','open_session',$id);return $id;
         });
     }
+    /** Project both guards with the occurrence list, without a query per row. */
+    public const DEPENDENCIES="EXISTS(SELECT 1 FROM question_occurrences q WHERE q.occurrence_id=o.id) AS linked_questions,
+        EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id) AS linked_registrations";
+    public static function changeBlock(array $row):string {
+        if(!empty($row['linked_questions']))return 'Dem Termin sind Fragen zugeordnet. Bitte die Fragen zuerst neu zuordnen oder den Termin absagen, damit die Historie erhalten bleibt.';
+        return !empty($row['linked_registrations'])?'Anmeldungen vorhanden. Termin absagen statt ändern oder löschen, damit Teilnahmehistorie und Benachrichtigungen erhalten bleiben.':'';
+    }
+    public function planBlock(int $plan,int $oid=0,bool $questionsOnly=false):string {
+        $row=$this->s->one('SELECT MAX(linked_questions) linked_questions,MAX(linked_registrations) linked_registrations FROM (SELECT '.self::DEPENDENCIES.'
+            FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND o.plan_id=? AND (?=0 OR o.id=?)) dependencies',[$this->s->org,$plan,$oid,$oid]);
+        if($questionsOnly)unset($row['linked_registrations']);
+        return self::changeBlock($row);
+    }
     private function assertNoQuestionLinks(int $plan,int $oid=0):void {
-        if($this->s->one('SELECT q.question_id FROM question_occurrences q JOIN open_session_occurrences o ON o.id=q.occurrence_id WHERE o.plan_id=? AND (?=0 OR o.id=?) LIMIT 1',[$plan,$oid,$oid]))throw new \InvalidArgumentException('Dem Termin sind Fragen zugeordnet. Bitte die Fragen zuerst neu zuordnen oder den Termin absagen, damit die Historie erhalten bleibt.');
+        if(($reason=$this->planBlock($plan,$oid,true))!=='')throw new \InvalidArgumentException($reason);
     }
     private function assertNoRegistrations(int $plan,int $oid=0):void {
-        $this->assertNoQuestionLinks($plan,$oid);
-        if($this->s->one('SELECT g.id FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id WHERE o.plan_id=? AND (?=0 OR o.id=?) LIMIT 1',[$plan,$oid,$oid]))throw new \InvalidArgumentException('Anmeldungen vorhanden. Termin absagen statt ändern oder löschen, damit Teilnahmehistorie und Benachrichtigungen erhalten bleiben.');
+        if(($reason=$this->planBlock($plan,$oid))!=='')throw new \InvalidArgumentException($reason);
     }
     private function graphFree(int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b,int $plan=0,int $occurrence=0):bool {
         $s=$this->s;if(!$s->enabled('integrations')||!$s->graph)return true;
