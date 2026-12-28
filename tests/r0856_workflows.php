@@ -28,22 +28,39 @@ $export=$workspace->exportProfile($profile+['operation'=>'export','profile_name'
 ck($export['format']==='sprechstunden-manager/portal-palette/v1'&&$export['values']['portal_light_primary']==='#164a80'&&count($export['values'])===count($profile)&&count(array_filter($export['values'],'is_string'))===count($profile),'Portal palette export returns complete unsaved editor values as importable strings');
 ck(ThemeDesigner::global($s)===$beforeExport&&$s->rows('SELECT setting_key,setting_value FROM organization_settings WHERE organization_id=? ORDER BY setting_key',[$org])===$beforeSettings&&$s->one('SELECT COUNT(*) AS n FROM audit_events')['n']===$beforeAudit,'Palette download never changes active design, stored profiles or audit log');
 try{$workspace->exportProfile(['portal_light_primary'=>'#164a80']);throw new RuntimeException('Partial palette export accepted');}catch(\InvalidArgumentException $expected){echo "PASS Incomplete palette export rejected\n";}
+$paletteStamps=static function(string $name='')use($workspace):array{
+    $html=$workspace->render($name,true,$name===''?'active':'profile');
+    $out=[];
+    foreach(['active_revision','profile_revision'] as $key){
+        if(preg_match('/name="'.$key.'" value="([a-f0-9]{64})"/',$html,$m))$out[$key]=$m[1];
+    }
+    return $out;
+};
+$beforeActive=$paletteStamps();
 $c->act('portal_design_save',$profile+['operation'=>'profile','profile_name'=>'CI Palette']);
 ck(str_contains($c->page('portal_design'),'CI Palette'),'Save named colour profile');
-$c->act('portal_design_save',$profile+['operation'=>'duplicate','selected_profile'=>'CI Palette','profile_name'=>'CI Palette copy']);
+$c->act('portal_design_save',$paletteStamps('CI Palette')+$profile+['operation'=>'duplicate','selected_profile'=>'CI Palette','profile_name'=>'CI Palette copy']);
 ck(str_contains($c->page('portal_design'),'CI Palette copy'),'Duplicate named colour profile');
-$c->act('portal_design_save',$profile+['operation'=>'rename','selected_profile'=>'CI Palette copy','profile_name'=>'CI Palette renamed']);
+$c->act('portal_design_save',$paletteStamps('CI Palette copy')+$profile+['operation'=>'rename','selected_profile'=>'CI Palette copy','profile_name'=>'CI Palette renamed']);
 ck(str_contains($c->page('portal_design'),'CI Palette renamed'),'Rename named colour profile');
-$c->act('portal_design_save',$profile+['operation'=>'save']);
+$c->act('portal_design_save',$paletteStamps('')+$profile+['operation'=>'save']);
+try{$c->act('portal_design_save',$beforeActive+$profile+['operation'=>'save']);throw new RuntimeException('Outdated active editor accepted');}catch(\InvalidArgumentException $expected){ck(str_contains($expected->getMessage(),'Stand hat sich geändert'),'Stale active design rejected');}
+$oldCopy=$paletteStamps('CI Palette renamed');
+$revised=array_replace($profile,['portal_light_primary'=>'#234567']);
+$c->act('portal_design_save',$oldCopy+$revised+['operation'=>'profile','selected_profile'=>'CI Palette renamed','profile_name'=>'CI Palette renamed']);
+foreach(['delete','activate','rename','duplicate','profile','save'] as $op){
+    try{$c->act('portal_design_save',$oldCopy+$profile+['operation'=>$op,'selected_profile'=>'CI Palette renamed','profile_name'=>'Stale profile']);throw new RuntimeException('Outdated profile accepted '.$op);}
+    catch(\InvalidArgumentException $expected){ck(str_contains($expected->getMessage(),'Stand hat sich geändert'),'Stale profile rejected '.$op);}
+}
 ck(ThemeDesigner::global($s)['portal_light_primary']==='#164a80'&&ThemeDesigner::global($s)['portal_dark_primary']==='#74a5de','Persist independent light and dark colors');
-$c->act('portal_design_save',['operation'=>'delete','selected_profile'=>'CI Palette renamed']);
+$c->act('portal_design_save',$paletteStamps('CI Palette renamed')+['operation'=>'delete','selected_profile'=>'CI Palette renamed']);
 ck(!str_contains($c->page('portal_design'),'CI Palette renamed'),'Delete named color profile');
 ck(str_contains($c->page('portal_design'),'netstyle Blau'),'Built-in palette is listed as editable record');
 $before=ThemeDesigner::global($s);
-$c->act('portal_design_save',['operation'=>'delete','selected_profile'=>'Violett']);
+$c->act('portal_design_save',$paletteStamps('Violett')+['operation'=>'delete','selected_profile'=>'Violett']);
 ck(!str_contains($c->page('portal_design'),'Violett'),'Deleted preset stays deleted');
 ck(ThemeDesigner::global($s)===$before,'Deleting preset preserves live design');
-$c->act('portal_design_save',['operation'=>'activate','selected_profile'=>'CI Palette']);
+$c->act('portal_design_save',$paletteStamps('CI Palette')+['operation'=>'activate','selected_profile'=>'CI Palette']);
 ck(ThemeDesigner::global($s)['portal_light_primary']==='#164a80','Named profile activation works without editor fields');
 ck(Modules::effective(['consultations'=>true,'integrations'=>true],'integrations'),'Graph independent of appointments/calendar');
 

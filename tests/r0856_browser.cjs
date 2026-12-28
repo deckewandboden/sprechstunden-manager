@@ -1574,6 +1574,8 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  await page.waitForLoadState('load');
  const form=page.locator('.portal-profile-form');await form.waitFor();
 
+ assert.equal(await form.locator('button[value=save],input[name=active_revision]').count(),0,'new profile cannot replace company design');
+ assert.equal(await page.locator('.panel:has(.portal-profile-form) h2').first().innerText(),'Farbprofil anlegen');
  // The actual editor is exercised at each viewport. A separate read-only
  // browser context avoids resizing a freshly navigated document while its
  // color-picker controls are being initialized. All widths, all original

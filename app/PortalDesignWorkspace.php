@@ -27,15 +27,26 @@ final class PortalDesignWorkspace {
         }
         return $h.'</span></span>';
     }
+    private static function stamp(string $name,array $values):string {
+        ksort($values);
+        return hash('sha256',json_encode([$name,$values],JSON_THROW_ON_ERROR));
+    }
+    private static function verify(array $fields,string $key,string $stamp):void {
+        if(($fields[$key]??null)!==$stamp)
+            throw new \InvalidArgumentException('Der gespeicherte Stand hat sich geändert. Bitte öffnen Sie die Farbprofile erneut.');
+    }
     public function render(string $selected='',bool $edit=false,string $mode=''):string {
-        $this->s->requireRole('administrator');$profiles=$this->profiles();if($selected!==''&&!isset($profiles[$selected]))throw new \InvalidArgumentException('Farbprofil nicht gefunden.');$d=$selected!==''?$profiles[$selected]:$this->values();
+        $this->s->requireRole('administrator');$profiles=$this->profiles();if($selected!==''&&!isset($profiles[$selected]))throw new \InvalidArgumentException('Farbprofil nicht gefunden.');$active=$this->values();$activeStamp=self::stamp('',$active);
+        $d=$selected!==''?$profiles[$selected]:$active;
         if(!$edit&&$selected===''){
-            $rows=[[self::swatchLabel('Unternehmensdesign',$this->values()),V::badge('Aktiv'),'<a class="button" href="?page=portal_design&amp;edit=active">Bearbeiten</a>']];
-            foreach($profiles as $name=>$values){$rows[]=[self::swatchLabel((string)$name,$values),V::badge('Gespeichert'),V::form('portal_design_save','','Löschen',['operation'=>'delete','selected_profile'=>$name],true,'Farbprofil „'.$name.'“ löschen? Das bereits aktive Unternehmensdesign bleibt unverändert.').V::form('portal_design_save','','Übernehmen',['operation'=>'activate','selected_profile'=>$name]).'<a class="button" href="?page=portal_design&amp;edit=profile&amp;profile='.rawurlencode((string)$name).'">Bearbeiten</a>'];}
+            $rows=[[self::swatchLabel('Unternehmensdesign',$active),V::badge('Aktiv'),'<a class="button" href="?page=portal_design&amp;edit=active">Bearbeiten</a>']];
+            foreach($profiles as $name=>$values){$rows[]=[self::swatchLabel((string)$name,$values),V::badge('Gespeichert'),V::form('portal_design_save','','Löschen',['operation'=>'delete','selected_profile'=>$name,'profile_revision'=>self::stamp((string)$name,$values)],true,'Farbprofil „'.$name.'“ löschen? Das bereits aktive Unternehmensdesign bleibt unverändert.').V::form('portal_design_save','','Übernehmen',['operation'=>'activate','selected_profile'=>$name,'profile_revision'=>self::stamp((string)$name,$values),'active_revision'=>$activeStamp]).'<a class="button" href="?page=portal_design&amp;edit=profile&amp;profile='.rawurlencode((string)$name).'">Bearbeiten</a>'];}
             return V::panel('Unternehmensdesign und Farbprofile',V::table(['Farbprofil','Status','Aktionen'],$rows),'','Farbprofile sind gespeicherte Vorlagen. Übernehmen kopiert das gewählte Profil in das aktive Unternehmensdesign. Löschen entfernt ausschließlich die Vorlage.');
         }
         $h='';
         $h.='<form method="post" class="portal-profile-form"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="portal_design_save">';
+        if($mode!=='new')$h.='<input type="hidden" name="active_revision" value="'.$activeStamp.'">';
+        if($selected!=='')$h.='<input type="hidden" name="profile_revision" value="'.self::stamp($selected,$d).'">';
         $typography=V::select('portal_font_family','Schriftfamilie',ThemeDesign::OPTIONS['portal_font_family'],$d['portal_font_family']);
         foreach(['portal_font_size'=>'Grundschrift (px)','portal_heading_size'=>'Seitenüberschrift (px)'] as $k=>$label){[$lo,$hi]=ThemeDesign::NUMBER_RANGES[$k];$typography.='<label>'.V::e($label).'<input type="number" step="1" name="'.$k.'" min="'.$lo.'" max="'.$hi.'" required value="'.V::e($d[$k]).'"></label>';}
         $typography.=V::select('theme','Standardmodus',['system'=>'System','light'=>'Hell','dark'=>'Dunkel'],$d['theme']).V::select('density','Dichte',['comfortable'=>'Standard','compact'=>'Kompakt'],$d['density']).'</div><input type="hidden" name="portal_palette" value="'.V::e($d['portal_palette']).'">';
@@ -45,11 +56,11 @@ final class PortalDesignWorkspace {
         $h.='<h3>Typografie und Darstellung</h3><div class="theme-field-grid">'.$typography;
         $h.='<div class="branding-mode-toolbar" aria-label="Palette bearbeiten"><button type="button" data-palette-mode="light" aria-pressed="true">Hell</button><button type="button" data-palette-mode="dark" aria-pressed="false">Dunkel</button><button type="button" data-palette-advanced aria-expanded="false">Erweiterte Farben</button><button type="button" data-palette-contrast>Optimale Schriftfarben</button></div>';
         $quick=['primary','accent','nav_bg','nav_text','button_primary_bg','button_primary_text','heading','text'];
-        foreach(['light'=>'Helle Oberfläche','dark'=>'Dunkle Oberfläche'] as $mode=>$label){
-            $h.='<section class="branding-palette-panel" data-palette-pane="'.$mode.'"'.($mode==='dark'?' hidden':'').'><h4>'.V::e($label).'</h4>';
+        foreach(['light'=>'Helle Oberfläche','dark'=>'Dunkle Oberfläche'] as $pane=>$label){
+            $h.='<section class="branding-palette-panel" data-palette-pane="'.$pane.'"'.($pane==='dark'?' hidden':'').'><h4>'.V::e($label).'</h4>';
             foreach([true,false] as $base){
                 $h.='<div class="branding-token-grid"'.($base?'':' data-advanced-color hidden').'>';
-                foreach(PortalPalette::LABELS as $key=>$name){if(in_array($key,$quick,true)!==$base)continue;$k='portal_'.$mode.'_'.$key;$h.='<label class="color-field">'.V::e($name).'<input type="color" name="'.$k.'" value="'.V::e($d[$k]).'"><output class="color-value">'.V::e($d[$k]).'</output></label>';}
+                foreach(PortalPalette::LABELS as $key=>$name){if(in_array($key,$quick,true)!==$base)continue;$k='portal_'.$pane.'_'.$key;$h.='<label class="color-field">'.V::e($name).'<input type="color" name="'.$k.'" value="'.V::e($d[$k]).'"><output class="color-value">'.V::e($d[$k]).'</output></label>';}
                 $h.='</div>';
             }$h.='</section>';
         }
@@ -73,6 +84,13 @@ final class PortalDesignWorkspace {
             $op=$f['operation']??'';
             if(!in_array($op,['save','profile','delete','rename','duplicate','activate'],true))throw new \InvalidArgumentException('Ungültige Aktion.');
             $profiles=$this->profiles();
+            $selected=$f['selected_profile']??'';
+            if(!is_string($selected))throw new \InvalidArgumentException('Ungültiges Profil.');
+            if($selected!==''){
+                if(!isset($profiles[$selected]))throw new \InvalidArgumentException('Profil nicht gefunden.');
+                self::verify($f,'profile_revision',self::stamp($selected,$profiles[$selected]));
+            }
+            if(in_array($op,['activate','save'],true))self::verify($f,'active_revision',self::stamp('',$this->values()));
             if(in_array($op,['activate','save'],true)&&!$s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,self::INITIALIZED])){$s->setting(self::KEY,json_encode($profiles,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));$s->setting(self::INITIALIZED,'1');}
             if($op==='activate'){$name=$f['selected_profile']??'';if(!is_string($name)||!isset($profiles[$name]))throw new \InvalidArgumentException('Profil nicht gefunden.');ThemeDesigner::persistGlobal($s,ThemeDesign::validated(array_replace(ThemeDesigner::global($s),$profiles[$name])));$s->audit('theme.portal_profile_activated','organization',$s->org);return;}
             if($op==='delete'){$name=$f['selected_profile']??'';if(!is_string($name)||!isset($profiles[$name]))throw new \InvalidArgumentException('Profil nicht gefunden.');unset($profiles[$name]);}
