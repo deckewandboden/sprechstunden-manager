@@ -348,4 +348,18 @@ try{
     check(str_contains($html,'ci.isolation.foreign_public')&&str_contains($html,'ci.isolation.foreign_actor')&&str_contains($html,'ci.isolation.foreign_legacy')&&!str_contains($html,'ci.isolation.own'),'other tenant sees only its own public, actor and legacy records');
     check((bool)$db->query("SELECT id FROM audit_events WHERE event_code='ci.isolation.unassigned' AND organization_id IS NULL")->fetchColumn(),'unassignable historic record preserved without cross-tenant exposure');
 }finally{$db->rollBack();}
+// Test the account action against a separate identity so session revocation is observable.
+$selfId=Users::create($db,$org,'account-test@example.invalid','CI-only-password-123!','administrator');
+$self=$make($selfId);
+$self->user['email']='account-test@example.invalid';
+$accountController=new PortalController($self);
+PersonalPortal::save($self,$appearance);
+$oldPreferences=PersonalPortal::get($self);
+$oldVersion=PortalAuth::version($db,$selfId);
+rejects(fn()=>$accountController->act('personal_name',['name'=>'Nicht übernommen','login_email'=>'portal-viewer@example.invalid']),'duplicate email rejected for own admin profile');
+check(PersonalPortal::get($self)===$oldPreferences&&PortalAuth::version($db,$selfId)===$oldVersion,'failed email change preserves preferences, name and session');
+$accountController->act('personal_name',['name'=>'Neuer Anzeigename','login_email'=>'account-edited@example.invalid']);
+check($self->one('SELECT email FROM users WHERE id=?',[$selfId])['email']==='account-edited@example.invalid'&&PortalAuth::version($db,$selfId)!==$oldVersion,'own email updated and old sessions invalidated');
+check(PersonalPortal::get($self)===array_replace($oldPreferences,['name'=>'Neuer Anzeigename']),'renaming own account retains personal appearance');
+rejects(fn()=>$vc->act('personal_name',['name'=>'Unzulässig','login_email'=>'wrong@example.invalid']),'viewer cannot bypass readonly login field');
 echo "Portal integration $n checks PASS\n";

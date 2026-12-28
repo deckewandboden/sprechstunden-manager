@@ -1445,7 +1445,8 @@ final class PortalController {
                 $s->audit('landing.deleted','landingpage',$id);
             });break;
             case 'personal_name':
-                if($s->role('administrator')&&array_key_exists('login_email',$f)&&$str('login_email')!==$s->user['email']){
+                if(array_key_exists('login_email',$f)&&$str('login_email')!==$s->user['email']){
+                    $s->requireRole('administrator');
                     if(!empty($s->user['mfa_setup_required']))throw new PortalDenied('Nur eigene Einstellungen.');
                     PersonalPortal::saveIdentity($s,$s->actor(),$str('name'),$str('login_email'));
                 }else PersonalPortal::saveName($s,$str('name'));
