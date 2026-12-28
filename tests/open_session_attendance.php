@@ -155,6 +155,13 @@ ck(array_column($d['meetings'],'report_status')===['Importiert','Importiert'],'i
 $importList=$r->render($f+['report_tab'=>'sessions']);
 ck(str_contains($importList,'Berichtsstatus')&&substr_count($importList,'data-status="importiert"')===2&&!str_contains($importList,'data-status="bericht fehlt"'),'successful imports appear in the same list without stale missing badges');
 $importCsv=$r->csv('sessions',$f);
+$localStamp=(new DateTimeImmutable($next))->format('d.m.Y').' 11:00 – 12:00';
+ck(str_contains($importList,$localStamp)&&str_contains($personDetail,$localStamp),'planned local times in meeting and participant views');
+foreach([$importCsv,$personCsv,$r->csv('attendance',$f+['occurrence'=>(string)$ids[0]['id']])] as $exported){
+    $parsed=array_map(fn($line)=>str_getcsv($line,';','"',''),explode("\n",trim($exported)));
+    ck(array_slice(array_shift($parsed),-3)===['Termin-ID','Beginn (UTC)','Ende (UTC)'],'export preserves existing columns and appends scheduled identity');
+    ck(in_array([(string)$ids[0]['id'],$ids[0]['starts_at'],$ids[0]['ends_at']],array_map(fn($row)=>array_slice($row,-3),$parsed),true),'export connects exact occurrence to scheduled time independent of joins');
+}
 ck(substr_count($importCsv,'Importiert')===2&&!str_contains($importCsv,'Bericht fehlt'),'same CSV switches from missing to imported after actual local archive');
 
 $meetingDetail=$r->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]);

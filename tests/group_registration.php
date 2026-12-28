@@ -102,6 +102,7 @@ try {
  ck(str_contains((new GroupRegistration($s))->adminTable($oid),'Teilgenommen'),'attendance rendered for administrator');
  $report=new SprechstundenManager\Reporting($s);$reportData=$report->data(['year'=>'all'])['sessions'];
  ck($reportData['registration_meetings'][0]['present']===1&&$reportData['total']['participations']===0,'manual attendance reported separately without duplicate Teams counts');
+ ck(str_contains($report->csv('groups',['year'=>'all']),$reportData['registration_meetings'][0]['starts_at']),'manual attendance export retains planned start');
  ck(str_contains($report->csv('groups',['year'=>'all']),'b@example.invalid'),'group participant CSV with attendance');
  ck($reportData['registration_totals']['past_confirmed']===1&&$reportData['registration_totals']['attendance_coverage']===100&&$reportData['registration_totals']['no_show_rate']===0,'classified participation statistics');
  (new GroupRegistration($s))->attendance($bid,$oid,'unknown');
