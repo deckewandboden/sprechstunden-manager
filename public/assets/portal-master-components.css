@@ -143,10 +143,10 @@ html[data-portal-palette] .app-shell .workspace :is(.topic-editor-dialog,.absenc
 /* R08.61 record editor: the reference uses an unpadded panel and a padded
  * body (.dn-pad), not a padded panel with a negatively offset heading.
  * Retain direct form children for the PHP POST and existing event handlers. */
-html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:last-child > fieldset.r52-section){
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:is(:last-child,:has(+fieldset.profile-section)) > fieldset.r52-section){
  padding:0;line-height:normal;
 }
-html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:last-child > fieldset.r52-section)>.panel-header{
+html[data-portal-palette] .app-shell .workspace .panel:has(>.panel-header + .form:is(:last-child,:has(+fieldset.profile-section)) > fieldset.r52-section)>.panel-header{
  margin:0;
 }
 html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){
@@ -2399,4 +2399,15 @@ html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>input
  html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>:is(input[type=number],button){
   height:42px;min-height:42px;
  }
+}
+
+/* The two image uploads follow the advisor form and keep their own gutter. */
+html[data-portal-palette] .app-shell .workspace #profile-edit>.panel>fieldset.profile-section{
+ margin:0 21px 18px;width:auto;
+}
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace #profile-edit{padding-top:5px}
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace #profile-edit>.panel>fieldset.profile-section{margin-inline:12px}
 }
