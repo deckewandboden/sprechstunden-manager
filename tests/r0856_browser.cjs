@@ -904,6 +904,23 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();await record.waitFor();
  }
  await page.setViewportSize({width:1366,height:900});
+ console.log("STAGE booking: Outlook calendar preserves invalid and valid edits");
+ await record.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ await editor.waitFor();
+ assert.equal(await editor.locator('[name=return_outlook]').inputValue(),'1');
+ await editor.locator('[name=time]').fill('00:00');
+ await editor.getByRole('button',{name:'Speichern',exact:true}).click();
+ await editor.locator('.plan-errors .notice.error').waitFor();
+ assert.equal(await editor.locator('[name=return_outlook]').inputValue(),'1');
+ await editor.locator('.booking-time-grid button[value="15:15"]').click();
+ await editor.locator('[name=reminder]').selectOption('30');
+ await editor.getByRole('button',{name:'Speichern',exact:true}).click();
+ await record.waitFor();
+ const afterCalendarSave=new URL(page.url());
+ assert.equal(afterCalendarSave.searchParams.get('outlook'),'1');
+ assert.equal(afterCalendarSave.searchParams.get('slot_edit'),String(id));
+ assert.equal(afterCalendarSave.searchParams.get('advisor_filter'),String(f.admin));
+ assert.equal(afterCalendarSave.searchParams.get('month'),f.date.slice(0,7));
  console.log("STAGE booking: cancel appointment");
  await record.getByRole('link',{name:'Absagen',exact:true}).click();await record.waitFor();
  await record.locator('form:has(input[name=action][value=slot_cancel]) input[name=reason]').fill('CI cancellation');
