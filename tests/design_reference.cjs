@@ -1393,6 +1393,17 @@ function reviewPublicTiles(label,reference,actual){
              }));
            };
            const [refRegions,liveRegions]=await Promise.all([refMain.evaluate(regions),liveMain.evaluate(regions)]);
+           if(['bookings','profiles'].includes(key)){
+             const measureActions=main=>{
+               const root=main.querySelector('.dn-data-table').closest('.panel').querySelector('.panel-header');
+               const origin=root.getBoundingClientRect();
+               return [...root.querySelectorAll('a,button')].filter(e=>e.getClientRects().length).map(e=>{
+                 const r=e.getBoundingClientRect(),css=getComputedStyle(e);
+                 return [e.textContent.trim(),r.left-origin.left,r.top-origin.top,r.width,r.height,css.padding,css.fontWeight,css.fontSize,css.lineHeight,css.borderWidth];
+               });
+             };
+             console.log('PANEL ACTION BOXES '+JSON.stringify({key,w,reference:await refMain.evaluate(measureActions),actual:await liveMain.evaluate(measureActions)}));
+           }
            const issues=[];
            for(const region of ['heading','headingActions']){
              const a=refRegions[region],b=liveRegions[region];
