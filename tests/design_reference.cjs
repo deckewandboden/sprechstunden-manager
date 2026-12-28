@@ -232,6 +232,24 @@ function reviewPublicTiles(label,reference,actual){
            return [s.lineHeight,s.borderRadius,s.padding,s.gap,s.display,s.flexWrap,el.getBoundingClientRect().height];
          });
          const [left,right]=await Promise.all([summaryMetrics(ref),summaryMetrics(actual)]);
+         // Independent same-content probe in disposable clones. Never alter either measured source node.
+         const labels=await ref.locator('.dn-question-summary').first().evaluate(root=>[...root.children].map(c=>c.querySelector('small')?[c.querySelector('small').textContent,c.querySelector('strong').textContent]:[c.textContent]));
+         const measureSame=page=>page.locator('.dn-question-summary').first().evaluate((el,labels)=>{
+           const sample=el.cloneNode(true);
+           try{
+             if(sample.children.length!==labels.length)return {fieldCount:sample.children.length};
+             [...sample.children].forEach((child,i)=>{
+               if(labels[i].length===1)child.textContent=labels[i][0];
+               else{child.querySelector('small').textContent=labels[i][0];child.querySelector('strong').textContent=labels[i][1];}
+             });
+             sample.style.visibility='hidden';
+             el.after(sample);
+             const b=sample.getBoundingClientRect();
+             return {width:b.width,height:b.height,rows:[...sample.children].map(c=>{const r=c.getBoundingClientRect();return [r.left-b.left,r.top-b.top,r.width,r.height]})};
+           }finally{sample.remove();}
+         },labels);
+         const [demo,live]=await Promise.all([measureSame(ref),measureSame(actual)]);
+         console.log('SAME CONTENT QUESTION',JSON.stringify({w,demo,live}));
          const summaryCase={route:r,width:w,component:'question-summary',reference:left,production:right};
          structuralGeometry.cases.push(summaryCase);
          // Text varies between fixtures. Compare wrapping rules at both widths and the single-line desktop height.
