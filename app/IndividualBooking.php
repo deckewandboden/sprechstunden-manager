@@ -137,7 +137,7 @@ final class IndividualBooking {
             }
             if($r['status']==='booked'&&$r['starts_at']>gmdate('Y-m-d H:i:s')){
                 $options=[];
-                try{$this->page((int)$r['page_id'],(int)$r['type_id']);if($this->base())foreach($s->publicSlots((int)$r['type_id']) as $sl)$options[$sl['id']]=$s->display($sl['starts_at']).' – '.$sl['advisor'];}catch(\Throwable){}
+                try{$this->page((int)$r['page_id'],(int)$r['type_id']);if($this->base())foreach($s->publicSlots((int)$r['type_id'],(int)$r['contact_id'],(int)$r['slot_id']) as $sl)$options[$sl['id']]=$s->display($sl['starts_at']).' – '.$sl['advisor'];}catch(\Throwable){}
                 if($options)$h.=V::form('booking_move',V::select('slot','Neuer Termin',$options),'Termin umbuchen',['token'=>$token],true,'Möchten Sie den bisherigen Termin freigeben und den neuen Termin buchen?');
                 $h.=V::form('booking_cancel','','Termin absagen',['token'=>$token],true,'Möchten Sie Ihren Beratungstermin verbindlich absagen?');
             }

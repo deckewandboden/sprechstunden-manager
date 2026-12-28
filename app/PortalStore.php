@@ -868,7 +868,11 @@ final class PortalStore {
             }return $n;
         });
     }
-    public function publicSlots(int $type):array {
+    public function publicSlots(int $type,int $contact=0,int $replacing=0):array {
+        // Only a verified personal management view supplies a contact and
+        // the booking being replaced. Apply before paging to avoid hiding later openings.
+        $free=$contact>0?" AND NOT EXISTS(SELECT 1 FROM bookings busy JOIN consultation_slots x ON x.id=busy.slot_id WHERE x.organization_id=s.organization_id AND busy.contact_id=? AND x.status='booked' AND x.id<>? AND x.starts_at<s.ends_at AND x.ends_at>s.starts_at)":"";
+        $personal=$contact>0?[$contact,$replacing]:[];
         $this->publicSection($type,'bookings');$this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
         $policy=new BookingPolicy($this);$p=$policy->get($type);$stamp=time();
         $result=[];$cursorTime=gmdate('Y-m-d H:i:s',max($stamp+1,$stamp+$p['lead_hours']*3600));$cursorId=0;
@@ -877,7 +881,7 @@ final class PortalStore {
         $now=new \DateTimeImmutable('@'.$stamp);$graphLimit=$now->modify('+30 days');
         // Keyset paging: an externally busy first batch must not hide a later free appointment.
         do{
-            $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(bf.minutes,0) buffer,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND NOT EXISTS(SELECT 1 FROM booking_requests br WHERE br.organization_id=s.organization_id AND br.slot_id=s.id AND br.verify_until>UTC_TIMESTAMP()) AND (s.starts_at>? OR (s.starts_at=? AND s.id>?)) AND DATE_ADD(s.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)<=? ORDER BY s.starts_at,s.id LIMIT 200",[$this->org,$type,$cursorTime,$cursorTime,$cursorId,$horizon]);
+            $list=$this->rows("SELECT s.id,s.advisor_id,s.starts_at,s.ends_at,COALESCE(bf.minutes,0) buffer,COALESCE(p.public_name,'Beratungsteam') AS advisor FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id JOIN users u ON u.id=s.advisor_id AND u.organization_id=s.organization_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE s.organization_id=? AND s.type_id=? AND s.status='open' AND NOT EXISTS(SELECT 1 FROM booking_requests br WHERE br.organization_id=s.organization_id AND br.slot_id=s.id AND br.verify_until>UTC_TIMESTAMP())".$free." AND (s.starts_at>? OR (s.starts_at=? AND s.id>?)) AND DATE_ADD(s.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)<=? ORDER BY s.starts_at,s.id LIMIT 200",[$this->org,$type,...$personal,$cursorTime,$cursorTime,$cursorId,$horizon]);
             foreach($list as $row){
                 $cursorTime=$row['starts_at'];$cursorId=(int)$row['id'];$advisor=(int)$row['advisor_id'];
                 $start=self::fromUtc($row['starts_at']);$end=self::fromUtc($row['ends_at']);$buffer=(int)$row['buffer'];

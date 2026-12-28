@@ -118,6 +118,14 @@ try {
  ck($out->dispatch($cfg,$connector)===1&&$channels[1]->token('manage')===$manage,'personal management mail delivered');
  $uid=DeliveryQueue::identity($s,$id);
  ck(str_contains($manager->screen('manage',$manage),'booking_move'),'personal management includes rebooking action');
+ $parallel=$s->createSlot($type,$other,$date.'T11:00');
+ $s->book($type,$parallel,$email,'Person',false);
+ $option='<option value="'.$second.'"';
+ ck(in_array($second,array_map('intval',array_column($guest->publicSlots($type),'id')),true),'other visitors may still book the free advisor');
+ ck(!str_contains($manager->screen('manage',$manage),$option),'personal rebooking hides contact conflict with another advisor');
+ deny(fn()=>$manager->move($manage,$second),'personal rebooking rejects same conflict on submit');
+ $s->cancelSlot($parallel,'CI release');
+ ck(str_contains($manager->screen('manage',$manage),$option),'cancelled contact conflict restores choice');
  $manager->move($manage,$second);$r=$manager->manage($manage);
  ck((int)$r['booking_id']===$id&&(int)$r['slot_id']===$second&&DeliveryQueue::identity($s,$id)===$uid,'stable booking and calendar identity after move');
  ck($s->one('SELECT status FROM consultation_slots WHERE id=?',[$first])['status']==='open','previous slot released');
