@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
-use SprechstundenManager\{PortalStore,PortalAuth,PortalDenied,PortalController,Users,ConsultationTypes,Organization,Security,CalendarRules};
+use SprechstundenManager\{PersonalPortal,PortalStore,PortalAuth,PortalDenied,PortalController,Users,ConsultationTypes,Organization,Security,CalendarRules};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 $n=0;
@@ -18,6 +18,28 @@ $make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'emai
 $s=$make($admin);$a=$make($advisor);$v=$make($viewer);$e=$make($editor);$p=new PortalStore($db,$org);
 $c=new PortalController($s);$vc=new PortalController($v);$ec=new PortalController($e);$ac=new PortalController($a);
 $s->setModules(PortalStore::MODULES);
+// Commit the other browser's edit just before this request acquires its lock.
+// A pre-transaction read would replay stale values deterministically.
+$parallelDb=new class(getenv('TEST_DSN'),getenv('TEST_DB_USER'),getenv('TEST_DB_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]) extends PDO {
+    public ?Closure $beforeBegin=null;
+    public function beginTransaction():bool {
+        $hook=$this->beforeBegin;
+        $this->beforeBegin=null;
+        if($hook)$hook();
+        return parent::beginTransaction();
+    }
+};
+if($parallelDb->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+$parallel=new PortalStore($parallelDb,$org,$v->user);
+$appearance=['appearance_only'=>'1','mode'=>'dark','colors'=>'contrast','density'=>'compact','motion'=>'1'];
+$parallelDb->beforeBegin=fn()=>PersonalPortal::saveName($v,'Vorname Nachname');
+PersonalPortal::save($parallel,$appearance);
+check(PersonalPortal::get($v)['name']==='Vorname Nachname','appearance update preserves concurrent profile rename');
+$parallelDb->beforeBegin=fn()=>PersonalPortal::save($v,array_replace($appearance,['colors'=>'monochrome','motion'=>'0']));
+PersonalPortal::saveName($parallel,'Neuer Name');
+$mergedPrefs=PersonalPortal::get($v);
+check($mergedPrefs['name']==='Neuer Name'&&$mergedPrefs['colors']==='monochrome'&&$mergedPrefs['motion']==='0','profile rename preserves concurrent appearance edit');
+PersonalPortal::save($v,PersonalPortal::DEFAULT);
 check($s->enabled('calendar'),'module dependencies enabled');
 check($s->enabled('reminders'),'reminder dependencies enabled');
 check(!$vc->allowed('contacts'),'viewer denied contacts');

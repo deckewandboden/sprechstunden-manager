@@ -35,13 +35,21 @@ final class PersonalPortal {
     }
     public static function save(PortalStore $s,array $f):void {
         if(!$s->actor()||!empty($s->user['mfa_setup_required']))throw new PortalDenied('Nur eigene Einstellungen.');
-        if(($f['appearance_only']??'')==='1'){
-            $current=self::get($s);$company=ThemeDesign::fromSettings(Organization::settings($s->db,$s->org));
-            $f['name']=$current['name'];
-            if($current['mode']==='organization'&&$f['mode']===$company['theme'])$f['mode']='organization';
-            if($current['density']==='organization'&&$f['density']===$company['density'])$f['density']='organization';
-        }
-        $data=self::validate($f);$s->transaction(function()use($s,$data){$s->setting('personal_'.$s->actor(),json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));$s->audit('account.preferences','user',$s->actor());});
+        $s->transaction(function()use($s,$f){
+            if(($f['appearance_only']??'')==='1'){
+                $current=self::get($s);
+                $company=ThemeDesign::fromSettings(Organization::settings($s->db,$s->org));
+                $f['name']=$current['name'];
+                if($current['mode']==='organization'&&($f['mode']??null)===$company['theme'])$f['mode']='organization';
+                if($current['density']==='organization'&&($f['density']??null)===$company['density'])$f['density']='organization';
+            }
+            self::persistLocked($s,$f);
+        });
+    }
+    private static function persistLocked(PortalStore $s,array $fields):void {
+        $data=self::validate($fields);
+        $s->setting('personal_'.$s->actor(),json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
+        $s->audit('account.preferences','user',$s->actor());
     }
     public static function apply(array $design,array $prefs):array {
         if($prefs['mode']!=='organization')$design['theme']=$prefs['mode'];
@@ -49,7 +57,12 @@ final class PersonalPortal {
         return ThemeDesign::validated($design);
     }
     public static function saveName(PortalStore $s,string $name):void {
-        $p=self::get($s);$p['name']=$name;self::save($s,$p);
+        if(!$s->actor()||!empty($s->user['mfa_setup_required']))throw new PortalDenied('Nur eigene Einstellungen.');
+        $s->transaction(function()use($s,$name){
+            $p=self::get($s);
+            $p['name']=$name;
+            self::persistLocked($s,$p);
+        });
     }
     public static function displayName(PortalStore $s,int $id):string {
         return self::forUser($s,$id)['name']?:($s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'');
