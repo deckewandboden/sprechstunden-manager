@@ -94,6 +94,16 @@ $bad=$doc;$bad['types'][$activeIndex]['announcement']['recipient']='secret@examp
 $bad=$doc;$bad['types'][$activeIndex]['duration']=0;denied(fn()=>ConfigurationTransfer::validate($bad),'invalid duration rejected');
 $bad=$doc;$bad['types'][$activeIndex]['policy']['horizon_days']=0;denied(fn()=>ConfigurationTransfer::validate($bad),'invalid policy rejected');
 $bad=$doc;$bad['types'][$activeIndex]['active']='true';denied(fn()=>ConfigurationTransfer::validate($bad),'ambiguous boolean rejected');
+$multi=json_decode($json,true,512,JSON_THROW_ON_ERROR);
+$copy=$multi['types'][$activeIndex]['landings'][0];
+$copy['title']='Zweiter Entwurf';
+$multi['types'][$activeIndex]['landings'][]=$copy;
+$copy['title']='Freier Entwurf';
+$multi['unassigned_landings'][]=$copy;
+$target->stage(json_encode($multi,JSON_THROW_ON_ERROR));
+$html=$target->render();
+ck(str_contains($html,'Landingpages im Entwurf (3)')&&str_contains($html,'Latest editable draft')&&str_contains($html,'Zweiter Entwurf')&&str_contains($html,'Freier Entwurf')&&str_contains($html,'Nicht zugeordnet'),'preview lists every draft with and without type');
+ck($target->ready(),'preview with multiple pages does not import records');
 $target->stage($json);$preview=$target->preview();
 ck($preview!==null&&$t->organization()['name']==='CI Target','preview performs no writes');
 denied(fn()=>$target->confirm($preview['token'],false),'explicit approval required');
