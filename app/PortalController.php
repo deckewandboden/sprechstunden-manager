@@ -196,6 +196,13 @@ final class PortalController {
         $args=$mine?[$s->org,$s->actor()]:[$s->org];
         $join=' FROM audit_events a LEFT JOIN users u ON a.actor_id=u.id AND u.organization_id=a.organization_id WHERE ';
         $total=(int)$s->one('SELECT COUNT(*) n'.$join.$where,$args)['n'];
+        // Use the same organization and actor scope for the menu as for the results.
+        $events=array_column($s->rows('SELECT DISTINCT a.event_code'.$join.$where,$args),'event_code');
+        $event=!$reset&&is_array($filters['quick']??null)?($filters['quick'][2]??''):'';
+        $selected=[];
+        if(is_string($event)&&$event!==''&&in_array($event,$events,true)){
+            $selected[2]=$event;$where.=' AND a.event_code=?';$args[]=$event;
+        }
         $query=mb_substr($get('q'),0,250);$column=$get('column');$contains=mb_substr($get('contains'),0,250);
         if(!in_array($column,['0','1','2','3','4'],true))$column='';
         $like=static fn(string $value):string=>'%'.strtr($value,['!'=>'!!','%'=>'!%','_'=>'!_']).'%';
@@ -221,7 +228,7 @@ final class PortalController {
         $matched=(int)$s->one('SELECT COUNT(*) n'.$join.$where,$args)['n'];
         $size=50;$pages=max(1,(int)ceil($matched/$size));$current=max(1,min($pages,(int)$get('p')));$offset=($current-1)*$size;
         $rows=$s->rows('SELECT '.implode(',',$columns).$join.$where.' ORDER BY '.$columns[(int)$sort].' '.strtoupper($direction).', a.id DESC LIMIT '.$size.' OFFSET '.$offset,$args);
-        $server=['id'=>'audit','query'=>['page'=>'audit','scope'=>$mine?'mine':'','q'=>$query,'column'=>$column,'contains'=>$contains,'from'=>$from,'to'=>$to,'sort'=>$sort,'direction'=>$direction],'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
+        $server=['id'=>'audit','quick'=>[2=>$events],'query'=>['quick'=>$selected,'page'=>'audit','scope'=>$mine?'mine':'','q'=>$query,'column'=>$column,'contains'=>$contains,'from'=>$from,'to'=>$to,'sort'=>$sort,'direction'=>$direction],'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
         return V::panel('Aktivitäten',($error!==''?'<p class="notice error" role="alert">'.V::e($error).'</p>':'').V::table(['Zeit (UTC)','Benutzer','Ereignis','Objekt','ID'],array_map([self::class,'plain'],$rows),$server));
     }
     private function dashboard(string $page):string {

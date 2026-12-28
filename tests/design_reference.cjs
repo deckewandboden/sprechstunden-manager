@@ -2536,6 +2536,13 @@ function reviewPublicTiles(label,reference,actual){
    assert.ok(own.length>0&&new Set(own).size===1&&own[0]!=='Öffentlich/System'&&all.includes(own[0]),'Own activity scope did not restrict actor');
    await allButton.click();await auditPage.waitForURL('**scope=all');
    assert.deepEqual(await emails(),all,'All activity scope did not restore the full table');
+   const eventFilter=auditPage.locator('select[name="quick[2]"]');
+   const eventCode=(await auditPage.locator('table tbody tr td:nth-child(3)').first().innerText()).trim();
+   assert.ok(eventCode);
+   await eventFilter.selectOption(eventCode);
+   await Promise.all([auditPage.waitForURL(u=>u.searchParams.get('quick[2]')===eventCode),auditPage.getByRole('button',{name:'Filtern',exact:true}).click()]);
+   assert.equal(await eventFilter.inputValue(),eventCode);
+   assert.deepEqual([...new Set((await auditPage.locator('table tbody tr td:nth-child(3)').allTextContents()).map(x=>x.trim()))],[eventCode]);
    console.log('PASS audit activity scope links and actor filtering');
  }finally{await auditPage.close();}
  // Fresh installation is a separate, non-production instance. Exercise its

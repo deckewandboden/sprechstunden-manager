@@ -98,6 +98,7 @@ final class PortalView {
         $actionColumns=[];foreach($headers as $index=>$label)$actionColumns[$index]=$label==='Aktionen';
         $opts='<option value="">Weitere Spaltenfilter</option>';foreach($headers as $index=>$label)if(!$actionColumns[$index])$opts.='<option value="'.$index.'"'.($remote&&($q['column']??'')===(string)$index?' selected':'').'>'.self::e($label).'</option>';
         $quickLabels=['Sprechstundentyp'=>'Alle Sprechstundentypen','Status'=>'Alle Status','Profilstatus'=>'Alle Profilstatus','Rolle'=>'Alle Rollen','Rollen'=>'Alle Rollen','Quelle'=>'Alle Quellen','Art'=>'Alle Arten','Aktion'=>'Alle Aktionen','Zuständig'=>'Alle Zuständigen','Berater'=>'Alle Berater','Eingeplant'=>'Alle Eingeplanten','Gastgeber'=>'Alle Gastgeber','Durchführung'=>'Alle Durchführenden','Synchronisation'=>'Alle Synchronisationsstatus'];
+        if(($server['id']??'')==='audit')$quickLabels['Ereignis']='Alle Aktionen';
         $quick='';$quickCount=0;
         foreach($quickLabels as $label=>$placeholder){
             $index=array_search($label,$headers,true);if($index===false||$actionColumns[$index]||$quickCount>=3)continue;

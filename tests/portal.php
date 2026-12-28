@@ -249,6 +249,12 @@ $db->beginTransaction();
 try{
     for($i=1;$i<=55;$i++)$s->audit('ci.audit.server','ci_pagination',$i);
     $a->audit('ci.audit.server','ci_pagination',9999);
+    $a->audit('ci.other.only','ci_pagination',9000);
+    $choice=['scope'=>'mine','quick'=>[2=>'ci.audit.server']];
+    $html=$c->page('audit','',false,$choice+['p'=>'2']);
+    check(str_contains($html,'51–55 von 55 Einträgen')&&str_contains($html,'value="ci.audit.server" selected')&&!str_contains($html,'ci.other.only'),'event filter spans pages and respects actor scope');
+    $html=$c->page('audit','',false,$choice+['reset'=>'1']);
+    check(!str_contains($html,'value="ci.audit.server" selected'),'reset clears event filter');
     $filters=['scope'=>'mine','q'=>'ci.audit.server'];
     $html=$c->page('audit','',false,$filters);
     check(str_contains($html,'1–50 von 55 Einträgen')&&substr_count($html,'data-label="Ereignis">ci.audit.server')===50,'server audit first page contains all 50 own matches');
