@@ -114,6 +114,11 @@ final class PortalController {
             'account'=>$accountProfile?AccountSecurityView::account($s).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
         };
         $headingActions='';
+        $createAction=static function(string $page,string $label,string $edit='new',array $extra=[]):string{
+            $url=V::e('?'.http_build_query(['page'=>$page,'edit'=>$edit]+$extra));
+            $caption=V::e($label);
+            return '<a class="button primary-action" href="'.$url.'" data-create-label="＋ '.$caption.'"><span>+ '.$caption.'</span></a>';
+        };
         if($p==='audit'){
             $mine=($filters['scope']??'')==='mine';
             $headingActions='<a class="button secondary-button" href="?page=audit&amp;scope=all"'.($mine?'':' aria-current="page"').'>Alle Aktivitäten</a><a class="button secondary-button" href="?page=audit&amp;scope=mine"'.($mine?' aria-current="page"':'').'>Meine Aktivitäten</a>';
@@ -123,25 +128,25 @@ final class PortalController {
             $headingActions=$this->allowed('calendar')?'<a class="button secondary-button" href="?page=calendar">Kalender</a>':'';
             if(in_array($p,['sessions','my_sessions'],true)&&$s->role('administrator'))$headingActions.='<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new"><span>+ Sprechstunde planen</span></a>';
         }
-        if($p==='types'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=types&amp;edit=new">+ Sprechstundentyp anlegen</a>';
-        if($p==='theme'&&!isset($filters['theme_type'])&&$s->enabled('consultations'))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new&amp;from=theme">+ Landingpage anlegen</a>';
-        if($p==='landing'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=landing&amp;edit=new">+ Landingpage anlegen</a>';
-        if($p==='profiles'&&$s->role('administrator')&&empty($filters['advisor'])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=profiles&amp;edit=new">+ Berater anlegen</a>';
+        if($p==='types'&&empty($filters['edit']))$headingActions=$createAction('types','Sprechstundentyp anlegen');
+        if($p==='theme'&&!isset($filters['theme_type'])&&$s->enabled('consultations'))$headingActions=$createAction('landing','Landingpage anlegen','new',['from'=>'theme']);
+        if($p==='landing'&&empty($filters['edit']))$headingActions=$createAction('landing','Landingpage anlegen');
+        if($p==='profiles'&&$s->role('administrator')&&empty($filters['advisor'])&&empty($filters['edit']))$headingActions=$createAction('profiles','Berater anlegen');
         $newLabels=['topics'=>'Thema anlegen','users'=>'Benutzer anlegen','contacts'=>'Kontakt anlegen','portal_design'=>'Farbprofil anlegen'];
-        if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.$newLabels[$p].'</a>';
+        if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions=$createAction($p,$newLabels[$p]);
         if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions='<a class="button secondary-button" href="?export=contacts">CSV exportieren</a>'.$headingActions;
-        if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'||ctype_digit((string)$filters['edit'])))$headingActions=$s->enabled('contacts')?'<a class="button primary-action" href="?page=bookings&amp;edit=plan">+ Termin buchen</a>':'<a class="button primary-action" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a>';
+        if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'||ctype_digit((string)$filters['edit'])))$headingActions=$s->enabled('contacts')?$createAction('bookings','Termin buchen','plan'):$createAction('bookings','Freies Zeitfenster');
         if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button secondary-button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new"><span>+ Sprechstunde planen</span></a>':'');
         if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){
-            $headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ '.(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit')).'</a>';
-            if(in_array($p,['hours','my_hours'],true))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=profile-new">+ Arbeitszeitprofil</a>';
+            $headingActions=$createAction($p,(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit')));
+            if(in_array($p,['hours','my_hours'],true))$headingActions=$createAction($p,'Arbeitszeitprofil','profile-new');
             if($p==='organization_calendar')$headingActions='';
         }
         if(($p==='contacts'&&isset($filters['contact']))||(!empty($filters['edit'])&&!($p==='sessions'&&$s->role('administrator'))&&!($p==='bookings'&&($filters['edit']==='plan'||ctype_digit((string)$filters['edit']))))||($p==='theme'&&array_key_exists('theme_type',$filters))||($p==='profiles'&&!empty($filters['advisor']))||($p==='integrations'&&(!empty($filters['graph_connection'])||isset($filters['sync_id']))))$headingActions='<a class="button secondary-button" href="?page='.($p==='landing'&&($filters['from']??'')==='theme'?'theme':$p).'">‹ Zur Übersicht</a>';
-        if(in_array($p,['absences','my_absences'],true))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=new">+ Abwesenheit</a>';
-        if(in_array($p,['hours','my_hours'],true)&&is_string($filters['edit']??null)&&str_starts_with($filters['edit'],'profile-'))$headingActions='<a class="button primary-action" href="?page='.$p.'&amp;edit=profile-new">+ Arbeitszeitprofil</a>';
-        if($p==='topics'&&!empty($filters['edit'])&&$filters['edit']!=='assign')$headingActions='<a class="button primary-action" href="?page=topics&amp;edit=new">+ Thema anlegen</a>';
-        if($p==='modules'&&empty($filters['edit']))$headingActions='<a class="button primary-action" href="?page=modules&amp;edit=new">+ Modul hinzufügen</a>';
+        if(in_array($p,['absences','my_absences'],true))$headingActions=$createAction($p,'Abwesenheit');
+        if(in_array($p,['hours','my_hours'],true)&&is_string($filters['edit']??null)&&str_starts_with($filters['edit'],'profile-'))$headingActions=$createAction($p,'Arbeitszeitprofil','profile-new');
+        if($p==='topics'&&!empty($filters['edit'])&&$filters['edit']!=='assign')$headingActions=$createAction('topics','Thema anlegen');
+        if($p==='modules'&&empty($filters['edit']))$headingActions=$createAction('modules','Modul hinzufügen');
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button secondary-button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button secondary-button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button secondary-button" href="?page=dashboard">‹ Zurück</a>';
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
         if($p==='landing'&&!empty($filters['edit']))$title=$filters['edit']==='new'?'Landingpage anlegen':'Landingpage bearbeiten';

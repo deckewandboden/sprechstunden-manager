@@ -426,6 +426,12 @@ function reviewPublicTiles(label,reference,actual){
          }
        }
        console.log('ROUTE STYLE DELTA '+JSON.stringify({route:r,w,changes:diffs.map(d=>[d.component,d.attribute||'missing',d.reference??null,d.actual??null])}));
+       if(w===1920&&['bookings','contacts','users','session-types','topics','landingpages','profiles','modules','hours','absences','my-hours','my-absences'].includes(r)){
+         const issues=['left','top','width','height'].filter(key=>!Number.isFinite(m.primary?.[key])||m.primary[key]!==n.primary?.[key]);
+         const result={route:r,width:w,component:'create-action',source:m.primary,target:n.primary,issues};
+         structuralGeometry.cases.push(result);
+         if(issues.length)structuralGeometry.failures.push(result);
+       }
        // Report single-pixel offsets separately from the established geometry and strict RGBA checks.
        const edges=[];
        for(const [name,style] of Object.entries(m)){
