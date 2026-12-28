@@ -87,6 +87,8 @@ final class SessionWorkspace {
             ||!preg_match('/^(20\d\d|2100)-(\d\d)(?:-(\d\d))?$/D',$period,$m)
             ||!checkdate((int)$m[2],(int)($m[3]??1),(int)$m[1]))return null;
         $weekly=isset($m[3]);
+        $view=$filters['from_view']??'calendar';
+        if(!$weekly&&in_array($view,['sessions','my_sessions'],true))return '?page='.$view.'&month='.$period;
         return '?page=calendar&'.($weekly?'week':'month').'='.$period.'&advisor_filter='.$advisor
             .(!$weekly&&($filters['outlook']??'')==='1'?'&outlook=1':'');
     }
@@ -258,10 +260,10 @@ final class SessionWorkspace {
         $cursor=$first->modify('monday this week');$end=$first->modify('last day of this month')->modify('sunday this week');
         for(;$cursor<=$end;$cursor=$cursor->modify('+1 day')){
             $date=$cursor->format('Y-m-d');$grid.='<div class="month-day'.($cursor->format('Y-m')!==$month?' out-month':'').($date===$today?' today':'').'"><strong>'.$cursor->format('j').'</strong>';
-            foreach($inMonth as $e)if($e['date']===$date)$grid.='<a class="month-event" href="'.self::link($e,$s).'"><span>'.V::e($e['start'].'–'.$e['end']).'</span><strong>'.V::e($e['name']).'</strong><small>'.V::e($e['host']).' · '.V::e($e['display_status']).'</small></a>';
+            foreach($inMonth as $e)if($e['date']===$date)$grid.='<a class="month-event" href="'.self::link($e,$s).'&amp;from_calendar='.$month.'&amp;from_view='.$page.'"><span>'.V::e($e['start'].'–'.$e['end']).'</span><strong>'.V::e($e['name']).'</strong><small>'.V::e($e['host']).' · '.V::e($e['display_status']).'</small></a>';
             $grid.='</div>';
         }$grid.='</div>';
         if(!$inMonth&&$events){$firstDate=$events[0]['date'];$lastDate=$events[count($events)-1]['date'];$nav.='<div class="panel-actions"><span>Keine Sprechstunden in diesem Monat.</span><a class="button" href="?page='.$page.'&amp;month='.substr($firstDate,0,7).'">Erster hinterlegter Termin</a><a class="button" href="?page='.$page.'&amp;month='.substr($lastDate,0,7).'">Letzter hinterlegter Termin</a></div>';}
-        return V::panel('Monatskalender',$nav.'<div class="month-scroll">'.$grid.'</div>','<a class="button" href="?page=sessions">Listenansicht</a>');
+        return V::panel('Monatskalender',$nav.'<div class="month-scroll">'.$grid.'</div>','<a class="button" href="?page='.($mine?'my_sessions':'sessions').'">Listenansicht</a>');
     }
 }

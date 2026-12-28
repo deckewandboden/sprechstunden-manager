@@ -1883,6 +1883,9 @@ await check('Profile color preset, mode, advanced, contrast and preview',async()
 await check('Monthly calendar event opens editor',async()=>{
  await page.goto(base+'?page=sessions&month='+f.month);
  const e=page.locator('.month-event').first();await e.click();await page.locator('#session-occurrence-fields').waitFor();assert.match(page.url(),/page=sessions&edit=\d+&occurrence=\d+/);
+ await page.locator('#session-plan-dialog header a.cancel').first().click();
+ await page.waitForURL(u=>u.searchParams.get('page')==='sessions'&&u.searchParams.get('month')===f.month&&!u.searchParams.has('edit'),{timeout:10000});
+ await e.waitFor({timeout:10000});
 });
 await check('Reports are reachable and tabs and year filter work',async()=>{
  await page.goto(base+'?page=reports&year=all');

@@ -69,6 +69,12 @@ $ownMonth=substr($ownEvent['date'],0,7);
 $ownCalendar=$ownWorkspace->page(true,$ownFilters+['from_calendar'=>$ownMonth,'advisor_filter'=>(string)$b,'outlook'=>'1']);
 ck(str_contains($ownCalendar,'href="?page=calendar&amp;month='.$ownMonth.'&amp;advisor_filter='.$b.'&amp;outlook=1" aria-label="Schließen"'),'advisor dialog returns to selected calendar');
 deny(fn()=>$ownWorkspace->page(true,array_replace($ownFilters,['occurrence'=>'999999999'])),'unrelated occurrence cannot open in own session');
+foreach(['my_sessions','sessions','calendar'] as $view){
+    $html=$ownWorkspace->render($view==='my_sessions',$ownMonth,$view);
+    ck(str_contains($html,'&amp;from_calendar='.$ownMonth.'&amp;from_view='.$view.'"'),'month origin on '.$view);
+    $target=SessionWorkspace::calendarReturn(['from_calendar'=>$ownMonth,'from_view'=>$view]);
+    ck($target==='?page='.$view.'&month='.$ownMonth.($view==='calendar'?'&advisor_filter=0':''),'return to month on '.$view);
+}
 ck(SessionWorkspace::calendarReturn(['from_calendar'=>'2027-02-29'])===null&&SessionWorkspace::calendarReturn(['from_calendar'=>'2027-02','advisor_filter'=>'3&x=1'])===null,'calendar return rejects invalid date and unrelated parameters');
 $preview=fn($id,$host,$landing,$from,$until,$repeat,$start,$end)=>$plans->previewConflicts($id,$type,$landing,$host,$from,$until,$repeat,$start,$end);
 $attemptsBefore=(int)$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=?',[$org])['n'];
