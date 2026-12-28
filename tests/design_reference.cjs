@@ -1402,7 +1402,16 @@ function reviewPublicTiles(label,reference,actual){
                  return [e.textContent.trim(),r.left-origin.left,r.top-origin.top,r.width,r.height,css.padding,css.fontWeight,css.fontSize,css.lineHeight,css.borderWidth];
                });
              };
-             console.log('PANEL ACTION BOXES '+JSON.stringify({key,w,reference:await refMain.evaluate(measureActions),actual:await liveMain.evaluate(measureActions)}));
+             const boxes={key,w,reference:await refMain.evaluate(measureActions),actual:await liveMain.evaluate(measureActions)};
+             console.log('PANEL ACTION BOXES '+JSON.stringify(boxes));
+             if(w===1920){
+               const problems=boxes.reference.filter((r,i)=>{
+                 const a=boxes.actual[i];
+                 return !a||r.some((v,j)=>typeof v==='number'?Math.abs(v-a[j])>1:v!==a[j]);
+               });
+               if(!boxes.reference.length||problems.length||boxes.reference.length!==boxes.actual.length)
+                 structuralGeometry.failures.push({route:composition,component:'panel-actions',...boxes});
+             }
            }
            const issues=[];
            for(const region of ['heading','headingActions']){
