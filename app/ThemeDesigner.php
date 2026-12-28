@@ -16,10 +16,22 @@ final class ThemeDesigner {
     }
     public static function global(PortalStore $s):array{return ThemeDesign::fromSettings(Organization::settings($s->db,$s->org));}
     public static function effective(array $landing,array $global):array{return isset($landing['design'])?ThemeDesign::validated($landing['design']):$global;}
+    private function pageRecord(int $id):array{
+        $this->s->requireModule('consultations');
+        return $this->s->landingRecord($id);
+    }
     private function draft(int $id):array{
-        $s=$this->s;$s->requireModule('consultations');$s->landingRecord($id);
-        $r=$s->one('SELECT draft_json FROM landing_page_records WHERE id=?',[$id])??throw new \InvalidArgumentException('Zuerst einen Landingpage-Entwurf speichern.');
-        return json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);
+        return json_decode($this->pageRecord($id)['draft_json'],true,16,JSON_THROW_ON_ERROR);
+    }
+    private static function revision(?array $record,array $global):string {
+        return hash('sha256',json_encode([$record?PortalStore::landingRevision($record):null,$global],JSON_THROW_ON_ERROR));
+    }
+    private static function templateRevision(array $row):string {
+        return hash('sha256',json_encode([(int)$row['id'],$row['name'],$row['design_json']],JSON_THROW_ON_ERROR));
+    }
+    private static function checkRevision(string $current,?string $expected):void {
+        if($expected!==null&&!hash_equals($current,$expected))
+            throw new \InvalidArgumentException('Das Design oder die zugehörigen Daten wurden inzwischen geändert. Bitte öffnen Sie den aktuellen Stand erneut.');
     }
     public function get(int $type=0):array {
         $this->guard();$global=self::global($this->s);
@@ -31,9 +43,10 @@ final class ThemeDesigner {
         Organization::saveBranding($s->db,$s->org,array_intersect_key($d,array_flip(ThemeDesign::BASE)));
         $s->setting('theme_design',json_encode(ThemeDesign::extended($d),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
     }
-    public function save(int $type,array $design):void {
+    public function save(int $type,array $design,?string $expected=null):void {
         $this->guard();$s=$this->s;$d=ThemeDesign::validated($design);
-        $s->transaction(function()use($s,$type,$d){
+        $s->transaction(function()use($s,$type,$d,$expected){
+            self::checkRevision(self::revision($type?$this->pageRecord($type):null,self::global($s)),$expected);
             if($type){
                 $draft=$this->draft($type);$draft['design']=$d;
                 $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$type]);
@@ -43,9 +56,11 @@ final class ThemeDesigner {
             }
         });
     }
-    public function inherit(int $type):void {
+    public function inherit(int $type,?string $expected=null):void {
         $this->guard();$s=$this->s;if(!$type)throw new \InvalidArgumentException('Landingpage fehlt.');
-        $s->transaction(function()use($s,$type){$draft=$this->draft($type);unset($draft['design']);$s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$type]);$s->audit('theme.landing_inherit_draft','type',$type);});
+        $s->transaction(function()use($s,$type,$expected){
+            self::checkRevision(self::revision($this->pageRecord($type),self::global($s)),$expected);
+            $draft=$this->draft($type);unset($draft['design']);$s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$type]);$s->audit('theme.landing_inherit_draft','type',$type);});
     }
     public function templates():array {
         $this->guard();return $this->s->rows('SELECT id,name,updated_at,design_json FROM theme_templates WHERE organization_id=? ORDER BY name,id',[$this->s->org]);
@@ -60,11 +75,11 @@ final class ThemeDesigner {
         $s->run('INSERT INTO theme_templates(organization_id,name,design_json) VALUES(?,?,?)',[$s->org,$t['name'],ThemeDesign::json($t['design'])]);
         $id=$s->id();$s->audit('theme.template_created','theme_template',$id);return $id;
     }
-    public function saveTemplate(string $name,array $design,int $replace=0):int {
+    public function saveTemplate(string $name,array $design,int $replace=0,?string $expected=null):int {
         $this->guard();$s=$this->s;$t=ThemeDesign::template(['format'=>ThemeDesign::FORMAT,'name'=>$name,'design'=>$design]);
-        return $s->transaction(function()use($s,$t,$replace){
+        return $s->transaction(function()use($s,$t,$replace,$expected){
             if(!$replace)return self::insertLocked($s,$t);
-            $this->template($replace);
+            self::checkRevision(self::templateRevision($this->template($replace)),$expected);
             if($s->one('SELECT id FROM theme_templates WHERE organization_id=? AND name=? AND id<>?',[$s->org,$t['name'],$replace]))throw new \InvalidArgumentException('Eine Designvorlage mit diesem Namen existiert bereits.');
             $s->run('UPDATE theme_templates SET name=?,design_json=?,updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND id=?',[$t['name'],ThemeDesign::json($t['design']),$s->org,$replace]);
             $s->audit('theme.template_updated','theme_template',$replace);return $replace;
@@ -73,8 +88,8 @@ final class ThemeDesigner {
     public function import(string $json):int {
         $this->guard();$t=ThemeDesign::decode($json);return $this->s->transaction(fn()=>self::insertLocked($this->s,$t));
     }
-    public function delete(int $id):void {
-        $this->guard();$s=$this->s;$s->transaction(function()use($s,$id){$this->template($id);$s->run('DELETE FROM theme_templates WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('theme.template_deleted','theme_template',$id);});
+    public function delete(int $id,?string $expected=null):void {
+        $this->guard();$s=$this->s;$s->transaction(function()use($s,$id,$expected){self::checkRevision(self::templateRevision($this->template($id)),$expected);$s->run('DELETE FROM theme_templates WHERE organization_id=? AND id=?',[$s->org,$id]);$s->audit('theme.template_deleted','theme_template',$id);});
     }
     public function export(int $template=0,int $type=0):string {
         $this->guard();if($type&&$template)throw new \InvalidArgumentException('Nur ein Exportziel auswählen.');
@@ -93,8 +108,8 @@ final class ThemeDesigner {
         $this->guard();$type=self::selection($fields,'theme_type');
         if($type)$this->draft($type);
         $get=static function(string $k)use($fields):string{$value=$fields[$k]??'';if(!is_string($value))throw new \InvalidArgumentException('Ungültige Eingabe.');return $value;};
-        if($action==='theme_inherit')$this->inherit($type);
-        elseif($action==='theme_template_delete'){$this->delete(PortalStore::positive($get('template_id')));return '?page=theme';}
+        if($action==='theme_inherit')$this->inherit($type,$get('design_revision'));
+        elseif($action==='theme_template_delete'){$this->delete(PortalStore::positive($get('template_id')),$get('template_revision'));return '?page=theme';}
         elseif($action==='theme_save'){
             $design=self::formDesign($fields);
             // Landingpage operations never reset the internal portal palette/typography.
@@ -102,11 +117,11 @@ final class ThemeDesigner {
             $design=array_replace($design,array_intersect_key(self::global($this->s),$portalKeys));
             $operation=$get('theme_operation');
             if($operation==='template_new'||$operation==='template_update'){
-                $id=$this->saveTemplate($get('template_name'),$design,$operation==='template_update'?PortalStore::positive($get('template_id')):0);
+                $id=$this->saveTemplate($get('template_name'),$design,$operation==='template_update'?PortalStore::positive($get('template_id')):0,$get('template_revision'));
                 return '?page=theme&theme_type='.$type.'&theme_template='.$id;
             }
             if($operation!==''&&$operation!=='save')throw new \InvalidArgumentException('Ungültige Designaktion.');
-            $this->save($type,$design);
+            $this->save($type,$design,$get('design_revision'));
         }else throw new PortalDenied('Ungültige Designaktion.');
         return '?page=theme&theme_type='.$type;
     }
@@ -124,7 +139,7 @@ final class ThemeDesigner {
         return $h.'</div></fieldset>';
     }
     private function templateList():string {
-        return V::panel('Designvorlagen',V::table(['Vorlage','Geändert (UTC)','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['updated_at']),'<a class="button" href="?page=theme&amp;theme_type=0&amp;theme_template='.$r['id'].'">Bearbeiten</a><a class="button" href="?export=theme&amp;theme_template='.$r['id'].'">Exportieren</a>'.V::form('theme_template_delete','','Löschen',['theme_type'=>0,'template_id'=>$r['id']],true)],$this->templates())),'<a class="button" href="?page=theme&amp;theme_type=0">+ Vorlage anlegen</a>');
+        return V::panel('Designvorlagen',V::table(['Vorlage','Geändert (UTC)','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['updated_at']),'<a class="button" href="?page=theme&amp;theme_type=0&amp;theme_template='.$r['id'].'">Bearbeiten</a><a class="button" href="?export=theme&amp;theme_template='.$r['id'].'">Exportieren</a>'.V::form('theme_template_delete','','Löschen',['theme_type'=>0,'template_id'=>$r['id'],'template_revision'=>self::templateRevision($r)],true)],$this->templates())),'<a class="button" href="?page=theme&amp;theme_type=0">+ Vorlage anlegen</a>');
     }
     public function render(array $filters):string {
         $this->guard();$s=$this->s;$type=self::selection($filters,'theme_type');$template=self::selection($filters,'theme_template');
@@ -137,7 +152,10 @@ final class ThemeDesigner {
             }
             return V::panel('Landingpages',V::table(['Landingpage','Überschrift','Sprechstundentyp','Status','Aktionen'],$rows)).V::panel('Standarddesign',V::table(['Design','Aktionen'],[['Organisationsdesign','<a class="button" href="?page=theme&amp;theme_type=0">Bearbeiten</a>']])).$this->templateList();
         }
-        $draft=$type?$this->draft($type):null;$d=$this->get($type);$selected=null;
+        $record=$type?$this->pageRecord($type):null;
+        $global=self::global($s);$revision=self::revision($record,$global);
+        $draft=$record?json_decode($record['draft_json'],true,16,JSON_THROW_ON_ERROR):null;
+        $d=$draft?self::effective($draft,$global):$global;$selected=null;
         if($template){$selected=$this->template($template);$d=ThemeDesign::validated(json_decode($selected['design_json'],true,16,JSON_THROW_ON_ERROR));}
         $types=$s->enabled('consultations')?$s->rows('SELECT l.id,COALESCE(t.name,\'Nicht zugeordnet\') name,l.draft_json FROM landing_page_records l LEFT JOIN consultation_types t ON t.id=l.type_id AND t.organization_id=l.organization_id WHERE l.organization_id=? ORDER BY t.name,l.id',[$s->org]):[];
         $target=[0=>'Organisation (Standard)'];foreach($types as $row){$doc=json_decode($row['draft_json'],true,16,JSON_THROW_ON_ERROR);$name=LandingReference::internalName($doc)?:$row['name'];$target[$row['id']]=$name.($name===$row['name']?'':' · '.$row['name']);}
@@ -166,9 +184,9 @@ final class ThemeDesigner {
         }
         $previewId=$type?:((int)($types[0]['id']??0));
         $preview='<aside class="theme-preview-panel" aria-label="Live-Vorschau · Landingpage"><div class="theme-preview-switch"><label>Gerät<select id="theme-preview-width"><option value="desktop">Desktop · 1366 px</option><option value="tablet">Tablet · 768 px</option><option value="mobile">Mobil · 390 px</option><option value="small">Mobil · 320 px</option></select></label><label>Darstellung<select id="theme-preview-mode"><option value="light">Hell</option><option value="dark">Dunkel</option></select></label><button class="secondary-button" type="button" id="theme-preview-dialog">Kontakt-Dialog</button><button class="secondary-button" type="button" id="theme-preview-header">Zum Header</button><button class="secondary-button" type="button" id="theme-preview-footer">Zum Footer</button></div><div id="theme-preview" class="theme-preview frame-preview"><iframe id="theme-preview-frame" src="?design_preview='.$previewId.'" title="Tatsächliche Landingpage-Vorschau" sandbox="allow-same-origin"></iframe></div><p class="muted" id="theme-contrast-note" role="status">Individuelle Bausteinfarben bleiben exakt erhalten. Die Grundfarben werden auf Lesbarkeit geprüft.</p><p class="muted" id="layout-override-note" hidden>Für diese Vorschau gelten persönliche Layout-Überschreibungen des Gastgebers; diese Felder werden nicht durch die Angebotsvorschau verändert.</p></aside>';
-        $form='<form method="post" id="theme-editor" data-initial="'.V::e(json_encode(ThemeDesign::DEFAULT,JSON_THROW_ON_ERROR)).'" class="theme-editor" data-landing-style="' .V::e(json_encode(LandingStyle::metadata(),JSON_THROW_ON_ERROR)).'"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="theme_save"><input type="hidden" name="theme_type" value="'.$type.'"><input type="hidden" name="template_id" value="'.$template.'">'.$fields.'<fieldset class="theme-fields"><legend>Als Designvorlage speichern</legend>'.V::field('template_name','Vorlagenname',$selected['name']??'','text',false).'</fieldset><div class="theme-actions unified-theme-actions"><button name="theme_operation" value="template_new">Neue Vorlage speichern</button>'.($selected?'<button name="theme_operation" value="template_update" data-confirm="Vorlage wirklich überschreiben?">Vorlage aktualisieren</button>':'').'<button class="save" name="theme_operation" value="save">'.($type?'Designentwurf speichern':'Organisationsdesign speichern').'</button><a class="button secondary-button cancel" href="?page=theme&amp;theme_type='.$type.'">Abbrechen</a></div></form>';
+        $form='<form method="post" id="theme-editor" data-initial="'.V::e(json_encode(ThemeDesign::DEFAULT,JSON_THROW_ON_ERROR)).'" class="theme-editor" data-landing-style="' .V::e(json_encode(LandingStyle::metadata(),JSON_THROW_ON_ERROR)).'"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="theme_save"><input type="hidden" name="design_revision" value="'.$revision.'"><input type="hidden" name="template_revision" value="'.($selected?self::templateRevision($selected):'').'"><input type="hidden" name="theme_type" value="'.$type.'"><input type="hidden" name="template_id" value="'.$template.'">'.$fields.'<fieldset class="theme-fields"><legend>Als Designvorlage speichern</legend>'.V::field('template_name','Vorlagenname',$selected['name']??'','text',false).'</fieldset><div class="theme-actions unified-theme-actions"><button name="theme_operation" value="template_new">Neue Vorlage speichern</button>'.($selected?'<button name="theme_operation" value="template_update" data-confirm="Vorlage wirklich überschreiben?">Vorlage aktualisieren</button>':'').'<button class="save" name="theme_operation" value="save">'.($type?'Designentwurf speichern':'Organisationsdesign speichern').'</button><a class="button secondary-button cancel" href="?page=theme&amp;theme_type='.$type.'">Abbrechen</a></div></form>';
         $h=V::landingTabs($type,'design',true);
-        $toolbar='<div class="theme-designer-bar">'.($type?V::form('theme_inherit','','Organisationsdesign übernehmen',['theme_type'=>$type],false,'Individuelle Designwerte des Entwurfs durch das Organisationsdesign ersetzen? Der veröffentlichte Stand bleibt unverändert.','secondary-button'):'').'<button class="secondary-button" type="button" data-r02-design>Original R02 laden</button></div>';
+        $toolbar='<div class="theme-designer-bar">'.($type?V::form('theme_inherit','','Organisationsdesign übernehmen',['theme_type'=>$type,'design_revision'=>$revision],false,'Individuelle Designwerte des Entwurfs durch das Organisationsdesign ersetzen? Der veröffentlichte Stand bleibt unverändert.','secondary-button'):'').'<button class="secondary-button" type="button" data-r02-design>Original R02 laden</button></div>';
         $h.=V::panel('Gestaltung & Live-Vorschau',$toolbar.'<div class="theme-studio dn-theme-layout">'.$form.$preview.'</div><div class="designer-context"><strong>'.V::e($target[$type]??'Designbereich').'</strong><div class="record-context"><p>'.V::e($state).' '.($type?'Änderungen werden erst mit der Landingpage veröffentlicht.':'Speichern aktualisiert das Landingpage-Standarddesign sofort.').'</p><div class="record-context-actions">'.($type?'<a class="button secondary-button" href="?page=landing_preview&amp;id='.$type.'&amp;variant=draft">Gespeicherten Entwurf ansehen</a><a class="button secondary-button" href="?page=landing&amp;edit='.$type.'">Zur Veröffentlichung</a>':'').'</div></div><a class="button secondary-button" href="#design-template-loader">Designvorlagen</a></div>');
         $h.='<div id="design-template-loader">'.$templatePanel.'</div>';
         $h.=(new ThemeFonts($s))->render($type);

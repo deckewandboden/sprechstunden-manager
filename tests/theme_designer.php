@@ -165,6 +165,20 @@ $theme->save($one,array_replace($individual,['header_text'=>'<script>alert(1)</s
 $html=$c->publicPage($one,true);
 ck(str_contains($html,'&lt;script&gt;alert(1)&lt;/script&gt;')&&!str_contains($html,'<script>alert(1)</script>'),'free text escaped');
 $theme->save($one,$individual);
+$readStamp=static function(string $html,string $field):string{
+    if(!preg_match('/name="'.preg_quote($field,'/').'" value="([a-f0-9]{64})"/',$html,$matches))throw new RuntimeException('Missing designer revision '.$field);
+    return $matches[1];
+};
+$editor=['theme_type'=>(string)$one];
+$opened=$readStamp($theme->render($editor),'design_revision');
+$stale=$editor+['design_revision'=>$opened];
+$theme->save($one,$changed);
+denied(fn()=>$theme->act('theme_inherit',$stale),'old designer cannot reset revised landing design');
+denied(fn()=>$theme->act('theme_save',$stale+$individual),'old designer cannot overwrite revised landing design');
+ck($theme->get($one)===$changed,'both stale operations leave new design intact');
+$fresh=$readStamp($theme->render($editor),'design_revision');
+$theme->act('theme_save',$editor+['design_revision'=>$fresh]+$individual);
+ck($theme->get($one)===$individual,'fresh designer saves revised landing design');
 $template=$theme->saveTemplate('Verein design',$individual);
 ck(count($theme->templates())===1,'template created');
 ck(ThemeDesign::decode($theme->export($template))['design']===$individual,'template export roundtrip');
@@ -173,7 +187,10 @@ ck($theme->get($one)===$individual,'template creation leaves landing unchanged')
 denied(fn()=>$theme->saveTemplate('Verein design',$design),'duplicate template rejected');
 $copy=ThemeDesign::decode($theme->export($template));$copy['name']='Company design';
 $newId=$theme->import(json_encode($copy,JSON_THROW_ON_ERROR));ck($newId!==$template&&count($theme->templates())===2,'import creates independent template');
+$oldTemplate=['theme_type'=>'0','template_id'=>(string)$newId,'template_revision'=>$readStamp($theme->render(['theme_type'=>'0','theme_template'=>(string)$newId]),'template_revision')];
 $theme->saveTemplate('Company revised',$changed,$newId);
+denied(fn()=>$theme->act('theme_template_delete',$oldTemplate),'old template list cannot delete revised template');
+denied(fn()=>$theme->act('theme_save',$oldTemplate+['theme_operation'=>'template_update','template_name'=>'Old name']+$individual),'old template cannot replace newer edits');
 ck(ThemeDesign::decode($theme->export($newId))['name']==='Company revised','template rename');
 ck(ThemeDesign::decode($theme->export($newId))['design']===$changed,'template update');
 ck(ThemeDesign::decode($theme->export($template))['design']===$individual,'other template not altered');
