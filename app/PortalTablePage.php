@@ -61,7 +61,13 @@ final class PortalTablePage {
             $values=$s->rows('SELECT DISTINCT '.$columns[$idx].' AS label'.$route,$baseArgs);
             $options[$idx]=array_values(array_filter(array_map('strval',array_column($values,'label')),static fn(string $v):bool=>$v!==''));
             $value=is_string($requested[$idx]??null)?$requested[$idx]:'';
-            if($value!==''&&in_array($value,$options[$idx],true)){$selected[$idx]=$value;$where.=' AND CONVERT('.$columns[$idx].' USING utf8mb4) COLLATE utf8mb4_unicode_ci='.$needle;$args[]=$value;}
+            // The final matching row can disappear while a filtered page is open.
+            // Retain that filter until reset instead of silently showing unrelated rows.
+            if($value!==''&&!in_array($value,$options[$idx],true)){
+                if(strlen($value)>2048||!preg_match('//u',$value)){$where.=' AND 1=0';continue;}
+                $options[$idx][]=$value;
+            }
+            if($value!==''){$selected[$idx]=$value;$where.=' AND CONVERT('.$columns[$idx].' USING utf8mb4) COLLATE utf8mb4_unicode_ci='.$needle;$args[]=$value;}
         }
         // Interpret inclusive calendar dates in the zone used by the table.
         // Historical UTC tables keep UTC; locally displayed appointments use the organization zone.

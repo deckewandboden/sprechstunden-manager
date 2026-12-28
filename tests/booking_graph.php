@@ -52,7 +52,9 @@ ck(str_contains($pendingList(),'id="slot-'.$sid.'"')&&str_contains($pendingDetai
 ck(count($calls)===2,'displaying moved appointment never initiates Graph writes');
 ck(BookingGraphSync::link($s,$bid)==='','outdated link withheld until update');
 ck($sync->run()['synced']===1&&$calls[2][0]==='PATCH','same event updated');
-ck(!str_contains($pendingList(),'id="slot-'.$sid.'"')&&!str_contains($pendingDetail(),'Outlook-Aktualisierung ausstehend')&&BookingGraphSync::link($s,$bid)!=='','successful patch clears pending status and restores link');
+$emptyList=$pendingList();
+ck(str_contains($emptyList,'0 von 2')&&!str_contains($emptyList,'id="slot-'.$sid.'"')&&!str_contains($emptyList,'id="slot-'.$sid2.'"'),'pending filter stays empty after last matching appointment synced');
+ck(!str_contains($pendingDetail(),'data-status="update_pending"')&&BookingGraphSync::link($s,$bid)!=='','successful patch clears pending status and restores link');
 ck(!array_key_exists('transactionId',json_decode($calls[2][3],true))&&!array_key_exists('isOnlineMeeting',json_decode($calls[2][3],true))&&!array_key_exists('onlineMeetingProvider',json_decode($calls[2][3],true)),'PATCH preserves provider, meeting and original idempotency key');
 $s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$sid]);
 ck($sync->run()['deleted']===1&&$calls[3][0]==='DELETE','cancel only owned event');

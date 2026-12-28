@@ -78,6 +78,7 @@ ck($s->one('SELECT state FROM open_session_graph_events WHERE occurrence_id=?',[
 $recovery->reconcile('open',$oid,'recovered-id',true);
 $recovered=$s->one('SELECT state,event_id,payload_hash FROM open_session_graph_events WHERE occurrence_id=?',[$oid]);
 ck($recovered['state']==='synced'&&$recovered['event_id']==='recovered-id'&&$recovered['payload_hash']===null&&$recoveryCalls===['GET','GET'],'read-only recovery records proven ownership and schedules current-state reconciliation');
+ck(OpenSessionGraphSync::link($s,$oid,OpenSessionPlans::config($plans->find($plan)))===''&&!OpenSessionGraphSync::isCurrent($s,$oid),'recovered future session cannot expose a link before payload confirmation');
 // SMTP: direct fixture records for a dedicated isolated organization.
 final class DispatchChannel implements SmtpChannel{
     public array $writes=[];public function __construct(private array $replies){} public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);}public function write(string $data):void{$this->writes[]=$data;}public function startTls():void{}public function close():void{}

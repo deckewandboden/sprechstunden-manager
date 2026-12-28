@@ -19,6 +19,7 @@ final class OpenSessionGraphSync {
         $config=OpenSessionPlans::config($r);
         if(($config['meeting_mode']??'manual')!=='graph')return null;
         if($r['ends_at']<=gmdate('Y-m-d H:i:s'))return $r;
+        if(!is_string($r['payload_hash']))return null;
         // A confirmed URL belongs to the organizer mailbox used for creation.
         // Never publish it after remapping while the next worker is pending.
         if(!$s->enabled('integrations')||$s->graph?->calendarIdentity((int)$r['advisor_id'])!==$r['mapping_key'])return null;
