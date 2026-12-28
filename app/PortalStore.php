@@ -192,7 +192,7 @@ final class PortalStore {
     public static function landingRevision(array $page):string {
         return hash('sha256',json_encode([(int)$page['id'],(int)$page['type_id'],$page['draft_json'],(int)$page['published_type_id'],$page['published_json']],JSON_THROW_ON_ERROR));
     }
-    private static function checkLandingRevision(array $page,?string $expected):void {
+    public static function checkLandingRevision(array $page,?string $expected):void {
         if($expected!==null&&!hash_equals(self::landingRevision($page),$expected))throw new \InvalidArgumentException('Die Landingpage wurde inzwischen geändert. Bitte neu öffnen und die aktuelle Fassung prüfen.');
     }
     public function saveLanding(int $type,array $draft,bool $publish,?int $pageId=null,?string $expected=null):int {

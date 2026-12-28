@@ -124,9 +124,9 @@ ck($calendarStamp()===$firstStamp,'calendar link after removing imported conflic
 ck((int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id']===$legacyId,'conflict readiness never rewrites the occurrence');
 
 ck($plans->find($id)['status']==='planned','publishing content does not change planning status');
-$c->act('landing_unpublish',['id'=>(string)$page]);
+$c->act('landing_unpublish',['id'=>(string)$page,'landing_revision'=>PortalStore::landingRevision($s->landingRecord($page))]);
 ck(count((new SessionWorkspace($s))->events())===2,'unpublishing never deletes plan');
-deny(fn()=>$c->act('landing_delete',['id'=>(string)$page]),'linked page deletion protected');
+deny(fn()=>$c->act('landing_delete',['id'=>(string)$page,'landing_revision'=>PortalStore::landingRevision($s->landingRecord($page))]),'linked page deletion protected');
 $s->saveLanding($type,$base,true,$page);
 $occ=$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id'];
 $plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00']),'planned');

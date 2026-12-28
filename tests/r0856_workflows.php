@@ -16,7 +16,7 @@ ck($s->landingRecord($f['unassigned'])['type_id']===null,'Independent unassigned
 $c->act('landing_assign',['id'=>(string)$copy,'landing_id'=>(string)$f['unassigned']]);
 ck($s->landingType($f['unassigned'])===$copy,'Assign independent page');
 $disposable=$s->saveLanding(0,['title'=>'CI disposable draft'],false,0);
-$c->act('landing_delete',['id'=>(string)$disposable]);
+$c->act('landing_delete',['id'=>(string)$disposable,'landing_revision'=>PortalStore::landingRevision($s->landingRecord($disposable))]);
 ck(!$s->one('SELECT id FROM landing_page_records WHERE id=?',[$disposable]),'Delete draft');
 $profile=array_intersect_key(ThemeDesigner::global($s),array_flip(PortalDesignWorkspace::SETTINGS)+PortalPalette::DEFAULT);
 $profile['portal_light_primary']='#164a80';$profile['portal_dark_primary']='#74a5de';$profile['portal_palette']='custom';

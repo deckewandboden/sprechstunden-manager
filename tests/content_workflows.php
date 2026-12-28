@@ -55,6 +55,10 @@ $e->restoreLanding($type,$first,$revision);
 denied(fn()=>$e->saveLanding($type,$next,true,$type,$revision),'stale editor cannot publish over restored draft');
 denied(fn()=>$e->restoreLanding($type,$first,$revision),'stale editor cannot replace latest draft');
 
+foreach(['landing_publish','landing_unpublish','landing_delete'] as $action){
+    try{$c->act($action,['id'=>(string)$type,'landing_revision'=>$revision]);throw new RuntimeException('Unexpected stale landing action');}
+    catch(InvalidArgumentException $error){ck(str_contains($error->getMessage(),'inzwischen geändert'),'stale table action rejected '.$action);}
+}
 ck($p->publicLanding($type)['title']==='Content changed','restore draft only');
 ck(str_contains($c->publicPage($type,true),'Content original'),'restored content visible in preview');
 $db->beginTransaction();

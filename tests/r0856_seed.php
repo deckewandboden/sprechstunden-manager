@@ -27,7 +27,7 @@ $t=ConsultationTypes::create($db,$org,'Offene KI-Sprechstunde',60);
 $pid=$s->saveLanding($t,$draft,true,0);
 $design=array_replace(\SprechstundenManager\ThemeDesign::DEFAULT,['primary_color'=>'#014ba4','secondary_color'=>'#041b4a','button_color'=>'#014ba4','light_background'=>'#f5f7fa','light_panel'=>'#ffffff','light_text'=>'#081b35','theme'=>'light','font_family'=>'humanist','font_size'=>'16','heading_size'=>'27','corner_radius'=>'8','button_radius'=>'8','header_layout'=>'split','logo_mode'=>'logo','footer_layout'=>'split']);
 (new \SprechstundenManager\ThemeDesigner($s))->save($pid,$design);
-$controller->act('landing_publish',['id'=>(string)$pid]);
+$controller->act('landing_publish',['id'=>(string)$pid,'landing_revision'=>PortalStore::landingRevision($s->landingRecord($pid))]);
 
 unset($draft['open_settings']); // Other drafts have no independent calendar reservation.
 foreach(['Offene Cybersicherheits-Sprechstunde','Offene ERP-Sprechstunde'] as $name){
