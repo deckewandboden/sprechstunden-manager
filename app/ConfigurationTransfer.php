@@ -185,8 +185,16 @@ final class ConfigurationTransfer {
     }
     public function render():string {
         $this->guard();$s=$this->s;$ready=$this->ready();
-        $h=V::panel('Konfiguration exportieren','<p>Organisationsdaten und Wochenarbeitszeitstandard, Design einschließlich Vorlagen, Module, Themen, Typen, Buchungsregeln, individuelle Sprechstunden-Erinnerungsvorlagen und aktuelle Landingpage-Entwürfe. Keine Benutzer, Kontaktdaten, Kalender, Einwilligungen, Bilder, Historie, Jobs, Zugangsdaten oder externe Integrationskonfiguration.</p>','<a class="button" href="?export=configuration">JSON exportieren</a>');
-        $h.=V::panel('Neue Installation einrichten',$ready?'<p>Importierte Seiten bleiben unveröffentlicht. Bestehende Landingpages werden nie überschrieben.</p><form method="post" class="form configuration-file-row" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="configuration_preview"><label>JSON-Datei (max. 1 MB)<input type="file" name="configuration" accept=".json,application/json" required></label><button>Vorschau prüfen</button></form>':'<p class="notice error">Import gesperrt: Diese Installation ist nicht leer. Für einen Transfer eine neue Installation mit eigenem Erstadministrator einrichten.</p>');
+        $action=$ready?'configuration_preview':'configuration_check';
+        $label=$ready?'Importvorschau':'Datei prüfen';
+        $form='<form method="post" class="dn-approval-actions" enctype="multipart/form-data">'
+            .'<input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="'.$action.'">'
+            .'<label class="form-field dn-config-picker">Konfigurationsdatei auswählen (max. 1 MB)<input type="file" name="configuration" accept=".json,application/json" required></label>'
+            .'<a class="button secondary-button" href="?export=configuration">Konfiguration als JSON exportieren</a>'
+            .'<button class="secondary-button" type="submit">'.$label.'</button></form>';
+        $h=V::panel('Konfiguration','<div class="dn-pad config-transfer">'.$form.'</div>');
+        $info=$ready?'Die Vorschau verändert keine Daten. Erst nach Bestätigung werden Landingpages als Entwürfe übernommen.':'Import gesperrt. Diese Installation enthält bereits Daten. „Datei prüfen“ kontrolliert nur das Dateiformat und die Konfiguration. Für den Import ist eine neue Installation erforderlich.';
+        $h.=V::panel('Umfang der Übertragung','<p>'.V::e($info).'</p><p>Die Datei enthält Organisationsdaten, Standardarbeitszeiten, Design und Vorlagen, Module, Themen, Sprechstundentypen, Buchungsregeln, Erinnerungsvorlagen und Landingpage-Entwürfe. Benutzerkonten, Kontaktverzeichnis, Kalender, Einwilligungen, Bilder, Historie, Aufträge, Zugangsdaten und externe Verbindungen werden nicht übertragen.</p>');
         if($p=$this->preview()){
             $d=$p['data'];
             $rows=[];$drafts=[];

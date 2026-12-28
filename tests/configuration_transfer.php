@@ -66,6 +66,8 @@ ck(!str_contains($json,'source-contact-transfer@')&&!str_contains($json,'Private
 ck(!str_contains($json,'password_hash')&&!str_contains($json,'token_hash')&&!str_contains($json,'client_secret')&&!str_contains($json,'mfa.key'),'secrets and runtime settings excluded');
 ck(!str_contains($json,'Public before draft'),'historical publication not carried');
 ck(!$source->ready()&&$target->ready(),'only fresh target permitted');
+ck(str_contains($source->render(),'value="configuration_check"')&&!str_contains($source->render(),'value="configuration_preview"'),'populated installation only allows checking');
+ck(str_contains($target->render(),'value="configuration_preview"'),'new installation allows staging');
 denied(fn()=>(new ConfigurationTransfer($v))->export(),'viewer export denied');
 denied(fn()=>(new ConfigurationTransfer($guest))->export(),'anonymous export denied');
 denied(fn()=>$source->import($doc),'nonempty import denied');

@@ -367,6 +367,29 @@ await check('Approved topbar activity shortcut opens the actual admin log',async
  await page.setViewportSize({width:390,height:844});assert(!(await shortcut.isVisible()));
  await page.setViewportSize({width:1920,height:1080});
 });
+await check('Configuration validation on a populated site never enables an import',async()=>{
+ const original=page.viewportSize();
+ try{
+  await page.goto(base+'?page=configuration');
+  const bar=page.locator('.config-transfer form');
+  assert.equal(await bar.locator('[name=action]').inputValue(),'configuration_check');
+  const getConfig=async()=>{const r=await page.request.get(base+'?export=configuration');assert.equal(r.status(),200);return await r.json()};
+  const doc=await getConfig();
+  for(const width of [1920,390,320]){
+   await page.setViewportSize({width,height:900});
+   const boxes=await bar.locator('input[type=file],a,button').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+   assert.equal(boxes.length,3);
+   for(const box of boxes)assert(box.left>=0 && box.right<=width+1,JSON.stringify(boxes));
+   if(width===1920)assert(boxes.every(box=>Math.abs(box.bottom-boxes[0].bottom)<2),JSON.stringify(boxes));
+   else assert(boxes[1].top>=boxes[0].bottom&&boxes[2].top>=boxes[1].bottom);
+  }
+  await bar.locator('[type=file]').setInputFiles({name:'transfer.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
+  await bar.getByRole('button',{name:'Datei prüfen'}).click();
+  await page.getByText('Es wurden keine Daten importiert.',{exact:false}).waitFor();
+  assert.equal(await page.locator('[name=action][value=configuration_import]').count(),0);
+  assert.deepEqual(await getConfig(),doc);
+ }finally{await page.setViewportSize(original)}
+});
 await check('Organization legal defaults are validated, exported and inherited only by new landing drafts',async()=>{
  await page.setViewportSize({width:1920,height:1080});
  await page.goto(base+'?page=landing&edit='+f.published);

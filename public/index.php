@@ -319,13 +319,20 @@ try {
         }
         $dest=$designer->act($action,$_POST);$_SESSION['notice']='Designänderungen gespeichert.';$redirect($dest);
     }
-    if($post&&in_array($action,['configuration_preview','configuration_import','configuration_cancel'],true)){
+    if($post&&in_array($action,['configuration_check','configuration_preview','configuration_import','configuration_cancel'],true)){
         $controller->guard('configuration');$transfer=new ConfigurationTransfer($s);
         if($action==='configuration_cancel'){unset($_SESSION['config_import_preview']);$redirect('?page=configuration');}
-        if($action==='configuration_preview'){
+        if($action==='configuration_preview'||$action==='configuration_check'){
             $file=$_FILES['configuration']??null;
             if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>ConfigurationTransfer::MAX_BYTES||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültige Konfigurationsdatei.');
             $raw=file_get_contents($file['tmp_name']);if($raw===false)throw new \InvalidArgumentException('Konfigurationsdatei nicht lesbar.');
+            if($action==='configuration_check'){
+                $doc=ConfigurationTransfer::decode($raw);
+                $draftCount=count($doc['unassigned_landings']);
+                foreach($doc['types'] as $entry)$draftCount+=count($entry['landings']);
+                $_SESSION['notice']='Datei geprüft. Sprechstundentypen: '.count($doc['types']).' · Themen: '.count($doc['topics']).' · Landingpages: '.$draftCount.'. Es wurden keine Daten importiert.';
+                $redirect('?page=configuration');
+            }
             $transfer->stage($raw);$redirect('?page=configuration');
         }
         $result=$transfer->confirm($input($_POST,'transfer_token'),$input($_POST,'approved')==='1');
