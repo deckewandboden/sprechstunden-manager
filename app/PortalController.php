@@ -226,7 +226,7 @@ final class PortalController {
         $admin=$s->role('administrator');
         $events=$canSessions?(new SessionWorkspace($s))->events():[];
         $now=new \DateTimeImmutable('now',new \DateTimeZone($s->organization()['timezone']));
-        $future=array_values(array_filter($events,fn($e)=>!in_array($e['status'],['Archiviert','Gastgeber inaktiv','Abgesagt'],true)&&$e['date'].' '.$e['end']>$now->format('Y-m-d H:i')));
+        $future=array_values(array_filter($events,fn($e)=>!in_array($e['status'],['Archiviert','Gastgeber inaktiv','Abgesagt'],true)&&!$e['ended']));
         $next=$future[0]??null;
         $counts=$this->counts();
         $canBookingAggregate=isset($counts['Buchungen gesamt']);
@@ -237,7 +237,7 @@ final class PortalController {
             return $available?'<a class="kpi-card kpi-card-link dashboard-kpi-link" href="?page='.$route.'">'.$content.'</a>':($admin?'<a class="kpi-card kpi-card-link dashboard-kpi-link metric-unavailable" href="?page=modules">'.$content.'</a>':'<div class="kpi-card dashboard-kpi-link metric-unavailable">'.$content.'</div>');
         };
         $h='<div class="kpi-grid">'.
-          $kpi('sessions','▦','Nächste Sprechstunde',$next?SessionWorkspace::displayDate($next['date']):'–',$next?$next['name'].' · '.$next['start'].' – '.$next['end'].' Uhr':'Kein Termin',$canSessions).
+          $kpi('sessions','▦',!empty($next['ongoing'])?'Laufende Sprechstunde':'Nächste Sprechstunde',$next?SessionWorkspace::displayDate($next['date']):'–',$next?$next['name'].' · '.$next['start'].' – '.$next['end'].' Uhr':'Kein Termin',$canSessions).
           $kpi($canBookings?'bookings':'reports','▣','Beratungstermine',(string)($canBookings?$booked:($counts['Buchungen gesamt']??0)),$canBookings?'Bestätigt':'Buchungen gesamt',$canBookings||$canBookingAggregate).
           $kpi('questions','≡','Offene Fragen',(string)($counts['Offene Fragen']??0),'Vorab eingereicht',$canQuestions).
           $kpi('contacts','◎','Kontakte',(string)($counts['Kontakte']??0),'Erfasste Kontakte',$canContacts).'</div>';
@@ -264,7 +264,7 @@ final class PortalController {
             elseif($next['link_missing'])$note='Teilnahme-Button bleibt deaktiviert.';
             else $note='Link hinterlegt. Freischaltung im Zeitfenster.';
         }
-        $side=V::panel('Aktueller Termin','<div class="dn-pad current-session">'.($next?'<span class="dn-muted">'.V::e($next['name'].' · '.$format).'</span><h2>'.V::e(SessionWorkspace::displayDate($next['date'])).'</h2><p>'.V::e($next['start'].' – '.$next['end'].' Uhr').'<br>'.V::e($next['host']).'</p>'.V::badge($next['display_status']).'<p class="dn-muted">'.V::e($note).'</p><a class="button primary-action" href="'.SessionWorkspace::link($next,$s).'">'.($admin?'Termin bearbeiten':'Termin öffnen').'</a>':'<p class="dn-muted">Kein verfügbarer Termin.</p>').'</div>');
+        $side=V::panel('Aktueller Termin','<div class="dn-pad current-session">'.($next?'<span class="dn-muted">'.V::e($next['name'].' · '.$format).'</span><h2>'.V::e(SessionWorkspace::displayDate($next['date'])).'</h2><p>'.V::e($next['start'].' – '.$next['end'].' Uhr').'<br>'.V::e($next['host']).'</p>'.V::badge($next['display_status']).'<p class="dn-muted">'.V::e($note).'</p><a class="button primary-action" href="'.SessionWorkspace::link($next,$s).'">'.($admin&&$next['future']&&empty($next['change_block'])?'Termin bearbeiten':'Termin öffnen').'</a>':'<p class="dn-muted">Kein verfügbarer Termin.</p>').'</div>');
         $absence='<div class="dn-pad dashboard-absences">';
         if($s->enabled('calendar')&&$this->allowed('calendar')){
             [$scope,$args]=$admin?['',[]]:[' AND (b.advisor_id=? OR b.advisor_id IS NULL)',[$s->actor()]];

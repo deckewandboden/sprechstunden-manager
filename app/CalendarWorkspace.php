@@ -105,10 +105,10 @@ final class CalendarWorkspace {
             // Explicit month navigation always stays on the requested month, even if it is empty.
             $nextDate=null;$end=$m->modify('first day of next month')->format('Y-m-d');
             foreach((new SessionWorkspace($s))->events(false,$todayStr) as $e){
-                if(!$e['future']||($selected&&$e['host_id']!==$selected)||in_array($e['status'],['Archiviert','Gastgeber inaktiv','Abgesagt'],true))continue;
+                if((!$e['future']&&!$e['ongoing'])||($selected&&$e['host_id']!==$selected)||in_array($e['status'],['Archiviert','Gastgeber inaktiv','Abgesagt'],true))continue;
                 $nextDate=$e['date'];break;
             }
-            $slot=$s->one("SELECT sl.starts_at FROM consultation_slots sl WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.starts_at>UTC_TIMESTAMP()".($selected?' AND sl.advisor_id=?':'').' ORDER BY sl.starts_at LIMIT 1',[$s->org,...($selected?[$selected]:[])]);
+            $slot=$s->one("SELECT sl.starts_at FROM consultation_slots sl WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.ends_at>UTC_TIMESTAMP()".($selected?' AND sl.advisor_id=?':'').' ORDER BY sl.starts_at LIMIT 1',[$s->org,...($selected?[$selected]:[])]);
             if($slot){$slotDate=PortalStore::fromUtc($slot['starts_at'])->setTimezone($m->getTimezone())->format('Y-m-d');if($nextDate===null||$slotDate<$nextDate)$nextDate=$slotDate;}
             if($nextDate!==null&&$nextDate>=$end){$w=$this->month(substr($nextDate,0,7),$advisor);$m=$w['month'];}
         }
