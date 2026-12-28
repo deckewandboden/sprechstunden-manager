@@ -125,6 +125,10 @@ final class Migrator {
                 if($version==='039_organization_logo_variants.sql')self::extendOrganizationLogoKinds($db);
                 if($version==='043_calendar_period_details.sql')self::extendCalendarPeriodDetails($db);
                 if($version==='044_contact_details.sql')self::extendContactDetails($db);
+                if($version==='045_occurrence_calendar_sequence.sql'){
+                    $present=$db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='open_session_occurrences' AND COLUMN_NAME='calendar_sequence'")->fetchColumn();
+                    if(!(int)$present)$db->exec('ALTER TABLE open_session_occurrences ADD COLUMN calendar_sequence INT UNSIGNED NOT NULL DEFAULT 0');
+                }
                 $db->prepare('INSERT INTO schema_migrations (version,checksum) VALUES (?,?)')
                     ->execute([$version,hash('sha256',$sql)]);
             }

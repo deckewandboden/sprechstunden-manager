@@ -5,15 +5,17 @@ namespace SprechstundenManager;
 final class OpenSessionPlans {
     public function __construct(private PortalStore $s){}
     public static function config(array $r):array{return json_decode($r['config_json'],true,16,JSON_THROW_ON_ERROR);}
-    private static function write(\PDO $db,int $org,int $type,int $page,array $cfg,string $status,?string $legacy,?int $id,string $zone):int{
+    private static function write(\PDO $db,int $org,int $type,int $page,array $cfg,string $status,?string $legacy,?int $id,string $zone,bool $migrating=false):int{
         if(!$db->inTransaction())throw new \LogicException('Organisationstransaktion erforderlich.');
         $json=json_encode($cfg,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         if($id){$db->prepare('UPDATE open_session_plans SET type_id=?,page_id=?,advisor_id=?,status=?,legacy_kind=?,config_json=? WHERE id=? AND organization_id=?')->execute([$type,$page,$cfg['host'],$status,$legacy,$json,$id,$org]);}
         else{$db->prepare('INSERT INTO open_session_plans(organization_id,type_id,page_id,advisor_id,status,legacy_kind,config_json) VALUES(?,?,?,?,?,?,?)')->execute([$org,$type,$page,$cfg['host'],$status,$legacy,$json]);$id=(int)$db->lastInsertId();}
+        // Migration 020 imports legacy plans before the calendar sequence column exists.
+        $revision=$migrating?'':'calendar_sequence=calendar_sequence+IF(starts_at<>VALUES(starts_at) OR ends_at<>VALUES(ends_at),1,0),';
         $dates=[];
         foreach(OpenConsultation::occurrences($cfg,$zone) as [$a,$b]){
             $date=$a->format('Y-m-d');$dates[]=$date;
-            $db->prepare('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE starts_at=VALUES(starts_at),ends_at=VALUES(ends_at)')->execute([$id,$date,PortalStore::utc($a),PortalStore::utc($b)]);
+            $db->prepare('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE '.$revision.'starts_at=VALUES(starts_at),ends_at=VALUES(ends_at)')->execute([$id,$date,PortalStore::utc($a),PortalStore::utc($b)]);
         }
         if(!$dates)throw new \InvalidArgumentException('Die Planung enthält keinen Termin.');
         $db->prepare('DELETE FROM open_session_occurrences WHERE plan_id=? AND local_date NOT IN ('.implode(',',array_fill(0,count($dates),'?')).')')->execute([$id,...$dates]);
@@ -32,7 +34,7 @@ final class OpenSessionPlans {
                     if($kind==='published')$published=[$type,$cfg];
                     if($kind==='published'||$published!==[$type,$cfg]){
                         $q=$db->prepare('SELECT id FROM open_session_plans WHERE page_id=? AND legacy_kind=?');$q->execute([$r['id'],$kind]);$id=$q->fetchColumn();
-                        self::write($db,(int)$r['organization_id'],$type,(int)$r['id'],$cfg,$kind==='published'?'planned':'draft',$kind,$id?(int)$id:null,$r['timezone']);
+                        self::write($db,(int)$r['organization_id'],$type,(int)$r['id'],$cfg,$kind==='published'?'planned':'draft',$kind,$id?(int)$id:null,$r['timezone'],true);
                     }
                     unset($doc['open']);$db->prepare('UPDATE landing_page_records SET '.$key.'=? WHERE id=?')->execute([json_encode($doc,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$r['id']]);
                 }
@@ -148,7 +150,7 @@ final class OpenSessionPlans {
             OpenConsultation::assertUnoccupied($s,$cfg,0,0,$occurrence);$this->assertPageFree((int)$r['page_id'],$a,$b,0,$occurrence);
             if($s->enabled('calendar')&&$s->hasWorkingHours((int)$r['advisor_id'])&&!$s->withinWorkingHours((int)$r['advisor_id'],$a,$b))throw new \InvalidArgumentException('Termin liegt außerhalb der Arbeitszeiten.');
             if(!$this->graphFree((int)$r['advisor_id'],$a,$b,$id,$occurrence))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar.');
-            $s->run('UPDATE open_session_occurrences SET local_date=?,starts_at=?,ends_at=?,individually_edited=1 WHERE id=?',[$date,PortalStore::utc($a),PortalStore::utc($b),$occurrence]);
+            $s->run('UPDATE open_session_occurrences SET local_date=?,starts_at=?,ends_at=?,individually_edited=1,calendar_sequence=calendar_sequence+1 WHERE id=?',[$date,PortalStore::utc($a),PortalStore::utc($b),$occurrence]);
             $s->audit('open_session.occurrence_moved','open_session_occurrence',$occurrence);
         });
     }
@@ -178,7 +180,7 @@ final class OpenSessionPlans {
             }else{
                 $new=$id;$s->run('UPDATE open_session_plans SET type_id=?,page_id=?,advisor_id=?,status=?,legacy_kind=NULL,config_json=? WHERE id=? AND organization_id=?',[$type,$page,$cfg['host'],$status,$json,$id,$s->org]);
             }
-            $s->run('UPDATE open_session_occurrences SET plan_id=?,local_date=?,starts_at=?,ends_at=?,individually_edited=1 WHERE id=?',[$new,$cfg['first'],PortalStore::utc($a),PortalStore::utc($b),$occurrence]);
+            $s->run('UPDATE open_session_occurrences SET plan_id=?,local_date=?,starts_at=?,ends_at=?,individually_edited=1,calendar_sequence=calendar_sequence+1 WHERE id=?',[$new,$cfg['first'],PortalStore::utc($a),PortalStore::utc($b),$occurrence]);
             if($new!==$id)$this->closeCancelledSeries($id);
             $s->run('DELETE FROM open_session_topics WHERE plan_id=?',[$new]);foreach($ids as $topic)$s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$new,$topic]);
             $s->audit('open_session.occurrence_edited','open_session_occurrence',$occurrence);return $new;
@@ -217,8 +219,8 @@ final class OpenSessionPlans {
     }
     public function attach(array $d,int $page,int $type,bool $preview=false):array{
         unset($d['open']);$s=$this->s;
-        $rows=$s->rows("SELECT p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.page_id=? AND p.status ".($preview?"IN ('draft','planned')":"='planned'")." AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() ORDER BY o.starts_at,p.id",[$s->org,$page]);
-        foreach($rows as $r){$cfg=self::config($r);if(!OpenConsultation::host($s,(int)$r['advisor_id'],!$preview)||OpenConsultation::occurrenceConflict($s,$r)!==null)continue;$zone=new \DateTimeZone($s->organization()['timezone']);$cfg['first']=$cfg['last']=$r['local_date'];$cfg['start']=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone)->format('H:i');$cfg['end']=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone)->format('H:i');if(!$s->one('SELECT id FROM consultation_types WHERE id=? AND organization_id=? AND active=1',[$r['type_id'],$s->org]))continue;$cfg['exceptions']=[];$cfg['series_repeat']=$cfg['repeat']??'once';$cfg['repeat']='once';$cfg['type_id']=(int)$r['type_id'];$cfg['occurrence_id']=(int)$r['occurrence_id'];$cfg['link']=OpenSessionGraphSync::link($s,(int)$r['occurrence_id'],$cfg);$d['open']=$cfg;break;}
+        $rows=$s->rows("SELECT p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at,o.calendar_sequence FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.page_id=? AND p.status ".($preview?"IN ('draft','planned')":"='planned'")." AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() ORDER BY o.starts_at,p.id",[$s->org,$page]);
+        foreach($rows as $r){$cfg=self::config($r);if(!OpenConsultation::host($s,(int)$r['advisor_id'],!$preview)||OpenConsultation::occurrenceConflict($s,$r)!==null)continue;$zone=new \DateTimeZone($s->organization()['timezone']);$cfg['first']=$cfg['last']=$r['local_date'];$cfg['start']=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone)->format('H:i');$cfg['end']=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone)->format('H:i');if(!$s->one('SELECT id FROM consultation_types WHERE id=? AND organization_id=? AND active=1',[$r['type_id'],$s->org]))continue;$cfg['exceptions']=[];$cfg['series_repeat']=$cfg['repeat']??'once';$cfg['repeat']='once';$cfg['type_id']=(int)$r['type_id'];$cfg['occurrence_id']=(int)$r['occurrence_id'];$cfg['calendar_sequence']=(int)$r['calendar_sequence'];$cfg['link']=OpenSessionGraphSync::link($s,(int)$r['occurrence_id'],$cfg);$d['open']=$cfg;break;}
         return $d;
     }
 }

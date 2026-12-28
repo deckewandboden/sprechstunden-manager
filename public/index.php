@@ -183,7 +183,7 @@ try {
         }
         $uid=hash('sha256',$s->org.':open:'.($d['open']['occurrence_id']??($type.':'.$event['start']->getTimestamp())));
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="sprechstunde.ics"');
-        echo CalendarInvitation::ics($uid,0,$d['title'],$event['start'],$event['end']);exit;
+        echo CalendarInvitation::ics($uid,(int)($d['open']['calendar_sequence']??0),$d['title'],$event['start'],$event['end']);exit;
     }
     if((!$post&&isset($_GET['booking']))||($post&&in_array($action,['booking_confirm','booking_manage','booking_move','booking_cancel'],true))){
         $manager=new IndividualBooking(new PortalStore($db,$org,null,$graph,$configPath));

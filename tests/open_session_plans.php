@@ -91,6 +91,8 @@ $calendarStamp=static function()use($guest,$type,$page):string {
     return $stamp;
 };
 $firstStamp=$calendarStamp();
+$sequence=static fn()=>$guest->publicLanding($type)['open']['calendar_sequence'];
+ck($sequence()===0,'initial calendar sequence');
 // A raw import can predate conflict guards. Preserve it, identify it and
 // never advertise that occurrence as available to visitors.
 $legacyId=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id'];
@@ -113,8 +115,12 @@ $s->saveLanding($type,$base,true,$page);
 $occ=$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id'];
 $plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00']),'planned');
 ck($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id']===$occ,'occurrence ID stable on time edit');
+ck($sequence()===1,'calendar sequence advances when the plan start changes');
+$plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00']),'planned');
+ck($sequence()===1,'unchanged time does not advance calendar sequence');
 $plans->move($id,(int)$occ,$date,'09:00','10:00');
 ck($guest->publicLanding($type)['open']['start']==='09:00','public page uses moved individual occurrence time');
+ck($sequence()===2,'individual move advances calendar sequence again');
 ck($calendarStamp()!==$firstStamp,'calendar link after public page uses moved individual occurrence time');
 ck(str_contains($c->page('sessions','',false,['edit'=>(string)$id,'occurrence'=>(string)$occ]),'Einzeltermin speichern'),'calendar opens individual editor');
 $plans->remove($id,'cancel_occurrence',(int)$occ);
