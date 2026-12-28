@@ -1642,8 +1642,8 @@ final class PortalController {
             $next=$page===$pages?'<button type="button" class="secondary-button" disabled aria-label="Nächste Notizenseite">Weiter ›</button>':'<a class="button secondary-button" aria-label="Nächste Notizenseite" href="'.V::e($link($page+1)).'">Weiter ›</a>';
             $notesBody.='<nav class="pagination-bar question-notes-pagination" aria-label="Notizenseiten"><span class="pagination-current">'.(($page-1)*$size+1).'–'.min($page*$size,$total).' von '.$total.' Notizen · Seite '.$page.' / '.$pages.'</span><div class="pagination-actions">'.$previous.$next.'</div></nav>';
         }
-        $h.=V::panel('Interne Notizen',$notesBody);
-        $contact='<div class="question-contact"><table class="dn-contact-columns"><thead><tr><th>Name</th><th>Unternehmen</th><th>E-Mail</th></tr></thead><tbody><tr><td>'.V::e($q['display_name']).'</td><td>'.V::e($q['company']!==''?$q['company']:'–').'</td><td>'.V::e($q['email']).'</td></tr></tbody></table>'.($this->allowed('contacts')?'<a class="button secondary-button" href="?page=contacts&amp;contact='.(int)$q['contact_id'].'">Kontakt öffnen</a>':'').'</div>';
+        $h.=V::panel('Interne Notizen','<div class="dn-pad question-note-body">'.$notesBody.'</div>');
+        $contact='<div class="dn-pad question-contact"><table class="dn-contact-columns"><thead><tr><th>Name</th><th>Unternehmen</th><th>E-Mail</th></tr></thead><tbody><tr><td>'.V::e($q['display_name']).'</td><td>'.V::e($q['company']!==''?$q['company']:'–').'</td><td>'.V::e($q['email']).'</td></tr></tbody></table>'.($this->allowed('contacts')?'<a class="button secondary-button" href="?page=contacts&amp;contact='.(int)$q['contact_id'].'">Kontakt öffnen</a>':'').'</div>';
         $h.=V::panel('Kontakt',$contact);
         $typeOptions=$this->types();
         $typeOptions[(int)$q['type_id']]=$q['type_name'];

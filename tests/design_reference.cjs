@@ -227,6 +227,15 @@ function reviewPublicTiles(label,reference,actual){
            return {fontSize:getComputedStyle(table).fontSize,paddingLeft:getComputedStyle(header).paddingLeft,paddingRight:getComputedStyle(header).paddingRight};
          });
          const [referenceContact,productionContact]=await Promise.all([contactTable(ref),contactTable(actual)]);
+         const questionFlow=(page,selector)=>page.locator(selector).first().evaluate(root=>{
+           const origin=root.getBoundingClientRect().top;
+           return [...root.querySelectorAll('.panel')].slice(0,4).map(panel=>{
+             const metric=node=>{if(!node)return null;const r=node.getBoundingClientRect(),cs=getComputedStyle(node);return [r.y-origin,r.width,r.height,cs.padding,cs.lineHeight,cs.margin]};
+             return {panel:metric(panel),header:metric(panel.querySelector('.panel-header,.panel-head')),body:metric(panel.querySelector('.dn-pad')),content:metric(panel.querySelector('.dn-question-text,.question-text,.dn-muted,.question-empty-notes,.dn-note,table,select')),action:metric(panel.querySelector('button,.button'))};
+           });
+         });
+         const [originalFlow,liveFlow]=await Promise.all([questionFlow(ref,'.dn-question-grid'),questionFlow(actual,'.question-detail-workspace')]);
+         console.log('QUESTION DETAIL FLOW '+JSON.stringify({width:w,originalFlow,liveFlow}));
          const summaryMetrics=page=>page.locator('.dn-question-summary').first().evaluate(el=>{
            const s=getComputedStyle(el);
            return [s.lineHeight,s.borderRadius,s.padding,s.gap,s.display,s.flexWrap,el.getBoundingClientRect().height];

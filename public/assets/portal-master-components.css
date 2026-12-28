@@ -2546,3 +2546,13 @@ html[data-portal-palette] .app-shell .workspace .panel>.question-body{padding:18
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel>.question-body{padding:12px}
 }
+
+/* Detail content uses the reference inset independently of the list styles. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.question-body)>.panel-header{padding-block:17px}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.question-note-body,>.question-contact){padding:0;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.question-note-body,>.question-contact)>.panel-header{margin:0}
+html[data-portal-palette] .app-shell .workspace .panel>:is(.question-note-body,.question-contact){padding:18px 21px}
+html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-note-body>.question-empty-notes{font-size:13px;line-height:normal;margin:1em 0}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel>:is(.question-note-body,.question-contact){padding:12px}
+}
