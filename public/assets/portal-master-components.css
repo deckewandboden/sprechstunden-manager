@@ -2383,3 +2383,19 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-advanced-tool
 html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-advanced-toolbar>.dn-toolbar-fields>input.table-column-value{
  display:block;gap:normal;align-items:normal;
 }
+
+/* Calendar year picker in the inset form row. Keep the compact mobile input. */
+html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form{
+ box-sizing:border-box;padding:13px;
+}
+html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>input[type=number]{
+ padding:8px 11px;line-height:normal;
+}
+@media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form{
+  padding:17px 8px 6px 12px;gap:10px;
+ }
+ html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>:is(input[type=number],button){
+  height:42px;min-height:42px;
+ }
+}

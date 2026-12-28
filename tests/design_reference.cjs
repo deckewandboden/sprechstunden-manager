@@ -317,6 +317,11 @@ function reviewPublicTiles(label,reference,actual){
        }
        if(!standalone)await Promise.all([refContent,actualContent].map(p=>p.evaluate(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});if(document.scrollingElement){document.scrollingElement.scrollTop=0;document.scrollingElement.scrollLeft=0;}})));
        const m=await measurements(refContent,0),n=await measurements(actualContent,1),diffs=[];
+       if(r==='organization-calendar'){
+         const keys=w>850?['left','top','width','height']:['left','width'];
+         for(const key of keys)if(!m.field||!n.field||m.field[key]!==n.field[key])
+           structuralGeometry.failures.push({route:r,width:w,component:'calendar-year-'+key,reference:m.field?.[key],actual:n.field?.[key]});
+       }
        if(!standalone){
          const controls=async(page)=>page.evaluate(()=>{
            const heading=[...document.querySelectorAll('.page-heading')].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');if(!heading)return [];
