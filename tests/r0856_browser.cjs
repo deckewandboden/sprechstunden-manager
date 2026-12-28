@@ -2045,8 +2045,13 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert.equal(await page.locator('#theme-preview-frame').evaluate(e=>e.style.width),'390px');
  await page.locator('#theme-preview-mode').selectOption('dark');
  assert.equal(await frame.locator('html').getAttribute('data-theme'),'dark');
+ const previewFields=frame.locator('#theme-contact-preview input');
+ assert.equal(await previewFields.count(),5);
+ assert.equal(await frame.locator('#theme-contact-preview :is(input,button.save):enabled').count(),0);
  await page.locator('#theme-preview-dialog').click();
  assert(await frame.locator('#theme-contact-preview').evaluate(e=>e.open));
+ assert.equal(await frame.locator('#theme-contact-preview :is(input,button.save):enabled').count(),0);
+ assert(await frame.locator('#theme-contact-preview button.step-back').isEnabled());
  await page.locator('#theme-preview-dialog').click();
  assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
  await page.locator('#theme-preview-dialog').click();

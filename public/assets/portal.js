@@ -783,7 +783,6 @@ document.addEventListener('DOMContentLoaded',()=>{
     mode.addEventListener('change',()=>{if(frame.contentDocument?.documentElement)frame.contentDocument.documentElement.dataset.theme=mode.value;layout()});
     contact.addEventListener('click',()=>{const d=dialog();if(!d)return;if(d.open)d.close();else{
       prepareContactPreview(d);
-      for(const input of d.querySelectorAll('input,textarea,select'))input.disabled=true;
       d.showModal();const r=d.getBoundingClientRect();const scale=canvas.clientWidth/frame.offsetWidth;
       viewport.scrollTop=Math.max(0,(r.top+r.height/2)*scale-viewport.clientHeight/2);
     }});
