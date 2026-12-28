@@ -229,9 +229,13 @@ function reviewPublicTiles(label,reference,actual){
          const [referenceContact,productionContact]=await Promise.all([contactTable(ref),contactTable(actual)]);
          const summaryMetrics=page=>page.locator('.dn-question-summary').first().evaluate(el=>{
            const s=getComputedStyle(el);
-           return [s.lineHeight,s.borderRadius,s.padding,s.gap,el.getBoundingClientRect().height];
+           return [s.lineHeight,s.borderRadius,s.padding,s.gap,s.display,s.flexWrap,el.getBoundingClientRect().height];
          });
          const [left,right]=await Promise.all([summaryMetrics(ref),summaryMetrics(actual)]);
+         const summaryCase={route:r,width:w,component:'question-summary',reference:left,production:right};
+         structuralGeometry.cases.push(summaryCase);
+         // Text varies between fixtures. Compare wrapping rules at both widths and the single-line desktop height.
+         if(left.some((v,i)=>v!==right[i]&&(i<left.length-1||w===1920)))structuralGeometry.failures.push(summaryCase);
          console.log('QUESTION SUMMARY',JSON.stringify({w,left,right,referenceContact,productionContact}));
          structuralGeometry.cases.push({route:r,width:w,component:'question-contact-table',reference:referenceContact,production:productionContact});
          if(!referenceContact||!productionContact||Object.keys(referenceContact).some(k=>referenceContact[k]!==productionContact[k]))structuralGeometry.failures.push({route:r,width:w,component:'question-contact-table',reference:referenceContact,production:productionContact});

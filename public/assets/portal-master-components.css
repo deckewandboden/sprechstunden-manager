@@ -736,9 +736,9 @@ html[data-portal-palette] .app-shell .workspace .panel>.form>fieldset.r52-sectio
    remain accessible beneath the master sections. */
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary{
  line-height:normal;display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:16px 21px;margin:0 0 20px;border:1px solid var(--ref-line);border-radius:10px;background:var(--ref-surface);}
-html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary>span:not(.badge){display:grid;gap:4px;min-width:0;}
+html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary>span:not(.badge){display:flex;flex-direction:column;gap:4px;min-width:0;max-width:100%;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary small{color:var(--ref-muted);font-size:12px;}
-html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary strong{font-size:13px;font-weight:650;overflow-wrap:anywhere;}
+html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary strong{font-size:13px;font-weight:700;overflow-wrap:anywhere;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-text{border-left:3px solid var(--ref-primary);padding:4px 16px;font-size:16px;line-height:1.55;overflow-wrap:anywhere;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-subject{font-size:13px;color:var(--ref-muted);margin-bottom:4px;}
 html[data-portal-palette] .app-shell .workspace .question-detail-workspace .question-empty-notes{margin:8px 0 14px;}
@@ -760,7 +760,7 @@ html[data-portal-palette] .app-shell .workspace .question-detail-workspace .ques
  height:40px!important;min-height:40px!important;box-sizing:border-box;
  padding:9px 36px 9px 12px!important;
 }
-@media(max-width:520px){html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px;}}
+@media(max-width:600px){html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary{gap:12px;padding:12px;}}
 
 /* R08.74ci: independently measured field and section rhythm from R08.61. */
 html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){
