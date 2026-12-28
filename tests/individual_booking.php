@@ -37,6 +37,8 @@ try {
  deny(fn()=>$owner->saveOrganizationHours($standard),'advisor cannot change organization hours');
  $bad=$standard;$bad[1]['pause']=480;deny(fn()=>$s->saveOrganizationHours($bad),'invalid pause rejected');
  $form=[];foreach($standard as $day=>$r){$form['work_active_'.$day]='1';$form['work_start_'.$day]=$r['start'];$form['work_end_'.$day]=$r['end'];$form['work_pause_'.$day]=(string)$r['pause'];}
+ deny(fn()=>(new PortalController($s))->act('hours_org_save',$form),'missing edit version cannot change organization hours');
+ $form['expected']=PortalStore::hoursProfileDigest($s->organizationHours()??[]);
  ck((new PortalController($s))->act('hours_org_save',$form)==='hours','organization hours save routed to own page');
  ck($s->organizationHours()===$standard,'organization standard persisted');
  ck(count($s->effectiveWorkingHours($other))===14,'inherited days and split pauses');
