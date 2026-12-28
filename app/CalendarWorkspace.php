@@ -168,7 +168,7 @@ final class CalendarWorkspace {
             foreach($entries as $e)$h.=$e['html'];
             $h.='</section>';
         }
-        return V::panel('Monatskalender',$h.'</div></div>',$actions);
+        return V::panel('Monatskalender','<div class="month-body">'.$h.'</div></div></div>',$actions);
     }
     public function export(int $slot):string {
         $s=$this->s;$s->requireModule('appointments');$s->requireRole('administrator','advisor');

@@ -2171,6 +2171,13 @@ function reviewPublicTiles(label,reference,actual){
        return {form:measure(form),month:measure(form.querySelector('input[type=month]')),advisor:measure(form.querySelector('select')),submit:measure(form.querySelector('button'))};
      });
      const toolbarIssues=[];
+     const referencePadding=await ref.locator('#calendar-person').evaluate(el=>getComputedStyle(el).padding);
+     assert.equal(toolbar.advisor.padding,referencePadding,'Calendar host field padding');
+     const gridBox=loc=>loc.evaluate(el=>{
+       const r=el.getBoundingClientRect(),s=getComputedStyle(el),panel=el.closest('.panel')?.getBoundingClientRect();
+       return {top:r.y+scrollY,left:r.x,height:r.height,border:s.borderColor,inset:panel?r.x-panel.x:null};
+     });
+     console.log('CALENDAR GRID BOX '+JSON.stringify({w,reference:await gridBox(original),actual:await gridBox(production)}));
      if(w===390){
        const compact=await production.evaluate(root=>{
          const entries=[...root.querySelectorAll('.calendar-event')];
@@ -2195,13 +2202,13 @@ function reviewPublicTiles(label,reference,actual){
        const r=e.getBoundingClientRect(),s=getComputedStyle(e),parent=e.parentElement.getBoundingClientRect();
        return {text:e.textContent.trim().replace(/\s+/g,' '),x:r.x-parent.x,y:r.y-parent.y,w:r.width,h:r.height,padding:s.padding,radius:s.borderRadius,font:s.fontSize,line:s.lineHeight,weight:s.fontWeight,color:s.color,background:s.backgroundColor,border:s.borderWidth,borderLeft:s.borderLeftColor};}),selector);
      const sourceEvents=await events(original,'.dn-event'),targetEvents=await events(production,'.calendar-event');
-     if(w===1920){
+     if(w===1920||w===390){
        assert.equal(sourceEvents.length,targetEvents.length,'same number of calendar events');
        for(let i=0;i<sourceEvents.length;i++){
          const a=sourceEvents[i],b=targetEvents[i];
          for(const key of ['x','y','w','h','padding','radius','font','line','weight','color','background','border']){
            if(typeof a[key]==='number'?Math.abs(a[key]-b[key])>1:a[key]!==b[key])
-             toolbarIssues.push({reason:'Original desktop calendar event appearance',i,key,reference:a[key],actual:b[key]});
+             toolbarIssues.push({reason:'Original calendar event appearance',i,key,reference:a[key],actual:b[key]});
          }
        }
      }
