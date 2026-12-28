@@ -761,7 +761,8 @@ html[data-portal-palette] .app-shell .workspace .question-detail-workspace .ques
  height:40px!important;min-height:40px!important;box-sizing:border-box;
  padding:9px 36px 9px 12px!important;
 }
-@media(max-width:600px){html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary{gap:12px;padding:12px;}}
+@media(max-width:600px){html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary{gap:12px;padding:12px;}
+ html[data-portal-palette] .app-shell .workspace .question-detail-workspace .dn-question-summary strong{font-size:16px;}}
 
 /* R08.74ci: independently measured field and section rhythm from R08.61. */
 html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section){
