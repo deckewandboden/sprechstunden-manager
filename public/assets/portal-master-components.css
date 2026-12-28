@@ -1486,7 +1486,7 @@ html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-shell
 html[data-portal-palette] .app-shell .workspace .report-detail-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:16px;font-size:13px;min-width:0}
 html[data-portal-palette] .app-shell .workspace .report-detail-info>div{display:grid;gap:6px;align-content:start;min-width:0;overflow-wrap:anywhere}
 html[data-portal-palette] .app-shell .workspace .report-detail-info small{color:var(--ref-muted);font-size:10.833333px}
-html[data-portal-palette] .app-shell .workspace .report-detail-info .badge{justify-self:start;max-width:100%;white-space:normal}
+html[data-portal-palette] .app-shell .workspace .report-detail-info .badge{justify-self:start;max-width:100%;white-space:normal;display:inline-flex;padding:5px 8px;border-radius:20px;font-size:10px;font-weight:700;line-height:normal}
 /* Keep the reference summary as an inner grid; the additional scheduling
    status remains visible in its own row rather than compressing the five
    approved columns. No report data is removed. */
