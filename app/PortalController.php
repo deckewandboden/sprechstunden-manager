@@ -720,7 +720,7 @@ final class PortalController {
                 $fields=$this->weekFields($days,$week,($standard===null?'Noch keine Organisationsvorgabe gespeichert. Die dargestellten Werte werden erst beim Speichern wirksam. ':'').'Die Pause liegt mittig im Arbeitszeitfenster. Individuelle Arbeitszeiten ersetzen die Organisationsvorgabe vollständig.');
                 $form=str_replace('<form method="post" class="form">','<form method="post" class="form organization-hours-form">',V::form('hours_org_save',$fields,'Arbeitszeiten speichern'));
                 $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
-                $standardPanel=V::panel('Wochenarbeitszeiten der Organisation',$form,'','Benutzer ohne individuelles Profil übernehmen diese Vorgabe.');
+                $standardPanel=V::panel('Wochenarbeitszeiten der Organisation','<div class="dn-pad organization-hours-body">'.$form.'</div>','','Benutzer ohne individuelles Profil übernehmen diese Vorgabe.');
             }
             $records=[];
             foreach($hosts as $id=>$name){

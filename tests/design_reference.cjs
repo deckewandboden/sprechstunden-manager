@@ -324,6 +324,19 @@ function reviewPublicTiles(label,reference,actual){
          structuralGeometry.cases.push({route:r+'-full-width-company-name',width:w,source,target});
          if(bad)structuralGeometry.failures.push({route:r,width:w,component:'company-name-field',source,target});
        }
+       if(r==='hours'){
+         const measureWeek=page=>page.locator('.dn-worktime-wrap').first().evaluate(grid=>{
+           const form=grid.closest('form'),panel=form.closest('.panel'),rect=panel.getBoundingClientRect();
+           const metric=el=>{
+             const box=el.getBoundingClientRect(),style=getComputedStyle(el);
+             return [box.x-rect.x,box.y-rect.y,box.width,box.height,style.lineHeight,style.margin,style.padding];
+           };
+           return {panel:metric(panel),header:metric(panel.querySelector('.panel-header,.panel-head')),form:metric(form),label:metric(form.querySelector('legend,label')),grid:metric(grid),hint:metric(grid.nextElementSibling),actions:metric(form.querySelector('.form-actions,.actions')),save:metric(form.querySelector('button.save,button[type=submit]'))};
+         });
+         const [source,target]=await Promise.all([measureWeek(ref),measureWeek(actual)]);
+         console.log('ORGANIZATION WEEK FLOW '+JSON.stringify({width:w,source,target}));
+         structuralGeometry.cases.push({route:'organization-week-flow',width:w,reference:source,production:target});
+       }
        if(r==='organization-calendar'){
          const cards=async(page)=>page.locator('.calendar-policy-grid').first().evaluate(e=>{
            const g=e.getBoundingClientRect(),f=e.closest('form'),fs=getComputedStyle(f),fr=f.getBoundingClientRect();
