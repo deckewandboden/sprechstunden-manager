@@ -887,7 +887,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await editor.getByRole('link',{name:'Abbrechen',exact:true}).click();
  let record;
  console.log("STAGE booking: calendar click-through");
- await page.goto(base+'?page=calendar&month='+f.date.slice(0,7)+'&advisor_filter='+f.admin);
+ await page.goto(base+'?page=calendar&month='+f.date.slice(0,7)+'&advisor_filter='+f.admin+'&outlook=1');
  assert.equal(await page.locator('.unified-month-cell').count(),42);
  await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();record=page.locator('#booking-record-dialog[open]');await record.waitFor();
  assert.match(page.url(),/page=calendar/);assert.equal(new URL(page.url()).searchParams.get('month'),f.date.slice(0,7));
@@ -898,6 +898,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   else await record.locator('.booking-record-footer').getByRole('link',{name:'Schließen',exact:true}).click();
   await page.waitForURL(u=>u.searchParams.get('page')==='calendar'&&!u.searchParams.has('slot_edit'));
   const back=new URL(page.url());
+  assert.equal(back.searchParams.get('outlook'),'1','Outlook view retained on '+method);
   assert.equal(back.searchParams.get('month'),f.date.slice(0,7),'calendar month retained on close');
   assert.equal(back.searchParams.get('advisor_filter'),String(f.admin),'calendar advisor filter retained on close');
   await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();await record.waitFor();
@@ -909,6 +910,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await record.locator('form:has(input[name=action][value=slot_cancel]) button.danger').click();
  await page.locator('.record-confirm-dialog .danger').click();
  await page.locator('#booking-record-dialog[open]').getByText('Abgesagt',{exact:true}).waitFor({timeout:5000}).catch(async()=>{assert.match(await page.locator('#booking-record-dialog[open]').innerText(),/Storniert|Abgesagt|cancelled/i);});
+ assert.equal(new URL(page.url()).searchParams.get('outlook'),'1','Outlook retained after calendar cancellation');
  await page.goto(base+'?page=bookings&edit='+id+'&record=details');
  await record.locator('.dn-workflow').waitFor();
  assert.equal(await record.locator('.dn-workflow a[href*="calendar_export"],.dn-workflow a[target="_blank"]').count(),0);

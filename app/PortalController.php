@@ -611,7 +611,9 @@ final class PortalController {
         if(isset($filters['slot_edit'])){
             $id=PortalStore::positive($filters['slot_edit']);
             $back='?page=calendar&'.($weekly?'week='.rawurlencode($date):'month='.rawurlencode($month)).'&advisor_filter='.rawurlencode($filter);
-            $view.=$this->bookingDialog($id,$back,['return_booking_calendar'=>'1','return_week'=>$date,'return_month'=>$month,'return_advisor'=>$filter],is_string($filters['record']??null)?$filters['record']:'calendar',is_array($filters['booking_edit_draft']??null)?$filters['booking_edit_draft']:[]);
+            $showOutlook=!$weekly&&($filters['outlook']??'')==='1';
+            if($showOutlook)$back.='&outlook=1';
+            $view.=$this->bookingDialog($id,$back,['return_booking_calendar'=>'1','return_week'=>$date,'return_month'=>$month,'return_advisor'=>$filter,'return_outlook'=>$showOutlook?'1':'0'],is_string($filters['record']??null)?$filters['record']:'calendar',is_array($filters['booking_edit_draft']??null)?$filters['booking_edit_draft']:[]);
         }
         return $view;
     }
