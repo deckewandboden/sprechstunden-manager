@@ -240,7 +240,9 @@ final class OpenSessionAttendance {
             }
             $s->transaction(function()use($s,$advisors,$result){if($this->enabled()&&$this->available()){
                 $s->setting('attendance_archive_last_run',gmdate('Y-m-d H:i:s'));
-                $s->setting('attendance_archive_last_result',$advisors?($result['pending']?'pending':'ok'):'unmapped');
+                // A quiet batch may still leave reports in backoff or beyond the batch limit.
+                $waiting=$result['pending']>0||($advisors&&$s->one('SELECT o.id'.self::MISSING_REPORTS.' LIMIT 1',[$s->org]));
+                $s->setting('attendance_archive_last_result',$advisors?($waiting?'pending':'ok'):'unmapped');
             }});
             return $result;
         }finally{$s->one('SELECT RELEASE_LOCK(?) AS released',[$lock]);}

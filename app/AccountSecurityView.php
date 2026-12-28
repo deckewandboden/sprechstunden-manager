@@ -21,7 +21,8 @@ final class AccountSecurityView {
     }
     public static function account(PortalStore $s):string {
         $id=$s->actor();$enabled=AccountSecurity::enabled($s->db,$id);
-        $h=V::panel('Passwort ändern',V::form('password',self::password('old','Bisheriges Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').($enabled?self::second():''),'Passwort ändern'));
+        $password=V::panel('Passwort ändern',V::form('password',self::password('old','Bisheriges Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').($enabled?self::second():''),'Passwort ändern'));
+        $h='';
         if($enabled){
             $remaining=AccountSecurity::remaining($s->db,$id);
             $h.=V::panel('Mehrfaktor-Anmeldung','<p>'.V::badge('Aktiv').' · '.(int)$remaining.' Wiederherstellungscodes verfügbar.</p><p>Für Änderungen benötigen Sie Ihr Passwort und einen neuen Authenticator- oder unbenutzten Wiederherstellungscode. Danach müssen Sie sich neu anmelden.</p>');
@@ -37,8 +38,8 @@ final class AccountSecurityView {
                 $profile=V::panel('Öffentliches Profil','<div class="master-profile-grid">'.PortalImages::form($s,'public_avatar',$id,'Landingpage-Avatar','account').'<div class="master-profile-identity">'.PortalController::profileFields($s,$id,'account').'</div></div>','','Darstellung auf den Landingpages.');
             }
             $work=$s->role('administrator','advisor')&&$s->enabled('calendar')?'<section class="panel dn-profile-work"><div class="dn-profile-work-row"><div><h2>Mein Arbeitsprofil</h2><p>Eigene Arbeitszeiten, Abwesenheiten und Vertretungen verwalten.</p></div><div class="enterprise-list-heading-actions dn-profile-work-actions"><a class="button secondary-button" href="?page=my_hours">Meine Arbeitszeiten</a><a class="button secondary-button" href="?page=my_absences">Meine Abwesenheiten &amp; Vertretung</a></div></div></section>':'';
-            $h=$identity.$work.$profile.$h;
-        }
+            $h=$identity.$password.$work.PersonalPortal::render($s).$h.$profile;
+        }else $h=$password.$h;
         return $h;
     }
     public static function challenge(?PortalStore $s,string $message=''):string {

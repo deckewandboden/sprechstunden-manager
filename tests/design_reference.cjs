@@ -1606,6 +1606,13 @@ function reviewPublicTiles(label,reference,actual){
      await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
      await ref.goto('file://'+file+'#settings');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
      await actual.goto(base+'?page=account&section=profile');
+     const accountOrder=await actual.locator('main').evaluate(root=>{
+       const parts=['.master-profile-grid','input[name=action][value=password]','.dn-profile-work','.personal-settings-card'];
+       const nodes=parts.map(sel=>root.querySelector(sel)?.closest('.panel'));
+       return nodes.every((node,i)=>node&&node.getClientRects().length&&(!i||nodes[i-1].getBoundingClientRect().bottom<=node.getBoundingClientRect().top)) &&
+         root.querySelectorAll('.personal-settings-form input[name=action][value=personal_preferences]').length===1;
+     });
+     assert(accountOrder,'profile, password, work and appearance available together in reference order');
      const original=ref.locator('.dn-profile-work'),production=actual.locator('.dn-profile-work');
      await Promise.all([original.waitFor(),production.waitFor()]);
      for(const el of [original,production])await el.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
