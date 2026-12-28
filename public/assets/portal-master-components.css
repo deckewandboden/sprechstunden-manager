@@ -2490,10 +2490,10 @@ html[data-portal-palette] .app-shell .workspace .account-public-fields>form.form
  margin:0;padding:0;border:0;box-shadow:none;background:transparent;width:100%;min-width:0
 }
 html[data-portal-palette] .app-shell .workspace .account-public-fields>form.form>fieldset.profile-section>legend{padding:0;margin:0 0 12px}
-html[data-portal-palette] .app-shell .workspace .account-public-fields>form.form .theme-field-grid label>input{height:36px;min-height:36px;padding:0 12px}
-html[data-portal-palette] .app-shell .workspace .account-public-fields>form.form .theme-field-grid label>select{height:36px;min-height:36px;padding:9px 36px 9px 12px}
-html[data-portal-palette] .app-shell .workspace .account-public-fields>form.form .theme-field-grid label>textarea{padding:8px 11px;min-height:63px}
+html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid label>input{height:36px;min-height:36px;padding:0 12px}
+html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid label>select{height:36px;min-height:36px;padding:9px 36px 9px 12px}
+html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid label>textarea{padding:8px 11px;min-height:63px}
 @media(max-width:850px){
- html[data-portal-palette] .app-shell .workspace .account-public-fields>form.form .theme-field-grid label>input{height:44px;min-height:44px}
- html[data-portal-palette] .app-shell .workspace .account-public-fields>form.form .theme-field-grid label>select{height:40px;min-height:40px}
+ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid label>input{height:44px;min-height:44px}
+ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid label>select{height:40px;min-height:40px}
 }
