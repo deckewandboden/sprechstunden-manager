@@ -156,6 +156,23 @@ try{
     ck(str_contains($list,'1 von ')&&str_contains($list,'id="slot-'.$oldestSlot.'"'),'booking archive visible German date searched');
     $list=$controller->page('bookings','',false,$bookingFilter+['order'=>'0.asc']);
     ck(str_contains($list,'id="slot-'.$oldestSlot.'"')&&!str_contains($list,'id="slot-'.$newestSlot.'"'),'booking archive full-result date sort');
+    $later=$local->setTime(16,30);
+    $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'open')",[$org,$archiveType,$advisor,PortalStore::utc($later),PortalStore::utc($later->modify('+30 minutes'))]);
+    $laterId=$s->id();
+    $dayFilter=$bookingFilter+['from'=>$dateFilter,'to'=>$dateFilter];
+    foreach(['asc','desc'] as $dir){
+        $list=$advisorController->page('bookings','',false,$dayFilter+['order'=>'0.'.$dir]);
+        $earlyPos=strpos($list,'id="slot-'.$oldestSlot.'"');
+        $latePos=strpos($list,'id="slot-'.$laterId.'"');
+        ck($earlyPos!==false&&$latePos!==false&&($dir==='asc'?$earlyPos<$latePos:$latePos<$earlyPos),'same-day appointment chronology '.$dir);
+    }
+    $tomorrow=$local->modify('+1 day')->format('Y-m-d');
+    $list=$advisorController->page('bookings','',false,$bookingFilter+['from'=>$tomorrow,'to'=>$dateFilter]);
+    ck(str_contains($list,'Bitte einen gültigen Zeitraum')&&str_contains($list,'0 von ')&&!str_contains($list,'id="slot-')&&str_contains($list,'name="from" value="'.$tomorrow.'"')&&str_contains($list,'name="to" value="'.$dateFilter.'"'),'reversed range retains dates and does not expose an unfiltered page');
+    $list=$advisorController->page('bookings','',false,$bookingFilter+['from'=>'2095-02-31']);
+    ck(str_contains($list,'Bitte einen gültigen Zeitraum')&&str_contains($list,'0 von ')&&!str_contains($list,'id="slot-'),'invalid calendar date never broadens result');
+    $list=$advisorController->page('bookings','',false,$dayFilter+['order'=>'0.asc']);
+    ck(str_contains($list,'2 von '),'correcting the date range restores only matching appointments');
     // A real MariaDB query uses PHP zone transitions rather than requiring
     // host-admin installation of MySQL time-zone tables.
     $pageHelper=new SprechstundenManager\PortalTablePage($s);$tz=new DateTimeZone('Europe/Berlin');

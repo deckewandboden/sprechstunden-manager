@@ -1049,7 +1049,8 @@ final class PortalController {
         $contact="CONCAT_WS(' ',".$string('x.display_name').",".$string('x.email').")";
         $status=$p->labels('x.status',array_replace(V::STATUS_LABELS,['booked'=>'Bestätigt']));
         $graph=$p->labels('x.graph_state',V::STATUS_LABELS);
-        $columns=['DATE('.$local.')','TIME('.$local.')',$topic,'x.advisor',$contact,$status,$graph];
+        // Sorting the date column must reverse the entire chronology, including times within a day.
+        $columns=['x.starts_at','TIME('.$local.')',$topic,'x.advisor',$contact,$status,$graph];
         $displaySearch=["DATE_FORMAT(".$local.",'%d.%m.%Y')","CONCAT(DATE_FORMAT(".$local.",'%H:%i'),' Uhr · ',TIMESTAMPDIFF(MINUTE,x.starts_at,x.ends_at),' Min.',IF(x.buffer>0,CONCAT(' + ',x.buffer,' Min. Puffer'),''))"];
         $cells=function(array $r)use($zone,$contactsEnabled):array {
             $url='?page=bookings&amp;edit='.(int)$r['id'];

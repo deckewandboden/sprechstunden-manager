@@ -74,7 +74,9 @@ final class PortalTablePage {
         $from=$dateColumn?self::date($get('from')):'';$to=$dateColumn?self::date($get('to')):'';
         $error='';
         if($dateColumn&&(($get('from')!==''&&$from==='')||($get('to')!==''&&$to==='')||($from!==''&&$to!==''&&$from>$to))){
-            $error='Bitte einen gültigen Zeitraum eingeben. Das Bis-Datum darf nicht vor dem Von-Datum liegen.';$from=$to='';
+            $error='Bitte einen gültigen Zeitraum eingeben. Das Bis-Datum darf nicht vor dem Von-Datum liegen.';
+            // Never replace an invalid range with an unbounded result. Keep valid values for correction.
+            $where.=' AND 1=0';
         }
         $utc=new \DateTimeZone('UTC');$zone=$dateTimezone??$utc;
         if($from!==''){$where.=' AND '.$dateColumn.'>=?';$args[]=(new \DateTimeImmutable($from.' 00:00:00',$zone))->setTimezone($utc)->format('Y-m-d H:i:s');}
