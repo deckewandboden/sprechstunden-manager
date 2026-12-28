@@ -281,13 +281,43 @@ function allowCountdownRefresh(start,end,state,now){
     }catch{return false;}
   }
 }
+function landingInputPending(){
+  return [...document.querySelectorAll('form input:not([type=hidden]),form textarea,form select')].some(el=>{
+    if(el.disabled)return false;
+    if(el.type==='checkbox'||el.type==='radio')return el.checked!==el.defaultChecked;
+    if(el.tagName==='SELECT'){
+      const initial=Array.from(el.options).findIndex(o=>o.defaultSelected);
+      return el.selectedIndex!==(initial<0?0:initial);
+    }
+    return !['submit','reset','button'].includes(el.type)&&el.value!==el.defaultValue;
+  });
+}
+function showAppointmentRefresh(timer,state){
+  const actions=timer.closest('.landing-appointment')?.nextElementSibling;
+  if(!actions?.matches('.actions'))return;
+  const group=actions.querySelector('a[href="#group-register"]');
+  if(group&&state==='live')return;
+  const link=document.createElement('a');
+  const id=location.search.match(/[?&]public=([0-9]+)(?:&|$)/)?.[1];
+  link.href=id?'?public='+id:location.pathname;
+  link.target='_blank';link.rel='noopener noreferrer';link.className='btn btn-primary';
+  link.textContent=state==='live'?'Termin öffnen ↗':'Aktuelle Termine ↗';
+  if(state==='ended')actions.replaceChildren(link);
+  else if(actions.querySelector('.btn-primary'))actions.querySelector('.btn-primary').replaceWith(link);
+  else actions.prepend(link);
+  const note=actions.nextElementSibling;
+  if(note?.matches('.availability'))note.textContent='Öffnet die aktuelle Seite in einem neuen Tab. Ihre Eingaben bleiben hier erhalten.';
+}
 for(const timer of document.querySelectorAll('.count[data-start][data-end]')){
   const start=Number(timer.dataset.start)*1000,end=Number(timer.dataset.end)*1000;
   let previous=timer.dataset.live==='1'?'live':'before';
   const tick=()=>{
     const now=Date.now(),state=now>=end?'ended':now>=start?'live':'before';
-    if(previous!==state&&timer.dataset.preview!=='1'&&allowCountdownRefresh(start,end,state,now)){
-      previous=state;location.reload();return;
+    if(previous!==state&&timer.dataset.preview!=='1'){
+      if(!landingInputPending()&&allowCountdownRefresh(start,end,state,now)){
+        previous=state;location.reload();return;
+      }
+      showAppointmentRefresh(timer,state);
     }
     previous=state;const label=timer.querySelector('.count-label'),value=timer.querySelector('.count-value'),detail=timer.querySelector('.count-detail');
     if(state==='live'){label.textContent='Jetzt';value.textContent='Live';value.classList.add('live');detail.textContent='Sprechstunde läuft';}

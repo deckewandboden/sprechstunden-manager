@@ -2285,6 +2285,26 @@ await check('Extended original R02 layout, patterns, gradients and components',a
  await shot('R08.46-Nameplate-Global');
 
 });
+await check('Public countdown preserves a draft and removes obsolete links',async()=>{
+ const guest=await browser.newPage();
+ try{
+  await guest.route(base+'?public=77&extra=ignore',route=>route.fulfill({contentType:'text/html',body:`<div class="landing-appointment"><div class="count" data-start="100" data-end="200"><span class="count-label"></span><span class="count-value"></span><span class="count-detail"></span></div></div><div class="actions"><button disabled class="btn-primary">Teilnehmen</button><a href="?open_calendar=77">Kalender</a></div><p class="availability"></p><form><textarea name="body"></textarea></form>`}));
+  await guest.goto(base+'?public=77&extra=ignore');
+  await guest.evaluate(()=>{Date.now=()=>90000;});
+  await guest.addScriptTag({path:'public/assets/portal.js'});
+  await guest.locator('textarea').fill('Meine noch offene Frage');
+  await guest.evaluate(()=>{Date.now=()=>110000;});
+  const current=guest.locator('.actions a.btn-primary');
+  await current.waitFor({timeout:5000});
+  assert.equal(await current.getAttribute('href'),'?public=77');
+  assert.equal(await current.getAttribute('target'),'_blank');
+  assert.equal(await guest.locator('textarea').inputValue(),'Meine noch offene Frage');
+  await guest.evaluate(()=>{Date.now=()=>201000;});
+  await guest.getByText('Aktuelle Termine ↗',{exact:true}).waitFor({timeout:5000});
+  assert.equal(await guest.locator('.actions a').count(),1);
+  assert.equal(await guest.locator('textarea').inputValue(),'Meine noch offene Frage');
+ }finally{await guest.close();}
+});
 await check('Public published page and private draft',async()=>{
  const guest=await browser.newPage();
  assert.equal((await guest.goto(base+'?public='+f.published)).status(),200);
