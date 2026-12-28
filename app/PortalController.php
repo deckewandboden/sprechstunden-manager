@@ -856,7 +856,7 @@ final class PortalController {
         $cards.='</div>';
         $form=str_replace('<form method="post" class="form">','<form method="post" class="form calendar-policy-form">',V::form('calendar_policy_save',$cards,'Regeln speichern',$return));
         $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
-        $h=V::panel('Kalenderregeln',$form);
+        $h=V::panel('Kalenderregeln','<div class="dn-pad calendar-policy-body">'.$form.'</div>');
         $h.=V::panel('Kalenderjahr','<form method="get" class="calendar-year-form"><input type="hidden" name="page" value="organization_calendar"><label for="organization-calendar-year">Jahr</label><input id="organization-calendar-year" name="year" type="number" min="2000" max="2100" value="'.V::e($year).'" required><button class="primary-action">Jahr anzeigen</button></form><p class="muted">Region: '.V::e(Organization::settings($s->db,$s->org)['company_region']??'Nicht eingerichtet').'. Manuell gepflegte Daten. Keine amtliche automatische Synchronisation eingerichtet.</p><div class="calendar-year-actions"><a class="button secondary-button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=import">Feiertage importieren</a></div>');
         $rows=$s->rows("SELECT * FROM calendar_blocks WHERE organization_id=? AND kind='holiday' AND starts_at<? AND ends_at>? ORDER BY starts_at,id",[$s->org,PortalStore::utc($until),PortalStore::utc($from)]);
         $days=[1=>'Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];

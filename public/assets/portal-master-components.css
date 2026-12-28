@@ -1202,9 +1202,13 @@ html[data-portal-palette] .app-shell .workspace .calendar-policy-form{padding-in
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .workspace .report-tabs{margin-top:10px;margin-bottom:16px}
 }
-html[data-portal-palette] .app-shell .workspace .calendar-policy-form{margin:0!important;padding-block-start:6px!important;padding-block-end:0!important}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.calendar-policy-body){padding:0;line-height:normal}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.calendar-policy-body)>.panel-header{margin:0}
+html[data-portal-palette] .app-shell .workspace .panel>.calendar-policy-body{padding:18px 21px;line-height:1.55}
+html[data-portal-palette] .app-shell .workspace .calendar-policy-body>.calendar-policy-form{margin:0!important;padding:0!important}
 @media(max-width:850px){
- html[data-portal-palette] .app-shell .workspace .calendar-policy-form{padding-block-start:18px!important}
+ html[data-portal-palette] .app-shell .workspace .panel>.calendar-policy-body{padding:12px}
+ html[data-portal-palette] .app-shell .workspace .calendar-policy-body>.calendar-policy-form .calendar-policy-grid{margin-top:18px}
 }
 
 /* Installation belongs to the same authentication system as login and
@@ -1886,12 +1890,7 @@ html[data-portal-palette] .app-shell .workspace .calendar-policy-form>.actions>b
  min-height:36px;height:36px;
 }
 @media(max-width:850px){
- html[data-portal-palette] .app-shell .workspace .panel:has(>.calendar-policy-form){
-  padding-inline:12px;padding-bottom:12px;
- }
- html[data-portal-palette] .app-shell .workspace .panel:has(>.calendar-policy-form)>.panel-header{
-  margin-inline:-12px;padding-inline:12px;
- }
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.calendar-policy-body)>.panel-header{padding-inline:12px}
  html[data-portal-palette] .app-shell .workspace .calendar-policy-form>.actions{
   padding-block-start:17px;
  }
