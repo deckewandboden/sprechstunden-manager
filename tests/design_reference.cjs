@@ -457,14 +457,7 @@ function reviewPublicTiles(label,reference,actual){
            const live=actualContent.locator('.page-heading').first();
            const data=await live.evaluate(e=>({title:e.querySelector('h1')?.textContent??'',description:e.querySelector('p')?.textContent??'',actions:[...e.querySelectorAll('.page-heading-actions :is(a,button)')].filter(b=>b.getClientRects().length).map(b=>({label:b.textContent.trim(),originalPlus:b.matches('.dn-plan-action,[data-create-label]'),tag:b.tagName,primary:b.matches('.primary-action,.primary-button,.save'),danger:b.matches('.danger,.dn-danger'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'}))}));
            assert.ok(data.title,'real heading title');
-           // Planning and creation controls retain the original fullwidth-glyph footprint on desktop,
-           // but display an ASCII plus because the original can render as a missing glyph.
-           // Derive the original glyph independently of the CSS measurement string.
-           // All primary screenshots and the raw release gate remain untouched.
-           if(w===1920)for(const action of data.actions)if(action.originalPlus){
-             assert.match(action.label,/^\+ \S/);
-             action.label='＋'+action.label.slice(1);
-           }
+           if(w===1920)for(const action of data.actions)if(action.originalPlus)assert.match(action.label,/^＋ \S/);
            await refContent.evaluate(data=>{
              const source=document.querySelector('.page-heading');
              const controls=data.actions.map((a,i)=>a.tag==='A'?'<a class="'+(a.primary?'primary-button':'secondary-button')+(a.danger?' dn-danger':'')+'" href="#dashboard">'+e(a.label)+'</a>':button(a.label,a.danger?'delete-header-fixture':'header-fixture',i,a.primary,a.disabled)).join('');
@@ -479,7 +472,7 @@ function reviewPublicTiles(label,reference,actual){
            if(w===1920){
              const checks=[...source.filter(n=>['H1','P','A','BUTTON'].includes(n.tag)&&n.label)];
              for(const a of checks){
-               const expectedLabel=['A','BUTTON'].includes(a.tag)?a.label.replace(/^＋ /,'+ '):a.label;
+               const expectedLabel=a.label;
                const b=target.find(n=>n.tag===a.tag&&n.label===expectedLabel);
                const dimensions=['x','y','w','h'];
                const differences=b?Object.fromEntries(dimensions.map(k=>[k,Math.abs(a[k]-b[k])])):{missing:true};
@@ -535,39 +528,7 @@ function reviewPublicTiles(label,reference,actual){
              structuralGeometry.cases.push(letterCase);
              if(letterCase.issues.length)structuralGeometry.failures.push(letterCase);
              console.log('CREATE LETTERING '+JSON.stringify(letterCase));
-             if(['contacts','users','session-types'].includes(r)&&letterCase.changed){
-               // Render isolated, disposable diagnostic variants after capturing both
-               // originals. They cannot affect the result recorded above.
-               const copy=await browser.newPage({storageState:await actual.context().storageState()});
-               try{
-                 await copy.setViewportSize({width:w,height:h});
-                 await copy.goto(actual.url());
-                 const head=copy.locator('.page-heading').first();
-                 for(const variant of ['normal','transparent','static','plain','inline','grid','full','zero','color']){
-                   const undo=await head.evaluateHandle((h,v)=>{
-                     const e=h.querySelector('a[data-create-label]'),txt=e.textContent,old=e.innerHTML;
-                     const style=document.createElement('style');document.head.append(style);
-                     const css='a[data-create-label]';
-                     if(v==='transparent')style.textContent=css+'>span::before{visibility:visible!important;color:transparent!important}';
-                     if(v==='static')style.textContent=css+'{position:relative!important}'+css+'>span{position:static!important}'+css+'>span>i{left:12px!important;top:auto!important}';
-                     if(v==='zero')style.textContent=css+'>span>i{display:none!important}';
-                     if(v==='color')style.textContent=css+'>span::before{content:none!important}'+css+'>span::first-letter{color:transparent!important}',e.innerHTML='<span>＋'+txt.slice(1)+'</span>';
-                     if(v==='plain')e.textContent='＋'+txt.slice(1);
-                     if(v==='inline')e.innerHTML='<span style="visibility:hidden">＋</span>'+txt.slice(1);
-                     if(v==='grid')style.textContent=css+'{display:inline-grid!important;align-items:center!important;justify-items:center!important;}';
-                     if(v==='full')e.innerHTML='<span>＋'+txt.slice(1)+'</span>',style.textContent=css+'>span::before{content:none!important}';
-                     return ()=>{style.remove();e.innerHTML=old;};
-                   },variant);
-                   const im=PNG.sync.read(await head.screenshot({animations:'disabled'}));
-                   let n=0;
-                   for(let y=0;y<a.height;y++)for(let x=left;x<right;x++){
-                     const pos=4*(y*a.width+x);if(a.data.readUInt32BE(pos)!==im.data.readUInt32BE(pos))n++;
-                   }
-                   console.log('LETTER DIAGNOSTIC',r,variant,n);
-                   await undo.evaluate(fn=>fn());
-                 }
-               }finally{await copy.close();}
-             }
+
            }
            headerComponents.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
          }catch(e){headerComponents.push({route,width:w,status:'NOT_COMPARABLE',error:e.message});}

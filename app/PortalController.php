@@ -117,7 +117,7 @@ final class PortalController {
         $createAction=static function(string $page,string $label,string $edit='new',array $extra=[]):string{
             $url=V::e('?'.http_build_query(['page'=>$page,'edit'=>$edit]+$extra));
             $caption=V::e($label);
-            return '<a class="button primary-action" href="'.$url.'" data-create-label><span><i>+</i> '.$caption.'</span></a>';
+            return '<a class="button primary-action" href="'.$url.'" data-create-label aria-label="+ '.$caption.'">＋ '.$caption.'</a>';
         };
         if($p==='audit'){
             $mine=($filters['scope']??'')==='mine';
@@ -126,7 +126,7 @@ final class PortalController {
         if($p==='integrations'&&empty($filters['graph_connection'])&&!isset($filters['sync_id']))$headingActions='<a class="button primary-action" href="?page=profiles">Beraterprofile</a>';
         if(($p==='sessions'&&($s->role('administrator')||empty($filters['edit'])))||($p==='my_sessions'&&empty($filters['edit']))){
             $headingActions=$this->allowed('calendar')?'<a class="button secondary-button" href="?page=calendar">Kalender</a>':'';
-            if(in_array($p,['sessions','my_sessions'],true)&&$s->role('administrator'))$headingActions.='<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new"><span><i>+</i> Sprechstunde planen</span></a>';
+            if(in_array($p,['sessions','my_sessions'],true)&&$s->role('administrator'))$headingActions.='<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new" aria-label="+ Sprechstunde planen">＋ Sprechstunde planen</a>';
         }
         if($p==='types'&&empty($filters['edit']))$headingActions=$createAction('types','Sprechstundentyp anlegen');
         if($p==='theme'&&!isset($filters['theme_type'])&&$s->enabled('consultations'))$headingActions=$createAction('landing','Landingpage anlegen','new',['from'=>'theme']);
@@ -136,7 +136,7 @@ final class PortalController {
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions=$createAction($p,$newLabels[$p]);
         if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions='<a class="button secondary-button" href="?export=contacts">CSV exportieren</a>'.$headingActions;
         if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'||ctype_digit((string)$filters['edit'])))$headingActions=$s->enabled('contacts')?$createAction('bookings','Termin buchen','plan'):$createAction('bookings','Freies Zeitfenster');
-        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button secondary-button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new"><span><i>+</i> Sprechstunde planen</span></a>':'');
+        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button secondary-button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new" aria-label="+ Sprechstunde planen">＋ Sprechstunde planen</a>':'');
         if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){
             $headingActions=$createAction($p,(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit')));
             if(in_array($p,['hours','my_hours'],true))$headingActions=$createAction($p,'Arbeitszeitprofil','profile-new');
