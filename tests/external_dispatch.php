@@ -51,6 +51,29 @@ $plans->remove($plan,'cancel_occurrence',$oid);
 ck(str_contains($dialog(),'Entfernung in Outlook ausstehend'),'cancelled event pending remote removal');
 ck($sync->run()['deleted']===1&&$calls[3][0]==='DELETE','cancel only owned event');ck($sync->run()['deleted']===0,'cancel idempotent');
 ck($plans->find($plan)['status']==='cancelled','last individual cancellation closes the plan');
+// Simulate a worker which crosses the end of another meeting during its first request.
+$batchPlan=$plans->save(0,$type,$page,array_replace($fields,['repeat'=>'weekly','last'=>(new DateTimeImmutable($date))->modify('+7 days')->format('Y-m-d')]),'planned');
+$batchDates=$s->rows('SELECT id,ends_at FROM open_session_occurrences WHERE plan_id=? ORDER BY id',[$batchPlan]);
+$timeShift=false;$writes=[];$created=0;
+$batchTransport=static function($method,$url,$headers,$body)use(&$writes,&$created,&$timeShift,$db,$batchDates){
+    if(str_contains($url,'oauth2'))return [200,['access_token'=>'fixture-token']];
+    $writes[]=$method;
+    if($method==='DELETE')return [204,[]];
+    if($timeShift&&$method==='PATCH')$db->exec('SET timestamp='.PortalStore::fromUtc($batchDates[1]['ends_at'])->getTimestamp());
+    $event=$method==='POST'?++$created:1;
+    return [$method==='POST'?201:200,['id'=>'batch-event-'.$event,'onlineMeeting'=>['joinUrl'=>'https://teams.microsoft.com/l/meetup-join/batch-'.$event]]];
+};
+$batchSync=new OpenSessionGraphSync($worker,new GraphCalendarWriter($config,$batchTransport));
+ck($batchSync->run()['synced']===2,'two meetings confirmed before worker clock change');
+$plans->move($batchPlan,(int)$batchDates[0]['id'],$date,'13:00','14:00');
+$timeShift=true;
+try{
+    $batchResult=$batchSync->run();
+    ck($batchResult['synced']===1&&$batchResult['deleted']===0&&$writes===['POST','POST','PATCH'],'meeting ending during batch is never deleted from Outlook');
+    ck(OpenSessionGraphSync::isCurrent($s,(int)$batchDates[1]['id']),'historical Teams meeting stays available for attendance');
+}finally{$db->exec('SET timestamp=0');}
+$plans->remove($batchPlan,'cancel');
+ck($batchSync->run()['deleted']===2,'explicit cancellation still removes both Outlook events');
 $series=$plans->save(0,$type,$page,array_replace($fields,['repeat'=>'weekly','last'=>(new DateTimeImmutable($date))->modify('+7 days')->format('Y-m-d'),'meeting_mode'=>'manual']),'planned');
 $pair=$s->rows('SELECT id FROM open_session_occurrences WHERE plan_id=? ORDER BY starts_at',[$series]);
 ck(count($pair)===2,'two dates for status transition');

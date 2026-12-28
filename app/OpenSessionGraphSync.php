@@ -40,13 +40,16 @@ final class OpenSessionGraphSync {
         if(!$s->enabled('integrations')||!$s->enabled('consultations'))return ['synced'=>0,'deleted'=>0,'failed'=>0];
         $s->transaction(function()use($s){$s->run("UPDATE open_session_graph_events SET state='unknown',error_code='write_unconfirmed',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND state IN ('creating','updating','deleting') AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]);});
         // Include cancelled/deleted future entries; leave completed meeting identities for attendance history.
-        $ids=$s->rows("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_graph_events g ON g.occurrence_id=o.id WHERE p.organization_id=? AND (o.ends_at>UTC_TIMESTAMP() OR (g.occurrence_id IS NOT NULL AND (o.cancelled=1 OR p.status<>'planned'))) AND (g.occurrence_id IS NOT NULL OR p.config_json LIKE '%\"meeting_mode\":\"graph\"%') UNION SELECT g.occurrence_id FROM open_session_graph_events g LEFT JOIN open_session_occurrences o ON o.id=g.occurrence_id WHERE g.organization_id=? AND o.id IS NULL AND g.state<>'deleted'",[$s->org,$s->org]);
+        $ids=$s->rows("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_graph_events g ON g.occurrence_id=o.id WHERE p.organization_id=? AND (o.ends_at>UTC_TIMESTAMP() OR (g.occurrence_id IS NOT NULL AND (o.cancelled=1 OR p.status<>'planned'))) AND (g.occurrence_id IS NOT NULL OR p.config_json LIKE '%\"meeting_mode\":\"graph\"%') UNION SELECT g.occurrence_id FROM open_session_graph_events g LEFT JOIN open_session_occurrences o ON o.id=g.occurrence_id WHERE g.organization_id=? AND o.id IS NULL AND g.state<>'deleted' ORDER BY id",[$s->org,$s->org]);
         $counts=['synced'=>0,'deleted'=>0,'failed'=>0];$processed=0;
         foreach($ids as $item){if($processed>=$limit)break;$id=(int)$item['id'];
             $claim=$s->transaction(function()use($s,$id){
                 $s->requireModule('integrations');$s->requireModule('consultations');if(!$this->writer->stillApproved($s->privateConfig()))throw new GraphConnectionError('Graph-Konfiguration geändert.');$d=$this->desired($id);$row=$this->row($id);
                 if($row&&in_array($row['state'],['creating','updating','deleting','unknown','failed'],true))return null;
                 if(!$d&&(!$row||$row['state']==='deleted'))return null;
+                // The worker may have selected this occurrence while it was still running.
+                // Reaching the scheduled end is not a cancellation.
+                if(!$d&&$s->one("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND o.id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()",[$s->org,$id]))return null;
                 if($d&&$row&&$row['state']==='synced'&&$row['payload_hash']===$d['hash']&&$row['mapping_key']===$d['mapping']&&(int)$row['advisor_id']===$d['advisor'])return null;
                 if($row&&$row['state']==='synced'){
                     if($row['mapping_key']!==$this->writer->identity((int)$row['advisor_id'])){$this->setState($id,'failed','mapping_changed');return ['mapping_failed'];}
