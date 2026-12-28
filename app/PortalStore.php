@@ -357,6 +357,11 @@ final class PortalStore {
         else $this->run('DELETE FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->org,'hours_breaks_'.$advisor]);
     }
     private function pruneBreaks(int $advisor):void {
+        // After removing the last row an inactive advisor no longer has a readable profile.
+        if(!$this->hasIndividualHours($advisor)){
+            $this->persistBreaks($advisor,[]);
+            return;
+        }
         $week=array_fill(1,7,[]);
         $this->restoreProfileBreaks($advisor,$this->hoursProfile($advisor),$week);
         $this->persistBreaks($advisor,array_filter($week));
