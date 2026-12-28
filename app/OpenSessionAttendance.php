@@ -123,9 +123,17 @@ final class OpenSessionAttendance {
     }
     private const REIMPORT_PROTECTION='Dieser Bericht wurde datenschutzbedingt bereinigt und darf nicht erneut importiert werden.';
     /** The detail view and write path share the same persisted protection state. */
+    private function organizerChanged(int $id,array $r):bool{
+        if((OpenSessionPlans::config($r)['meeting_mode']??'manual')!=='graph')return false;
+        $event=$this->s->one('SELECT advisor_id,mapping_key FROM open_session_graph_events WHERE organization_id=? AND occurrence_id=?',[$this->s->org,$id]);
+        return $event!==null&&((int)$event['advisor_id']!==(int)$r['advisor_id']||
+            $event['mapping_key']!==$this->s->graph?->calendarIdentity((int)$r['advisor_id']));
+    }
+    private const DIFFERENT_ORGANIZER='Die ursprüngliche Microsoft-365-Zuordnung stimmt nicht mehr. Vor dem Abruf das Organisator-Postfach und die App-Zuordnung prüfen.';
     public function refreshBlockedReason(int $id):?string{
-        $this->target($id);
+        $target=$this->target($id);
         if($this->reimportLocked($id))return self::REIMPORT_PROTECTION;
+        if($this->organizerChanged($id,$target))return self::DIFFERENT_ORGANIZER;
         return $this->imported($id)?$this->reportHoldReason($id):null;
     }
     public function delete(int $id):void{
@@ -165,7 +173,9 @@ final class OpenSessionAttendance {
     private function prepare(int $id,bool $auto):?array{
         $s=$this->s;
         if(!$this->available()||($auto&&!$this->enabled()))throw new PortalDenied('Archivierung nicht verfügbar.');
-        $r=$this->target($id);if($this->reimportLocked($id)){if($auto)return null;throw new \InvalidArgumentException(self::REIMPORT_PROTECTION);}$cfg=OpenSessionPlans::config($r);$cfg['link']=OpenSessionGraphSync::link($s,$id,$cfg);$state=$this->state($id);
+        $r=$this->target($id);if($this->reimportLocked($id)){if($auto)return null;throw new \InvalidArgumentException(self::REIMPORT_PROTECTION);}
+        if($this->organizerChanged($id,$r))throw new \InvalidArgumentException(self::DIFFERENT_ORGANIZER);
+        $cfg=OpenSessionPlans::config($r);$cfg['link']=OpenSessionGraphSync::link($s,$id,$cfg);$state=$this->state($id);
         if($auto&&($state['state']==='deleted'||$this->imported($id)||($state['next_attempt_at']!==null&&$state['next_attempt_at']>gmdate('Y-m-d H:i:s'))))return null;
         // A first import only adds evidence, even for an already held occurrence.
         // Refresh of an existing report would overwrite evidence. prepare() is
@@ -235,6 +245,17 @@ final class OpenSessionAttendance {
      * Keep the monitor and worker on the same definition; Graph mode uses the actual synced
      * per-occurrence URL and organizer, never a stale manually entered URL. */
     private const MISSING_REPORTS=" FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR a.state<>'deleted') AND NOT EXISTS(SELECT 1 FROM privacy_attendance_locked l WHERE l.organization_id=p.organization_id AND l.occurrence_id=o.id) AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND ((COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.meeting_mode')),'manual')<>'graph' AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link'))<>'') OR (JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.meeting_mode'))='graph' AND EXISTS(SELECT 1 FROM open_session_graph_events g WHERE g.occurrence_id=o.id AND g.organization_id=p.organization_id AND g.advisor_id=p.advisor_id AND g.state='synced' AND g.join_url<>'')))";
+    /** Filter before the batch limit so obsolete connections cannot starve valid meetings. */
+    private function organizerFilter():array {
+        $s=$this->s;$parts=[];$args=[];
+        foreach($s->rows('SELECT DISTINCT advisor_id FROM open_session_plans WHERE organization_id=?',[$s->org]) as $row){
+            $advisor=(int)$row['advisor_id'];
+            if($s->graph?->attendanceIdentity($advisor)===null)continue;
+            $parts[]="(p.advisor_id=? AND (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.meeting_mode')),'manual')<>'graph' OR EXISTS(SELECT 1 FROM open_session_graph_events ge WHERE ge.organization_id=p.organization_id AND ge.occurrence_id=o.id AND ge.advisor_id=p.advisor_id AND ge.mapping_key=?)))";
+            $args[]=$advisor;$args[]=$s->graph->calendarIdentity($advisor);
+        }
+        return [$parts?'('.implode(' OR ',$parts).')':'0',$args];
+    }
     /** Bounded CLI work, independent of reminder module. Only missing, due, mapped meetings. */
     public function run():array{
         $this->automaticGuard();$s=$this->s;$result=['imported'=>0,'pending'=>0];
@@ -242,11 +263,9 @@ final class OpenSessionAttendance {
         if((int)$s->one('SELECT GET_LOCK(?,0) AS acquired',[$lock])['acquired']!==1)return $result;
         try{
             if(!$this->enabled()||!$this->available())return $result;
-            $advisors=[];
-            foreach($s->rows('SELECT DISTINCT advisor_id FROM open_session_plans WHERE organization_id=?',[$s->org]) as $a)
-                if($s->graph?->attendanceIdentity((int)$a['advisor_id'])!==null)$advisors[]=(int)$a['advisor_id'];
+            [$eligible,$advisors]=$this->organizerFilter();
             if($advisors){
-                $sql="SELECT o.id".self::MISSING_REPORTS." AND (a.state IS NULL OR (a.state='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) AND p.advisor_id IN (".implode(',',array_fill(0,count($advisors),'?')).") ORDER BY (o.ends_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY) DESC,COALESCE(a.next_attempt_at,o.ends_at),o.id LIMIT 10";
+                $sql="SELECT o.id".self::MISSING_REPORTS." AND (a.state IS NULL OR (a.state='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) AND ".$eligible." ORDER BY (o.ends_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY) DESC,COALESCE(a.next_attempt_at,o.ends_at),o.id LIMIT 10";
                 $deadline=microtime(true)+45;
                 foreach($s->rows($sql,[$s->org,...$advisors]) as $r){
                     if(microtime(true)>$deadline)break;
@@ -266,8 +285,9 @@ final class OpenSessionAttendance {
     public function status():array{
         $this->s->requireRole('administrator');$this->s->requireModule('reports');
         $s=$this->s;
-        $counts=$s->one("SELECT COUNT(*) AS waiting,SUM(a.state='retry') AS retry".self::MISSING_REPORTS,[$s->org]);
-        return ['enabled'=>$this->enabled(),'available'=>$this->available(),'last'=>$this->setting('attendance_archive_last_run'),'result'=>$this->setting('attendance_archive_last_result'),'waiting'=>(int)$counts['waiting'],'retry'=>(int)$counts['retry']];
+        [$eligible,$args]=$this->organizerFilter();
+        $counts=$s->one("SELECT COUNT(*) AS waiting,SUM(a.state='retry') AS retry,SUM(NOT ".$eligible.") AS unmapped".self::MISSING_REPORTS,[...$args,$s->org]);
+        return ['enabled'=>$this->enabled(),'available'=>$this->available(),'last'=>$this->setting('attendance_archive_last_run'),'result'=>$this->setting('attendance_archive_last_result'),'waiting'=>(int)$counts['waiting'],'retry'=>(int)$counts['retry'],'unmapped'=>(int)$counts['unmapped']];
     }
 }
 

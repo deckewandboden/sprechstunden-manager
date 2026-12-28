@@ -115,7 +115,7 @@ $insertGraph=function(int $days,int $organizer,bool $locked=false)use($s,$org,$g
     $start=$yesterday->modify("-$days days")->setTime(11,0);$end=$start->modify('+1 hour');
     $s->run('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?)',[$graphPlan,$start->format('Y-m-d'),PortalStore::utc($start),PortalStore::utc($end)]);
     $id=$s->id();$url='https://teams.microsoft.com/l/meetup-join/mock-only-auto';
-    $s->run("INSERT INTO open_session_graph_events(occurrence_id,organization_id,advisor_id,mapping_key,transaction_id,event_id,join_url,state) VALUES(?,?,?,?,?,?,?,'synced')",[$id,$org,$organizer,str_repeat('a',64),'00000000-0000-0000-0000-000000000004','mock-event-'.$id,$url]);
+    $s->run("INSERT INTO open_session_graph_events(occurrence_id,organization_id,advisor_id,mapping_key,transaction_id,event_id,join_url,state) VALUES(?,?,?,?,?,?,?,'synced')",[$id,$org,$organizer,$s->graph->calendarIdentity($organizer)??str_repeat('a',64),'00000000-0000-0000-0000-000000000004','mock-event-'.$id,$url]);
     if($locked)$s->run('INSERT INTO privacy_attendance_locked(organization_id,occurrence_id,fully_redacted) VALUES(?,?,1)',[$org,$id]);
     $visible[]=['id'=>'graph-report-'.$id,'meetingStartDateTime'=>$start->format(DATE_ATOM),'meetingEndDateTime'=>$end->format(DATE_ATOM)];
     return $id;
@@ -149,4 +149,23 @@ ck($applied&&count($afterCleanup)===1&&OpenSessionAttendance::redacted($afterCle
 $before=$calls;
 deny(fn()=>$archive->fetch($last),'manual refresh cannot restore a privacy-redacted report');
 ck($worker->run()['imported']===0&&$calls===$before,'manual and automatic imports skip the protected report before network access');
+// Same advisor, different original app/mailbox. Do not query another account
+// and do not let an entire batch of stale mappings block a matching report.
+$staleIds=[];
+for($day=124;$day>114;$day--){
+    $staleIds[]=$oldId=$insertGraph($day,$a);
+    $s->run('UPDATE open_session_graph_events SET mapping_key=? WHERE occurrence_id=?',[str_repeat('b',64),$oldId]);
+}
+$currentId=$insertGraph(113,$a);
+$before=$calls;
+deny(fn()=>$archive->fetch($oldId),'manual fetch rejects remapped historical organizer');
+ck($before===$calls&&str_contains($archive->refreshBlockedReason($oldId)??'','Zuordnung'),'mapping changes are explained without an external request');
+$status=$archive->status();
+ck($status['waiting']===11&&$status['unmapped']===10,'archive distinguishes obsolete mailbox connections');
+ck(str_contains((new Reporting($s))->render($f),'10 ausstehende Berichte'),'archive surfaces unavailable connections');
+ck($worker->run()['imported']===1&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$currentId]),'matching meeting imported after ten stale connections');
+$before=$calls;
+ck($worker->run()['imported']===0&&$calls===$before&&$archive->status()['result']==='pending','stale connections stay visible without repeated Graph reads');
+$s->run('UPDATE open_session_graph_events SET mapping_key=? WHERE occurrence_id=?',[$s->graph->calendarIdentity($a),$oldId]);
+ck($worker->run()['imported']===1&&$archive->status()['unmapped']===9,'restore original mailbox mapping to resume archive');
 echo "Attendance archive: $n checks PASS\n";
