@@ -789,6 +789,15 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(await d.locator('[name=reminder]').inputValue(),'30');
  console.log("STAGE booking: cancel rejected duplicate");
  await d.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.waitForURL(/page=bookings$/);assert.equal(await row.count(),1);
+ await page.goto(base+'?page=bookings&scope=list&q=workflow-contact&sort=0&direction=asc');
+ await row.getByRole('link',{name:'Details',exact:true}).click();
+ await page.locator('#booking-record-dialog[open]').waitFor();
+ await page.keyboard.press('Escape');
+ await page.waitForURL(u=>u.searchParams.get('page')==='bookings'&&!u.searchParams.has('edit'));
+ assert.equal(new URL(page.url()).searchParams.get('q'),'workflow-contact');
+ assert.equal(new URL(page.url()).searchParams.get('sort'),'0');
+ assert.equal(await page.locator('main input[name=q]').first().inputValue(),'workflow-contact');
+ await page.goto(base+'?page=bookings');
  console.log("STAGE booking: open saved record");
  await row.getByRole('link',{name:'Details',exact:true}).click();
  let details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.match(await details.innerText(),/KI im Unternehmen/);

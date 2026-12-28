@@ -939,7 +939,7 @@ final class PortalController {
         }
         if($forms!=='')$h.='<div class="booking-edit-actions">'.$forms.'</div>';
         if($bookedView){
-            $url=isset($return['return_booking_calendar'])?$back.'&slot_edit='.$id:'?page=bookings&edit='.$id;
+            $url=isset($return['return_booking_calendar'])?$back.'&slot_edit='.$id:$back.'&edit='.$id;
             if($mode==='details'&&$future){
                 $bookingActions='<div class="actions booking-detail-actions">';
                 if($s->enabled('calendar')&&$s->enabled('contacts')&&!PrivacyRetention::placeholder($s,(int)$r['contact_id']))$bookingActions.='<a class="button secondary-button" href="'.V::e($url.'&record=edit').'">Bearbeiten</a>';
@@ -1013,7 +1013,9 @@ final class PortalController {
                 .'<section class="booking-availability"><details class="booking-rules"><summary>Buchungsregeln'.($s->enabled('reminders')?'':' · Erinnerungen deaktiviert').' <span class="booking-availability-detail"></span></summary><p>Verfügbarkeit: Sprechstunden, Beratungstermine, Arbeitszeiten, Abwesenheiten, Feiertage, Pausen und Outlook-Belegungen.</p><p class="booking-policy-note">Dauer gemäß Beratungsthema, sonst gemäß Sprechstundentyp. Terminpuffer gemäß Typ. '.($s->enabled('reminders')?'Erinnerungen werden als zwei getrennte Versandaufträge angelegt.':'Das Erinnerungsmodul ist derzeit deaktiviert; es werden keine Versandaufträge angelegt.').'</p></details><div class="booking-availability-title"><strong>Verfügbare Zeitfenster</strong><p class="booking-time-feedback" role="status" aria-live="polite">Zeitfenster werden geprüft.</p><button class="button" type="button" data-refresh-availability>Aktualisieren</button></div><div class="booking-time-grid"></div></section>';
             return $this->bookings().'<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" id="booking-plan-dialog" aria-labelledby="booking-plan-title"><header><h2 id="booking-plan-title">Persönlichen Beratungstermin buchen</h2><a class="button cancel" href="?page=bookings" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.V::dialogForm('bookings','booking_plan',$fields).'</div></dialog>';
         }
-        if($edit!==''&&!in_array($edit,['new','series','grid'],true))return $this->bookings().$this->bookingDialog(PortalStore::positive($edit),'?page=bookings',[],is_string($filters['record']??null)?$filters['record']:'edit',is_array($filters['booking_edit_draft']??null)?$filters['booking_edit_draft']:[]);
+        $listState=self::bookingState($filters);
+        $listBack='?page=bookings'.($listState?'&'.http_build_query($listState):'');
+        if($edit!==''&&!in_array($edit,['new','series','grid'],true))return $this->bookings($listState).$this->bookingDialog(PortalStore::positive($edit),$listBack,[],is_string($filters['record']??null)?$filters['record']:'edit',is_array($filters['booking_edit_draft']??null)?$filters['booking_edit_draft']:[]);
         $requestedScope=$filters['scope']??'';
         $view=$filters['view']??(in_array($requestedScope,['series','history'],true)?$requestedScope:'list');
         if(!is_string($view)||!in_array($view,['list','series','history'],true))throw new \InvalidArgumentException('Ungültige Terminübersicht.');
@@ -1070,8 +1072,8 @@ final class PortalController {
         // Sorting the date column must reverse the entire chronology, including times within a day.
         $columns=['x.starts_at','TIME('.$local.')',$topic,'x.advisor',$contact,$status,$graph];
         $displaySearch=["DATE_FORMAT(".$local.",'%d.%m.%Y')","CONCAT(DATE_FORMAT(".$local.",'%H:%i'),' Uhr · ',TIMESTAMPDIFF(MINUTE,x.starts_at,x.ends_at),' Min.',IF(x.buffer>0,CONCAT(' + ',x.buffer,' Min. Puffer'),''))"];
-        $cells=function(array $r)use($zone,$contactsEnabled):array {
-            $url='?page=bookings&amp;edit='.(int)$r['id'];
+        $cells=function(array $r)use($zone,$contactsEnabled,$listBack):array {
+            $url=V::e($listBack).'&amp;edit='.(int)$r['id'];
             $future=strtotime($r['starts_at'].' UTC')>time()&&$r['status']!=='cancelled';
             $action='<div class="inline-actions"><a class="button" href="'.$url.'&amp;record=details">Details</a><a class="button" href="'.$url.'">Bearbeiten</a>'.($future?'<a class="button danger-outline" href="'.$url.'&amp;record=cancel">Absagen</a>':'').'<a class="button danger-outline" href="'.$url.'&amp;record=delete">Löschen</a></div>';
             $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$duration=(int)((strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'))/60);
@@ -1083,13 +1085,19 @@ final class PortalController {
     }
     /** Inbox state and question history use independent filters. No arbitrary return URL. */
     private static function inboxState(array $filters):array {
-        if(($filters['scope']??null)!=='inbox'||($filters['reset']??null)==='1')return [];
-        $out=['scope'=>'inbox'];
+        return self::listState($filters,'inbox',[0,4,5]);
+    }
+    public static function bookingState(array $filters):array {
+        return self::listState($filters,'list',[3,5,6]);
+    }
+    private static function listState(array $filters,string $scope,array $indices):array {
+        if(($filters['scope']??null)!==$scope||($filters['reset']??null)==='1')return [];
+        $out=['scope'=>$scope];
         foreach(['q','column','contains','from','to','sort','direction','order','p'] as $name){
             $value=$filters[$name]??null;
             if(is_string($value)&&$value!=='')$out[$name]=mb_substr($value,0,250);
         }
-        foreach([0,4,5] as $idx){
+        foreach($indices as $idx){
             $value=$filters['quick'][$idx]??null;
             if(is_string($value)&&$value!=='')$out['quick'][$idx]=mb_substr($value,0,250);
         }
