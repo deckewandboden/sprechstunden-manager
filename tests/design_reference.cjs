@@ -494,11 +494,13 @@ function reviewPublicTiles(label,reference,actual){
              const lettering=root=>{
                const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
                for(let node;node=walker.nextNode();){
-                 if(!/^[＋+] /.test(node.data)||!node.parentElement.closest('a,button'))continue;
+                 const anchor=node.parentElement.closest('a,button');
+                 if(!anchor||!/^([＋+] | )\S/.test(node.data)||!/^[＋+] /.test(anchor.textContent))continue;
+                 const offset=node.data.startsWith(' ')?1:2;
                  const range=document.createRange();
-                 range.setStart(node,2);range.setEnd(node,node.length);
+                 range.setStart(node,offset);range.setEnd(node,node.length);
                  const box=range.getBoundingClientRect(),base=root.getBoundingClientRect();
-                 return {label:node.data.slice(2),left:box.left-base.left,right:box.right-base.left,top:box.top-base.top};
+                 return {label:node.data.slice(offset),left:box.left-base.left,right:box.right-base.left,top:box.top-base.top};
                }
                return null;
              };

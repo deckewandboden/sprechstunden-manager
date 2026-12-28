@@ -2227,13 +2227,13 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
  border-color:var(--tp-worktime-field-border,var(--ref-line));
 }
 
-/* Keep the intrinsic width of the exact R08.61 label in each browser.
-   Its fullwidth plus glyph may not be installed; show the ordinary plus
-   without imposing a fixed width that would differ between browsers. */
+/* Keep the reference's first glyph in the same inline formatting context
+   as the label. Display a readable plus even without a CJK fallback. */
+html[data-portal-palette] .app-shell .workspace .page-heading-actions>a:is(.dn-plan-action,[data-create-label])>span>i{font-style:normal;}
 @media(min-width:1100px){
- html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.primary-action.dn-plan-action{display:inline-grid!important;align-items:center;justify-items:center;}
- html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.dn-plan-action::before{content:"＋ Sprechstunde planen";visibility:hidden;grid-area:1/1;white-space:nowrap;pointer-events:none;}
- html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.dn-plan-action>span{grid-area:1/1;justify-self:end;white-space:nowrap;}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>a:is(.dn-plan-action,[data-create-label])>span{position:relative;white-space:nowrap;}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>a:is(.dn-plan-action,[data-create-label])>span::before{content:"＋";visibility:hidden;}
+ html[data-portal-palette] .app-shell .workspace .page-heading-actions>a:is(.dn-plan-action,[data-create-label])>span>i{position:absolute;left:0;top:0;}
 }
 
 /* R08.74nv: readable complete dates/times in narrow management tables.
@@ -2412,9 +2412,4 @@ html[data-portal-palette] .app-shell .workspace #profile-edit>.panel>fieldset.pr
  html[data-portal-palette] .app-shell .workspace #profile-edit>.panel>fieldset.profile-section{margin-inline:12px}
 }
 
-/* The ordinary plus stays visible even on systems without fullwidth glyphs. */
-@media(min-width:1100px){
- html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.primary-action[data-create-label]{display:inline-grid!important;align-items:center;justify-items:center;}
- html[data-portal-palette] .app-shell .workspace .page-heading-actions>a[data-create-label]::before{content:attr(data-create-label);visibility:hidden;grid-area:1/1;white-space:nowrap;pointer-events:none;}
- html[data-portal-palette] .app-shell .workspace .page-heading-actions>a[data-create-label]>span{grid-area:1/1;justify-self:end;white-space:nowrap;}
-}
+
