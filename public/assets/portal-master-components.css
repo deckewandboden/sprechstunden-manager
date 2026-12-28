@@ -1292,7 +1292,7 @@ html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-ev
 html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event .badge{display:inline-block;vertical-align:baseline}
 
 /* Match the desktop calendar's seven-column grid to the source: each
-   cell has its own border. Mobile keeps readable, locally scrollable cells. */
+   cell has its own border. The narrow layout uses the same borders below. */
 @media(min-width:851px){
  html[data-portal-palette] .app-shell .workspace .unified-month-grid>:is(.unified-month-cell,.unified-month-weekday){border:1px solid var(--ref-line)}
  html[data-portal-palette] .app-shell .workspace .unified-month-grid>:is(.unified-month-cell,.unified-month-weekday):nth-child(7n){border-right:1px solid var(--ref-line)}
@@ -2428,3 +2428,16 @@ html[data-portal-palette] .app-shell .workspace .report-month-bar span:last-chil
 }
 
 html[data-portal-palette] .app-shell .workspace .grid.report-kpis{margin-bottom:20px}
+
+/* R08.61 compact calendar. Fit the full week inside the panel and allow
+   real titles, time intervals and status text to wrap without clipping. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .unified-month-scroll .unified-month-grid{min-width:0;width:100%}
+ html[data-portal-palette] .app-shell .workspace .unified-month-grid>:is(.unified-month-cell,.unified-month-weekday){min-width:0;border:1px solid var(--ref-line)}
+ html[data-portal-palette] .app-shell .workspace .unified-month-grid>.unified-month-cell{font-size:10px;min-height:80px;padding:3px;line-height:normal}
+ html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event{font:inherit;padding:3px 2px;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+ html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-event :is(.calendar-entry-time,.calendar-entry-status){white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:360px){
+ html[data-portal-palette] .app-shell .workspace .unified-month-grid>.unified-month-weekday{padding-inline:1px}
+}

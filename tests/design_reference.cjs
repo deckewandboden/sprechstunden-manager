@@ -2171,6 +2171,16 @@ function reviewPublicTiles(label,reference,actual){
        return {form:measure(form),month:measure(form.querySelector('input[type=month]')),advisor:measure(form.querySelector('select')),submit:measure(form.querySelector('button'))};
      });
      const toolbarIssues=[];
+     if(w===390){
+       const compact=await production.evaluate(root=>{
+         const entries=[...root.querySelectorAll('.calendar-event')];
+         return {width:root.clientWidth,scroll:root.scrollWidth,clipped:entries.filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1).length,
+           hiddenLinks:entries.filter(e=>e.matches('a')&&(!e.href||!e.getClientRects().length||getComputedStyle(e).pointerEvents==='none')).length};
+       });
+       assert.ok(compact.scroll<=compact.width+1&&!compact.clipped&&!compact.hiddenLinks,'Compact month overflow '+JSON.stringify(compact));
+       assert.equal(target.length,42);
+       for(let i=0;i<42;i++)assert.ok(Math.abs(source[i].width-target[i].width)<=1,'Compact weekday width '+i);
+     }
      for(const field of ['month','advisor','submit']){
        const a=toolbar[field],b=toolbar.form;
        if(a.width<=0||a.height<=0||a.x<b.x-1||a.right>b.right+1||a.y<b.y-1||a.bottom>b.bottom+1)toolbarIssues.push({field,reason:'Month toolbar control clipped',a,b});
