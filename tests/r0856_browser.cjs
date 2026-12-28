@@ -735,6 +735,13 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  console.log("STAGE booking: details responsive grids");
  for(const [width,height] of sizes){
   await page.setViewportSize({width,height});
+  const workflowLayout=await details.locator('.dn-workflow').evaluate(root=>{
+   const card=root.querySelector('.booking-outlook'),a=card.querySelector('a.button').getBoundingClientRect(),b=card.getBoundingClientRect();
+   const caption=card.querySelector('small').getBoundingClientRect();
+   return a.left>=b.left&&a.right<=b.right&&a.bottom<=b.bottom&&
+     (root.clientWidth>=540 ? a.left>=caption.right && a.top<caption.bottom : a.top>=caption.bottom);
+  });
+  assert(workflowLayout,'calendar download aligned inside Outlook card '+width);
   const m=await details.locator('.dn-data-table').evaluate(t=>{
    const tools=t.querySelector('.dn-data-toolbar'),advanced=t.querySelector('.dn-advanced-toolbar'),f=advanced.querySelector('.dn-toolbar-fields'),r=t.getBoundingClientRect();
    const dates=[...f.querySelectorAll('.r52-date-display')].map(e=>{const b=e.getBoundingClientRect();return {width:b.width,left:b.left,right:b.right};});
@@ -868,6 +875,11 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await record.locator('form:has(input[name=action][value=slot_cancel]) button.danger').click();
  await page.locator('.record-confirm-dialog .danger').click();
  await page.locator('#booking-record-dialog[open]').getByText('Abgesagt',{exact:true}).waitFor({timeout:5000}).catch(async()=>{assert.match(await page.locator('#booking-record-dialog[open]').innerText(),/Storniert|Abgesagt|cancelled/i);});
+ await page.goto(base+'?page=bookings&edit='+id+'&record=details');
+ await record.locator('.dn-workflow').waitFor();
+ assert.equal(await record.locator('.dn-workflow a[href*="calendar_export"],.dn-workflow a[target="_blank"]').count(),0);
+ assert.doesNotMatch(await record.locator('.dn-workflow').innerText(),/Link ausstehend|Teams-Besprechung öffnen|erfolgreicher Terminanlage/);
+ assert.match(await record.locator('.booking-outlook').innerText(),/abgesagt/);
  // A free record may be removed, but only after explicit confirmation.
  console.log("STAGE booking: create and delete free slot");
  await page.goto(base+'?page=bookings&edit=new');

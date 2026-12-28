@@ -2461,3 +2461,9 @@ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-filte
 /* Keep the reference separation below the personal image chooser. */
 html[data-portal-palette] .app-shell .workspace .master-profile-grid>.account-profile-photo{margin-bottom:16px}
 html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-upload-form>.dn-upload-actions[hidden]{display:none!important}
+
+.booking-record-dialog .booking-reminder-states{display:flex;flex-wrap:wrap;gap:7px 16px;align-items:center}
+.booking-record-dialog .dn-workflow{container-type:inline-size}
+@container (min-width:540px){
+ .booking-record-dialog .dn-workflow>.booking-outlook>a.button{grid-area:1 / 2 / 4 / 3;align-self:center;justify-self:end}
+}
