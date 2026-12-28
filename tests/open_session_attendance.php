@@ -191,6 +191,11 @@ ck($query['page']==='reports'&&$query['report_tab']==='sessions'&&(int)$query['r
 ck(str_contains($detail,'Teilnehmer dieser Sprechstunde')&&str_contains($detail,'CI Participant'),'individual meeting displays identified attendees');
 ck(substr_count($detail,'person@example.invalid')===1,'individual meeting deduplicates identity and excludes organizer');
 $att->delete((int)$ids[0]['id']);
-ck($r->data($f)['sessions']['total']['missing']===1,'local report deletion preserves occurrence and removes attendance');
+ck($r->data($f)['sessions']['total']['missing']===0&&count($r->data($f)['sessions']['meetings'])===2,'local deletion preserves occurrences and is not an outstanding import');
 ck(!$s->one('SELECT occurrence_id FROM open_session_attendees WHERE occurrence_id=?',[$ids[0]['id']]),'personal attendance rows deleted');
+$afterDelete=$r->data($f)['sessions'];
+ck($afterDelete['total']['deleted']===1&&array_sum(array_column($afterDelete['groups']['type'],'missing'))===0,'deleted report excluded from outstanding reports');
+ck(str_contains($r->render($f+['report_tab'=>'sessions']),'data-status="gelöscht"')&&str_contains($r->csv('sessions',$f),'Gelöscht'),'report list and CSV distinguish manual deletion');
+ck(str_contains($r->render($query),'Kein automatischer Wiederimport')&&!str_contains($r->detailActions,'report_attendance'),'deleted detail does not offer personal CSV');
+ck($att->fetch((int)$ids[0]['id'])===3&&$r->data($f)['sessions']['total']['deleted']===0,'explicit reimport restores report status');
 echo "Attendance: $n checks PASS\n";
