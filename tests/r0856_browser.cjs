@@ -2519,8 +2519,18 @@ await check('Public published page and private draft',async()=>{
  await questions.getByText('Aktiv',{exact:true}).waitFor();
  await guest.reload();assert(await guest.locator('#reference-question-form').isVisible());
  const ask=guest.locator('#reference-question-form');
- await ask.locator('[name=body]').fill('Können wir eine Sprechstunde vereinbaren?');
+ const questionText=ask.locator('[name=body]');
+ await questionText.fill('   ');
  await ask.locator('.step-next').click();
+ assert.equal(await ask.locator('dialog[open]').count(),0);
+ assert(await questionText.evaluate(e=>e.validity.customError));
+ const questionStart='Können wir eine Sprechstunde vereinbaren?\n';
+ const fullQuestion=questionStart+('Testzeile\n'.repeat(200)).slice(0,2000-questionStart.length-4)+'Ende';
+ assert.equal(fullQuestion.length,2000);
+ await questionText.fill(fullQuestion);
+ await ask.locator('.step-next').click();
+ await ask.locator('[name=first_name]').fill('   ');
+ assert(await ask.locator('[name=first_name]').evaluate(e=>e.validity.customError));
  await ask.locator('[name=first_name]').fill('Anna Maria');
  await ask.locator('[name=last_name]').fill('von Beispiel');
  await ask.locator('[name=company]').fill('CI Frageunternehmen');
@@ -2534,6 +2544,7 @@ await check('Public published page and private draft',async()=>{
  await submitted.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  await page.locator('.question-body').waitFor();
  assert.match(await page.locator('.question-body').innerText(),/Sprechstunde vereinbaren/);
+ assert((await page.locator('.question-body').textContent()).includes(fullQuestion),'full multiline question survives browser form transport and persistence');
  const verifyInboxLink=async locator=>{
   const url=new URL(await locator.getAttribute('href'),base);
   assert.equal(url.searchParams.get('page'),'questions');

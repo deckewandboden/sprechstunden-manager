@@ -235,6 +235,8 @@ try {
             $name=$input($_POST,'name');$body=$input($_POST,'body');$company=$first=$last='';
             if(isset($_POST['first_name'])||isset($_POST['last_name'])){
                 $first=ContactInput::name($input($_POST,'first_name'));$last=ContactInput::name($input($_POST,'last_name'));
+                // HTML forms submit CRLF for a single newline in a textarea.
+                $body=str_replace(["\r\n","\r"],"\n",$body);
                 if(mb_strlen($first)>80||mb_strlen($last)>80||mb_strlen($body)>2000)throw new \InvalidArgumentException('Eingaben zu lang.');
                 $name=$first.' '.$last;$company=PortalStore::text($input($_POST,'company'),160,false);
                 $body=ContactInput::body($body);if($company!=='')$body="Unternehmen: ".$company."\n\n".$body;

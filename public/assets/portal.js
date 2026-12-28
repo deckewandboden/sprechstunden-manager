@@ -256,7 +256,13 @@ if(questionForm){
   if(typeof HTMLDialogElement!=='undefined'&&typeof HTMLDialogElement.prototype.showModal==='function'){
     const dialog=document.createElement('dialog');dialog.className='contact-dialog';dialog.setAttribute('aria-label','Wie können wir Sie erreichen?');second.before(dialog);dialog.append(second);
     next.hidden=false;back.hidden=false;questionForm.noValidate=true;
-    const valid=part=>[...part.querySelectorAll('input,textarea,select')].every(el=>el.reportValidity());
+    const requiredText=questionForm.querySelectorAll('textarea[required],input[name=first_name],input[name=last_name]');
+    const checkText=field=>field.setCustomValidity(field.value&&!field.value.trim()?'Bitte geben Sie mehr als nur Leerzeichen ein.':'');
+    for(const field of requiredText)field.addEventListener('input',()=>checkText(field));
+    const valid=part=>{
+      for(const field of requiredText)if(part.contains(field))checkText(field);
+      return [...part.querySelectorAll('input,textarea,select')].every(el=>el.reportValidity());
+    };
     const open=()=>{if(valid(first)&&!dialog.open)dialog.showModal();};
     next.addEventListener('click',open);back.addEventListener('click',()=>dialog.close());
     questionForm.addEventListener('submit',e=>{if(!dialog.open){e.preventDefault();open();}else if(!valid(second)){e.preventDefault();}else if([...first.querySelectorAll('input,textarea,select')].some(el=>!el.checkValidity())){e.preventDefault();dialog.close();valid(first);}});
