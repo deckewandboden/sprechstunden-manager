@@ -2116,6 +2116,16 @@ await check('Table search, clear, date validation, calendar picker and sort',asy
  assert.equal(await table.locator('tbody tr:not([hidden]):not([data-empty])').count(),count);assert.equal(await table.locator('tbody tr[data-empty]').count(),0);
  const from=tools.locator('.r52-date-display').first();
  await from.fill('31.02.2027');assert(!(await from.evaluate(e=>e.validity.valid)));
+ assert.equal(await table.locator('tbody tr:not([hidden]):not([data-empty])').count(),0);
+ assert.match(await table.locator('tbody tr[data-empty]').innerText(),/gültiges Datum/);
+ const until=tools.locator('.r52-date-display').last();
+ await from.fill('02.01.2027');await until.fill('01.01.2027');
+ assert.equal(await until.evaluate(el=>el.validity.valid),false);
+ assert.match(await table.locator('tbody tr[data-empty]').innerText(),/Bis-Datum/);
+ await until.fill('31.02.2027');await from.fill('01.01.2027');
+ assert.equal(await until.evaluate(el=>el.validity.valid),false,'correcting start cannot clear a malformed end date');
+ await until.fill('');assert.equal(await until.evaluate(el=>el.validity.valid),true);
+ assert.equal(await table.locator('tbody tr[data-empty]').count(),0);
  await from.fill('01.01.2027');assert(await from.evaluate(e=>e.validity.valid));
  assert.equal(await tools.locator('.table-date-from').inputValue(),'2027-01-01');
  await tools.locator('.r52-date-toggle').first().click();

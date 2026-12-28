@@ -175,14 +175,24 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
     const iso=text.trim().match(/^\d{4}-\d{2}-\d{2}/);return iso?iso[0]:'';
   };
   const filter=()=>{
-    if([from,to].some(n=>n?.r52Display&&!n.r52Display.validity.valid&&!n.r52Display.dataset.rangeError))return;
-    if(to){const msg=from?.value&&to.value&&from.value>to.value?'Das Bis-Datum darf nicht vor dem Von-Datum liegen.':'';to.setCustomValidity(msg);if(to.r52Display){if(msg||to.r52Display.dataset.rangeError){to.r52Display.setCustomValidity(msg);to.r52Display.dataset.rangeError=msg?'1':'';to.r52Display.setAttribute('aria-invalid',String(!!msg));}}if(msg)return;}
+    const invalid=[from,to].some(n=>n?.r52Display&&!n.r52Display.validity.valid&&!n.r52Display.dataset.rangeError);
+    const reversed=!invalid&&from?.value&&to?.value&&from.value>to.value;
+    const message=invalid?'Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.':reversed?'Das Bis-Datum darf nicht vor dem Von-Datum liegen.':'';
+    if(to){
+      to.setCustomValidity(reversed?message:'');
+      const display=to.r52Display;
+      if(display&&(reversed||display.dataset.rangeError)){
+        display.setCustomValidity(reversed?message:'');
+        display.dataset.rangeError=reversed?'1':'';
+        display.setAttribute('aria-invalid',String(!!reversed));
+      }
+    }
     let n=0;matchedRows=[];pageIndex=0;const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty')),term=lower(search.value),advanced=lower(value?.value||'');
     for(const row of rows){
       const cell=col?.value!==''?row.cells[Number(col.value)]?.textContent||'':'';
       const quickMismatch=quick.some(field=>field.value&&field.value!==(row.cells[Number(field.dataset.column)]?.textContent.trim()||''));
       const date=dateRow?dateKey(row.cells[Number(dateRow.dataset.dateColumn)]?.textContent||''):'';
-      row.hidden=!lower([...row.cells].filter(c=>!c.classList.contains('action-cell')).map(c=>c.textContent).join(' ')).includes(term)
+      row.hidden=!!message||!lower([...row.cells].filter(c=>!c.classList.contains('action-cell')).map(c=>c.textContent).join(' ')).includes(term)
         ||!!(advanced&&col?.value!==''&&!lower(cell).includes(advanced))
         ||quickMismatch
         ||!!(from?.value&&(!date||date<from.value))
@@ -192,11 +202,15 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
     let empty=table.querySelector('tbody tr[data-empty]');
     if(n===0){
       if(!empty){empty=table.tBodies[0].insertRow();empty.dataset.empty='';const cell=empty.insertCell();cell.colSpan=table.tHead.rows[0].cells.length;cell.className='empty table-empty';}
-      empty.cells[0].textContent=rows.length?'Keine Einträge entsprechen den Filtern.':'Keine Einträge vorhanden.';
+      empty.cells[0].textContent=message||(rows.length?'Keine Einträge entsprechen den Filtern.':'Keine Einträge vorhanden.');
     }else empty?.remove();
     if(counter)counter.textContent=n+' von '+rows.length+' Einträgen';
     renderPage();
   };
+  // Invalid typed dates never update the hidden date input. Clear stale results immediately.
+  tools.addEventListener('input',event=>{
+    if(event.target.matches('.r52-date-display')&&!event.target.validity.valid)filter();
+  });
   table.addEventListener('table-sorted',filter);
   renderPage();
   for(const field of [search,value,col,...quick,from,to])if(field){field.addEventListener('input',filter);field.addEventListener('change',filter);}
@@ -399,7 +413,7 @@ function r52UpgradeDates(){
   const b=document.createElement('button');b.type='button';b.className='r52-date-toggle';b.setAttribute('aria-label','Kalender öffnen');b.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M8 3v6M16 3v6M4 11h16"/></svg>';
   n.r52Display=display;n.after(w);w.append(display,b);n.hidden=true;n.style.setProperty('display','none','important');let last=n.value;
   const update=()=>{display.dataset.rangeError='';const val=r52DateParse(display.value);let message='';if(display.value.trim()&&!val)message='Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.';else if(val&&((n.min&&val<n.min)||(n.max&&val>n.max)))message='Das Datum liegt außerhalb des zulässigen Bereichs.';display.setCustomValidity(message);display.setAttribute('aria-invalid',String(!!message||display.required&&!val));if(message)return;n.value=val||'';last=n.value;n.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new Event('change',{bubbles:true}));};
-  display.addEventListener('change',()=>{update();if(display.validity.valid&&n.value)display.value=r52DateLabel(n.value);});display.addEventListener('input',()=>{if(display.value===''||r52DateParse(display.value))update();else {display.setCustomValidity('Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.');display.setAttribute('aria-invalid','true');}});
+  display.addEventListener('change',()=>{update();if(display.validity.valid&&n.value)display.value=r52DateLabel(n.value);});display.addEventListener('input',()=>{if(display.value===''||r52DateParse(display.value))update();else {display.dataset.rangeError='';display.setCustomValidity('Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.');display.setAttribute('aria-invalid','true');}});
   display.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&n.closest('.table-tools')){ev.preventDefault();update();if(display.reportValidity())n.closest('.table-tools').querySelector('.table-apply')?.click();}});
   b.onclick=()=>r52DatePicker(n,display,b);
   n.r52Sync=(force=false)=>{if(force||last!==n.value){last=n.value;display.value=r52DateLabel(last);display.setCustomValidity('');display.setAttribute('aria-invalid',String(display.required&&!last));}display.disabled=n.disabled;b.disabled=n.disabled;};
