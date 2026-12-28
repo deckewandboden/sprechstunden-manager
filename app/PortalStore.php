@@ -522,9 +522,10 @@ final class PortalStore {
                 $this->pruneBreaks($advisor);
                 $this->audit('hours.updated','working_hours',$edit);return $edit;
             }
-            $wasInherited=!$this->hasIndividualHours($advisor)&&$this->organizationHours()!==null;
+            // The first window also restricts previously unrestricted open sessions.
+            $firstWindow=!$this->hasIndividualHours($advisor);
             $this->run('INSERT INTO working_hours(organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,?,?,?)',[$this->org,$advisor,$weekday,$start,$end]);
-            $id=$this->id();if($wasInherited)$this->validateEffectiveHours($advisor);$this->audit('hours.created','working_hours',$id);return $id;
+            $id=$this->id();if($firstWindow)$this->validateEffectiveHours($advisor);$this->audit('hours.created','working_hours',$id);return $id;
         });
     }
     public function removeHours(int $id):void {

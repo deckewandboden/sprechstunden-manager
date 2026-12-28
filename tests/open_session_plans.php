@@ -31,6 +31,10 @@ ck($plans->previewConflicts(0,$type,$page,$a,$date,$date,'once','11:00','12:00')
 $s->deleteCalendarPeriod($closure);
 $hint=$s->saveCalendarPeriod('school','CI nonblocking school holiday',$date,$date,'CI Region',false);
 $id=$plans->save(0,$type,$page,$f,'planned');
+ck(!$s->hasWorkingHours($a),'host initially has no weekly restrictions');
+deny(fn()=>$s->addHours($a,1,'09:00','11:30'),'first window must cover complete planned session even without organization defaults');
+deny(fn()=>$s->addHours($a,2,'09:00','17:00'),'first window cannot omit existing session weekday');
+ck(!$s->hasWorkingHours($a),'rejected first windows leave no partial schedule');
 $rejectSlot=function(string $from,string $to,string $message)use($db,$org,$type,$a,$s,$date){
     try{\SprechstundenManager\Slots::create($db,$org,$type,$a,$s->local($date.'T'.$from),$s->local($date.'T'.$to));}
     catch(RuntimeException $e){ck($e->getMessage()==='Overlapping slot'&&!$db->inTransaction(),$message);return;}
