@@ -913,7 +913,14 @@ final class PortalController {
             if($s->enabled('calendar')&&$s->enabled('contacts')&&$r['status']==='booked'&&strtotime($r['starts_at'].' UTC')>time()&&!PrivacyRetention::placeholder($s,(int)$r['contact_id']))return $this->bookingEdit($r,$back,$return,$draft);
             $mode='details';
         }
-        $footer='';$bookingMeta='';$bookingActions='';$previewContext=isset($return['return_booking_calendar'])?(!empty($return['return_week'])?'calendar-week':'calendar-month'):($mode==='details'?'details':'edit');$bookedView=$r['booking_id']&&in_array($mode,['details','edit'],true);
+        $footer='';$bookingMeta='';$bookingActions='';$previewContext=isset($return['return_booking_calendar'])?(!empty($return['return_week'])?'calendar-week':'calendar-month'):($mode==='details'?'details':'edit');
+        // Carry only the generated filter keys. The preview resolves the slot again from the scoped job.
+        parse_str(ltrim($back,'?'),$origin);
+        $state=isset($return['return_booking_calendar'])
+            ?array_intersect_key($origin,array_flip(['advisor_filter','outlook']))
+            :self::bookingState($origin);
+        if($state)$previewContext.='&amp;'.V::e(http_build_query($state));
+        $bookedView=$r['booking_id']&&in_array($mode,['details','edit'],true);
         if($bookedView){
             $minutes=intdiv(strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'),60);
             $localStart=preg_replace('/^(\d{2}\.\d{2}\.\d{4}) /','$1 · ',$s->display($r['starts_at']));
@@ -1682,18 +1689,25 @@ final class PortalController {
         $h.=$history->panel('questions','question-history','Änderungshistorie',['Zeitpunkt','Benutzer','Aktion'],$events,['x.created_at','x.actor_name',$history->labels('x.event_code',$labels)],$filters,fn($row)=>[V::e($local($row['created_at'])),V::e($row['actor_name']),V::e($labels[$row['event_code']]??$row['event_code'])],[2],'x.created_at','x.id DESC','x.id DESC',[$id],['administrator','advisor'],$zone,'','Gespeicherte Vorgangsereignisse.',[0=>"DATE_FORMAT(".$date.",'%d.%m.%Y, %H:%i')"],['question_detail'=>$id]+$return+($notePage['page']>1?['notes_page'=>$notePage['page']]:[]));
         return V::shell($title,'<div class="question-detail-workspace">'.$h.'</div>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:$q['display_name'].' · '.($q['company']!==''?$q['company']:$q['email']));
     }
-    public function mailPreview(int $id,string $context=''):string {
+    public function mailPreview(int $id,string $context='',array $origin=[]):string {
         $this->guard('reminders');$m=(new DeliveryQueue($this->s))->preview($id);
         $back='?page=reminders';$backLabel='Zurück zur Warteschlange';
         if(in_array($context,['details','edit','calendar-week','calendar-month'],true)&&$this->allowed('bookings')){
             $s=$this->s;[$scope,$args]=$s->scope('sl.advisor_id');
-            $r=$s->one('SELECT sl.id,sl.starts_at FROM delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id AND sl.organization_id=j.organization_id WHERE j.organization_id=? AND j.id=?'.$scope,[$s->org,$id,...$args]);
+            $r=$s->one('SELECT sl.id,sl.starts_at,sl.advisor_id FROM delivery_jobs j JOIN bookings b ON b.id=j.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id AND sl.organization_id=j.organization_id WHERE j.organization_id=? AND j.id=?'.$scope,[$s->org,$id,...$args]);
             if($r){
                 $slot=(int)$r['id'];$backLabel='Zurück zum Termin';
                 if(str_starts_with($context,'calendar-')&&$this->allowed('calendar')){
                     $day=PortalStore::fromUtc($r['starts_at'])->setTimezone(CalendarRules::timezone($s->organization()['timezone']));
                     $back='?page=calendar&'.($context==='calendar-week'?'week='.$day->format('Y-m-d'):'month='.$day->format('Y-m')).'&slot_edit='.$slot;
-                }else $back='?page=bookings&edit='.$slot.($context==='details'?'&record=details':'');
+                    if(isset($origin['advisor_filter'])&&in_array($origin['advisor_filter'],['0',(string)$r['advisor_id']],true)){
+                        $back.='&advisor_filter='.$origin['advisor_filter'];
+                        if($context==='calendar-month'&&($origin['outlook']??null)==='1')$back.='&outlook=1';
+                    }
+                }else {
+                    $back='?page=bookings&edit='.$slot.($context==='details'?'&record=details':'');
+                    if($state=self::bookingState($origin))$back.='&'.http_build_query($state);
+                }
             }
         }
         return V::shell('Nachrichtenentwurf',V::panel('Nur Vorschau – nicht versendet','<p><strong>Empfänger:</strong> '.V::e($m->to).'</p><p><strong>Betreff:</strong> '.V::e($m->subject).'</p><div class="prewrap">'.V::e($m->text).'</div>'.($m->calendar!==null?'<p><a href="?mail_ics='.$id.'">Kalenderanhang herunterladen</a></p>':'').'<div class="actions"><a class="button secondary-button" href="'.V::e($back).'">'.V::e($backLabel).'</a></div>'),$this->s,$this->nav(),'reminders');

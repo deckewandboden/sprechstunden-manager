@@ -361,7 +361,7 @@ try {
         else{if(!empty($user['mfa_required_policy']))throw new PortalDenied('Mehrfaktor-Anmeldung ist für Administratoren verpflichtend.');$account->disable($input($_POST,'password'),$input($_POST,'second'));PortalAuth::logout();$redirect('./');}
         PortalAuth::logout();echo AccountSecurityView::recoveryCodes($codes,$s);exit;
     }
-    if(!$post&&isset($_GET['mail_preview'])){echo $controller->mailPreview(PortalStore::positive($input($_GET,'mail_preview')),$input($_GET,'return_booking'));exit;}
+    if(!$post&&isset($_GET['mail_preview'])){echo $controller->mailPreview(PortalStore::positive($input($_GET,'mail_preview')),$input($_GET,'return_booking'),$_GET);exit;}
     if(!$post&&isset($_GET['mail_ics'])){
         $message=(new DeliveryQueue($s))->preview(PortalStore::positive($input($_GET,'mail_ics')));
         header('Content-Type: text/calendar; charset=UTF-8');header('Content-Disposition: attachment; filename="termin.ics"');echo $message->calendar;exit;

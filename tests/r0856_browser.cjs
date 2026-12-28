@@ -803,6 +803,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await bookingNav.getByRole('link',{name:'Terminänderungen'}).click();
  assert.equal(await bookingNav.locator('[aria-current=page]').innerText(),'Terminänderungen');
  await bookingNav.getByRole('link',{name:'Buchungen'}).click();
+ await page.goto(base+'?page=bookings&scope=list&q=workflow-contact&sort=0&direction=asc');
  console.log("STAGE booking: open saved record");
  await row.getByRole('link',{name:'Details',exact:true}).click();
  let details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.match(await details.innerText(),/KI im Unternehmen/);
@@ -840,10 +841,14 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  console.log("STAGE booking: real recipient preview");
  await details.getByRole('link',{name:'E-Mail-Vorschau · Teilnehmer',exact:true}).click();
  await page.locator('main').getByText('Nur Vorschau – nicht versendet',{exact:true}).waitFor();await page.getByRole('link',{name:'Zurück zum Termin',exact:true}).click();details=page.locator('#booking-record-dialog[open]');await details.waitFor();assert.equal(new URL(page.url()).searchParams.get('record'),'details');
+ assert.equal(new URL(page.url()).searchParams.get('q'),'workflow-contact');
+ assert.equal(new URL(page.url()).searchParams.get('sort'),'0');
  const returnedToBookingList=u=>u.searchParams.get('page')==='bookings'&&!u.searchParams.has('record')&&!u.searchParams.has('edit');
  console.log('STAGE booking: close preview-linked record and wait for committed booking list');
  await Promise.all([page.waitForURL(returnedToBookingList,{waitUntil:'load'}),details.getByRole('link',{name:'Schließen',exact:true}).last().click()]);
  await row.waitFor({state:'visible'});
+ assert.equal(await page.locator('main input[name=q]').first().inputValue(),'workflow-contact');
+ await page.goto(base+'?page=bookings');
  // Verify both visible close controls and Escape on the actual booked
  // record, including all three mobile footer actions when jobs exist.
  console.log("STAGE booking: mobile details close controls");
