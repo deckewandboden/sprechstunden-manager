@@ -2392,6 +2392,7 @@ html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>input
  padding:8px 11px;line-height:normal;
 }
 @media(min-width:851px){
+ html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form>#organization-calendar-year[type=number]{padding-block:8px!important}
  html[data-portal-palette] .app-shell .workspace .panel .calendar-year-form{
   padding:17px 8px 6px 12px;gap:10px;
  }
