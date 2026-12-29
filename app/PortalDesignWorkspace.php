@@ -45,7 +45,10 @@ final class PortalDesignWorkspace {
     }
     public function render(string $selected='',bool $edit=false,string $mode='',array $retry=[]):string {
         $this->s->requireRole('administrator');$profiles=$this->profiles();if($retry&&$selected!==''&&!isset($profiles[$selected]))return $this->render();
-        if($selected!==''&&!isset($profiles[$selected]))throw new \InvalidArgumentException('Farbprofil nicht gefunden.');$active=$this->values();$activeStamp=self::stamp('',$active);
+        if(($selected!==''&&!isset($profiles[$selected]))||($mode==='profile'&&$selected==='')){
+            return '<div class="notice error" role="alert">Dieses Farbprofil ist nicht mehr verfügbar. Bitte wählen Sie ein Profil aus der Übersicht.</div>'.$this->render();
+        }
+        $active=$this->values();$activeStamp=self::stamp('',$active);
         $d=$selected!==''?$profiles[$selected]:$active;
         $profileName=$selected;
         if($retry){

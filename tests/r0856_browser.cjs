@@ -1675,6 +1675,17 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  await form.locator('input[name=portal_light_primary]+button.sm-color-trigger').click();
  await page.locator('.sm-picker .cp-palette button[aria-label="#9254d4"]').click();
  await page.locator('.sm-picker').getByRole('button',{name:'Farbe übernehmen'}).click();
+ const paletteLink=page.url();
+ const paletteTab=await page.context().newPage();
+ const readPaletteForm=async (locator,operation)=>locator.evaluate((el,operation)=>{
+   const payload=Object.fromEntries(new FormData(el));payload.operation=operation;return payload;
+ },operation);
+ await paletteTab.goto(paletteLink);
+ const priorPalette=await readPaletteForm(paletteTab.locator('.portal-profile-form'),'profile');
+ await paletteTab.goto(base+'?page=portal_design');
+ const oldRow=paletteTab.locator('tbody tr').filter({hasText:'CI Browser Palette'});
+ const priorActivate=await readPaletteForm(oldRow.locator('form:has(input[name=operation][value=activate])'),'activate');
+ const priorDelete=await readPaletteForm(oldRow.locator('form:has(input[name=operation][value=delete])'),'delete');
  const draftName=form.locator('input[name=profile_name]');
  await draftName.fill('netstyle Blau');
  const conflict=page.waitForResponse(resp=>resp.request().method()==='POST'&&resp.request().isNavigationRequest());
@@ -1694,10 +1705,24 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  await form.getByRole('button',{name:'Farbprofil speichern',exact:true}).click();
  await row.getByRole('link',{name:'Bearbeiten'}).click();
  assert.equal(await form.locator('input[name=portal_light_primary]').inputValue(),'#9254d4');
+ for(const payload of [priorPalette,priorActivate,priorDelete]){
+   const stale=await paletteTab.request.post(paletteLink,{form:payload});
+   assert.equal(stale.status(),422,'stale palette '+payload.operation);
+   assert.match(await stale.text(),/gespeicherte Stand hat sich geändert/);
+ }
+ await paletteTab.goto(paletteLink);
+ assert.equal(await paletteTab.locator('.portal-profile-form input[name=portal_light_primary]').inputValue(),'#9254d4');
  await page.goto(base+'?page=portal_design');await row.getByRole('button',{name:'Übernehmen'}).click();
  await row.getByRole('button',{name:'Löschen',exact:true}).click();
  await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
+ const missingPalette=await paletteTab.goto(paletteLink);
+ assert.equal(missingPalette.status(),200);
+ await paletteTab.locator('main [role=alert]').filter({hasText:'Farbprofil ist nicht mehr verfügbar'}).waitFor();
+ assert.equal(await paletteTab.locator('.portal-profile-form').count(),0);
+ assert.ok(await paletteTab.locator('main .dn-data-table').first().isVisible());
+ await paletteTab.close();
+ console.log('PALETTE CONCURRENT UPDATE ACTIVATE DELETE PASS');
  await page.goto(base+'?page=portal_design&edit=active');assert.equal(await form.locator('input[name=portal_light_primary]').inputValue(),'#9254d4');
  await page.goto(base+'?page=portal_design');await preset.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await preset.waitFor({state:'detached'});
  await page.reload();assert.equal(await preset.count(),0);
