@@ -129,7 +129,15 @@ final class OpenSessionPlans {
             $s->type($type,true);$l=$s->landingRecord($page);
             $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$fields);
             OpenConsultation::assertUnoccupied($s,$cfg,$id);
-            foreach(OpenConsultation::occurrences($cfg,$s->organization()['timezone']) as [$a,$b]){$this->assertPageFree($page,$a,$b,$id);if($a->getTimestamp()<=time())throw new \InvalidArgumentException('Neue Sprechstunden müssen in der Zukunft liegen.');if($s->enabled('calendar')&&$s->hasWorkingHours((int)$cfg['host'])&&!$s->withinWorkingHours((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Sprechstunde liegt außerhalb der Arbeitszeiten: '.$a->format('d.m.Y H:i'));if(!$this->graphFree((int)$cfg['host'],$a,$b,$id))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar: '.$a->format('d.m.Y H:i'));}
+            $intervals=OpenConsultation::occurrences($cfg,$s->organization()['timezone']);
+            $host=(int)$cfg['host'];
+            $checkHours=$s->enabled('calendar')&&$s->hasWorkingHours($host);
+            foreach($intervals as [$a,$b]){
+                $this->assertPageFree($page,$a,$b,$id);
+                if($a->getTimestamp()<=time())throw new \InvalidArgumentException('Neue Sprechstunden müssen in der Zukunft liegen.');
+                if($checkHours&&!$s->withinWorkingHours($host,$a,$b))throw new \InvalidArgumentException('Sprechstunde liegt außerhalb der Arbeitszeiten: '.$a->format('d.m.Y H:i'));
+            }
+            $this->assertGraphIntervals($host,$intervals,$id);
             $ids=$this->validatedTopicIds($id,$topics);
             $id=self::write($s->db,$s->org,$type,$page,$cfg,$status,null,$id?:null,$s->organization()['timezone']);
             $s->run('DELETE FROM open_session_topics WHERE plan_id=?',[$id]);
@@ -156,13 +164,40 @@ final class OpenSessionPlans {
     private function assertNoRegistrations(int $plan,int $oid=0):void {
         if(($reason=$this->planBlock($plan,$oid))!=='')throw new \InvalidArgumentException($reason);
     }
-    private function graphFree(int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b,int $plan=0,int $occurrence=0):bool {
-        $s=$this->s;if(!$s->enabled('integrations')||!$s->graph)return true;
+    private function ownedEventIds(int $advisor,int $plan,int $occurrence):array {
+        $s=$this->s;
         $key=$s->graph->calendarIdentity($advisor);$ids=[];
         if($key&&($plan||$occurrence)){
             $rows=$s->rows("SELECT g.event_id FROM open_session_graph_events g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE g.organization_id=? AND p.organization_id=? AND g.advisor_id=? AND g.mapping_key=? AND g.state='synced' AND g.event_id IS NOT NULL AND o.starts_at>UTC_TIMESTAMP() AND ".($occurrence?'o.id=?':'p.id=?'),[$s->org,$s->org,$advisor,$key,$occurrence?:$plan]);
             $ids=array_column($rows,'event_id');
         }
+        return $ids;
+    }
+    /** Save uses fresh provider data under the organization lock. Only use
+     * schedule windows when there are no existing events to exclude by ID. */
+    private function assertGraphIntervals(int $advisor,array $intervals,int $plan):void {
+        $s=$this->s;$graph=$s->graph;
+        if(!$intervals||!$s->enabled('integrations')||!$graph||!$graph->mapped($advisor))return;
+        $ids=$this->ownedEventIds($advisor,$plan,0);
+        $count=count($intervals);
+        for($i=0;$i<$count;){
+            $begin=$intervals[$i][0];$last=$i;
+            if(!$ids){
+                while($last+1<$count&&$intervals[$last+1][1]->getTimestamp()-$begin->getTimestamp()<=28*86400)++$last;
+                try{$graph->warm($advisor,$begin,$intervals[$last][1]);}
+                catch(\Throwable $error){
+                    throw new \InvalidArgumentException('Outlook-Zeitfenster nicht prüfbar: '.$begin->format('d.m.Y H:i').' – '.$intervals[$last][1]->format('d.m.Y H:i'),0,$error);
+                }
+            }
+            for(;$i<=$last;++$i){
+                [$start,$end]=$intervals[$i];
+                if(!$graph->freeExcept($advisor,$start,$end,$ids))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar: '.$start->format('d.m.Y H:i'));
+            }
+        }
+    }
+    private function graphFree(int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b,int $plan=0,int $occurrence=0):bool {
+        $s=$this->s;if(!$s->enabled('integrations')||!$s->graph)return true;
+        $ids=$this->ownedEventIds($advisor,$plan,$occurrence);
         return $s->graph->freeExcept($advisor,$a,$b,$ids);
     }
     private function assertPageFree(int $page,\DateTimeImmutable $a,\DateTimeImmutable $b,int $excludePlan=0,int $excludeOccurrence=0):void{

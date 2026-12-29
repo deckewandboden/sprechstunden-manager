@@ -244,7 +244,33 @@ ck(!str_contains($c->page('sessions'),'session-month-grid'),'list and calendar d
 ck(str_contains($c->page('calendar'),'Kalender'),'calendar route');
 $topic=$s->transaction(function()use($s){$s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,1)',[$s->org,'CI custom topic']);return $s->id();});
 $seriesFields=array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]);
-$id3=$plans->save(0,$type,$page,$seriesFields,'planned',[(string)$topic]);
+$id3=$plans->save(0,$type,$page,$seriesFields,'draft',[(string)$topic]);
+$requests=[];$busySecond=true;
+$bindCalendar=static function(string $mail)use($a,$guid,$first,&$requests,&$busySecond){
+    return new \SprechstundenManager\GraphAvailability(['tenant_id'=>$guid,'client_id'=>$guid,'client_secret'=>'test-only','mailboxes'=>[$a=>$mail]],
+        static function(string $url,array $headers,string $payload)use($mail,$first,&$requests,&$busySecond){
+            if(str_contains($url,'/token'))return ['access_token'=>'mock-access-token'];
+            $request=json_decode($payload,true,16,JSON_THROW_ON_ERROR);
+            $requests[]=$request['schedules'];
+            $moment=static fn(int $minute)=>['dateTime'=>$first->modify('+7 days')->setTime(14,$minute)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
+            return ['value'=>[['scheduleId'=>$mail,'scheduleItems'=>$busySecond?[['start'=>$moment(15),'end'=>$moment(45),'status'=>'busy']]:[]]]];
+        });
+};
+try{
+    $s->graph=$bindCalendar('first@example.invalid');
+    $conflict='';
+    try{$plans->save($id3,$type,$page,$seriesFields,'planned',[(string)$topic]);}
+    catch(InvalidArgumentException $error){$conflict=$error->getMessage();}
+    ck(str_contains($conflict,$first->modify('+7 days')->format('d.m.Y').' 14:00')&&$plans->find($id3)['status']==='draft','second weekly Outlook conflict blocks entire series');
+    ck($requests===[['first@example.invalid']],'one schedule request covers two weekly dates');
+    $busySecond=false;
+    $s->graph=$bindCalendar('second@example.invalid');
+    $plans->save($id3,$type,$page,$seriesFields,'planned',[(string)$topic]);
+    ck($requests===[['first@example.invalid'],['second@example.invalid']]&&$plans->find($id3)['status']==='planned','rebound advisor uses fresh mailbox for series activation');
+    $busySecond=true;
+    deny(fn()=>$plans->save($id3,$type,$page,$seriesFields,'planned',[(string)$topic]),'rechecking the same series never reuses the previous available schedule');
+    ck(count($requests)===3,'new transaction refreshes availability');
+}finally{$s->graph=$originalGraph;}
 $s->run('UPDATE consultation_topics SET active=0 WHERE id=?',[$topic]);
 deny(fn()=>(new OpenSessionPlans($make($b)))->topicChoices($id3),'other advisor cannot inspect archived plan topics');
 ck(str_contains($c->page('sessions','',false,['edit'=>(string)$id3]),'name="topics[]" value="'.$topic.'" checked'),'archived topic remains checked on series');
