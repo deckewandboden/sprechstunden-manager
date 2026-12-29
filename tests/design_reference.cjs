@@ -1381,6 +1381,24 @@ function reviewPublicTiles(label,reference,actual){
      try{
        await actual.goto(base+'?page='+route);await ref.goto('file://'+file+'#'+key);await ref.reload();
        const production=actual.locator('.dn-data-table').first();await production.waitFor({timeout:5000});
+       if(['session-types','modules','users'].includes(key)){
+         const review=await production.evaluate(root=>{
+           const issues=[];let checked=0;
+           for(const row of root.querySelectorAll('tbody tr:not([hidden])')){
+             const buttons=[...row.querySelectorAll('form button[data-confirm]')].filter(b=>b.getClientRects().length);
+             const toggle=buttons.find(b=>b.textContent.trim()==='Deaktivieren');
+             if(!toggle)continue;
+             checked++;
+             const remove=buttons.find(b=>b.textContent.trim()==='Löschen');
+             if(!toggle.dataset.confirmRecord?.trim()||!toggle.dataset.confirm.trim())issues.push('Missing named confirmation');
+             if(toggle.matches('.danger,.danger-outline,.save')||!toggle.matches('.secondary-button'))issues.push('Incorrect status action');
+             if(remove&&(!remove.dataset.confirmRecord?.trim()||getComputedStyle(remove).color===getComputedStyle(toggle).color))issues.push('Deletion indistinguishable or unnamed');
+           }
+           return {checked,issues};
+         });
+         console.log('STATUS ACTION REVIEW '+JSON.stringify({key,w,...review}));
+         if(review.issues.length)structuralGeometry.failures.push({route:name,width:w,...review});
+       }
        const data=await production.evaluate(root=>{
          const read=e=>(e.innerText??e.textContent).trim().replace(/\s+/g,' ');
          const headers=[...root.querySelectorAll('thead th')].map(th=>{let copy=th.cloneNode(true);copy.querySelectorAll('[aria-hidden=true]').forEach(n=>n.remove());return read(copy).replace(/\s*[↕↑↓]$/,'');});

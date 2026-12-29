@@ -316,7 +316,7 @@ final class PortalController {
             if($catalog===array_key_exists($m,$values))continue;
             $configured=!empty($values[$m]);$effective=$s->enabled($m);$deps=Modules::DEPENDENCIES[$m]??[];
             $base=[V::e($names[$m]),V::e(implode(', ',array_map(fn($k)=>$names[$k]??$k,$deps))?:'–')];
-            $rows[]=$catalog?[...$base,V::form('module_add','','Hinzufügen',['module'=>$m])]:[...$base,V::badge($effective?'Aktiv':($configured?'Blockiert':'Inaktiv')),V::badge($effective?'Verfügbar':($configured?'Fehlt: '.implode(', ',array_map(fn($k)=>$names[$k]??$k,array_filter(Modules::missing($values,$m),fn($k)=>$k!==$m))):'Inaktiv')),V::form('module_toggle','',$effective?'Deaktivieren':($configured?'Voraussetzungen aktivieren':'Aktivieren'),['module'=>$m,'enabled'=>$effective?0:1],$effective).V::form('module_delete','','Löschen',['module'=>$m],true,'Modul aus der Installation entfernen? Vorhandene Fach- und Konfigurationsdaten bleiben erhalten. Abhängige Module werden unverfügbar. Das Modul kann später erneut hinzugefügt werden.')];
+            $rows[]=$catalog?[...$base,V::form('module_add','','Hinzufügen',['module'=>$m])]:[...$base,V::badge($effective?'Aktiv':($configured?'Blockiert':'Inaktiv')),V::badge($effective?'Verfügbar':($configured?'Fehlt: '.implode(', ',array_map(fn($k)=>$names[$k]??$k,array_filter(Modules::missing($values,$m),fn($k)=>$k!==$m))):'Inaktiv')),V::form('module_toggle','',$effective?'Deaktivieren':($configured?'Voraussetzungen aktivieren':'Aktivieren'),['module'=>$m,'enabled'=>$effective?0:1],$effective,$effective?'Modul deaktivieren? Abhängige Module werden unverfügbar. Die gespeicherten Daten bleiben erhalten.':'',buttonStyle:'secondary-button',confirmationRecord:$names[$m]).V::form('module_delete','','Löschen',['module'=>$m],true,'Modul aus der Installation entfernen? Vorhandene Fach- und Konfigurationsdaten bleiben erhalten. Abhängige Module werden unverfügbar. Das Modul kann später erneut hinzugefügt werden.',confirmationRecord:$names[$m])];
         }
         if($catalog)return V::panel('Verfügbare Module',V::table(['Modul','Voraussetzungen','Aktionen'],$rows));
         return V::panel('Module',V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows),'','Beim Aktivieren werden fehlende Voraussetzungen ebenfalls aktiviert. Beim Deaktivieren oder Entfernen bleiben vorhandene Daten erhalten.');
@@ -350,7 +350,7 @@ final class PortalController {
         }
         $rows=[];foreach($people as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($s->db,$id,false);
             $actions='<a class="button" href="?page=users&amp;edit='.$id.'">Bearbeiten</a>';
-            if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true,'Konto mit Profilbild und Landingpage-Avatar löschen? Verknüpfte Konten bitte deaktivieren.').V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active']) .($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'').$actions;
+            if($id!==$s->actor())$actions=V::form('user_delete','','Löschen',['id'=>$id],true,'Konto mit Profilbild und Landingpage-Avatar löschen? Verknüpfte Konten bitte deaktivieren.',confirmationRecord:$r['email']).V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active'],$r['active']?'Das Benutzerkonto deaktivieren? Bestehende Daten bleiben erhalten.':'',buttonStyle:'secondary-button',confirmationRecord:$r['email']) .($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'').$actions;
             $name=PersonalPortal::displayName($s,$id)?:'–';
             $person=$this->personCell($id,$name);
             $rows[]=[$person,V::e($r['email']),V::e(implode(', ',array_intersect_key($roles,array_flip($rs)))),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
@@ -396,7 +396,7 @@ final class PortalController {
         }
         $rows=[];foreach(ConsultationTypes::managementRows($s) as $r){
             $id=(int)$r['id'];
-            $rows[]=[V::e($r['name']),V::e($r['duration_minutes']),V::badge($r['active']?'Aktiv':'Inaktiv'),'<a class="button" href="?page=types&amp;edit='.$id.'">Bearbeiten</a>'.V::form('type_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1,'type_revision'=>$r['type_revision']],(bool)$r['active'],confirmationRecord:$r['name']).V::form('type_delete','','Löschen',['id'=>$id,'type_revision'=>$r['type_revision']],true,confirmationRecord:$r['name'])];
+            $rows[]=[V::e($r['name']),V::e($r['duration_minutes']),V::badge($r['active']?'Aktiv':'Inaktiv'),'<a class="button" href="?page=types&amp;edit='.$id.'">Bearbeiten</a>'.V::form('type_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1,'type_revision'=>$r['type_revision']],(bool)$r['active'],buttonStyle:'secondary-button',confirmationRecord:$r['name']).V::form('type_delete','','Löschen',['id'=>$id,'type_revision'=>$r['type_revision']],true,confirmationRecord:$r['name'])];
         }
         return V::panel('Sprechstundentypen',V::table(['Sprechstundentyp','Dauer (Min.)','Status','Aktionen'],$rows));
     }
