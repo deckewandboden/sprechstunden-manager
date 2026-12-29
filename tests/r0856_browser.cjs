@@ -1987,6 +1987,32 @@ await check('Landingpage designer sections and original reset safety dialog',asy
  await page.locator('.record-confirm-dialog').getByRole('button',{name:'Original laden'}).click();
  assert.equal(await form.locator('input[name=primary_color]').inputValue(),'#014ba4');
 });
+await check('Designer template creation, cancel, confirmed rename and removal',async()=>{
+ await page.goto(base+'?page=theme&theme_type='+f.published);
+ const name=page.locator('#design-template-loader input[name=template_name]');
+ const navigate=async fn=>Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),fn()]);
+ await name.fill('CI Designvorlage');
+ await navigate(()=>name.press('Enter'));
+ assert.match(page.url(),/theme_template=\d+/);
+ assert.equal(await name.inputValue(),'CI Designvorlage');
+ const update=page.locator('#design-template-loader button[value=template_update]');
+ const row=await page.locator('#design-template-loader :is(input[name=template_name],button[name=theme_operation])').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().bottom));
+ assert.equal(row.length,3);
+ if(page.viewportSize().width>850)assert(Math.max(...row)-Math.min(...row)<2,'template actions aligned');
+ await name.fill('CI Vorlage geändert');
+ await update.click();
+ const dialog=page.locator('.record-confirm-dialog');
+ await dialog.locator('.cancel').click();
+ assert.equal(await name.inputValue(),'CI Vorlage geändert');
+ await update.click();
+ await navigate(()=>dialog.getByRole('button',{name:'Vorlage aktualisieren',exact:true}).click());
+ assert.equal(await name.inputValue(),'CI Vorlage geändert');
+ await page.goto(base+'?page=theme');
+ const saved=page.locator('tr').filter({hasText:'CI Vorlage geändert'});
+ await saved.getByRole('button',{name:'Löschen',exact:true}).click();
+ await navigate(()=>dialog.getByRole('button',{name:'Löschen',exact:true}).click());
+ assert.equal(await saved.count(),0);
+});
 await check('Profile color preset, mode, advanced, contrast and preview',async()=>{
  await page.goto(base+'?page=portal_design&edit=active');
  const cards=page.locator('[data-profile-preset]');
