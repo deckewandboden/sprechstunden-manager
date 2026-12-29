@@ -390,6 +390,16 @@ function reviewPublicTiles(label,reference,actual){
          console.log('DESIGNER FIELD POSITIONS',JSON.stringify({w,reference:await inspect(refContent),actual:await inspect(actualContent)}));
        }
        const m=await measurements(refContent,0),n=await measurements(actualContent,1),diffs=[];
+       if(r==='theme-designer/offer/1'){
+         const measureEditor=root=>root.evaluate(e=>{
+           const box=e.getBoundingClientRect(),editor=e.querySelector('form'),actions=editor.querySelector('.unified-theme-actions,.dn-approval-actions:last-child');
+           const rail=editor.querySelector(':scope > .dn-approval-actions,:scope > .unified-theme-actions')||actions;
+           return {editor:editor.getBoundingClientRect().height,rail:rail.getBoundingClientRect().height,railY:rail.getBoundingClientRect().y-box.y,preview:e.querySelector('aside,.dn-theme-preview').getBoundingClientRect().height};
+         });
+         const pair=await Promise.all([measureEditor(refContent.locator('.dn-theme-layout').first()),measureEditor(actualContent.locator('.theme-studio').first())]);
+         console.log('DESIGNER GRID RAIL '+JSON.stringify({w,pair}));
+         if(w===1920&&['panel','themeGrid'].some(key=>Math.abs(m[key].height-n[key].height)>1))structuralGeometry.failures.push({route:r,width:w,component:'designer-height',pair});
+       }
        if(r==='profiles/1'||r==='profiles/new'){
          const profileKeys=['left','width','height','paddingTop','paddingBottom','paddingLeft','paddingRight','fontSize','fontWeight'];
          if(w>850)profileKeys.push('top');

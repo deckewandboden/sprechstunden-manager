@@ -2636,3 +2636,10 @@ html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-act
  #design-template-loader .inline-select-action:has(button[value=template_update]){grid-template-columns:minmax(0,1fr) max-content max-content}
  #design-template-loader .inline-select-action>button[value=template_update]{grid-column:3}
 }
+
+html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
+ margin:0;padding:14px 21px 18px;border:0;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{padding:12px 13px}
+}
