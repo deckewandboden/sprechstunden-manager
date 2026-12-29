@@ -1676,7 +1676,8 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  await page.locator('.sm-picker .cp-palette button[aria-label="#9254d4"]').click();
  await page.locator('.sm-picker').getByRole('button',{name:'Farbe übernehmen'}).click();
  const paletteLink=page.url();
- const paletteTab=await page.context().newPage();
+ const paletteCtx=await browser.newContext({storageState:await page.context().storageState()});
+ const paletteTab=await paletteCtx.newPage();
  const readPaletteForm=async (locator,operation)=>locator.evaluate((el,operation)=>{
    const payload=Object.fromEntries(new FormData(el));payload.operation=operation;return payload;
  },operation);
@@ -1721,7 +1722,7 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  await paletteTab.locator('main [role=alert]').filter({hasText:'Farbprofil ist nicht mehr verfügbar'}).waitFor();
  assert.equal(await paletteTab.locator('.portal-profile-form').count(),0);
  assert.ok(await paletteTab.locator('main .dn-data-table').first().isVisible());
- await paletteTab.close();
+ await paletteCtx.close();
  console.log('PALETTE CONCURRENT UPDATE ACTIVATE DELETE PASS');
  await page.goto(base+'?page=portal_design&edit=active');assert.equal(await form.locator('input[name=portal_light_primary]').inputValue(),'#9254d4');
  await page.goto(base+'?page=portal_design');await preset.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await preset.waitFor({state:'detached'});
