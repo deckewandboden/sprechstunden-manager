@@ -172,14 +172,23 @@ final class GraphAvailability {
     }
     /** GET-only artifact retrieval. Fixed Graph origin, bounded pagination, no token in URLs. */
     private function graphCollection(string $url):array {
-        $items=[];$path=parse_url($url,PHP_URL_PATH);$visited=[];
+        $items=[];$expected=null;$path=parse_url($url,PHP_URL_PATH);$visited=[];
         for($page=0;$page<30;$page++){
             if(!str_starts_with($url,'https://graph.microsoft.com/v1.0/')||parse_url($url,PHP_URL_PATH)!==$path||isset($visited[$url]))throw new GraphConnectionError('Ungültige Microsoft-Folgeseite.');
             $visited[$url]=true;
             $r=($this->transport)($url,['Authorization: Bearer '.$this->accessToken(),'Accept: application/json'],'');
             if(!isset($r['value'])||!is_array($r['value'])||!array_is_list($r['value']))throw new GraphConnectionError('Microsoft-Anwesenheitsdaten sind unvollständig.');
             foreach($r['value'] as $item){if(!is_array($item))throw new GraphConnectionError('Ungültige Microsoft-Anwesenheitsdaten.');$items[]=$item;if(count($items)>10000)throw new GraphConnectionError('Anwesenheitsbericht überschreitet die Verarbeitungsgrenze.');}
-            if(!isset($r['@odata.nextLink']))return $items;
+            if(array_key_exists('@odata.count',$r)){
+                $count=$r['@odata.count'];
+                if(is_string($count)&&preg_match('/^[0-9]+$/D',$count))$count=(int)$count;
+                if(!is_int($count)||$count<0||($expected!==null&&$expected!==$count))throw new GraphConnectionError('Widersprüchliche Anzahl an Microsoft-Datensätzen.');
+                $expected=$count;
+            }
+            if(!isset($r['@odata.nextLink'])){
+                if($expected!==null&&count($items)!==$expected)throw new GraphConnectionError('Microsoft-Anwesenheitsdaten sind unvollständig.');
+                return $items;
+            }
             if(!is_string($r['@odata.nextLink']))throw new GraphConnectionError('Ungültige Microsoft-Folgeseite.');
             $url=$r['@odata.nextLink'];
         }

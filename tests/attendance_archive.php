@@ -23,8 +23,8 @@ $page=$s->saveLanding($type,$base+['open_settings'=>$fields],true,0);
 $plan=(int)$s->one('SELECT id FROM open_session_plans WHERE organization_id=?',[$org])['id'];
 $s->run('DELETE FROM open_session_occurrences WHERE plan_id=?',[$plan]);
 $config=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture-only','mailboxes'=>[$a=>'host@example.invalid'],'mailbox_users'=>[$a=>'00000000-0000-0000-0000-000000000003']];
-$visible=[];$calls=0;$fail=false;$during=null;
-$transport=function($url,$headers,$body)use(&$visible,&$calls,&$fail,&$during){
+$response=null;$visible=[];$calls=0;$fail=false;$during=null;
+$transport=function($url,$headers,$body)use(&$response,&$visible,&$calls,&$fail,&$during){
     $calls++;
     if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'mock-only'];
     if($body!=='')throw new LogicException('Unexpected write');
@@ -32,6 +32,7 @@ $transport=function($url,$headers,$body)use(&$visible,&$calls,&$fail,&$during){
     if(str_contains($url,'?%24filter='))return ['value'=>[['id'=>'same-meeting']]];
     if(str_ends_with($url,'/attendanceReports'))return ['value'=>array_slice(array_reverse($visible),0,50)];
     if(str_ends_with($url,'/attendanceRecords')){
+        if($response!==null)return $response;
         if($during){$f=$during;$during=null;$f();}
         return ['value'=>[['id'=>'same-person','role'=>'Attendee','emailAddress'=>'history@example.invalid','identity'=>['displayName'=>'Archive History'],'totalAttendanceInSeconds'=>1200]]];
     }
@@ -71,6 +72,16 @@ $data=(new Reporting($s))->data($f)['sessions'];
 ck($selects()-$before<55,'annual report avoids a separate SELECT for every archived meeting');
 ck($data['total']['reports']===55&&$data['total']['participations']===55&&$data['total']['identified']===1,'historical statistics use complete local report archive');
 ck(count($data['participants'])===1&&$data['participants'][0]['visits']===55,'participant history across all 55 occurrences');
+$snapshot=fn()=>$s->one('SELECT r.*,a.* FROM open_session_reports r JOIN open_session_attendees a ON a.occurrence_id=r.occurrence_id WHERE r.occurrence_id=?',[$last]);
+$original=$snapshot();
+$response=['value'=>[]];
+deny(fn()=>$archive->fetch($last),'empty refresh cannot erase existing participants');
+$response=['@odata.count'=>2,'value'=>[['id'=>'other','role'=>'Attendee','totalAttendanceInSeconds'=>20]]];
+deny(fn()=>$archive->fetch($last),'truncated collection cannot replace archived records');
+ck($original!==null&&$original===$snapshot(),'rejected refresh preserves meeting and attendee data');
+$response=null;
+$during=function()use($archive,$last){ck($archive->fetch($last)===1,'concurrent report refresh completes');};
+deny(fn()=>$archive->fetch($last),'older response cannot overwrite a concurrent refresh');
 $retry=$insert(55);$fail=true;
 ck($worker->run()['pending']===1&&$stored()===55,'provider error is not recorded as zero attendance');
 $state=$s->one('SELECT state,attempts,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$retry]);
