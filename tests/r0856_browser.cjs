@@ -786,8 +786,9 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.match(await summary.innerText(),/Bestätigt/);
  await summary.getByRole('link',{name:'Details',exact:true}).click();
  await page.locator('#booking-record-dialog[open]').waitFor();
- assert.match(await page.locator('#booking-record-title').innerText(),/Details/);
- assert.match(await page.locator('#booking-record-dialog').innerText(),/KI im Unternehmen/);
+ assert.equal(new URL(page.url()).searchParams.get('record'),'details');
+ assert.equal(await page.locator('#booking-record-title').innerText(),'Beratungstermin · KI im Unternehmen');
+ assert.equal(await page.locator('#booking-record-dialog input[name=action]:is([value=slot_reschedule],[value=slot_transfer],[value=slot_cancel])').count(),0);
  await page.keyboard.press('Escape');
  await page.waitForURL(/page=bookings$/);
  console.log("STAGE booking: second appointment conflict");
