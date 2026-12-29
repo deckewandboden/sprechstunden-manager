@@ -2716,3 +2716,11 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(button.save,button.primary-button,a.primary-button,button.primary-action,a.primary-action):not(dialog *){padding-inline:17px}
 }
+
+/* Single dates stay intact within the mobile Datum header width.
+   Preserve leading table gutters and allow wrapping only between times. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell.dn-chronology-cell.dn-date-only:not([colspan]){padding-left:8px!important;padding-right:8px!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell.dn-chronology-cell.dn-date-only:first-child{padding-left:16px!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell.dn-chronology-cell.dn-time-range{padding-right:9px!important}
+}

@@ -2870,7 +2870,7 @@ await check('Complete mobile date and time cells, local table scroll and no docu
  const ctx=await browser.newContext({viewport:{width:390,height:844},storageState:await page.context().storageState()}),tab=await ctx.newPage();
  tab.on('pageerror',err=>errors.push(err.message));
  try{
-  for(const route of ['sessions','bookings','reports&year=all&report_tab=sessions','audit']){
+  for(const route of ['sessions','bookings','reports&year=all&report_tab=sessions','audit','absences','my_absences','organization_calendar&year=2027','questions']){
    await tab.goto(base+'?page='+route);
    for(const width of [768,390,320]){
     await tab.setViewportSize({width,height:844});

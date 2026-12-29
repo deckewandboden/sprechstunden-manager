@@ -134,8 +134,13 @@ final class PortalView {
             $timeHeaders=['Datum','Zeitpunkt','Gesperrtes Datum','Konkreter Termin','Beginn','Ende','Uhrzeit','Von','Bis','Zeit (UTC)','Zuletzt (UTC)','Erster Beitritt','Letztes Verlassen','Beginn (lokal)','Ende (lokal)','Nächster Termin','Erstellt','Geändert','Letzte Prüfung','Fällig (UTC)','Bestätigt (UTC)','Angelegt (UTC)','Nächster Versuch (UTC)','Archiviert (UTC)','Geändert (UTC)','Alter Beginn (UTC)','Neuer Beginn (UTC)','Veröffentlicht (UTC)'];
             if(!$action&&in_array($headers[$i]??'',$timeHeaders,true)){
                 $plain=trim(html_entity_decode(strip_tags((string)$v),ENT_QUOTES|ENT_HTML5,'UTF-8'));
+                // The cancellation label can wrap separately. Preserve the date and time as a single unit.
+                if($headers[$i]==='Konkreter Termin'&&strip_tags((string)$v)===(string)$v&&preg_match('~^(\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}) \(Abgesagt\)$~D',$plain,$cancelled)){
+                    $content='<span class="dn-time-token">'.self::e($cancelled[1]).'</span> (Abgesagt)';
+                }
                 if(preg_match('~^(?:(?:\\d{2}\\.\\d{2}\\.\\d{4}|\\d{4}-\\d{2}-\\d{2})(?:[ T,]+\\d{2}:\\d{2}(?::\\d{2})?)?|\\d{2}:\\d{2}(?::\\d{2})?(?:\\s*[–—-]\\s*\\d{2}:\\d{2}(?::\\d{2})?)?)(?:\\s*(?:Uhr|UTC|CET|CEST))?$~uD',$plain)){
                     $class.=' dn-chronology-cell';
+                    if(preg_match('~^(?:\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})$~D',$plain))$class.=' dn-date-only';
                     // A long time range may use two lines on a narrow table.
                     // Preserve exact text and keep each endpoint (and its unit) intact.
                     if(strip_tags((string)$v)===(string)$v&&preg_match('~^(\d{2}:\d{2}(?::\d{2})?\s*[–—-])(\s*)(\d{2}:\d{2}(?::\d{2})?(?:\s*(?:Uhr|UTC|CET|CEST))?)$~uD',$plain,$m)){

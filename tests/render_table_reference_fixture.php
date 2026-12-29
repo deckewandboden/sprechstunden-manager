@@ -38,3 +38,8 @@ foreach([
  $cases[$name]=['headers'=>$headers,'data'=>$data,'actions'=>$actions,'html'=>V::panel('Beratungsthemen',V::table($headers,$rendered))];
 }
 file_put_contents('/tmp/sm-r0874-table-components.json',json_encode($cases,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
+
+$cancelled=V::table(['Konkreter Termin'],[['25.01.2027, 11:00 (Abgesagt)']]);
+if(!str_contains($cancelled,'<span class="dn-time-token">25.01.2027, 11:00</span> (Abgesagt)'))throw new RuntimeException('Cancelled question date split');
+$span=V::table(['Von','Bis'],[['25.01.2027','29.01.2027']]);
+if(substr_count($span,'dn-date-only')!==2)throw new RuntimeException('Absence endpoints not classified');
