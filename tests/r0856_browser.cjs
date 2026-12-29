@@ -2093,7 +2093,16 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  await reportRows.first().getByRole('link',{name:'Öffnen',exact:true}).click();
  await page.locator('.report-detail-shell').waitFor();
  const reportAddress=new URL(page.url());
- await page.locator('.page-heading-actions').getByRole('link',{name:'Termin öffnen',exact:true}).click();
+ assert.equal(await page.locator('.page-heading-actions').getByRole('link',{name:'Termin öffnen',exact:true}).count(),0);
+ const openReportedSession=page.locator('.panel:has(.report-detail-shell) .panel-header').getByRole('link',{name:'Termin öffnen',exact:true});
+ for(const width of [320,390,1366,1920]){
+  await page.setViewportSize({width,height:900});
+  assert(await openReportedSession.evaluate(e=>{
+   const box=e.getBoundingClientRect(),panel=e.closest('.panel').getBoundingClientRect(),title=e.closest('.panel-header').querySelector('h2').getBoundingClientRect();
+   return box.width>0&&box.left>=panel.left&&box.right<=panel.right&&box.right<=innerWidth&&(box.left>=title.right||box.top>=title.bottom);
+  }),'report appointment action fits at '+width);
+ }
+ await openReportedSession.click();
  await page.locator('#session-plan-dialog[open]').waitFor();
  await page.keyboard.press('Escape');
  await page.locator('.report-detail-shell').waitFor();

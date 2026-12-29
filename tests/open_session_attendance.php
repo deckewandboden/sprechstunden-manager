@@ -198,7 +198,7 @@ foreach([$importCsv,$personCsv,$r->csv('attendance',$f+['occurrence'=>(string)$i
 ck(substr_count($importCsv,'Importiert')===2&&!str_contains($importCsv,'Bericht fehlt'),'same CSV switches from missing to imported after actual local archive');
 
 $meetingDetail=$r->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]);
-ck(preg_match('~href="([^"]+)">Termin öffnen</a>~u',$r->detailActions,$link)===1,'meeting details link available');
+ck(preg_match('~href="([^"]+)">Termin öffnen</a>~u',$meetingDetail,$link)===1,'meeting details link available');
 parse_str(parse_url(html_entity_decode($link[1],ENT_QUOTES,'UTF-8'),PHP_URL_QUERY),$destination);
 ck($destination['page']==='sessions'&&$destination['occurrence']===(string)$ids[0]['id']&&$destination['edit']===(string)$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$ids[0]['id']])['plan_id'],'completed meeting opens correct read-only occurrence');
 ck($destination['from_report']==='1'&&$destination['from']===$f['from']&&$destination['until']===$f['until'],'meeting link preserves selected report dates');

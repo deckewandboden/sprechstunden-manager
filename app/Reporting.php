@@ -239,11 +239,12 @@ final class Reporting {
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($e['name']),V::e($e['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
         $zone=new \DateTimeZone($f['zone']);$starts=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$ends=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
-        $this->detailTitle=$r['type'];$this->detailDescription=$starts->format('d.m.Y · H:i').' – '.$ends->format($starts->format('Y-m-d')===$ends->format('Y-m-d')?'H:i':'d.m.Y H:i').' Uhr';$this->detailActions=$back.$csv.'<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'&amp;from_report=1&amp;'.$q.'">Termin öffnen</a>';
+        $this->detailTitle=$r['type'];$this->detailDescription=$starts->format('d.m.Y · H:i').' – '.$ends->format($starts->format('Y-m-d')===$ends->format('Y-m-d')?'H:i':'d.m.Y H:i').' Uhr';$this->detailActions=$back.$csv;
+        $open='<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'&amp;from_report=1&amp;'.$q.'">Termin öffnen</a>';
         $summary='<div class="report-detail-shell"><div class="report-detail-info">';
         foreach(['Beratungsthema'=>$r['topics']?:'–','Berater / Gastgeber'=>$r['advisor'],'Landingpage'=>$r['page_name'],'Teilnehmer'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
         $summary.='<div><small>Berichtsstatus</small>'.V::badge(self::reportStatusLabel($r['report_status'])).'</div><div class="report-detail-extension"><small>Terminstatus</small><strong>'.V::e($r['status']).'</strong></div>';
-        $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div></div>');
+        $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div></div>',$open);
         $h.=V::panel('Teilnehmer dieser Sprechstunde',($r['report']?OpenSessionAttendance::redactionNote($r['redacted']):match($r['report_status']){
             'Gelöscht'=>'<p>Der Anwesenheitsbericht wurde gelöscht. Kein automatischer Wiederimport.</p>',
             'Nicht vorgesehen'=>'<p>Für diesen Termin ist kein Teams-Anwesenheitsbericht vorgesehen.</p>',
