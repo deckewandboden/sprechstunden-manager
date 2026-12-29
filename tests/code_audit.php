@@ -35,10 +35,11 @@ ck(!$s->one('SELECT id FROM users WHERE email=?',['audit-rollback@example.invali
 try{$s->transaction(function()use($db,$org,$brand){Organization::saveBranding($db,$org,array_replace($brand,['brand_name'=>'Rollback']));throw new InvalidArgumentException('rollback');});}catch(InvalidArgumentException){}
 ck(Organization::settings($db,$org)['brand_name']==='Audit Brand','outer rollback also rolls back nested settings');
 $type=ConsultationTypes::create($db,$org,'Audit type',30);
+$typeRow=static fn(int $id):array=>['id'=>(string)$id,'type_revision'=>array_column(ConsultationTypes::managementRows($s),'type_revision','id')[$id]];
 $c->act('topic_create',['name'=>'Audit topic']);$topic=(int)$s->one('SELECT id FROM consultation_topics WHERE organization_id=?',[$org])['id'];
 foreach([[],['active'=>'no'],['active'=>['1']]] as $bad){
   denied(fn()=>$c->act('user_active',$bad+['id'=>(string)$advisor]),'invalid explicit account status');
-  denied(fn()=>$c->act('type_active',$bad+['id'=>(string)$type]),'invalid explicit type status');
+  denied(fn()=>$c->act('type_active',$bad+$typeRow($type)),'invalid explicit type status');
   denied(fn()=>$c->act('topic_active',$bad+['id'=>(string)$topic]),'invalid explicit topic status');
 }
 ck($s->advisor($advisor)['id']==$advisor&&$s->type($type,true)['id']==$type,'invalid toggles preserve state');
@@ -51,7 +52,7 @@ $c->act('topic_update',['id'=>(string)$topic,'name'=>'Audit topic renamed']);
 ck($s->one('SELECT name FROM consultation_topics WHERE id=?',[$topic])['name']==='Audit topic renamed','topic name editable');
 denied(fn()=>$c->act('topic_update',['id'=>(string)$topic,'name'=>'']),'empty topic rejected');
 denied(fn()=>$c->act('topic_delete',['id'=>(string)$topic]),'linked topic cannot be deleted');
-denied(fn()=>$c->act('type_delete',['id'=>(string)$type]),'linked type cannot be deleted');
+denied(fn()=>$c->act('type_delete',$typeRow($type)),'linked type cannot be deleted');
 denied(fn()=>(new PortalController($v))->act('topic_update',['id'=>(string)$topic,'name'=>'Denied']),'viewer cannot edit topics');
 denied(fn()=>(new PortalController($a))->act('type_delete',['id'=>(string)$type]),'advisor cannot delete types');
 $c->act('topic_create',['name'=>'Unused topic']);
@@ -71,10 +72,16 @@ denied(fn()=>$c->act('type_update',array_replace($typeDefaults,['id'=>(string)$w
 $c->act('type_update',array_replace($typeDefaults,['id'=>(string)$withDefaults,'active'=>'0','weekday'=>'none','default_advisor'=>'0','default_start'=>'','default_end'=>'']));
 denied(fn()=>$c->act('type_update',$typeDefaults+['id'=>(string)$withDefaults]),'stale type cannot reactivate and restore old scheduling defaults');
 ck(!$s->type($withDefaults)['active']&&ConsultationTypes::defaults($s,$withDefaults)['weekday']===null,'status and standards editable');
-$c->act('type_delete',['id'=>(string)$withDefaults]);
+$staleRow=['id'=>(string)$withDefaults,'type_revision'=>$typeDefaults['type_revision']];
+denied(fn()=>$c->act('type_active',$staleRow+['active'=>'1']),'reject stale type activation');
+denied(fn()=>$c->act('type_delete',$staleRow),'reject stale type deletion');
+ck(!$s->type($withDefaults)['active'],'stale table commands preserve status and record');
+$c->act('type_active',$typeRow($withDefaults)+['active'=>'1']);
+ck((bool)$s->type($withDefaults)['active'],'fresh type activation accepted');
+$c->act('type_delete',$typeRow($withDefaults));
 ck(!$s->one('SELECT type_id FROM consultation_type_defaults WHERE type_id=?',[$withDefaults]),'type defaults removed with record');
 $unusedType=ConsultationTypes::create($db,$org,'Unused type',30);
-$c->act('type_delete',['id'=>(string)$unusedType]);
+$c->act('type_delete',$typeRow($unusedType));
 ck(!$s->one('SELECT id FROM consultation_types WHERE id=?',[$unusedType]),'unused type deleted');
 denied(fn()=>$c->act('type_delete',['id'=>(string)$unusedType]),'missing type rejected');
 ck(str_contains($c->page('types'),'Wirklich löschen?'),'destructive action confirmation');

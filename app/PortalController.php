@@ -394,9 +394,9 @@ final class PortalController {
             }
             return $h;
         }
-        $rows=[];foreach(ConsultationTypes::list($s->db,$s->org) as $r){
+        $rows=[];foreach(ConsultationTypes::managementRows($s) as $r){
             $id=(int)$r['id'];
-            $rows[]=[V::e($r['name']),V::e($r['duration_minutes']),V::badge($r['active']?'Aktiv':'Inaktiv'),'<a class="button" href="?page=types&amp;edit='.$id.'">Bearbeiten</a>'.V::form('type_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active'],confirmationRecord:$r['name']).V::form('type_delete','','Löschen',['id'=>$id],true,confirmationRecord:$r['name'])];
+            $rows[]=[V::e($r['name']),V::e($r['duration_minutes']),V::badge($r['active']?'Aktiv':'Inaktiv'),'<a class="button" href="?page=types&amp;edit='.$id.'">Bearbeiten</a>'.V::form('type_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1,'type_revision'=>$r['type_revision']],(bool)$r['active'],confirmationRecord:$r['name']).V::form('type_delete','','Löschen',['id'=>$id,'type_revision'=>$r['type_revision']],true,confirmationRecord:$r['name'])];
         }
         return V::panel('Sprechstundentypen',V::table(['Sprechstundentyp','Dauer (Min.)','Status','Aktionen'],$rows));
     }
@@ -1435,10 +1435,8 @@ final class PortalController {
                 $s->transaction(function()use($s,$org,$str,$i,$action,$bool,$f){
                     if($action==='type_create')$id=ConsultationTypes::create($s->db,$org,$str('name'),$i('duration'));
                     else {
-                        $id=$i('id');$record=$s->type($id);
+                        $id=$i('id');ConsultationTypes::requireRevision($s,$id,$str('type_revision'));
                         if($action==='type_update'){
-                            if(!hash_equals(ConsultationTypes::revision($record,ConsultationTypes::defaults($s,$id)),$str('type_revision')))
-                                throw new StaleConsultationType('Der Sprechstundentyp wurde inzwischen geändert. Die aktuellen Angaben wurden neu geladen. Bitte erneut prüfen.');
                             ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));
                         }
                     }
@@ -1455,8 +1453,8 @@ final class PortalController {
                     }
                     $s->audit($action==='type_create'?'type.created':$action,'type',$id);
                 });break;
-            case 'type_delete':$s->transaction(function()use($s,$org,$i){
-                $id=$i('id');$s->type($id);
+            case 'type_delete':$s->transaction(function()use($s,$org,$i,$str){
+                $id=$i('id');ConsultationTypes::requireRevision($s,$id,$str('type_revision'));
                 if($s->one('SELECT id FROM landing_page_records WHERE type_id=? OR published_type_id=? LIMIT 1',[$id,$id])||$s->one('SELECT id FROM landing_page_versions WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Verknüpfte Landingpages zuerst entfernen; bei veröffentlichter Historie bitte deaktivieren.');
                 foreach(['consultation_slots','questions','session_series','reminder_subscriptions','type_topics','open_session_plans'] as $table)
                     if($s->one('SELECT type_id FROM '.$table.' WHERE type_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Verknüpften Sprechstundentyp archivieren statt löschen.');
