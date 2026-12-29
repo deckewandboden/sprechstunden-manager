@@ -180,6 +180,12 @@ final class PortalController {
             $id=$s->role('administrator')?PortalStore::positive($filters['advisor']):$s->actor();
             $description=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'';
         }
+        if($p==='mail'&&empty($filters['edit']))$description='Erinnerungsvorlage und Versandzeitpunkt.';
+        if($p==='theme'&&!array_key_exists('theme_type',$filters))$description='Systemstandard, Landingpage und Gastgeber.';
+        if($p==='theme'&&array_key_exists('theme_type',$filters)&&empty($filters['theme_type'])){
+            $title='Organisationsdesign bearbeiten';
+            $description='Standard für Landingpages, die das Organisationsdesign übernehmen.';
+        }
         if($p==='theme'&&!empty($filters['theme_type'])){
             $doc=json_decode($s->landingRecord(PortalStore::positive($filters['theme_type']))['draft_json'],true,16,JSON_THROW_ON_ERROR);
             $description=LandingReference::internalName($doc);
