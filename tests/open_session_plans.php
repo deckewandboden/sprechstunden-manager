@@ -211,7 +211,8 @@ try{
         $s->graph=$calendarStub($reason);$blocked=false;
         try{$plans->editOccurrence($id,(int)$occ,$type,$page,$draftFields,'planned',[]);}
         catch(InvalidArgumentException $e){$blocked=str_contains($e->getMessage(),'Outlook');}
-        ck($blocked&&$plans->find($id)['status']==='draft'&&$sequence()===1,'unchanged draft activation blocked, no changes: '.$reason);
+        $stored=$s->one('SELECT plan_id,calendar_sequence FROM open_session_occurrences WHERE id=?',[$occ]);
+        ck($blocked&&$plans->find($id)['status']==='draft'&&(int)$stored['plan_id']===(int)$id&&(int)$stored['calendar_sequence']===1,'unchanged draft activation blocked, no changes: '.$reason);
     }
     ck($checks===2,'both draft activation attempts reached Outlook');
 }finally{
