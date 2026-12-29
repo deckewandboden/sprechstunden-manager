@@ -1899,7 +1899,21 @@ await check('Every management entry is a table, dedicated editors and actual typ
   await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
   const edit=page.locator('form:has(input[name=action][value='+action+'_update])');
   await edit.locator('[name=name]').fill(name+' geändert');
-  if(route==='types'){assert.equal(await edit.locator('[name=description]').inputValue(),'CI Standardbeschreibung');assert.equal(await page.locator('[form=type-editor][name=weekday]').inputValue(),'1');assert.equal(await page.locator('[form=type-editor][name=default_start]').inputValue(),'11:30');await edit.locator('[name=active]').selectOption('0');}
+  if(route==='types'){assert.equal(await edit.locator('[name=description]').inputValue(),'CI Standardbeschreibung');assert.equal(await page.locator('[form=type-editor][name=weekday]').inputValue(),'1');assert.equal(await page.locator('[form=type-editor][name=default_start]').inputValue(),'11:30');const other=await page.context().newPage();
+   try {
+    await other.goto(page.url());
+    await other.locator('[form=type-editor][name=default_start]').fill('11:15');
+    await other.getByRole('button',{name:'Alle Angaben speichern',exact:true}).click();
+    await other.locator('tbody tr').filter({hasText:name}).waitFor();
+    await edit.locator('[name=duration]').fill('30');
+    const conflict=page.waitForResponse(r=>r.request().method()==='POST'&&r.status()===409);
+    await edit.getByRole('button',{name:'Speichern',exact:true}).click();await conflict;
+    await page.getByText(/Der Sprechstundentyp wurde inzwischen geändert/).first().waitFor();
+    assert.equal(await edit.locator('[name=duration]').inputValue(),'45');
+    assert.equal(await page.locator('[form=type-editor][name=default_start]').inputValue(),'11:15');
+   }finally{await other.close();}
+   await edit.locator('[name=name]').fill(name+' geändert');
+   await edit.locator('[name=active]').selectOption('0');}
   if(route==='topics'){assert.equal(await edit.locator('[name=default_advisor]').inputValue(),String(f.admin));assert.equal(await edit.locator('[name=reminder]').inputValue(),'30');await edit.locator('[name=reminder]').selectOption('0');}
   await edit.getByRole('button',{name:'Speichern',exact:true}).click();
   const changed=page.locator('tbody tr').filter({hasText:name+' geändert'});

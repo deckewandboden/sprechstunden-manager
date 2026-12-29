@@ -368,7 +368,7 @@ final class PortalController {
             if($d['advisor_id']&&!isset($hosts[$d['advisor_id']]))$hosts[$d['advisor_id']]='Bisheriger Berater (nicht verfügbar)';
             $fields='<fieldset class="r52-section form-field-full"><legend>Sprechstundentyp</legend><div class="structured-form-grid theme-field-grid">'.V::field('name','Bezeichnung',$values['name']).V::field('duration','Standarddauer (Minuten)',$values['duration'],'number').V::select('active','Status',[1=>'Aktiv',0=>'Inaktiv'],$values['active']).V::area('description','Beschreibung',$values['description'],false).'</div></fieldset>';
             $defaults='<fieldset class="r52-section form-field-full"><legend>Standardtermin</legend><div class="structured-form-grid theme-field-grid">'.V::select('weekday','Wochentag',['none'=>'Keine Vorgabe']+ConsultationTypes::DAYS,$values['weekday']).V::select('default_advisor','Berater',$hosts,$values['default_advisor']).V::field('default_start','Beginn',$values['default_start'],'time',false).V::field('default_end','Ende',$values['default_end'],'time',false).'</div></fieldset>';
-            $editor=V::editorForm('types',$id?'type_update':'type_create',$fields,'Speichern',$id?['id'=>$id]:[]);
+            $editor=V::editorForm('types',$id?'type_update':'type_create',$fields,'Speichern',$id?['id'=>$id,'type_revision'=>ConsultationTypes::revision($r,$d)]:[]);
             // Extra planning defaults belong to the same atomic save as the master record.
             $h=V::panel('Stammdaten',str_replace('<form method=', '<form id="type-editor" method=', $editor));
             $defaults=str_replace(['<select name=', '<input name='],['<select form="type-editor" name=', '<input form="type-editor" name='],$defaults);
@@ -1434,7 +1434,14 @@ final class PortalController {
             case 'type_create':case 'type_update':case 'type_active':
                 $s->transaction(function()use($s,$org,$str,$i,$action,$bool,$f){
                     if($action==='type_create')$id=ConsultationTypes::create($s->db,$org,$str('name'),$i('duration'));
-                    else {$id=$i('id');$s->type($id);if($action==='type_update')ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));}
+                    else {
+                        $id=$i('id');$record=$s->type($id);
+                        if($action==='type_update'){
+                            if(!hash_equals(ConsultationTypes::revision($record,ConsultationTypes::defaults($s,$id)),$str('type_revision')))
+                                throw new StaleConsultationType('Der Sprechstundentyp wurde inzwischen geändert. Die aktuellen Angaben wurden neu geladen. Bitte erneut prüfen.');
+                            ConsultationTypes::update($s->db,$org,$id,$str('name'),$i('duration'));
+                        }
+                    }
                     if($action!=='type_active'&&array_key_exists('weekday',$f)){
                         $day=$str('weekday');if($day!=='none'&&!preg_match('/^[0-6]$/D',$day))throw new \InvalidArgumentException('Ungültiger Standard-Wochentag.');
                         $advisor=$str('default_advisor');$d=ConsultationTypes::validatedDefaults($str('description'),$day==='none'?null:(int)$day,$str('default_start')?:null,$str('default_end')?:null,$advisor==='0'||$advisor===''?null:PortalStore::positive($advisor));

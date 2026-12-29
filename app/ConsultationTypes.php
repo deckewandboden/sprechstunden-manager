@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/CalendarRules.php';
 require_once __DIR__.'/ContactInput.php';
+final class StaleConsultationType extends \InvalidArgumentException {}
 final class ConsultationTypes {
  public static function create(\PDO $db,int $org,string $name,int $duration): int {
   $q=$db->prepare('INSERT INTO consultation_types (organization_id,name,duration_minutes) VALUES (?,?,?)');
@@ -28,6 +29,10 @@ final class ConsultationTypes {
   foreach(['weekday','advisor_id'] as $k)$row[$k]=$row[$k]===null?null:(int)$row[$k];
   foreach(['start_time','end_time'] as $k)$row[$k]=$row[$k]===null?null:substr($row[$k],0,5);
   return $row;
+ }
+ public static function revision(array $record,array $defaults):string {
+  return hash('sha256',json_encode([(int)$record['id'],$record['name'],(int)$record['duration_minutes'],(int)$record['active'],
+   $defaults['description'],$defaults['weekday'],$defaults['start_time'],$defaults['end_time'],$defaults['advisor_id']],JSON_THROW_ON_ERROR));
  }
  public static function validatedDefaults(string $description,?int $weekday,?string $start,?string $end,?int $advisor=null):array {
   $description=PortalStore::text($description,5000,false);
