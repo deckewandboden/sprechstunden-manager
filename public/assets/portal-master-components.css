@@ -2662,5 +2662,5 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
    legacy full-width button rule without suppressing wrapping on zoom. */
 @media(max-width:720px){
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section)>.actions{justify-content:flex-start;flex-wrap:wrap}
- html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section)>.actions>:is(a,button){width:auto;flex:1 1 auto}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section)>.actions>:is(a,button){width:auto;flex:1 1 auto;min-height:42px}
 }
