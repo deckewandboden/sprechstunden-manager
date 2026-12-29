@@ -2671,7 +2671,11 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
  html[data-portal-palette] .app-shell .workspace .page-heading,
  html[data-portal-palette] .app-shell .workspace .page-heading-actions{font-size:16px}
  html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child{
-  flex:0 1 auto;align-self:center;width:fit-content;max-width:100%;min-width:0;overflow-wrap:anywhere
+  flex:0 1 auto;align-self:stretch;width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere
+ }
+ /* Align list titles with their table. Record and report headers use the reference's intrinsic width. */
+ html[data-portal-palette] .app-shell .workspace .page-heading:is(:has(.record-back),:has(+.report-tabs))>div:first-child{
+  align-self:center;width:fit-content
  }
  html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child:has(>p)>p{margin-top:4px}
 }
