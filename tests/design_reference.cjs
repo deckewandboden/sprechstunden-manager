@@ -507,6 +507,32 @@ function reviewPublicTiles(label,reference,actual){
            const a=m.panel,b=n.panel;
            if(!a||!b||Math.abs(a.top-b.top)>1)structuralGeometry.failures.push({route:r,width:w,component:'list-panel-baseline',reference:a?.top,actual:b?.top});
          }
+         // Extra typography check. Keep the original reference and the production
+         // screenshots and deltas intact. Measure a disposable copy with identical text.
+         if(w===390&&['my-sessions','theme-designer','organization-calendar','questions/1'].includes(r)){
+           const readHeading=(node,copy)=>{
+             const original=node.closest('.page-heading');
+             const header=copy?original.cloneNode(true):original;
+             const heading=header.querySelector('h1'),description=header.querySelector('p');
+             if(!heading||!description)throw Error('Missing visible title or description');
+             if(copy){
+               heading.textContent=copy.title;
+               description.textContent=copy.description;
+               original.after(header);
+             }
+             try{
+               const rect=heading.getBoundingClientRect();
+               return {title:heading.textContent,description:description.textContent,
+                 left:rect.left,width:rect.width,height:rect.height,descriptionHeight:description.getBoundingClientRect().height};
+             }finally{if(copy)header.remove();}
+           };
+           const reference=await refContent.locator('.page-heading h1:visible').first().evaluate(readHeading,null);
+           const matched=await actualContent.locator('.page-heading h1:visible').first().evaluate(readHeading,reference);
+           const check={route:r,width:w,component:'same-text-title',reference,matched,original:n.heading};
+           structuralGeometry.cases.push(check);
+           console.log('SAME TEXT TITLE',JSON.stringify({route:r,reference,matched}));
+           if(['left','width','height','descriptionHeight'].some(key=>Math.abs(reference[key]-matched[key])>1))structuralGeometry.failures.push(check);
+         }
          if(w===390&&['landingpages','profiles','session-types','topics','users','modules'].includes(r)){
            // R08.61 centers intrinsic titles. Only full-width titles start at the panel edge.
            const horizontal=({heading:h,panel:p})=>{
