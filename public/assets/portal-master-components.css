@@ -2675,7 +2675,7 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
  }
  /* Align list titles with their table. Record and report headers use the reference's intrinsic width. */
  html[data-portal-palette] .app-shell .workspace .page-heading>div.intrinsic-heading:first-child,
- html[data-portal-palette] .app-shell .workspace .page-heading:is(:has(.record-back),:has(+.report-tabs))>div:first-child{
+ html[data-portal-palette] .app-shell .workspace .page-heading:is(:has(.record-back,.advisor-back),:has(+.report-tabs))>div:first-child{
   align-self:center;width:fit-content
  }
  html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child:has(>p)>p{margin-top:4px}

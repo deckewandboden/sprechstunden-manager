@@ -176,7 +176,7 @@ final class PortalController {
             $headingActions='<a class="button secondary-button record-back" href="?page='.(($filters['from']??'')==='theme'?'theme':'landing').'">‹ Zur Übersicht</a>';
         }
         if($p==='profiles'&&$title==='Beraterprofil bearbeiten'){
-            if($s->role('administrator'))$headingActions='<a class="button secondary-button record-back" href="?page=profiles">‹ Zur Übersicht</a>';
+            if($s->role('administrator'))$headingActions='<a class="button secondary-button advisor-back" href="?page=profiles">‹ Zur Übersicht</a>';
             $id=$s->role('administrator')?PortalStore::positive($filters['advisor']):$s->actor();
             $description=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'';
         }
