@@ -1086,6 +1086,7 @@ window.addEventListener('hashchange',revealPortalAnchor);
 // Make horizontally scrolling table wrappers reachable without a pointer.
 // Preserve author-defined roles, names and tab order.
 (()=>{
+ if(typeof ResizeObserver==='undefined')return;
  const tracked=new Map();
  const measure=()=>{
    for(const [region,managed] of tracked){
