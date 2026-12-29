@@ -200,9 +200,13 @@ final class OpenSessionPlans {
             if($a->getTimestamp()<=time())throw new \InvalidArgumentException('Neuer Termin muss in der Zukunft liegen.');
             OpenConsultation::assertUnoccupied($s,$cfg,0,0,$occurrence);$this->assertPageFree($page,$a,$b,0,$occurrence);
             if($s->enabled('calendar')&&$s->hasWorkingHours((int)$cfg['host'])&&!$s->withinWorkingHours((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Termin liegt außerhalb der Arbeitszeiten.');
-            // An unchanged interval on the same host may be edited without asking Outlook again.
+            // A draft is not proof of current Outlook availability. Recheck on
+            // activation and when switching to automatic meeting creation.
             $old=$s->one('SELECT starts_at,ends_at FROM open_session_occurrences WHERE id=?',[$occurrence]);
-            if(((int)$prior['advisor_id']!==(int)$cfg['host']||$old['starts_at']!==PortalStore::utc($a)||$old['ends_at']!==PortalStore::utc($b))&&!$this->graphFree((int)$cfg['host'],$a,$b,$id,$occurrence))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar.');
+            $activating=$status==='planned'&&$prior['status']!=='planned';
+            $automatic=($cfg['meeting_mode']??'manual')==='graph'&&(self::config($prior)['meeting_mode']??'manual')!=='graph';
+            $rescheduled=(int)$prior['advisor_id']!==(int)$cfg['host']||$old['starts_at']!==PortalStore::utc($a)||$old['ends_at']!==PortalStore::utc($b);
+            if(($activating||$automatic||$rescheduled)&&!$this->graphFree((int)$cfg['host'],$a,$b,$id,$occurrence))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar.');
             $ids=$this->validatedTopicIds($id,$topics);
             $json=json_encode($cfg,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id<>? LIMIT 1',[$id,$occurrence])){

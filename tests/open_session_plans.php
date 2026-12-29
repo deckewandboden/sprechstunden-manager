@@ -188,6 +188,36 @@ ck($sequence()===1,'calendar sequence advances when the plan start changes');
 $plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00']),'planned');
 ck($sequence()===1,'unchanged time does not advance calendar sequence');
 deny(fn()=>$plans->move($id,(int)$occ,$date,'10:00','11:00'),'identical move does not create a calendar revision');
+// A previously free draft must be checked again before it becomes public.
+$originalGraph=$s->graph;
+$draftFields=array_replace($f,['start'=>'10:00','end'=>'11:00']);
+$guid='00000000-0000-0000-0000-000000000123';
+$checks=0;
+$calendarStub=static function(string $mode)use($a,$guid,$first,&$checks){
+    $mail='plan-ci-admin@example.invalid';
+    return new \SprechstundenManager\GraphAvailability(['tenant_id'=>$guid,'client_id'=>$guid,'client_secret'=>'test-only','mailboxes'=>[$a=>$mail]],
+        static function(string $url)use($mail,$mode,$first,&$checks){
+            if(str_contains($url,'/token'))return ['access_token'=>'mock-access-token'];
+            if(!str_ends_with($url,'/getSchedule'))throw new RuntimeException('Unexpected provider call');
+            ++$checks;
+            if($mode==='offline')throw new RuntimeException('Simulated outage');
+            $moment=static fn(int $minute)=>['dateTime'=>$first->setTime(10,$minute)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
+            return ['value'=>[['scheduleId'=>$mail,'scheduleItems'=>[['start'=>$moment(15),'end'=>$moment(45),'status'=>$mode]]]]];
+        });
+};
+$s->run("UPDATE open_session_plans SET status='draft' WHERE id=?",[$id]);
+try{
+    foreach(['busy','offline'] as $reason){
+        $s->graph=$calendarStub($reason);$blocked=false;
+        try{$plans->editOccurrence($id,(int)$occ,$type,$page,$draftFields,'planned',[]);}
+        catch(InvalidArgumentException $e){$blocked=str_contains($e->getMessage(),'Outlook');}
+        ck($blocked&&$plans->find($id)['status']==='draft'&&$sequence()===1,'unchanged draft activation blocked, no changes: '.$reason);
+    }
+    ck($checks===2,'both draft activation attempts reached Outlook');
+}finally{
+    $s->graph=$originalGraph;
+    $s->run("UPDATE open_session_plans SET status='planned' WHERE id=?",[$id]);
+}
 $beforeGraph=$plans->find($id)['config_json'];
 $graphConfig=array_replace(json_decode($beforeGraph,true),['meeting_mode'=>'graph','link'=>'']);
 $s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[json_encode($graphConfig),$id]);
