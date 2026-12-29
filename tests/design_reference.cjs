@@ -2297,6 +2297,23 @@ function reviewPublicTiles(label,reference,actual){
      const sourceShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'});
      const targetShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
      const pixels=pixelDifference(sourceShot,targetShot);
+     // Keep the full raw pixel result. Diagnose fractional crop origins by
+     // measuring the same interior at each integer offset, never as a pass criterion.
+     const cropOffsets=(()=>{
+       const a=PNG.sync.read(sourceShot),b=PNG.sync.read(targetShot);
+       return [-2,-1,0,1,2].map(dy=>{
+         let changed=0,absolute=0;
+         for(let y=2;y<Math.min(a.height,b.height)-2;y++)for(let x=0;x<Math.min(a.width,b.width);x++){
+           const i=4*(y*a.width+x),j=4*((y+dy)*b.width+x);
+           let delta=0;
+           for(let c=0;c<4;c++)delta+=Math.abs(a.data[i+c]-b.data[j+c]);
+           if(delta)changed++;
+           absolute+=delta;
+         }
+         return {dy,changed,absolute};
+       });
+     })();
+     console.log('CALENDAR CROP '+JSON.stringify({w,cropOffsets}));
      const measure=(loc,selector)=>loc.evaluate((e,selector)=>[...e.querySelectorAll(selector)].map(cell=>{const r=cell.getBoundingClientRect();return {width:r.width,height:r.height};}),selector);
      const source=await measure(original,'.dn-cell'),target=await measure(production,'.unified-month-cell');
      componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,records:data.reduce((n,x)=>n+x.events.length,0)});
@@ -2345,8 +2362,8 @@ function reviewPublicTiles(label,reference,actual){
        toolbarIssues.push({reason:'Aligned month toolbar control baseline',toolbar});
      if(w<=520&&!(toolbar.month.bottom<=toolbar.advisor.y&&toolbar.advisor.bottom<=toolbar.submit.y))
        toolbarIssues.push({reason:'Mobile month toolbar control order',toolbar});
-     if(w===1920)for(let i=0;i<source.length;i++)if(Math.abs(source[i].width-target[i].width)>1||Math.abs(source[i].height-target[i].height)>1)
-       toolbarIssues.push({reason:'Original desktop calendar cell geometry',i,source:source[i],target:target[i]});
+     for(let i=0;i<source.length;i++)if(Math.abs(source[i].width-target[i].width)>1||Math.abs(source[i].height-target[i].height)>1)
+       toolbarIssues.push({reason:'Original calendar cell geometry',i,source:source[i],target:target[i]});
      const events=async(loc,selector)=>loc.evaluate((root,selector)=>[...root.querySelectorAll(selector)].map(e=>{
        const r=e.getBoundingClientRect(),s=getComputedStyle(e),parent=e.parentElement.getBoundingClientRect();
        return {text:e.textContent.trim().replace(/\s+/g,' '),x:r.x-parent.x,y:r.y-parent.y,w:r.width,h:r.height,padding:s.padding,radius:s.borderRadius,font:s.fontSize,line:s.lineHeight,weight:s.fontWeight,color:s.color,background:s.backgroundColor,border:s.borderWidth,borderLeft:s.borderLeftColor};}),selector);
@@ -2355,7 +2372,7 @@ function reviewPublicTiles(label,reference,actual){
        assert.equal(sourceEvents.length,targetEvents.length,'same number of calendar events');
        for(let i=0;i<sourceEvents.length;i++){
          const a=sourceEvents[i],b=targetEvents[i];
-         for(const key of ['x','y','w','h','padding','radius','font','line','weight','color','background','border']){
+         for(const key of ['x','y','w','h','padding','radius','font','line','weight','color','background','border','borderLeft']){
            if(typeof a[key]==='number'?Math.abs(a[key]-b[key])>1:a[key]!==b[key])
              toolbarIssues.push({reason:'Original calendar event appearance',i,key,reference:a[key],actual:b[key]});
          }
