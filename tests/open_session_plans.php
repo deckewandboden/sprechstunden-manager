@@ -173,13 +173,19 @@ ck(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id]),'de
 ck(count((new SessionWorkspace($s))->events())===1,'other plan unaffected');
 ck(!str_contains($c->page('sessions'),'session-month-grid'),'list and calendar distinct');
 ck(str_contains($c->page('calendar'),'Kalender'),'calendar route');
-$id3=$plans->save(0,$type,$page,array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]),'planned');
+$topic=$s->transaction(function()use($s){$s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,1)',[$s->org,'CI custom topic']);return $s->id();});
+$seriesFields=array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]);
+$id3=$plans->save(0,$type,$page,$seriesFields,'planned',[(string)$topic]);
+$s->run('UPDATE consultation_topics SET active=0 WHERE id=?',[$topic]);
+deny(fn()=>(new OpenSessionPlans($make($b)))->topicChoices($id3),'other advisor cannot inspect archived plan topics');
+ck(str_contains($c->page('sessions','',false,['edit'=>(string)$id3]),'name="topics[]" value="'.$topic.'" checked'),'archived topic remains checked on series');
+$plans->save($id3,$type,$page,$seriesFields,'planned',[(string)$topic]);
+ck((int)$s->one('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$id3])['topic_id']===$topic,'series edit retains archived topic');
 $occ3=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? ORDER BY local_date LIMIT 1',[$id3])['id'];
 $plans->remove($id3,'cancel_occurrence',$occ3);
 deny(fn()=>$plans->save($id3,$type,$page,array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]),'planned'),'series edit cannot recreate cancelled occurrence');
 // A future occurrence is an independent editable object even after another occurrence was cancelled.
 $future=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND cancelled=0',[$id3])['id'];
-$topic=$s->transaction(function()use($s){$s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,1)',[$s->org,'CI custom topic']);return $s->id();});
 $change=['first'=>$next,'start'=>'15:00','end'=>'16:00','host'=>(string)$b,'format'=>'onsite','place'=>'CI test location','link'=>''];
 deny(fn()=>$plans->editOccurrence($id3,$future,$other,$page,$change,'planned',[99999999]),'invalid topic rolls back complete occurrence edit');
 ck((int)$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$future])['plan_id']===$id3,'failed edit preserves original series');

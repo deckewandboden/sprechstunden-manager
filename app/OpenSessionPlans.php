@@ -103,6 +103,7 @@ final class OpenSessionPlans {
     }
     /** Existing archived topics can be retained or explicitly removed, never newly assigned. */
     public function topicChoices(int $plan):array {
+        if($plan)$this->find($plan);
         return $this->s->rows('SELECT t.id,t.name,t.active FROM consultation_topics t
             WHERE t.organization_id=? AND (t.active=1 OR EXISTS (
                 SELECT 1 FROM open_session_topics x JOIN open_session_plans p ON p.id=x.plan_id
