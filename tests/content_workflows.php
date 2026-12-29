@@ -100,6 +100,8 @@ $plan=$s->id();$s->run("INSERT INTO open_session_occurrences(plan_id,local_date,
 $a->question($q,'in_progress',null,$type,$occ);
 ck((int)$w->question($q)['occurrence_id']===$occ,'question linked to concrete session');
 ck(str_contains($c->questionDetail($q),'10.01.2098'),'linked session shown');
+ck(str_contains($c->questionDetail($q),'Content contact · Kontakt aus Anfrageformular'),'no email fallback in question heading');
+
  // Exercise historical questions outside the old 300-row ceiling and
  // verify administrator / assigned-advisor scopes, filters and local dates.
 $db->beginTransaction();

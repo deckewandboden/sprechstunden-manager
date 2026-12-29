@@ -285,6 +285,14 @@ $s->saveCalendarPeriod('company','CI company close',$h3,$h3,'Nordrhein-Westfalen
 ck($s->one('SELECT notes FROM calendar_periods WHERE id=?',[$special])['notes']==='Geändert','editing through an earlier form preserves an omitted note');
 denied(fn()=>$a->deleteCalendarPeriod($special),'advisor cannot remove organizational closures');
 denied(fn()=>$a->saveCalendarPolicy(false,false),'advisor cannot change organization policy');
+$db->beginTransaction();
+try{
+    foreach(['   '=>'Nicht ausgewählt','Nordrhein-Westfalen'=>'Nordrhein-Westfalen'] as $raw=>$expected){
+        $s->run("INSERT INTO organization_settings(organization_id,setting_key,setting_value) VALUES(?,'company_region',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)",[$org,$raw]);
+        $calendarHtml=(new PortalController($s))->page('organization_calendar','',false,['year'=>substr($date,0,4)]);
+        ck(str_contains($calendarHtml,'Zentraler Arbeitskalender · '.$expected)&&str_contains($calendarHtml,'Region: '.$expected.'.'),'consistent region in header and calendar year '.$expected);
+    }
+}finally{$db->rollBack();}
 $annual=(new PortalController($s))->page('organization_calendar','',false,['year'=>substr($date,0,4)]);
 ck(str_contains($annual,'CI school period')&&str_contains($annual,'Kalenderregeln'),'annual calendar UI uses persisted periods');
 $s->deleteCalendarPeriod($special);$s->deleteCalendarPeriod($school);

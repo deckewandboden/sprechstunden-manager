@@ -193,7 +193,7 @@ final class PortalController {
             // the same landingpage overview. Use the same heading component.
             $headingActions='<a class="button secondary-button record-back" href="?page=landing">‹ Zur Übersicht</a>';
         }
-        if($p==='organization_calendar'&&empty($filters['edit']))$description='Zentraler Arbeitskalender · '.(Organization::settings($s->db,$s->org)['company_region']??'Region nicht eingerichtet');
+        if($p==='organization_calendar'&&empty($filters['edit']))$description='Zentraler Arbeitskalender · '.$this->calendarRegionLabel();
         if($reporter&&$reporter->detailTitle!==null){$title=$reporter->detailTitle;$description=$reporter->detailDescription;$headingActions=$reporter->detailActions;}
         return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$description);
     }
@@ -837,6 +837,10 @@ final class PortalController {
         }
         return $fields.'</div></div>'.($hint!==''?'<small class="organization-hours-hint">'.V::e($hint).'</small>':'').'</fieldset>';
     }
+    private function calendarRegionLabel():string {
+        $region=trim((string)(Organization::settings($this->s->db,$this->s->org)['company_region']??''));
+        return $region!==''?$region:'Nicht ausgewählt';
+    }
     private function organizationCalendar(array $filters,string $edit):string {
         $s=$this->s;$zone=CalendarRules::timezone($s->organization()['timezone']);
         $year=$filters['year']??(new \DateTimeImmutable('today',$zone))->format('Y');
@@ -876,7 +880,7 @@ final class PortalController {
         $form=str_replace('<form method="post" class="form">','<form method="post" class="form calendar-policy-form">',V::form('calendar_policy_save',$cards,'Regeln speichern',$return));
         $form=str_replace('<button type="reset" class="cancel">Abbrechen</button>','',$form);
         $h=V::panel('Kalenderregeln','<div class="dn-pad calendar-policy-body">'.$form.'</div>');
-        $h.=V::panel('Kalenderjahr','<form method="get" class="calendar-year-form"><input type="hidden" name="page" value="organization_calendar"><label for="organization-calendar-year">Jahr</label><input id="organization-calendar-year" name="year" type="number" min="2000" max="2100" value="'.V::e($year).'" required><button class="primary-action">Jahr anzeigen</button></form><p class="muted">Region: '.V::e(Organization::settings($s->db,$s->org)['company_region']??'Nicht eingerichtet').'. Manuell gepflegte Daten. Keine amtliche automatische Synchronisation eingerichtet.</p><div class="calendar-year-actions"><a class="button secondary-button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=import">Feiertage importieren</a></div>');
+        $h.=V::panel('Kalenderjahr','<form method="get" class="calendar-year-form"><input type="hidden" name="page" value="organization_calendar"><label for="organization-calendar-year">Jahr</label><input id="organization-calendar-year" name="year" type="number" min="2000" max="2100" value="'.V::e($year).'" required><button class="primary-action">Jahr anzeigen</button></form><p class="muted">Region: '.V::e($this->calendarRegionLabel()).'. Manuell gepflegte Daten. Keine amtliche automatische Synchronisation eingerichtet.</p><div class="calendar-year-actions"><a class="button secondary-button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=import">Feiertage importieren</a></div>');
         $rows=$s->rows("SELECT * FROM calendar_blocks WHERE organization_id=? AND kind='holiday' AND starts_at<? AND ends_at>? ORDER BY starts_at,id",[$s->org,PortalStore::utc($until),PortalStore::utc($from)]);
         $days=[1=>'Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
         $h.=V::panel('Feiertage',V::table(['Datum','Wochentag','Bezeichnung','Herkunft','Aktionen'],array_map(fn($r)=>[V::e($local($r['starts_at'])->format('d.m.Y')),V::e($days[(int)$local($r['starts_at'])->format('N')]),V::e($r['label']),'Manuell',V::form('block_remove','','Löschen',$return+['id'=>$r['id']],true,'Diesen Feiertag wirklich löschen?',confirmationRecord:$r['label'].' · '.$local($r['starts_at'])->format('d.m.Y')).'<a class="button" href="?page=organization_calendar&amp;year='.$year.'&amp;edit='.$r['id'].'">Bearbeiten</a>'],$rows)),'<a class="button primary-action" href="?page=organization_calendar&amp;year='.$year.'&amp;edit=new">+ Feiertag</a>');
@@ -1717,7 +1721,7 @@ final class PortalController {
         $bounds=$s->one('SELECT MIN(x.created_at) first_event,MAX(x.created_at) last_event FROM ('.$events.') x',[$s->org,$id]);
         $date=$history->localTimestamp('x.created_at',$bounds['first_event'],$bounds['last_event'],$zone);
         $h.=$history->panel('questions','question-history','Änderungshistorie',['Zeitpunkt','Benutzer','Aktion'],$events,['x.created_at','x.actor_name',$history->labels('x.event_code',$labels)],$filters,fn($row)=>[V::e($local($row['created_at'])),V::e($row['actor_name']),V::e($labels[$row['event_code']]??$row['event_code'])],[2],'x.created_at','x.id DESC','x.id DESC',[$id],['administrator','advisor'],$zone,'','Gespeicherte Vorgangsereignisse.',[0=>"DATE_FORMAT(".$date.",'%d.%m.%Y, %H:%i')"],['question_detail'=>$id]+$return+($notePage['page']>1?['notes_page'=>$notePage['page']]:[]));
-        return V::shell($title,'<div class="question-detail-workspace">'.$h.'</div>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:$q['display_name'].' · '.($q['company']!==''?$q['company']:$q['email']));
+        return V::shell($title,'<div class="question-detail-workspace">'.$h.'</div>',$s,$this->nav(),'questions',$message,$error,headingActions:$back,description:$q['display_name'].' · '.(trim((string)($q['company']??''))!==''?$q['company']:'Kontakt aus Anfrageformular'));
     }
     public function mailPreview(int $id,string $context='',array $origin=[]):string {
         $this->guard('reminders');$m=(new DeliveryQueue($this->s))->preview($id);
