@@ -843,7 +843,11 @@ html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields
  gap:12px;align-items:start;
 }
 html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields>label:not(.check){
- font-size:12px;line-height:1.35;gap:5px;margin:0;
+ /* R08.61 reserves a 17px caption and a 30px label area for controls. */
+ font-size:12px;line-height:1.416667;gap:13px;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields>label.color-field{
+ gap:11px;
 }
 html[data-portal-palette] .app-shell .workspace .theme-studio .dn-element-fields>label>.sm-color-trigger{
  height:34px;min-height:34px;padding:4px 8px;border-radius:7px;font-size:13px;font-weight:400;

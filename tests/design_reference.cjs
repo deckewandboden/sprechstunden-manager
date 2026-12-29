@@ -714,7 +714,7 @@ function reviewPublicTiles(label,reference,actual){
        };
        const [expectedFont,actualFont]=await Promise.all([fontBox(original),fontBox(target)]);
        console.log('OPEN FONT BOX '+JSON.stringify({w,expectedFont,actualFont}));
-       if(!actualFont.open||actualFont.x<0||actualFont.height<32||actualFont.width<70)structuralGeometry.failures.push({route,width:w,component:'designer-font',actualFont});
+       if(!actualFont.open||actualFont.x<0||actualFont.height<32||actualFont.width<70||['x','y','width','height'].some(k=>Math.abs(actualFont[k]-expectedFont[k])>1))structuralGeometry.failures.push({route,width:w,component:'designer-font',actualFont});
        const group=(root,page)=>root.locator('details.dn-element-accordion').filter({has:page.locator('summary > span').filter({hasText:/^Überschrift$/})});
        const referenceGroup=group(original,ref),actualGroup=group(target,actual);
        await referenceGroup.locator('summary').click();await actualGroup.locator('summary').click();
