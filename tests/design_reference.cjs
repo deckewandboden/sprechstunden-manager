@@ -1426,6 +1426,21 @@ function reviewPublicTiles(label,reference,actual){
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
        const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor,letterSpacing:c.letterSpacing};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
+       if(w===390&&['my-hours','hours','my-absences','absences','integrations'].includes(key)){
+         const advisorWidths={route:name,reference:source[0]?.w,actual:target[0]?.w};
+         console.log('MOBILE ADVISOR WIDTH '+JSON.stringify(advisorWidths));
+         if(key==='my-hours'){
+           const issues=[];
+           if(!source.length||source.length!==target.length)issues.push('missing cells');
+           for(const [index,cell] of source.entries()){
+             if(!target[index]||Math.abs(cell.x-target[index].x)>1||Math.abs(cell.w-target[index].w)>1)
+               issues.push({index,expected:[cell.x,cell.w],actual:[target[index]?.x,target[index]?.w]});
+           }
+           const entry={route:name,component:'mobile-personal-hours-columns',issues};
+           structuralGeometry.cases.push(entry);
+           if(issues.length)structuralGeometry.failures.push(entry);
+         }
+       }
        // Compare the actual trailing table edge even on read-only lists.
        // The original helper applies this rule to every final column,
        // not merely to an action column.

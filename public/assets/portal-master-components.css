@@ -341,7 +341,7 @@ html[data-portal-palette] .workspace .booking-record-dialog .session-plan-body>.
 /* Mobile keeps the real table and local horizontal scroll, but identity
    columns must not collapse into one or two characters per line. */
 @media(max-width:850px){
- html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td:is([data-label="Name"],[data-label="Berater"],[data-label="Gastgeber"],[data-label="Kontakt"],[data-label="Zuständig"],[data-label="Teilnehmer"],[data-label="Eingeplant"],[data-label="Durchführung"]){min-width:128px!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td:is([data-label="Name"],[data-label="Gastgeber"],[data-label="Kontakt"],[data-label="Zuständig"],[data-label="Teilnehmer"],[data-label="Eingeplant"],[data-label="Durchführung"]){min-width:128px!important}
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td:is([data-label="E-Mail"],[data-label="Login-E-Mail"],[data-label="Login"],[data-label="E-Mail-Adresse"]){min-width:200px!important}
 }
 html[data-theme=dark][data-portal-palette] .workspace .booking-record-dialog .dn-workflow>div{background:color-mix(in srgb,var(--background) 50%,var(--ref-surface))}
@@ -2701,5 +2701,13 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
   html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-list-heading-actions>.record-tabs[aria-label="Terminverwaltung"]){
     padding-bottom:17px;
   }
+ }
+}
+
+/* Let the advisor column follow the intrinsic width of its heading and
+   longest word. Keep names readable without forcing a 128px minimum. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td[data-label="Berater"]{
+   min-width:0!important;overflow-wrap:break-word!important;word-break:normal!important;
  }
 }
