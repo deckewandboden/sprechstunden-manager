@@ -917,7 +917,7 @@ final class PortalController {
         // Carry only the generated filter keys. The preview resolves the slot again from the scoped job.
         parse_str(ltrim($back,'?'),$origin);
         $state=isset($return['return_booking_calendar'])
-            ?array_intersect_key($origin,array_flip(['advisor_filter','outlook']))
+            ?array_intersect_key($origin,array_flip(['advisor_filter','outlook','week','month']))
             :self::bookingState($origin);
         if($state)$previewContext.='&amp;'.V::e(http_build_query($state));
         $bookedView=$r['booking_id']&&in_array($mode,['details','edit'],true);
@@ -1699,7 +1699,9 @@ final class PortalController {
                 $slot=(int)$r['id'];$backLabel='Zurück zum Termin';
                 if(str_starts_with($context,'calendar-')&&$this->allowed('calendar')){
                     $day=PortalStore::fromUtc($r['starts_at'])->setTimezone(CalendarRules::timezone($s->organization()['timezone']));
-                    $back='?page=calendar&'.($context==='calendar-week'?'week='.$day->format('Y-m-d'):'month='.$day->format('Y-m')).'&slot_edit='.$slot;
+                    $weekly=$context==='calendar-week';
+                    $key=$weekly?'week':'month';
+                    $back='?page=calendar&'.$key.'='.CalendarRules::returnFocus($day,$weekly,$origin[$key]??null).'&slot_edit='.$slot;
                     if(isset($origin['advisor_filter'])&&in_array($origin['advisor_filter'],['0',(string)$r['advisor_id']],true)){
                         $back.='&advisor_filter='.$origin['advisor_filter'];
                         if($context==='calendar-month'&&($origin['outlook']??null)==='1')$back.='&outlook=1';

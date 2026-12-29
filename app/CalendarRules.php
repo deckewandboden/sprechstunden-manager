@@ -2,6 +2,16 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 final class CalendarRules {
+    /** Preserve the original calendar focus only while the appointment is visible. */
+    public static function returnFocus(\DateTimeImmutable $day,bool $weekly,mixed $focus):string {
+        $format=$weekly?'Y-m-d':'Y-m';
+        $fallback=$day->format($format);
+        if(!is_string($focus)||!preg_match($weekly?'/^\d{4}-\d{2}-\d{2}$/D':'/^\d{4}-\d{2}$/D',$focus))return $fallback;
+        $date=\DateTimeImmutable::createFromFormat('!'.$format,$focus,$day->getTimezone());
+        if(!$date||$date->format($format)!==$focus||(int)$date->format('Y')<2000||(int)$date->format('Y')>2100)return $fallback;
+        $start=$date->modify('monday this week');
+        return $day>=$start&&$day<$start->modify($weekly?'+7 days':'+42 days')?$focus:$fallback;
+    }
     public static function timezone(string $name): \DateTimeZone {
         if (!in_array($name,\DateTimeZone::listIdentifiers(),true) && $name!=='UTC') throw new \InvalidArgumentException('Invalid timezone');
         return new \DateTimeZone($name);

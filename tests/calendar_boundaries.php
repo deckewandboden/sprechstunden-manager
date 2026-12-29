@@ -5,6 +5,13 @@ use SprechstundenManager\CalendarRules as C;
 $a=new DateTimeImmutable('2027-01-01T09:00:00Z');
 $at=fn(int $m)=>$a->modify("+$m minutes");
 $cases=[
+ 'leading month cell'=>C::returnFocus(new DateTimeImmutable('2026-12-31'),false,'2027-01')==='2027-01',
+ 'trailing month cell'=>C::returnFocus($a,false,'2026-12')==='2026-12',
+ 'adjacent day in same week'=>C::returnFocus($a,true,'2026-12-28')==='2026-12-28',
+ 'week exclusive end'=>C::returnFocus(new DateTimeImmutable('2027-01-04'),true,'2026-12-28')==='2027-01-04',
+ 'month exclusive end'=>C::returnFocus(new DateTimeImmutable('2027-02-08'),false,'2027-01')==='2027-02',
+ 'invalid date ignored'=>C::returnFocus($a,true,'2026-12-32')==='2027-01-01',
+ 'unexpected array ignored'=>C::returnFocus($a,true,[])==='2027-01-01',
  'identical intervals'=>C::overlaps($at(0),$at(30),$at(0),$at(30)),
  'contained interval'=>C::overlaps($at(0),$at(60),$at(15),$at(30)),
  'reverse containment'=>C::overlaps($at(15),$at(30),$at(0),$at(60)),

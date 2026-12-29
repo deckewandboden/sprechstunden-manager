@@ -950,6 +950,25 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.goto(base+'?page=calendar&month='+f.date.slice(0,7)+'&advisor_filter='+f.admin+'&outlook=1');
  assert.equal(await page.locator('.unified-month-cell').count(),42);
  const initialCalendar=page.url();
+ const weekFocus=new Date(f.date+'T12:00:00Z');
+ weekFocus.setUTCDate(weekFocus.getUTCDate()+(weekFocus.getUTCDay()===0?-1:1));
+ for(const [key,value] of [['week',weekFocus.toISOString().slice(0,10)],['month',f.date.slice(0,7)]]){
+  await page.goto(base+'?page=calendar&'+key+'='+value+'&advisor_filter='+f.admin+(key==='month'?'&outlook=1':''));
+  await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();
+  const modal=page.locator('#booking-record-dialog[open]');
+  const mail=modal.getByRole('link',{name:'E-Mail-Vorschau · Teilnehmer',exact:true});
+  assert.equal(new URL(await mail.getAttribute('href'),base).searchParams.get(key),value);
+  await mail.click();
+  await page.getByRole('link',{name:'Zurück zum Termin',exact:true}).click();
+  await modal.waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForURL(u=>u.searchParams.get('page')==='calendar'&&!u.searchParams.has('slot_edit'));
+  const back=new URL(page.url());
+  assert.equal(back.searchParams.get(key),value);
+  assert.equal(back.searchParams.get('advisor_filter'),String(f.admin));
+  if(key==='month')assert.equal(back.searchParams.get('outlook'),'1');
+ }
+ await page.goto(initialCalendar);
  for(const name of ['Vorheriger Monat','Heute','Nächster Monat']){
   const href=await page.getByRole('link',{name,exact:true}).getAttribute('href');
   assert.equal(new URL(href,base).searchParams.get('outlook'),'1');
