@@ -1209,6 +1209,25 @@ function reviewPublicTiles(label,reference,actual){
            structuralGeometry.cases.push({route:c.id,width:w,component:'picker-hex-field',source:sourceHex,target:targetHex,issues:hexIssues});
            if(hexIssues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'picker-hex-field',issues:hexIssues});
            console.log('PICKER HEX FIELD '+JSON.stringify({width:w,source:sourceHex,target:targetHex,issues:hexIssues}));
+           const picker=actual.locator('dialog[open].sm-picker'),channels=picker.locator('.cp-rgb input'),code=picker.locator('.cp-code');
+           const applyColor=picker.locator('footer button').last();
+           const savedColor=await actual.locator('input[name=nameplate_bg]').first().inputValue();
+           for(const [index,wrong] of [[0,''],[1,'256'],[2,'1.5']]){
+             const channel=channels.nth(index);
+             await channel.fill(wrong);
+             await applyColor.click();
+             assert.ok(await channel.evaluate(x=>!x.validity.valid&&document.activeElement===x),'Invalid component focuses the RGB field');
+             assert.ok(await code.evaluate(x=>x.validity.valid),'Valid HEX must not receive RGB errors');
+             assert.equal(await actual.locator('input[name=nameplate_bg]').first().inputValue(),savedColor);
+             await channel.fill(String(index+1));
+           }
+           assert.equal(await code.inputValue(),'#010203');
+           await channels.first().fill('');
+           await code.fill('#123456');
+           assert.deepEqual(await channels.evaluateAll(nodes=>nodes.map(n=>n.validity.valid?n.value:null)),['18','52','86']);
+           await picker.locator('footer button').first().click();
+           assert.equal(await actual.locator('input[name=nameplate_bg]').first().inputValue(),savedColor);
+           console.log('PICKER RGB RECOVERY PASS '+w);
          }
          dialogComponents.push({route:'isolated-dialog-'+id,width:w,status:isolatedPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:isolatedPixels,notes:'Real dialog only; values and historical extensions may differ; no masks applied.'});
          if(c.id==='booking-detail'||c.id==='calendar-booking-detail'){
