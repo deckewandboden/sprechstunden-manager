@@ -85,10 +85,10 @@ final class OpenConsultation {
         return (bool)$s->one($sql.' LIMIT 1',$args);
     }
     /** The same local reservation rules apply to migrated and newly planned records. */
-    public static function localConflict(PortalStore $s,int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b,int $excludePlan=0,int $legacyPage=0,int $excludeOccurrence=0):?string{
+    public static function localConflict(PortalStore $s,int $advisor,\DateTimeImmutable $a,\DateTimeImmutable $b,int $excludePlan=0,int $legacyPage=0,int $excludeOccurrence=0,int $excludeSlot=0):?string{
         if(self::reserved($s,$advisor,$a,$b,$excludePlan,$legacyPage,$excludeOccurrence))return 'Berater bereits für eine andere Sprechstunde eingeplant';
         if($s->blockConflict($advisor,$a,$b))return 'Sprechstunde kollidiert mit einer Sperrzeit';
-        if($s->one("SELECT sl.id FROM consultation_slots sl LEFT JOIN slot_buffers bf ON bf.slot_id=sl.id WHERE sl.organization_id=? AND sl.advisor_id=? AND sl.status<>'cancelled' AND sl.starts_at<? AND DATE_ADD(sl.ends_at,INTERVAL COALESCE(bf.minutes,0) MINUTE)>? LIMIT 1",[$s->org,$advisor,PortalStore::utc($b),PortalStore::utc($a)]))return 'Berater hat bereits ein reserviertes Beratungszeitfenster';
+        if((new BookingPolicy($s))->slotOverlap($advisor,$a,$b,$excludeSlot))return 'Berater hat bereits ein reserviertes Beratungszeitfenster';
         return null;
     }
     /** Nonmutating readiness check for an existing occurrence, including imported records.

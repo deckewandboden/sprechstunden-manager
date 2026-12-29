@@ -3,6 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require_once dirname(__DIR__).'/app/Slots.php';
+require_once dirname(__DIR__).'/app/Bookings.php';
 use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,OpenSessionPlans,SessionWorkspace,ConsultationTypes,Users,OpenConsultation};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
@@ -120,6 +121,17 @@ $calendarStamp=static function()use($guest,$type,$page):string {
 $firstStamp=$calendarStamp();
 $sequence=static fn()=>$guest->publicLanding($type)['open']['calendar_sequence'];
 ck($sequence()===0,'initial calendar sequence');
+// An imported open slot may overlap a planned session even though new slots cannot.
+$s->run("INSERT INTO contacts(organization_id,email,display_name) VALUES(?,?,'Import CI')",[$org,'import-ci@example.invalid']);
+$importContact=$s->id();
+$s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at) VALUES(?,?,?,?,?)",[$org,$type,$a,PortalStore::utc($s->local($date.'T11:10')),PortalStore::utc($s->local($date.'T11:40'))]);
+$importSlot=$s->id();
+$blockedImport=false;
+try{SprechstundenManager\Bookings::create($db,$org,$importSlot,$importContact);}
+catch(RuntimeException $e){$blockedImport=$e->getMessage()==='Slot unavailable';}
+ck($blockedImport&&!$db->inTransaction()&&!$s->one('SELECT id FROM bookings WHERE slot_id=?',[$importSlot])&&$s->one('SELECT status FROM consultation_slots WHERE id=?',[$importSlot])['status']==='open','legacy booking rejects imported slot during open session without mutation');
+$s->run('DELETE FROM consultation_slots WHERE id=?',[$importSlot]);
+$s->run('DELETE FROM contacts WHERE id=?',[$importContact]);
 // A raw import can predate conflict guards. Preserve it, identify it and
 // never advertise that occurrence as available to visitors.
 $legacyId=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id'];
