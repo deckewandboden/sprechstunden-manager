@@ -827,6 +827,10 @@ final class PortalStore {
         return null;
     }
     /** Bind administrative commands to the exact slot and booking shown in the dialog. */
+    public static function slotStatusSql(string $alias):string {
+        if(!in_array($alias,['s','sl'],true))throw new \LogicException('Ungültiger Tabellenalias.');
+        return "CASE WHEN {$alias}.status='open' AND EXISTS (SELECT 1 FROM booking_requests br WHERE br.organization_id={$alias}.organization_id AND br.slot_id={$alias}.id AND br.verify_until>UTC_TIMESTAMP()) THEN 'reserved' ELSE {$alias}.status END";
+    }
     public static function slotRevision(array $row):string {
         $values=[];
         foreach(['organization_id','id','type_id','advisor_id','starts_at','ends_at','status','buffer','booking_id','contact_id','reminder_minutes','advisor_reminder','move_count'] as $key){

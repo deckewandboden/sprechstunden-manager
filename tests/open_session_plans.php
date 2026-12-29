@@ -365,6 +365,19 @@ $heldSlot=(int)$s->one('SELECT MIN(slot_id) id FROM series_slots WHERE series_id
 $preHold=$s->seriesSummary($heldSeries)[2];
 $s->run("INSERT INTO booking_requests(organization_id,page_id,type_id,slot_id,starts_at,email,display_name,privacy_url,verify_hash,verify_until)
  SELECT organization_id,?,type_id,id,starts_at,?,?,?, ?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE) FROM consultation_slots WHERE id=?",[$page,'pending@example.invalid','Pending CI','https://example.invalid/privacy',hash('sha256','pending series '.$org),$heldSlot]);
+$checkHoldViews=static function(bool $locked)use($c,$calendar,$heldSlot,$seriesStart,$b):void{
+    $state=$locked?'reserved':'open';
+    $list=$c->page('bookings');
+    $row=explode('</tr>',explode('id="slot-'.$heldSlot.'"',$list,2)[1]??'',2)[0];
+    ck(str_contains($row,'data-status="'.$state.'"')&&str_contains($row,'>Details</a>')&&str_contains($row,'>Bearbeiten</a>')!==$locked,'individual slot actions and status '.$state);
+    foreach([$calendar->render($seriesStart,$b),$calendar->renderMonth(substr($seriesStart,0,7),$b)] as $view){
+        $event=explode('</a>',explode('slot_edit='.$heldSlot.'"',$view,2)[1]??'',2)[0];
+        ck(str_contains($event,'data-status="'.$state.'"'),'calendar reservation state '.$state);
+    }
+    $detail=$c->page('bookings','',false,['edit'=>(string)$heldSlot,'record'=>'edit']);
+    ck(str_contains($detail,'Ablauf der Reservierung')===$locked&&str_contains($detail,'value="slot_cancel"')!==$locked,'reservation guards direct edit '.$state);
+};
+$checkHoldViews(true);
 deny(fn()=>$s->cancelSeries($heldSeries,'Stale',true,$preHold),'new reservation invalidates stale series action');
 deny(fn()=>$s->cancelSlot($heldSlot,'Stale'),'reservation blocks individual cancellation');
 [$free,$booked,$revision,$held]=$s->seriesSummary($heldSeries);
@@ -372,6 +385,7 @@ ck([$free,$booked,$held]===[1,0,1]&&$seriesToken()===$revision,'pending verifica
 ck($s->cancelSeries($heldSeries,'Only available',true,$revision)===1&&$s->seriesSummary($heldSeries)[3]===1,'pending slot survives confirmed bulk operation');
 $s->run('UPDATE booking_requests SET verify_until=UTC_TIMESTAMP() WHERE organization_id=? AND slot_id=?',[$org,$heldSlot]);
 ck($s->seriesSummary($heldSeries)[0]===1,'expiry releases slot');
+$checkHoldViews(false);
 $s->cancelSeries($heldSeries,'Expired',false,$s->seriesSummary($heldSeries)[2]);
 $delegate=Users::create($db,$org,'series-delegate@example.invalid','CI-delegate-only-password-123!','advisor');
 $s->addHours($delegate,1,'08:00','17:00');
