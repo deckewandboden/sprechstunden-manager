@@ -1431,14 +1431,19 @@ function reviewPublicTiles(label,reference,actual){
          const left=headings(source),right=headings(target);
          const issues=[];
          if(!left.length||left.length!==right.length)issues.push('missing column');
+         // Keep the established mobile readability floor. Record the exact
+         // additional width; original full-page and raw cell checks still run.
+         let emailExtra=0;
          for(const [index,column] of left.entries()){
-           const current=right[index];
-           if(!current||Math.abs(column.w-current.w)>1||Math.abs(column.x-current.x)>1)
+           const current=right[index],email=/E-Mail/.test(column.label);
+           const expectedWidth=email?Math.max(200,column.w):column.w;
+           if(!current||Math.abs(expectedWidth-current.w)>1||Math.abs(column.x+emailExtra-current.x)>1)
              issues.push({index,column,current});
+           if(email)emailExtra+=expectedWidth-column.w;
          }
-         const cells=await production.evaluate(root=>[...root.querySelectorAll('td[data-label="E-Mail"],td[data-label="Login-E-Mail"]')].filter(el=>el.getClientRects().length).map(el=>({width:el.clientWidth,overflow:el.scrollWidth-el.clientWidth})));
-         if(!cells.length||cells.some(cell=>cell.overflow>1||cell.width<60))issues.push({unreadable:cells});
-         const result={route:name,component:'mobile-identity-columns',columns:right.length,addresses:cells.length,issues};
+         const cells=await production.evaluate(root=>[...root.querySelectorAll('td[data-label="E-Mail"],td[data-label="Login-E-Mail"]')].filter(el=>el.getClientRects().length).map(el=>({width:el.getBoundingClientRect().width,overflow:el.scrollWidth-el.clientWidth})));
+         if(!cells.length||cells.some(cell=>cell.overflow>1||cell.width<198))issues.push({unreadable:cells});
+         const result={route:name,component:'mobile-identity-columns',emailExtra,columns:right.length,addresses:cells.length,issues};
          console.log('IDENTITY COLUMN CHECK '+JSON.stringify(result));
          structuralGeometry.cases.push(result);
          if(issues.length)structuralGeometry.failures.push(result);
