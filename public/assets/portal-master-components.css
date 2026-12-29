@@ -2710,3 +2710,9 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
    min-width:0!important;overflow-wrap:break-word!important;word-break:normal!important;
  }
 }
+
+/* R08.61 uses 17px for borderless primary actions and 16px for
+   outlined secondary actions in narrow table rows. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(button.save,button.primary-button,a.primary-button,button.primary-action,a.primary-action):not(dialog *){padding-inline:17px}
+}

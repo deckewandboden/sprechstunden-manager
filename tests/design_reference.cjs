@@ -1426,6 +1426,25 @@ function reviewPublicTiles(label,reference,actual){
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
        const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor,letterSpacing:c.letterSpacing};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
+       // Compare actual primary controls with the source helper separately
+       // from variations in column widths, row content or vertical scroll.
+       const primaryControls=await production.evaluate(root=>[...root.querySelectorAll('tbody tr:not([hidden]):not([data-empty]) :is(.action-cell,.dn-action-col) :is(a.button,button)')].filter(b=>b.getClientRects().length).map(b=>b.matches('.save,.primary-button')));
+       const actionRows=rows=>rows.filter(cell=>['A','BUTTON'].includes(cell.tag));
+       const expectedControls=actionRows(source),liveControls=actionRows(target);
+       if(primaryControls.some(Boolean)){
+         const issues=[];
+         if(expectedControls.length!==primaryControls.length||liveControls.length!==primaryControls.length)issues.push({expected:expectedControls.length,live:liveControls.length,count:primaryControls.length});
+         for(const [index,primary] of primaryControls.entries()){
+           if(!primary)continue;
+           const a=expectedControls[index],b=liveControls[index];
+           if(!a||!b||a.label!==b.label||a.padding!==b.padding||Math.abs(a.w-b.w)>1||Math.abs(a.h-b.h)>1)
+             issues.push({index,source:a&&[a.label,a.padding,a.w,a.h],live:b&&[b.label,b.padding,b.w,b.h]});
+         }
+         const entry={route:name,component:'primary-table-controls',count:primaryControls.filter(Boolean).length,issues};
+         console.log('PRIMARY TABLE CONTROLS '+JSON.stringify(entry));
+         structuralGeometry.cases.push(entry);
+         if(issues.length)structuralGeometry.failures.push(entry);
+       }
        if(w===390&&['contacts','users','profiles','reports/participants'].includes(key)){
          const headings=rows=>rows.filter(cell=>cell.tag==='TH').map(({label,x,w})=>({label,x,w}));
          const left=headings(source),right=headings(target);
