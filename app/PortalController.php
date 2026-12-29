@@ -617,19 +617,19 @@ final class PortalController {
         $advisor=$filter==='0'?0:PortalStore::positive($filter);
         $workspace=new CalendarWorkspace($s);
         $weekly=$date!=='';
-        if(!$weekly&&$advisor>0&&($filters['keep_outlook_for']??null)===(string)$advisor)$filters['outlook']='1';
-        $view=$weekly?$workspace->render($date,$advisor):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1');
+        if($advisor>0&&($filters['keep_outlook_for']??null)===(string)$advisor)$filters['outlook']='1';
+        $view=$weekly?$workspace->render($date,$advisor,($filters['outlook']??'')==='1'):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1');
         if(isset($filters['block_edit'])){
             if(isset($filters['slot_edit']))throw new \InvalidArgumentException('Bitte nur einen Kalendereintrag bearbeiten.');
             $id=(string)PortalStore::positive($filters['block_edit']);
-            $back='?page=calendar&'.($weekly?'week='.rawurlencode($date):'month='.rawurlencode($month)).'&advisor_filter='.rawurlencode($filter).(($filters['outlook']??'')==='1'&&!$weekly?'&outlook=1':'');
-            $origin=['back'=>$back,'return_absence_calendar'=>'1','return_week'=>$date,'return_month'=>$month,'return_advisor'=>$filter,'return_outlook'=>($filters['outlook']??'')==='1'&&!$weekly?'1':'0'];
+            $back='?page=calendar&'.($weekly?'week='.rawurlencode($date):'month='.rawurlencode($month)).'&advisor_filter='.rawurlencode($filter).(($filters['outlook']??'')==='1'?'&outlook=1':'');
+            $origin=['back'=>$back,'return_absence_calendar'=>'1','return_week'=>$date,'return_month'=>$month,'return_advisor'=>$filter,'return_outlook'=>($filters['outlook']??'')==='1'?'1':'0'];
             $view.=$this->calendarRecords($s->role('administrator')?'absences':'my_absences',['edit'=>$id,'absence_draft'=>$filters['absence_draft']??[]],$origin);
         }
         if(isset($filters['slot_edit'])){
             $id=PortalStore::positive($filters['slot_edit']);
             $back='?page=calendar&'.($weekly?'week='.rawurlencode($date):'month='.rawurlencode($month)).'&advisor_filter='.rawurlencode($filter);
-            $showOutlook=!$weekly&&($filters['outlook']??'')==='1';
+            $showOutlook=($filters['outlook']??'')==='1';
             if($showOutlook)$back.='&outlook=1';
             $view.=$this->bookingDialog($id,$back,['return_booking_calendar'=>'1','return_week'=>$date,'return_month'=>$month,'return_advisor'=>$filter,'return_outlook'=>$showOutlook?'1':'0'],is_string($filters['record']??null)?$filters['record']:'calendar',is_array($filters['booking_edit_draft']??null)?$filters['booking_edit_draft']:[]);
         }
@@ -1713,7 +1713,7 @@ final class PortalController {
                     $back='?page=calendar&'.$key.'='.CalendarRules::returnFocus($day,$weekly,$origin[$key]??null).'&slot_edit='.$slot;
                     if(isset($origin['advisor_filter'])&&in_array($origin['advisor_filter'],['0',(string)$r['advisor_id']],true)){
                         $back.='&advisor_filter='.$origin['advisor_filter'];
-                        if($context==='calendar-month'&&($origin['outlook']??null)==='1')$back.='&outlook=1';
+                        if(($origin['outlook']??null)==='1')$back.='&outlook=1';
                     }
                 }else {
                     $back='?page=bookings&edit='.$slot.($context==='details'?'&record=details':'');

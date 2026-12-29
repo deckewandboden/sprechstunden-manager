@@ -953,7 +953,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  const weekFocus=new Date(f.date+'T12:00:00Z');
  weekFocus.setUTCDate(weekFocus.getUTCDate()+(weekFocus.getUTCDay()===0?-1:1));
  for(const [key,value] of [['week',weekFocus.toISOString().slice(0,10)],['month',f.date.slice(0,7)]]){
-  await page.goto(base+'?page=calendar&'+key+'='+value+'&advisor_filter='+f.admin+(key==='month'?'&outlook=1':''));
+  await page.goto(base+'?page=calendar&'+key+'='+value+'&advisor_filter='+f.admin+'&outlook=1');
   await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();
   const modal=page.locator('#booking-record-dialog[open]');
   const mail=modal.getByRole('link',{name:'E-Mail-Vorschau · Teilnehmer',exact:true});
@@ -966,8 +966,28 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   const back=new URL(page.url());
   assert.equal(back.searchParams.get(key),value);
   assert.equal(back.searchParams.get('advisor_filter'),String(f.admin));
-  if(key==='month')assert.equal(back.searchParams.get('outlook'),'1');
+  assert.equal(back.searchParams.get('outlook'),'1');
  }
+ await page.goto(initialCalendar);
+ await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
+ await page.locator('.calendar-week-filter').waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('outlook'),'1');
+ for(const link of await page.locator('.calendar-toolbar a').all()){
+   const params=new URL(await link.getAttribute('href'),base).searchParams;
+   assert.equal(params.get('advisor_filter'),String(f.admin));
+   assert.equal(params.get('outlook'),'1');
+ }
+ await page.locator('.calendar-week-filter button').click();
+ await page.waitForURL(u=>u.searchParams.get('keep_outlook_for')===String(f.admin));
+ await page.getByRole('link',{name:'Monatskalender',exact:true}).click();
+ await page.locator('.unified-month-filter').waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('outlook'),'1');
+ await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
+ await page.locator('.calendar-week-filter select').selectOption('0');
+ await page.locator('.calendar-week-filter button').click();
+ await page.waitForURL(u=>u.searchParams.get('advisor_filter')==='0');
+ assert.equal(await page.getByRole('link',{name:'Outlook ausblenden'}).count(),0);
+ assert.doesNotMatch(await page.locator('.calendar-toolbar a').first().getAttribute('href'),/outlook/);
  await page.goto(initialCalendar);
  for(const name of ['Vorheriger Monat','Heute','Nächster Monat']){
   const href=await page.getByRole('link',{name,exact:true}).getAttribute('href');
@@ -2256,7 +2276,7 @@ await check('Independent session planning: conflict, input retention, single occ
    const occurrenceId=new URL(await changed.getByRole('link',{name:'Bearbeiten'}).getAttribute('href'),page.url()).searchParams.get('occurrence');
    assert(occurrenceId);
    for(const weekly of [true,false]){
-     const origin=base+'?page=calendar&'+(weekly?'week='+f.date:'month='+f.date.slice(0,7))+'&advisor_filter='+f.admin+(weekly?'':'&outlook=1');
+     const origin=base+'?page=calendar&'+(weekly?'week='+f.date:'month='+f.date.slice(0,7))+'&advisor_filter='+f.admin+'&outlook=1';
      await page.goto(origin);
      const entry=page.locator('a.calendar-event.status-session[href*="occurrence='+occurrenceId+'&"]').first();
      for(const way of weekly?['close','cancel']:['escape','save']){

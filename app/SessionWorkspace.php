@@ -91,7 +91,7 @@ final class SessionWorkspace {
         $view=$filters['from_view']??'calendar';
         if(!$weekly&&in_array($view,['sessions','my_sessions'],true))return '?page='.$view.'&month='.$period;
         return '?page=calendar&'.($weekly?'week':'month').'='.$period.'&advisor_filter='.$advisor
-            .(!$weekly&&($filters['outlook']??'')==='1'?'&outlook=1':'');
+            .(($filters['outlook']??'')==='1'?'&outlook=1':'');
     }
     private function planningDialog(string $title,string $editor,string $back='?page=sessions',?string $background=null):string{
         return ($background??$this->render(false)).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">'.V::e($title).'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$editor.'</div></dialog>';
