@@ -874,12 +874,14 @@ final class PortalStore {
     private function futureSeriesSlots(int $id):array {
         [$scope,$args]=$this->scope('parent.advisor_id');
         if(!$this->role('administrator'))$scope.=' AND s.advisor_id=parent.advisor_id';
-        return $this->rows("SELECT s.*,b.id booking_id,b.contact_id,
+        return $this->rows("SELECT s.*,b.id booking_id,b.contact_id,COALESCE(bf.minutes,0) buffer,bd.reminder_minutes,bd.advisor_reminder,
             (SELECT MAX(br.id) FROM booking_requests br WHERE br.organization_id=s.organization_id AND br.slot_id=s.id AND br.verify_until>UTC_TIMESTAMP()) hold_id,
             (SELECT COUNT(*) FROM slot_revisions sr WHERE sr.organization_id=s.organization_id AND sr.slot_id=s.id) move_count
             FROM series_slots x JOIN consultation_slots s ON s.id=x.slot_id AND s.organization_id=?
             JOIN session_series parent ON parent.id=x.series_id AND parent.organization_id=s.organization_id
             LEFT JOIN bookings b ON b.slot_id=s.id
+            LEFT JOIN booking_details bd ON bd.booking_id=b.id
+            LEFT JOIN slot_buffers bf ON bf.slot_id=s.id
             WHERE x.series_id=? AND s.starts_at>UTC_TIMESTAMP() AND s.status<>'cancelled'".$scope." ORDER BY s.id",[$this->org,$id,...$args]);
     }
     private static function seriesStamp(int $id,array $rows):string {
