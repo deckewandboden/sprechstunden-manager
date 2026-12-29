@@ -109,16 +109,22 @@ $s->run('UPDATE open_session_attendance_state SET next_attempt_at=UTC_TIMESTAMP(
 $fail=false;ck($worker->run()['imported']===1&&$stored()===56,'retry recovers missing report');
 $status=$archive->status();
 ck($status['result']==='ok'&&$status['waiting']===0&&$status['retry']===0,'archive reports success only after backlog cleared');
-$response=['@odata.count'=>2,'value'=>[$guest,['id'=>'guest-2']+$guest]];
-ck($archive->fetch($retry)===2,'different anonymous guest IDs remain separate');
+$known=['id'=>'same-person','role'=>'Attendee','emailAddress'=>'history@example.invalid','identity'=>['displayName'=>'Archive History'],'totalAttendanceInSeconds'=>1200];
+foreach([[$guest],[$guest,['id'=>'guest-2']+$guest]] as $replacement){
+    $response=['@odata.count'=>count($replacement),'value'=>$replacement];
+    deny(fn()=>$archive->fetch($retry),'same or greater count cannot mask a missing prior attendee');
+    ck($s->one('SELECT email FROM open_session_attendees WHERE occurrence_id=?',[$retry])['email']==='history@example.invalid','original identity retained after incomplete refresh');
+}
+$response=['@odata.count'=>3,'value'=>[$known,$guest,['id'=>'guest-2']+$guest]];
+ck($archive->fetch($retry)===3,'different anonymous guest IDs remain separate');
 $s->run('UPDATE open_session_reports SET received_at=meeting_end WHERE occurrence_id=?',[$retry]);
 $response['value']=array_reverse($response['value']);
-ck($archive->fetch($retry)===2&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at=meeting_end',[$retry]),'reordered guests preserve receipt date');
+ck($archive->fetch($retry)===3&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at=meeting_end',[$retry]),'reordered guests preserve receipt date');
 $response['value'][0]['totalAttendanceInSeconds']=25;
-ck($archive->fetch($retry)===2&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at>meeting_end',[$retry]),'corrected duration is new data');
+ck($archive->fetch($retry)===3&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at>meeting_end',[$retry]),'corrected duration is new data');
 $response=['value'=>[$guest]];
 deny(fn()=>$archive->fetch($retry),'nonempty partial response cannot erase previous guests');
-ck(count($s->rows('SELECT record_key FROM open_session_attendees WHERE occurrence_id=?',[$retry]))===2,'both guest records preserved');
+ck(count($s->rows('SELECT record_key FROM open_session_attendees WHERE occurrence_id=?',[$retry]))===3,'original participant and both guest records preserved');
 $response=null;
 $archive->delete($last);
 $before=$calls;ck($worker->run()['imported']===0&&$calls===$before&&$stored()===55,'deleted report not resurrected by cron');

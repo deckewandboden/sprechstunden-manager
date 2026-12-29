@@ -227,8 +227,12 @@ final class OpenSessionAttendance {
             foreach($s->rows("SELECT o.id occurrence_id,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$b,$a]) as $other)
                 if(OpenSessionGraphSync::link($s,(int)$other['occurrence_id'],OpenSessionPlans::config($other))===$cfg['link'])throw new \InvalidArgumentException('Der Bericht überlappt mehrere Termine desselben Teams-Links. Keine automatische Zuordnung.');
             // Keep the last complete snapshot when a refresh loses attendance records.
-            $previous=(int)$s->one('SELECT COUNT(*) AS n FROM open_session_attendees WHERE occurrence_id=?',[$id])['n'];
+            $priorKeys=array_column($s->rows('SELECT record_key FROM open_session_attendees WHERE occurrence_id=?',[$id]),'record_key');
+            $previous=count($priorKeys);
             if(count($rows)<$previous)throw new \InvalidArgumentException('Der neue Bericht enthält weniger Teilnehmerdaten. Der bisherige Bericht bleibt erhalten.');
+            // A larger response may still be incomplete if new records mask missing old ones.
+            if($previous&&array_diff($priorKeys,array_column($rows,'key')))
+                throw new \InvalidArgumentException('Im neuen Teams-Bericht fehlen bisherige Teilnahmedatensätze. Der gespeicherte Bericht bleibt erhalten.');
             if(count($rows)===$previous&&$this->identicalReport($id,$report['key'],$a,$b,$rows)){
                 // Advance the concurrency token even when there is no report write.
                 $this->mark($id,'imported');
