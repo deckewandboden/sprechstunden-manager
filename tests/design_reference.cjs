@@ -1592,6 +1592,30 @@ function reviewPublicTiles(label,reference,actual){
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
  }
 
+ // Independent stress check after the original page captures. Force wrapping
+ // on a real creation link and restore its CSS before leaving this page.
+ await actual.setViewportSize({width:390,height:844});
+ await actual.goto(base+'?page=topics');
+ const plusProbe=await actual.locator('.page-heading-actions a.dn-plus-fallback').first().evaluate(async link=>{
+   await document.fonts.ready;
+   const before=link.style.cssText, measurements=[];
+   for(const width of [118,310]){
+     for(const prop of ['width','min-width','max-width'])link.style.setProperty(prop,width+'px','important');
+     link.style.setProperty('white-space','normal','important');
+     link.style.setProperty('overflow-wrap','anywhere','important');
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     const range=document.createRange();
+     range.selectNodeContents(link.firstChild);
+     const lines=range.getClientRects().length;
+     range.setEnd(link.firstChild,1);
+     const glyph=range.getBoundingClientRect(),box=link.getBoundingClientRect(),mark=getComputedStyle(link,'::after');
+     const x=box.left+link.clientLeft+parseFloat(mark.left),y=box.top+link.clientTop+parseFloat(mark.top);
+     measurements.push({width,lines,dx:Math.abs(x-glyph.left),dy:Math.abs(y-glyph.top-glyph.height/2)});
+   }
+   link.style.cssText=before;return measurements;
+ });
+ console.log('CREATE GLYPH REFLOW '+JSON.stringify(plusProbe));
+ assert.ok(plusProbe[0].lines>1&&plusProbe[1].lines===1&&plusProbe.every(x=>x.dx<1&&x.dy<1),'Creation symbol follows first line after reflow');
  const fixtures=JSON.parse(await fs.readFile('/tmp/sm-r0874-table-components.json','utf8'));
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);

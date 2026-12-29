@@ -1051,7 +1051,10 @@ for(const link of document.querySelectorAll('.page-heading-actions a:is(.dn-plan
     const range=document.createRange();range.setStart(link.firstChild,0);range.setEnd(link.firstChild,1);
     const box=range.getBoundingClientRect();
     if(!box.width)return;
-    link.style.setProperty('--plus-start',(box.left-link.getBoundingClientRect().left-link.clientLeft)+'px');
+    const bounds=link.getBoundingClientRect();
+    link.style.setProperty('--plus-start',(box.left-bounds.left-link.clientLeft)+'px');
+    // Follow the first line even when the label wraps or the font changes.
+    link.style.setProperty('--plus-center',(box.top-bounds.top-link.clientTop+box.height/2)+'px');
     link.style.setProperty('--plus-width',box.width+'px');
     link.classList.add('dn-plus-fallback');
   };

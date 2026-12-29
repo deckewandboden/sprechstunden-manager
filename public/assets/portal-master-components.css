@@ -2237,7 +2237,7 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
 /* Keep the original label intact, replacing only a missing glyph. */
 html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.dn-plus-fallback{position:relative;}
 html[data-portal-palette] .app-shell .workspace .page-heading-actions>a.dn-plus-fallback::after{
- content:"+";position:absolute;left:var(--plus-start);width:var(--plus-width);top:50%;
+ content:"+";position:absolute;left:var(--plus-start);width:var(--plus-width);top:var(--plus-center,50%);
  transform:translateY(-50%);background:inherit;color:inherit;text-align:center;pointer-events:none;
 }
 
