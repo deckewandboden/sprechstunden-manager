@@ -702,6 +702,19 @@ function reviewPublicTiles(label,reference,actual){
        visualReview(route,a,b);
      }
      if([1920,651,650,390,320].includes(w)){
+       const fontBox=async root=>{
+         const details=root.locator('details.dn-element-accordion').first();
+         await details.locator('summary').click();
+         const result=await details.evaluate(d=>{
+           const f=d.querySelector('[name=font_family]'),box=d.getBoundingClientRect(),r=f.getBoundingClientRect(),g=d.querySelector('.dn-element-fields'),gr=g.getBoundingClientRect();
+           return {open:d.open,x:r.x-box.x,y:r.y-box.y,width:r.width,height:r.height,grid:gr.y-box.y,padding:getComputedStyle(g).padding,fields:[...g.querySelectorAll('select,input:not([type=hidden])')].slice(0,6).map(el=>[el.name,el.getBoundingClientRect().y-box.y])};
+         });
+         await details.locator('summary').click();
+         return result;
+       };
+       const [expectedFont,actualFont]=await Promise.all([fontBox(original),fontBox(target)]);
+       console.log('OPEN FONT BOX '+JSON.stringify({w,expectedFont,actualFont}));
+       if(!actualFont.open||actualFont.x<0||actualFont.height<32||actualFont.width<70)structuralGeometry.failures.push({route,width:w,component:'designer-font',actualFont});
        const group=(root,page)=>root.locator('details.dn-element-accordion').filter({has:page.locator('summary > span').filter({hasText:/^Überschrift$/})});
        const referenceGroup=group(original,ref),actualGroup=group(target,actual);
        await referenceGroup.locator('summary').click();await actualGroup.locator('summary').click();
