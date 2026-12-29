@@ -254,6 +254,16 @@ ck($sequence()===1,'rejected moves do not change calendar sequence');
 $plans->move($id,(int)$occ,$date,'09:00','10:00');
 ck($guest->publicLanding($type)['open']['start']==='09:00','public page uses moved individual occurrence time');
 ck($sequence()===2,'individual move advances calendar sequence again');
+// Two moves can restore every displayed value. Never revive a stale confirmation.
+$beforeRoundTrip=$eventStamp();
+$priorPlanVersion=$plans->revision($plans->find($id));
+$plans->move($id,(int)$occ,$date,'10:00','11:00',$priorPlanVersion);
+$plans->move($id,(int)$occ,$date,'09:00','10:00',$plans->revision($plans->find($id)));
+ck($sequence()===4&&$beforeRoundTrip!==$eventStamp(),'calendar sequence invalidates restored occurrence time');
+foreach(['cancel_occurrence','delete_occurrence'] as $operation)
+    deny(fn()=>$plans->remove($id,$operation,(int)$occ,$beforeRoundTrip),'stale '.$operation.' after round trip');
+deny(fn()=>$plans->remove($id,'cancel',0,$priorPlanVersion),'stale series cancellation after round trip');
+ck($sequence()===4,'rejected stale operations preserve restored event');
 ck($calendarStamp()!==$firstStamp,'calendar link after public page uses moved individual occurrence time');
 ck(str_contains($c->page('sessions','',false,['edit'=>(string)$id,'occurrence'=>(string)$occ]),'Einzeltermin speichern'),'calendar opens individual editor');
 $c->act('session_cancel_occurrence',['id'=>(string)$id,'occurrence'=>(string)$occ,'occurrence_revision'=>$eventStamp()]);

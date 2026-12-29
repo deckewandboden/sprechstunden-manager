@@ -30,7 +30,7 @@ final class SessionWorkspace {
     public function events(bool $mine=false,?string $from=null,?string $until=null,int $advisor=0):array {
         $s=$this->s;$s->requireModule('consultations');$s->requireRole('administrator','advisor');
         $out=[];$zone=new \DateTimeZone($s->organization()['timezone']);
-        $sql="SELECT ".OpenSessionPlans::DEPENDENCIES.",p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at,o.cancelled,t.name,t.active,l.draft_json,l.published_json,l.published_type_id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id JOIN consultation_types t ON t.id=p.type_id JOIN landing_page_records l ON l.id=p.page_id WHERE p.organization_id=?";
+        $sql="SELECT ".OpenSessionPlans::DEPENDENCIES.",p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at,o.cancelled,o.calendar_sequence,t.name,t.active,l.draft_json,l.published_json,l.published_type_id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id JOIN consultation_types t ON t.id=p.type_id JOIN landing_page_records l ON l.id=p.page_id WHERE p.organization_id=?";
         $args=[$s->org];if($from!==null){$sql.=' AND o.local_date>=?';$args[]=$from;}if($until!==null){$sql.=' AND o.local_date<?';$args[]=$until;}if($mine||!$s->role('administrator')){$sql.=' AND p.advisor_id=?';$args[]=$s->actor();}
         elseif($advisor){$sql.=' AND p.advisor_id=?';$args[]=$advisor;}
         $hosts=[];$now=time();
@@ -237,7 +237,7 @@ final class SessionWorkspace {
         if($id){
             $rows=[];$zone=new \DateTimeZone($s->organization()['timezone']);
             $seriesName=$s->type((int)$r['type_id'],false)['name'];
-            foreach($s->rows('SELECT o.id,o.local_date,o.starts_at,o.ends_at,o.cancelled,'.OpenSessionPlans::DEPENDENCIES.' FROM open_session_occurrences o WHERE o.plan_id=? ORDER BY starts_at',[$id]) as $o){
+            foreach($s->rows('SELECT o.id,o.local_date,o.starts_at,o.ends_at,o.cancelled,o.calendar_sequence,'.OpenSessionPlans::DEPENDENCIES.' FROM open_session_occurrences o WHERE o.plan_id=? ORDER BY starts_at',[$id]) as $o){
                 $future=strtotime($o['starts_at'].' UTC')>time();$record=$seriesName.' · '.self::displayDate($o['local_date']).' · '.PortalStore::fromUtc($o['starts_at'])->setTimezone($zone)->format('H:i').' – '.PortalStore::fromUtc($o['ends_at'])->setTimezone($zone)->format('H:i').' Uhr';$rows[]=[V::e(self::displayDate($o['local_date'])),V::badge($o['cancelled']?'Abgesagt':($r['status']==='draft'?'Entwurf':($future?'Geplant':(strtotime($o['ends_at'].' UTC')>time()?'Läuft gerade':'Abgelaufen')))),'<a class="button" href="?page=sessions&amp;edit='.$id.'&amp;occurrence='.$o['id'].'">Öffnen</a>'.($future&&!$o['cancelled']?V::form('session_cancel_occurrence','','Absagen',['id'=>$id,'occurrence'=>$o['id'],'occurrence_revision'=>OpenSessionPlans::occurrenceRevision($r,$o)],true,confirmationRecord:$record):'').($future?V::form('session_occurrence_delete','','Löschen',['id'=>$id,'occurrence'=>$o['id'],'occurrence_revision'=>OpenSessionPlans::occurrenceRevision($r,$o)],true,confirmationRecord:$record,blockedReason:OpenSessionPlans::changeBlock($o)):'')];
             }
             $h.=V::panel('Einzeltermine',V::table(['Datum','Status','Aktionen'],$rows),($canCancel?V::form('session_cancel','','Zukünftige Termine absagen',['id'=>$id,'plan_revision'=>$revision],true,confirmationRecord:$seriesName):'').(!$past?V::form('session_delete','','Löschen',['id'=>$id,'plan_revision'=>$revision],true,confirmationRecord:$seriesName,blockedReason:$seriesBlock):''));

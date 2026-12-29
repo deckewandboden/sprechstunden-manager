@@ -94,7 +94,7 @@ final class OpenSessionPlans {
     public function revision(array $plan):string {
         $id=(int)$plan['id'];
         $topics=$this->s->rows('SELECT topic_id FROM open_session_topics WHERE plan_id=? ORDER BY topic_id',[$id]);
-        $occurrences=$this->s->rows('SELECT id,local_date,starts_at,ends_at,cancelled,individually_edited FROM open_session_occurrences WHERE plan_id=? ORDER BY id',[$id]);
+        $occurrences=$this->s->rows('SELECT id,local_date,starts_at,ends_at,cancelled,individually_edited,calendar_sequence FROM open_session_occurrences WHERE plan_id=? ORDER BY id',[$id]);
         return hash('sha256',json_encode([$id,$plan['type_id'],$plan['page_id'],$plan['advisor_id'],$plan['status'],$plan['config_json'],$topics,$occurrences],JSON_THROW_ON_ERROR));
     }
     private function verifyRevision(array $plan,?string $expected):void {
@@ -266,14 +266,14 @@ final class OpenSessionPlans {
     public static function occurrenceRevision(array $plan,array $event):string {
         return hash('sha256',json_encode([(int)$plan['id'],(int)$plan['type_id'],(int)$plan['page_id'],
             (int)$plan['advisor_id'],$plan['status'],$plan['config_json'],(int)($event['occurrence_id']??$event['id']),
-            $event['local_date'],$event['starts_at'],$event['ends_at'],(int)$event['cancelled']],JSON_THROW_ON_ERROR));
+            $event['local_date'],$event['starts_at'],$event['ends_at'],(int)$event['cancelled'],(int)$event['calendar_sequence']],JSON_THROW_ON_ERROR));
     }
     public function remove(int $id,string $action,int $occurrence=0,?string $expected=null):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         $s->transaction(function()use($s,$id,$action,$occurrence,$expected){
             $r=$this->find($id);
             if($expected!==null&&in_array($action,['cancel_occurrence','delete_occurrence'],true)){
-                $event=$s->one('SELECT id,local_date,starts_at,ends_at,cancelled FROM open_session_occurrences WHERE plan_id=? AND id=?',[$id,$occurrence]);
+                $event=$s->one('SELECT id,local_date,starts_at,ends_at,cancelled,calendar_sequence FROM open_session_occurrences WHERE plan_id=? AND id=?',[$id,$occurrence]);
                 if(!$event||!hash_equals(self::occurrenceRevision($r,$event),$expected))
                     throw new \InvalidArgumentException('Dieser Einzeltermin wurde inzwischen geändert. Bitte prüfen Sie den aktuellen Termin erneut.');
             }else $this->verifyRevision($r,$expected);
