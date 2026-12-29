@@ -745,3 +745,16 @@ body.landing-page .contact-dialog .contact-grid label{line-height:1.5}
 html:not([data-question-field-style=custom]) body.landing-page .contact-dialog .contact-grid input:not([type=hidden]):not([type=checkbox]):not([type=radio]){
  min-height:0;height:auto;font:inherit;padding:10px;margin-top:5px;
 }
+
+/* A narrow branded dialog can sit inside a wide preview or desktop page.
+   Use its content width for the same stacking threshold as the mobile form. */
+body.landing-page .contact-dialog{container:contact-form / inline-size}
+body.landing-page .contact-dialog .contact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.landing-page .contact-dialog .contact-grid :is(label,input){min-width:0;max-width:100%}
+@container contact-form (max-width:350px){
+ body.landing-page .contact-dialog .contact-grid{grid-template-columns:minmax(0,1fr)}
+ body.landing-page .contact-dialog .contact-grid .wide{grid-column:auto}
+}
+@media(max-width:440px){
+ body.landing-page .contact-dialog .contact-grid{grid-template-columns:minmax(0,1fr)}
+}

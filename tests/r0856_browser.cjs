@@ -2636,6 +2636,21 @@ await check('Extended original R02 layout, patterns, gradients and components',a
  await sleep(250);
  detailCheck(await evaluate("(()=>{const d=document.querySelector('#theme-preview-frame').contentDocument,x=d.getElementById('theme-contact-preview'),w=d.defaultView;return x.open&&w.getComputedStyle(x).backgroundColor==='rgb(18, 52, 86)'&&w.getComputedStyle(x.querySelector('.save')).backgroundColor==='rgb(17, 68, 17)';})()"),'actual themed contact dialog in live preview');
  await evaluate("document.getElementById('theme-preview-dialog').click()");
+ // Exercise the actual designer control on a desktop iframe. The dialog
+ // width, rather than the device selector alone, determines the grid.
+ const minimumWidth=await page.locator('#theme-editor [name=dialog_width]').first().evaluate(e=>Math.max(320,Number(e.min)||320));
+ await field({dialog_width:String(minimumWidth)});
+ await sleep(250);
+ await evaluate("document.getElementById('theme-preview-dialog').click()");
+ const compact=await page.frameLocator('#theme-preview-frame').locator('#theme-contact-preview[open]').evaluate(d=>{
+   const grid=d.querySelector('.contact-grid'),rect=d.getBoundingClientRect();
+   const controls=[...grid.querySelectorAll('input:not([type=hidden])'),...d.querySelectorAll('button:not([hidden]),label.privacy')];
+   const clipped=controls.filter(e=>{const r=e.getBoundingClientRect();return r.left<rect.left-1||r.right>rect.right+1;}).map(e=>e.name||e.className);
+   return {width:rect.width,viewport:innerWidth,content:grid.clientWidth,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,clipped,overflow:d.scrollWidth-d.clientWidth,required:!!d.querySelector('label.privacy input[required]')};
+ });
+ detailCheck(compact.required&&compact.viewport>440&&Math.abs(compact.width-minimumWidth)<2&&compact.columns===(compact.content<=350?1:2)&&!compact.clipped.length&&compact.overflow<=1,'contact dialog at minimum editor width '+JSON.stringify(compact));
+ await evaluate("document.getElementById('theme-preview-dialog').click()");
+ await field({dialog_width:'600'});
  // R08.46: section-wide anchors and custom nameplate color must affect the real iframe.
  await field({nameplate_area:'hero',nameplate_position:'right',nameplate_vertical:'center',nameplate_style:'custom',nameplate_bg:'#808080',nameplate_ink:'#000000',nameplate_offset_x:'0',nameplate_offset_y:'0'});
  await sleep(250);
