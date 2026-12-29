@@ -803,6 +803,8 @@ final class PortalStore {
     private function cancelLocked(array $slot,string $reason):void {
         $id=(int)$slot['id'];$this->requireRole('administrator','advisor');if(!$this->role('administrator'))$this->advisorScope((int)$slot['advisor_id']);
         if($slot['status']==='cancelled'||self::fromUtc($slot['starts_at'])->getTimestamp()<=time())throw new \InvalidArgumentException('Nur zukünftige, aktive Termine stornierbar.');
+        if($slot['status']==='open'&&$this->one('SELECT id FROM booking_requests WHERE organization_id=? AND slot_id=? AND verify_until>UTC_TIMESTAMP() LIMIT 1',[$this->org,$id]))
+            throw new \InvalidArgumentException('Dieser Termin ist bis zur Buchungsbestätigung reserviert. Bitte prüfen Sie ihn nach Ablauf der Reservierung erneut.');
         if($slot['status']==='booked'){
             $b=$this->one('SELECT id FROM bookings WHERE slot_id=?',[$id])??throw new \RuntimeException('Buchung fehlt.');
             $this->run('INSERT INTO booking_cancellations(booking_id,organization_id,reason) VALUES(?,?,?)',[$b['id'],$this->org,$reason]);
@@ -864,6 +866,7 @@ final class PortalStore {
      * transfer, move or pending verification changes the confirmation. */
     private function futureSeriesSlots(int $id):array {
         [$scope,$args]=$this->scope('parent.advisor_id');
+        if(!$this->role('administrator'))$scope.=' AND s.advisor_id=parent.advisor_id';
         return $this->rows("SELECT s.*,b.id booking_id,b.contact_id,
             (SELECT MAX(br.id) FROM booking_requests br WHERE br.organization_id=s.organization_id AND br.slot_id=s.id AND br.verify_until>UTC_TIMESTAMP()) hold_id,
             (SELECT COUNT(*) FROM slot_revisions sr WHERE sr.organization_id=s.organization_id AND sr.slot_id=s.id) move_count
@@ -879,7 +882,8 @@ final class PortalStore {
         $this->requireModule('appointments');$this->requireModule('calendar');$this->requireRole('administrator','advisor');
         $rows=$this->futureSeriesSlots($id);
         $booked=count(array_filter($rows,static fn($r)=>$r['status']==='booked'));
-        return [count($rows)-$booked,$booked,self::seriesStamp($id,$rows)];
+        $held=count(array_filter($rows,static fn($r)=>$r['status']==='open'&&$r['hold_id']!==null));
+        return [count($rows)-$booked-$held,$booked,self::seriesStamp($id,$rows),$held];
     }
     public function cancelSeries(int $id,string $reason,bool $includeBooked=false,?string $expected=null):int {
         $this->requireModule('appointments');$this->requireModule('calendar');$reason=self::text($reason,190);
@@ -890,6 +894,8 @@ final class PortalStore {
             $rows=$this->futureSeriesSlots($id);
             if($expected!==null&&!hash_equals(self::seriesStamp($id,$rows),$expected))
                 throw new \InvalidArgumentException('Die Terminserie wurde inzwischen geändert. Bitte prüfen Sie die aktuellen Buchungen vor der Stornierung.');
+            $rows=array_filter($rows,static fn($row)=>$row['status']!=='open'||$row['hold_id']===null);
+            if($expected!==null&&!$rows)throw new \InvalidArgumentException('Keine stornierbaren Termine. Laufende Buchungsbestätigungen bleiben reserviert.');
             if($expected!==null&&!$includeBooked&&$rows&&!in_array('open',array_column($rows,'status'),true))
                 throw new \InvalidArgumentException('Keine freien Termine vorhanden. Die gebuchten Termine bleiben bestehen.');
             $n=0;

@@ -359,6 +359,31 @@ ck($free===0&&$booked===1,'fresh open-only cancellation retains booking');
 deny(fn()=>$c->act('series_cancel',array_replace($command,['series_revision'=>$fresh])),'bulk cancellation rejects replay with changed checkbox');
 $c->act('series_cancel',array_replace($command,['series_revision'=>$seriesToken()]));
 ck($s->seriesSummary($bulk)[1]===0,'fresh explicit cancellation includes booked slot');
+// Pending confirmations and transferred slots must not be silently cancelled.
+$heldSeries=$s->series($type,$b,$seriesStart.'T12:00',$seriesEnd,1);
+$heldSlot=(int)$s->one('SELECT MIN(slot_id) id FROM series_slots WHERE series_id=?',[$heldSeries])['id'];
+$preHold=$s->seriesSummary($heldSeries)[2];
+$s->run("INSERT INTO booking_requests(organization_id,page_id,type_id,slot_id,starts_at,email,display_name,privacy_url,verify_hash,verify_until)
+ SELECT organization_id,?,type_id,id,starts_at,?,?,?, ?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE) FROM consultation_slots WHERE id=?",[$page,'pending@example.invalid','Pending CI','https://example.invalid/privacy',hash('sha256','pending series '.$org),$heldSlot]);
+deny(fn()=>$s->cancelSeries($heldSeries,'Stale',true,$preHold),'new reservation invalidates stale series action');
+deny(fn()=>$s->cancelSlot($heldSlot,'Stale'),'reservation blocks individual cancellation');
+[$free,$booked,$revision,$held]=$s->seriesSummary($heldSeries);
+ck([$free,$booked,$held]===[1,0,1]&&$seriesToken()===$revision,'pending verification separate from genuinely free slots');
+ck($s->cancelSeries($heldSeries,'Only available',true,$revision)===1&&$s->seriesSummary($heldSeries)[3]===1,'pending slot survives confirmed bulk operation');
+$s->run('UPDATE booking_requests SET verify_until=UTC_TIMESTAMP() WHERE organization_id=? AND slot_id=?',[$org,$heldSlot]);
+ck($s->seriesSummary($heldSeries)[0]===1,'expiry releases slot');
+$s->cancelSeries($heldSeries,'Expired',false,$s->seriesSummary($heldSeries)[2]);
+$s->addHours($a,1,'08:00','17:00');
+$delegated=$s->series($type,$b,$seriesStart.'T15:00',$seriesEnd,1);
+$oldOwner=$make($b);
+$previous=$oldOwner->seriesSummary($delegated)[2];
+$delegatedSlot=(int)$s->one('SELECT MIN(slot_id) id FROM series_slots WHERE series_id=?',[$delegated])['id'];
+$s->transfer($delegatedSlot,$a);
+deny(fn()=>$oldOwner->cancelSeries($delegated,'Old view',true,$previous),'transfer invalidates previous advisor view');
+[$remaining,,$current]=$oldOwner->seriesSummary($delegated);
+ck($remaining===1&&$s->seriesSummary($delegated)[0]===2,'advisor sees own remaining slot, admin sees complete series');
+ck($oldOwner->cancelSeries($delegated,'Own only',true,$current)===1&&$s->seriesSummary($delegated)[0]===1,'advisor cancellation leaves reassigned slot intact');
+$s->cancelSeries($delegated,'Cleanup',false,$s->seriesSummary($delegated)[2]);
 // Test restart-safe migration of an existing document without altering historical records.
 $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$f);
 $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($base+['open'=>$cfg]),$page]);
