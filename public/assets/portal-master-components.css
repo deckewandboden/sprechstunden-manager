@@ -2657,3 +2657,10 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
   padding-block:16.5px;
  }
 }
+
+/* R08.61 record footers share the row when their labels fit. Undo the
+   legacy full-width button rule without suppressing wrapping on zoom. */
+@media(max-width:720px){
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section)>.actions{justify-content:flex-start;flex-wrap:wrap}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section)>.actions>:is(a,button){width:auto;flex:1 1 auto}
+}

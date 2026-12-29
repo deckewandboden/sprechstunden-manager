@@ -123,6 +123,11 @@ function reviewPublicTiles(label,reference,actual){
          await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
          const [referenceLayout,actualLayout]=await Promise.all([recordLayout(ref,0),recordLayout(actual,1)]);
          recordLayouts.push({route:r,width:w,referenceLayout,actualLayout});
+         if(r.startsWith('session-types/')){
+           const buttons=await actual.locator('#type-editor > .actions > :is(a,button)').evaluateAll(es=>es.map(e=>{const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height]}));
+           console.log('TYPE RECORD '+JSON.stringify({route:r,w,buttons,expected:referenceLayout.panel.h,actual:actualLayout.panel.h}));
+           if(buttons.length!==2||Math.abs(buttons[0][1]-buttons[1][1])>1||buttons[0][0]+buttons[0][2]>buttons[1][0])throw Error('Type editor footer misaligned at '+w);
+         }
        }
        if(r==='organization'){
          const measure=async(page,source)=>page.evaluate(source=>{
