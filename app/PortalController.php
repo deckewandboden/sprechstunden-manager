@@ -155,7 +155,7 @@ final class PortalController {
         elseif($p==='profiles'&&($filters['edit']??'')==='new')$title='Berater anlegen';
         $description=$p==='account'&&empty($s->user['mfa_setup_required'])?($accountProfile?'Persönliches Profil, Arbeitszeiten und Portal-Darstellung.':'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.'):null;
         if($p==='types'){
-            $description='Standardwerte für neue Sprechstundentermine.';
+            $description='Bezeichnungen und Standarddauer verwalten.';
             if(!empty($filters['edit'])){$new=$filters['edit']==='new';$title=$new?'Sprechstundentyp anlegen':'Sprechstundentyp bearbeiten';$description=$new?'':$s->type(PortalStore::positive($filters['edit']))['name'];$headingActions='<a class="button secondary-button record-back" href="?page=types">‹ Zur Übersicht</a>';}
         }
         if($p==='topics'&&($filters['edit']??'')==='assign'&&!empty($filters['topic'])){

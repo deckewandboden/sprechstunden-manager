@@ -508,8 +508,16 @@ function reviewPublicTiles(label,reference,actual){
            if(!a||!b||Math.abs(a.top-b.top)>1)structuralGeometry.failures.push({route:r,width:w,component:'list-panel-baseline',reference:a?.top,actual:b?.top});
          }
          if(w===390&&['landingpages','profiles','session-types','topics','users','modules'].includes(r)){
-           const a=n.heading,b=n.panel;
-           if(!a||!b||Math.abs(a.left-b.left)>1)structuralGeometry.failures.push({route:r,width:w,component:'mobile-title-panel-gutter',heading:a?.left,panel:b?.left});
+           // R08.61 centers intrinsic titles. Only full-width titles start at the panel edge.
+           const horizontal=({heading:h,panel:p})=>{
+             if(![h?.left,h?.width,p?.left,p?.width].every(Number.isFinite))return null;
+             return {left:h.left,width:h.width,start:h.left-p.left,end:p.left+p.width-h.left-h.width};
+           };
+           const reference=horizontal(m),actual=horizontal(n);
+           const check={route:r,width:w,component:'mobile-title-panel-gutter',reference,actual};
+           structuralGeometry.cases.push(check);
+           if(!reference||!actual||actual.start< -1||actual.end< -1||
+             Object.keys(reference).some(key=>Math.abs(reference[key]-actual[key])>1))structuralGeometry.failures.push(check);
          }
          if(w===390)for(const component of ['topbar','panel']){
            if(m[component]&&n[component]&&m[component].fontSize!==n[component].fontSize)structuralGeometry.failures.push({route:r,width:w,component,referenceFont:m[component].fontSize,actualFont:n[component].fontSize});
