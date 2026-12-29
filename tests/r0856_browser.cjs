@@ -780,6 +780,16 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.waitForURL(/page=bookings$/);
  const row=page.locator('main tbody tr').filter({hasText:'workflow-contact@example.invalid'});await row.waitFor();assert.equal(await row.count(),1);
  assert.match(await row.innerText(),/KI im Unternehmen/);
+ await page.goto(base+'?page=dashboard');
+ const summary=page.locator('.dashboard-main .panel').filter({has:page.getByRole('heading',{name:'Beratungstermine',exact:true})}).locator('tbody tr').filter({hasText:'KI im Unternehmen'}).filter({hasText:'15:00'});
+ assert.equal(await summary.count(),1,'dashboard displays the booked topic');
+ assert.match(await summary.innerText(),/Bestätigt/);
+ await summary.getByRole('link',{name:'Details',exact:true}).click();
+ await page.locator('#booking-record-dialog[open]').waitFor();
+ assert.match(await page.locator('#booking-record-title').innerText(),/Details/);
+ assert.match(await page.locator('#booking-record-dialog').innerText(),/KI im Unternehmen/);
+ await page.keyboard.press('Escape');
+ await page.waitForURL(/page=bookings$/);
  console.log("STAGE booking: second appointment conflict");
  await page.getByRole('link',{name:'+ Termin buchen',exact:true}).click();d=page.locator('#booking-plan-dialog[open]');await d.waitFor();await fill();
  await d.getByText('Gewähltes Zeitfenster nicht verfügbar.',{exact:true}).waitFor();
