@@ -1426,6 +1426,23 @@ function reviewPublicTiles(label,reference,actual){
        assert.deepEqual(referenceRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),actualRows.map(row=>row.map(v=>v.replace(/\s+/g,''))),'same table cell contents and action labels');
        const inspect=el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('thead th,tbody td,tbody .action-cell :is(a.button,button),tbody .dn-action-col :is(a.button,button)')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect(),c=getComputedStyle(n);return {label:(n.innerText??n.textContent).trim().replace(/\s+/g,' '),tag:n.tagName,x:b.x-r.x,y:b.y-r.y,w:b.width,h:b.height,font:c.fontSize,weight:c.fontWeight,padding:c.padding,radius:c.borderRadius,color:c.color,bg:c.backgroundColor,letterSpacing:c.letterSpacing};});};
        const [source,target]=await Promise.all([original.evaluate(inspect),production.evaluate(inspect)]);
+       if(w===390&&['contacts','users','profiles','reports/participants'].includes(key)){
+         const headings=rows=>rows.filter(cell=>cell.tag==='TH').map(({label,x,w})=>({label,x,w}));
+         const left=headings(source),right=headings(target);
+         const issues=[];
+         if(!left.length||left.length!==right.length)issues.push('missing column');
+         for(const [index,column] of left.entries()){
+           const current=right[index];
+           if(!current||Math.abs(column.w-current.w)>1||Math.abs(column.x-current.x)>1)
+             issues.push({index,column,current});
+         }
+         const cells=await production.evaluate(root=>[...root.querySelectorAll('td[data-label="E-Mail"],td[data-label="Login-E-Mail"]')].filter(el=>el.getClientRects().length).map(el=>({width:el.clientWidth,overflow:el.scrollWidth-el.clientWidth})));
+         if(!cells.length||cells.some(cell=>cell.overflow>1||cell.width<60))issues.push({unreadable:cells});
+         const result={route:name,component:'mobile-identity-columns',columns:right.length,addresses:cells.length,issues};
+         console.log('IDENTITY COLUMN CHECK '+JSON.stringify(result));
+         structuralGeometry.cases.push(result);
+         if(issues.length)structuralGeometry.failures.push(result);
+       }
        if(w===390&&['my-hours','hours','my-absences','absences','integrations'].includes(key)){
          const advisorWidths={route:name,reference:source[0]?.w,actual:target[0]?.w};
          console.log('MOBILE ADVISOR WIDTH '+JSON.stringify(advisorWidths));
