@@ -977,14 +977,14 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
    assert.equal(params.get('advisor_filter'),String(f.admin));
    assert.equal(params.get('outlook'),'1');
  }
- await page.locator('.calendar-week-filter button').click();
+ await page.locator('.calendar-week-filter').getByRole('button',{name:'Zeigen',exact:true}).click();
  await page.waitForURL(u=>u.searchParams.get('keep_outlook_for')===String(f.admin));
  await page.getByRole('link',{name:'Monatskalender',exact:true}).click();
  await page.locator('.unified-month-filter').waitFor();
  assert.equal(new URL(page.url()).searchParams.get('outlook'),'1');
  await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
  await page.locator('.calendar-week-filter select').selectOption('0');
- await page.locator('.calendar-week-filter button').click();
+ await page.locator('.calendar-week-filter').getByRole('button',{name:'Zeigen',exact:true}).click();
  await page.waitForURL(u=>u.searchParams.get('advisor_filter')==='0');
  assert.equal(await page.getByRole('link',{name:'Outlook ausblenden'}).count(),0);
  assert.doesNotMatch(await page.locator('.calendar-toolbar a').first().getAttribute('href'),/outlook/);
