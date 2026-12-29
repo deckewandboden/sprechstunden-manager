@@ -1055,10 +1055,13 @@ final class PortalController {
         }
         $tabs.='</nav>';
         if($s->enabled('calendar')){
-            $f=V::select('type','Sprechstundentyp',$this->types()).V::select('advisor','Berater',$this->advisors()).V::field('start','Beginn','','datetime-local');
+            $draft=$filters['slot_draft']??[];
+            $value=static fn(string $key,string $default=''):string=>is_string($draft[$key]??null)?$draft[$key]:$default;
+            $base=V::select('type','Sprechstundentyp',$this->types(),$value('type')).V::select('advisor','Berater',$this->advisors(),$value('advisor'));
+            $f=$base.V::field('start','Beginn',$value('start'),'datetime-local');
             if($edit==='new')return V::panel('Einzeltermin erstellen',V::editorForm('bookings','slot_create',$f));
-            if($edit==='series')return V::panel('Wiederkehrende Termine',str_replace('href="?page=bookings"','href="?page=bookings&amp;view=series"',V::editorForm('bookings','series_create',$f.V::field('until','Bis einschließlich','','date').V::field('weeks','Intervall (Wochen)','1','number'))));
-            if($edit==='grid')return V::panel('Tagesraster erstellen',V::editorForm('bookings','slots_generate',V::select('type','Sprechstundentyp',$this->types()).V::select('advisor','Berater',$this->advisors()).V::field('date','Datum','','date').V::field('from','Beginn','09:00','time').V::field('to','Ende','17:00','time').'<label class="check"><input type="checkbox" name="skip" value="1"> Konflikte überspringen, statt komplett abzubrechen</label>'));
+            if($edit==='series')return V::panel('Wiederkehrende Termine',str_replace('href="?page=bookings"','href="?page=bookings&amp;view=series"',V::editorForm('bookings','series_create',$f.V::field('until','Bis einschließlich',$value('until'),'date').V::field('weeks','Intervall (Wochen)',$value('weeks','1'),'number'))));
+            if($edit==='grid')return V::panel('Tagesraster erstellen',V::editorForm('bookings','slots_generate',$base.V::field('date','Datum',$value('date'),'date').V::field('from','Beginn',$value('from','09:00'),'time').V::field('to','Ende',$value('to','17:00'),'time').'<label class="check"><input type="checkbox" name="skip" value="1"'.($value('skip')==='1'?' checked':'').'> Konflikte überspringen, statt komplett abzubrechen</label>'));
             if($view==='series'){
                 [$seriesScope,$seriesArgs]=$s->scope('x.advisor_id');$p=new PortalTablePage($s);
                 $assigned=$s->role('administrator')?'':' AND sl.advisor_id=x.advisor_id';

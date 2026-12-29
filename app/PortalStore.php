@@ -791,7 +791,10 @@ final class PortalStore {
             $this->run('INSERT INTO session_series(organization_id,type_id,advisor_id,start_date,end_date,local_time,interval_weeks) VALUES(?,?,?,?,?,?,?)',[$this->org,$type,$advisor,$a->format('Y-m-d'),$end->format('Y-m-d'),$a->format('H:i'),$weeks]);
             $series=$this->id();$time=$a->format('H:i');
             for($d=$a;$d<=$end;$d=$d->modify('+'.$weeks.' weeks')){
-                $slot=$this->insertSlot($type,$advisor,CalendarRules::local($d->format('Y-m-d'),$time,$a->getTimezone()->getName()));
+                try{$slot=$this->insertSlot($type,$advisor,CalendarRules::local($d->format('Y-m-d'),$time,$a->getTimezone()->getName()));}
+                catch(\InvalidArgumentException $problem){
+                    throw new \InvalidArgumentException('Terminserie am '.$d->format('d.m.Y').' um '.$time.' Uhr: '.$problem->getMessage().' Keine Termine gespeichert.',0,$problem);
+                }
                 $this->run('INSERT INTO series_slots(series_id,slot_id) VALUES(?,?)',[$series,$slot]);
             }
             $this->audit('series.created','series',$series);return $series;
@@ -1000,7 +1003,7 @@ final class PortalStore {
                 $end=$start->add(new \DateInterval('PT'.$minutes.'M'));$next=BookingPolicy::bufferedEnd($end,$buffer);if($next>$b)break;
                 $conflict=!$policy->available($advisor,$start,$end,$buffer);
                 if($conflict&&$skip)continue;
-                if($conflict)throw new \InvalidArgumentException('Konflikt im Terminraster. Keine Termine gespeichert.');
+                if($conflict)throw new \InvalidArgumentException('Konflikt im Terminraster am '.$start->format('d.m.Y H:i').' Uhr. Keine Termine gespeichert.');
                 $this->insertSlot($type,$advisor,$start);$n++;
             }
             if(!$n)throw new \InvalidArgumentException('Keine freien Zeitfenster im gewählten Raster.');

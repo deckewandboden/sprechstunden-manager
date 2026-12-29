@@ -340,6 +340,27 @@ $plans->remove($draftPlan,'delete');
 $seriesStart=$first->modify('+21 days')->format('Y-m-d');
 $seriesEnd=$first->modify('+28 days')->format('Y-m-d');
 $s->addHours($b,1,'08:00','17:00');
+// Only the second week conflicts. The first slot must not survive rollback.
+$blocking=$plans->save(0,$type,$page,array_replace($f,['host'=>(string)$b,'first'=>$seriesEnd,'last'=>$seriesEnd]),'planned');
+$counts=static fn()=>array_map(static fn($table)=>(int)$s->one("SELECT COUNT(*) n FROM ".$table." WHERE organization_id=?",[$org])['n'],['session_series','consultation_slots']);
+$initial=$counts();
+foreach(['series','grid'] as $mode){
+    $conflict='';
+    try{
+        if($mode==='series')$s->series($type,$b,$seriesStart.'T11:00',$seriesEnd,1);
+        else $s->generateDay($type,$b,$seriesEnd,'10:30','12:30',false);
+    }catch(InvalidArgumentException $problem){$conflict=$problem->getMessage();}
+    ck(str_contains($conflict,$first->modify('+28 days')->format('d.m.Y'))&&str_contains($conflict,'11:00')&&$counts()===$initial,$mode.' identifies conflicting slot and rolls back earlier slots');
+}
+$plans->remove($blocking,'delete');
+$draftFields=['type'=>(string)$other,'advisor'=>(string)$b,'start'=>$seriesStart.'T11:00','until'=>$seriesEnd,'weeks'=>'2','date'=>$seriesEnd,'from'=>'10:30','to'=>'12:30','skip'=>'1'];
+foreach(['new','series','grid'] as $mode){
+    $retry=$c->page('bookings','Konflikt',true,['edit'=>$mode,'slot_draft'=>$draftFields]);
+    ck(str_contains($retry,'value="'.$other.'" selected')&&str_contains($retry,'value="'.$b.'" selected'),$mode.' retains type and advisor');
+    foreach(match($mode){'new'=>['start'],'series'=>['start','until','weeks'],'grid'=>['date','from','to']} as $name)
+        ck(str_contains($retry,'value="'.$draftFields[$name].'"'),$mode.' keeps '.$name);
+    if($mode==='grid')ck(str_contains($retry,'name="skip" value="1" checked'),'skip conflict choice preserved');
+}
 $bulk=$s->series($type,$b,$seriesStart.'T10:00',$seriesEnd,1);
 $seriesToken=static function()use($c):string{
     $html=$c->page('bookings','',false,['view'=>'series']);
