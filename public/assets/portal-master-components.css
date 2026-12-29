@@ -2690,3 +2690,11 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
 @media(max-width:359px){
  html[data-portal-palette] .app-shell .workspace .unified-month-controls>.inline-actions{grid-template-columns:minmax(0,1fr)}
 }
+
+/* R08.61 booking header: reserve 36px for controls inside the original
+   70px row including its divider. Wrapped actions expand the header. */
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-list-heading-actions>.record-tabs[aria-label="Terminverwaltung"]){
+   padding-block:16px 17px;
+ }
+}

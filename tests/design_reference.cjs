@@ -517,6 +517,15 @@ function reviewPublicTiles(label,reference,actual){
            if(colored<100)diffs.push({component:'logo',attribute:'visibleColoredPixels',reference:'>=100',actual:colored});
          }
        }
+       if(w===1920 && r==='bookings'){
+         for(const component of ['field','table','tableHeader']){
+           const source=m[component]?.top,target=n[component]?.top;
+           const issues=Number.isFinite(source)&&source===target?[]:['top'];
+           const result={route:r,width:w,component,source,target,issues};
+           structuralGeometry.cases.push(result);
+           if(issues.length)structuralGeometry.failures.push(result);
+         }
+       }
        console.log('ROUTE STYLE DELTA '+JSON.stringify({route:r,w,changes:diffs.map(d=>[d.component,d.attribute||'missing',d.reference??null,d.actual??null])}));
        if(w===1920&&['bookings','contacts','users','session-types','topics','landingpages','profiles','modules','hours','absences','my-hours','my-absences'].includes(r)){
          const issues=['left','top','width','height'].filter(key=>!Number.isFinite(m.primary?.[key])||m.primary[key]!==n.primary?.[key]);
