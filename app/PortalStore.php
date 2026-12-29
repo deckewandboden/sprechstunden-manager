@@ -860,13 +860,38 @@ final class PortalStore {
             $this->cancelLocked($slot,self::text($reason,190));
         });
     }
-    public function cancelSeries(int $id,string $reason,bool $includeBooked=false):int {
+    /** Render counts and confirmation from one snapshot. A later booking,
+     * transfer, move or pending verification changes the confirmation. */
+    private function futureSeriesSlots(int $id):array {
+        [$scope,$args]=$this->scope('parent.advisor_id');
+        return $this->rows("SELECT s.*,b.id booking_id,b.contact_id,
+            (SELECT MAX(br.id) FROM booking_requests br WHERE br.organization_id=s.organization_id AND br.slot_id=s.id AND br.verify_until>UTC_TIMESTAMP()) hold_id,
+            (SELECT COUNT(*) FROM slot_revisions sr WHERE sr.organization_id=s.organization_id AND sr.slot_id=s.id) move_count
+            FROM series_slots x JOIN consultation_slots s ON s.id=x.slot_id AND s.organization_id=?
+            JOIN session_series parent ON parent.id=x.series_id AND parent.organization_id=s.organization_id
+            LEFT JOIN bookings b ON b.slot_id=s.id
+            WHERE x.series_id=? AND s.starts_at>UTC_TIMESTAMP() AND s.status<>'cancelled'".$scope." ORDER BY s.id",[$this->org,$id,...$args]);
+    }
+    private static function seriesStamp(int $id,array $rows):string {
+        return hash('sha256',json_encode([$id,array_map(static fn($row)=>[self::slotRevision($row),$row['hold_id']],$rows)],JSON_THROW_ON_ERROR));
+    }
+    public function seriesSummary(int $id):array {
+        $this->requireModule('appointments');$this->requireModule('calendar');$this->requireRole('administrator','advisor');
+        $rows=$this->futureSeriesSlots($id);
+        $booked=count(array_filter($rows,static fn($r)=>$r['status']==='booked'));
+        return [count($rows)-$booked,$booked,self::seriesStamp($id,$rows)];
+    }
+    public function cancelSeries(int $id,string $reason,bool $includeBooked=false,?string $expected=null):int {
         $this->requireModule('appointments');$this->requireModule('calendar');$reason=self::text($reason,190);
-        return $this->transaction(function()use($id,$reason,$includeBooked){
+        return $this->transaction(function()use($id,$reason,$includeBooked,$expected){
             $this->requireModule('appointments');$this->requireModule('calendar');
             $series=$this->one('SELECT * FROM session_series WHERE id=? AND organization_id=?',[$id,$this->org])??throw new \InvalidArgumentException('Serie fehlt.');
             if(!$this->role('administrator'))$this->advisorScope((int)$series['advisor_id']);
-            $rows=$this->rows("SELECT s.* FROM series_slots x JOIN consultation_slots s ON s.id=x.slot_id AND s.organization_id=? WHERE x.series_id=? AND s.starts_at>UTC_TIMESTAMP() AND s.status<>'cancelled' ORDER BY s.id",[$this->org,$id]);
+            $rows=$this->futureSeriesSlots($id);
+            if($expected!==null&&!hash_equals(self::seriesStamp($id,$rows),$expected))
+                throw new \InvalidArgumentException('Die Terminserie wurde inzwischen geändert. Bitte prüfen Sie die aktuellen Buchungen vor der Stornierung.');
+            if($expected!==null&&!$includeBooked&&$rows&&!in_array('open',array_column($rows,'status'),true))
+                throw new \InvalidArgumentException('Keine freien Termine vorhanden. Die gebuchten Termine bleiben bestehen.');
             $n=0;
             foreach($rows as $slot){
                 if(!$includeBooked&&$slot['status']==='booked')continue;

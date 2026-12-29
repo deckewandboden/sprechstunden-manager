@@ -1045,7 +1045,12 @@ final class PortalController {
             if($view==='series'){
                 [$seriesScope,$seriesArgs]=$s->scope('x.advisor_id');$p=new PortalTablePage($s);
                 $source="SELECT x.id,x.start_date,x.end_date,x.interval_weeks,t.name,COALESCE(p.public_name,u.email) advisor,SUM(CASE WHEN sl.status='open' AND sl.starts_at>UTC_TIMESTAMP() THEN 1 ELSE 0 END) future_open,SUM(CASE WHEN sl.status='booked' AND sl.starts_at>UTC_TIMESTAMP() THEN 1 ELSE 0 END) future_booked FROM session_series x JOIN consultation_types t ON t.id=x.type_id JOIN users u ON u.id=x.advisor_id LEFT JOIN advisor_profiles p ON p.user_id=u.id LEFT JOIN series_slots ss ON ss.series_id=x.id LEFT JOIN consultation_slots sl ON sl.id=ss.slot_id AND sl.organization_id=x.organization_id WHERE x.organization_id=?".$seriesScope." GROUP BY x.id,x.start_date,x.end_date,x.interval_weeks,t.name,advisor";
-                return $p->panel('bookings','series','Terminserien',['Typ','Berater','Von','Bis','Wochenintervall','Frei (zukünftig)','Gebucht (zukünftig)','Aktionen'],$source,['x.name','x.advisor','x.start_date','x.end_date','x.interval_weeks','x.future_open','x.future_booked'],$filters,fn($r)=>[V::e($r['name']),V::e($r['advisor']),V::e($r['start_date']),V::e($r['end_date']),V::e($r['interval_weeks']),V::e($r['future_open']),V::e($r['future_booked']),((int)$r['future_open']+(int)$r['future_booked'])?V::form('series_cancel',V::field('reason','Grund').'<label class="check"><input type="checkbox" name="include_booked" value="1"> Auch gebuchte Termine stornieren</label>','Zukünftige Serie stornieren',['id'=>$r['id']],true):'–'],[1],null,'x.start_date DESC,x.id DESC','x.id DESC',$seriesArgs,['administrator','advisor'],null,$tabs.'<a class="button secondary-button" href="?page=bookings&amp;view=series&amp;edit=series">+ Terminserie</a>');
+                return $p->panel('bookings','series','Terminserien',['Typ','Berater','Von','Bis','Wochenintervall','Frei (zukünftig)','Gebucht (zukünftig)','Aktionen'],$source,['x.name','x.advisor','x.start_date','x.end_date','x.interval_weeks','x.future_open','x.future_booked'],$filters,function($r)use($s){
+                    [$open,$booked,$revision]=$s->seriesSummary((int)$r['id']);
+                    $label=$r['name'].' · '.$r['advisor'].' · '.$r['start_date'].' – '.$r['end_date'].' · Frei '.$open.' · Gebucht '.$booked;
+                    $form=($open+$booked)?V::form('series_cancel',V::field('reason','Grund').'<label class="check"><input type="checkbox" name="include_booked" value="1"> Auch gebuchte Termine stornieren</label>','Zukünftige Serie stornieren',['id'=>$r['id'],'series_revision'=>$revision],true,confirmationRecord:$label):'–';
+                    return [V::e($r['name']),V::e($r['advisor']),V::e($r['start_date']),V::e($r['end_date']),V::e($r['interval_weeks']),V::e($open),V::e($booked),$form];
+                },[1],null,'x.start_date DESC,x.id DESC','x.id DESC',$seriesArgs,['administrator','advisor'],null,$tabs.'<a class="button secondary-button" href="?page=bookings&amp;view=series&amp;edit=series">+ Terminserie</a>');
             }
         }
         [$scope,$args]=$s->scope('s.advisor_id');
@@ -1588,7 +1593,7 @@ final class PortalController {
             case 'slot_create':$s->createSlot($i('type'),$i('advisor'),$str('start'));break;
             case 'series_create':$s->series($i('type'),$i('advisor'),$str('start'),$str('until'),$i('weeks'));break;
             case 'slots_generate':$s->generateDay($i('type'),$i('advisor'),$str('date'),$str('from'),$str('to'),$str('skip')==='1');break;
-            case 'series_cancel':$s->cancelSeries($i('id'),$str('reason'),$str('include_booked')==='1');break;
+            case 'series_cancel':$s->cancelSeries($i('id'),$str('reason'),$str('include_booked')==='1',$str('series_revision'));break;
             case 'slot_reschedule':$s->reschedule($i('id'),$str('start'),$str('slot_revision'));break;
             case 'slot_transfer':$s->transfer($i('id'),$i('advisor'),$str('slot_revision'));break;
             case 'slot_cancel':$s->cancelSlot($i('id'),$str('reason'),$str('slot_revision'));break;

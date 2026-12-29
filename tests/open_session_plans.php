@@ -336,6 +336,29 @@ $draftPlan=$plans->save(0,$type,$page,$f,'draft');
 $draftPanel=explode('Einzeltermine',$c->page('sessions','',false,['edit'=>(string)$draftPlan]),2)[1]??'';
 ck(str_contains($draftPanel,'Entwurf')&&str_contains($draftPanel,'Zukünftige Termine absagen'),'draft occurrence status and available cancellation');
 $plans->remove($draftPlan,'delete');
+// A fresh booking must survive an older bulk cancellation, even with the checkbox selected.
+$seriesStart=$first->modify('+21 days')->format('Y-m-d');
+$seriesEnd=$first->modify('+28 days')->format('Y-m-d');
+$s->addHours($b,1,'08:00','17:00');
+$bulk=$s->series($type,$b,$seriesStart.'T10:00',$seriesEnd,1);
+$seriesToken=static function()use($c):string{
+    $html=$c->page('bookings','',false,['view'=>'series']);
+    if(!preg_match('/name="series_revision" value="([a-f0-9]{64})"/',$html,$m))throw new RuntimeException('Missing series confirmation');
+    return $m[1];
+};
+$before=$seriesToken();
+$bulkSlot=(int)$s->one('SELECT MIN(slot_id) id FROM series_slots WHERE series_id=?',[$bulk])['id'];
+$s->book($type,$bulkSlot,'series-confirm@example.invalid','CI Buchung',false);
+$command=['id'=>(string)$bulk,'reason'=>'CI Storno','include_booked'=>'1','series_revision'=>$before];
+deny(fn()=>$c->act('series_cancel',$command),'bulk cancellation rejects intervening booking');
+[$free,$booked,$fresh]=$s->seriesSummary($bulk);
+ck($free===1&&$booked===1&&$fresh!==$before&&$seriesToken()===$fresh,'both series slots survive obsolete confirmation');
+$c->act('series_cancel',array_replace($command,['series_revision'=>$fresh,'include_booked'=>'0']));
+[$free,$booked]=$s->seriesSummary($bulk);
+ck($free===0&&$booked===1,'fresh open-only cancellation retains booking');
+deny(fn()=>$c->act('series_cancel',array_replace($command,['series_revision'=>$fresh])),'bulk cancellation rejects replay with changed checkbox');
+$c->act('series_cancel',array_replace($command,['series_revision'=>$seriesToken()]));
+ck($s->seriesSummary($bulk)[1]===0,'fresh explicit cancellation includes booked slot');
 // Test restart-safe migration of an existing document without altering historical records.
 $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$f);
 $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=?',[json_encode($base+['open'=>$cfg]),$page]);
