@@ -219,11 +219,14 @@ final class GraphAvailability {
             if(!is_string($report['id']??null)||$report['id']===''||!is_string($report['meetingStartDateTime']??null)||!is_string($report['meetingEndDateTime']??null))throw new GraphConnectionError('Microsoft-Anwesenheitsbericht enthält keine eindeutigen Zeitdaten.');
             $a=self::attendanceTime($report['meetingStartDateTime']);$b=self::attendanceTime($report['meetingEndDateTime']);
             if($a>=$b)throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');
-            if($a<$end&&$b>$start)$matches[]=[$report['id'],$a,$b];
+            if($a<$end&&$b>$start)$matches[]=[$report['id'],$a,$b,$report['totalParticipantCount']??null];
         }
         if(count($matches)!==1)throw new GraphConnectionError(!$matches?'Noch kein passender Anwesenheitsbericht verfügbar.':'Mehrere Anwesenheitsberichte überlappen den Termin. Keine automatische Zuordnung.');
-        [$report,$a,$b]=$matches[0];
+        [$report,$a,$b,$participants]=$matches[0];
         $records=$this->graphCollection($url.'/'.rawurlencode($report).'/attendanceRecords');
+        // Compare before organizer exclusion. A positive headcount with no raw
+        // records is not a completed zero-guest meeting and needs a retry.
+        if($participants!==null&&(!is_int($participants)||$participants<0||($participants>0&&!$records)))throw new GraphConnectionError('Microsoft-Anwesenheitsbericht ohne passende Teilnehmerdaten.');
         return ['key'=>hash('sha256',$this->config['tenant_id']."\0".$meeting."\0".$report),'start'=>$a,'end'=>$b,'records'=>$records,'mailbox'=>strtolower($this->config['mailboxes'][$advisor])];
     }
     /** Verify the explicitly assigned directory identity, not a tenant-wide directory dump. */

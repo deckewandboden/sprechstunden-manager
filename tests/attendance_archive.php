@@ -82,7 +82,12 @@ ck($original!==null&&$original===$snapshot(),'rejected refresh preserves meeting
 $response=null;
 $during=function()use($archive,$last){ck($archive->fetch($last)===1,'concurrent report refresh completes');};
 deny(fn()=>$archive->fetch($last),'older response cannot overwrite a concurrent refresh');
-$retry=$insert(55);$fail=true;
+$retry=$insert(55);
+$visible[55]['totalParticipantCount']=1;
+$response=['value'=>[]];
+deny(fn()=>$archive->fetch($retry),'positive headcount with zero raw records cannot be archived as complete');
+ck($stored()===55,'incomplete first response remains eligible for automatic import');
+$response=null;$fail=true;
 ck($worker->run()['pending']===1&&$stored()===55,'provider error is not recorded as zero attendance');
 $state=$s->one('SELECT state,attempts,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$retry]);
 ck($state['state']==='retry'&&(int)$state['attempts']===1&&$state['next_attempt_at']>gmdate('Y-m-d H:i:s'),'retry state and backoff stored');

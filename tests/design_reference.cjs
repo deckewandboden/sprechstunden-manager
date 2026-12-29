@@ -382,6 +382,13 @@ function reviewPublicTiles(label,reference,actual){
          if(v.overflow||(w>=850?(v.centerDifference>1||v.inputWidth<v.formWidth*.7):(v.buttonTop<v.inputBottom-1)))structuralGeometry.failures.push({route:r,width:w,production:v});
        }
        if(!standalone)await Promise.all([refContent,actualContent].map(p=>p.evaluate(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});if(document.scrollingElement){document.scrollingElement.scrollTop=0;document.scrollingElement.scrollLeft=0;}})));
+       if(r==='theme-designer/offer/1'){
+         const inspect=page=>page.evaluate(sel=>[...document.querySelectorAll(sel)]
+           .filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden')
+           .filter((e,i)=>i===0||!e.closest('details:not([open])'))
+           .slice(0,4).map(e=>({name:e.name||e.id,collapsed:!!e.closest('details:not([open])'),top:Math.round(e.getBoundingClientRect().top)})),selectors.field[0]);
+         console.log('DESIGNER FIELD POSITIONS',JSON.stringify({w,reference:await inspect(refContent),actual:await inspect(actualContent)}));
+       }
        const m=await measurements(refContent,0),n=await measurements(actualContent,1),diffs=[];
        if(r==='profiles/1'||r==='profiles/new'){
          const profileKeys=['left','width','height','paddingTop','paddingBottom','paddingLeft','paddingRight','fontSize','fontWeight'];
