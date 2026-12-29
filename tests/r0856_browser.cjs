@@ -1966,6 +1966,16 @@ await check('Landingpage designer sections and original reset safety dialog',asy
  const inherit=page.locator('form:has(input[name=action][value=theme_inherit]) button[data-confirm]');assert.equal(await inherit.evaluate(e=>e.classList.contains('secondary-button')&&!e.classList.contains('danger')),true);
  await inherit.click();await page.locator('.record-confirm-dialog').getByRole('button',{name:'Abbrechen'}).click();assert.equal(await page.locator('.record-confirm-dialog').count(),0,'inherit cancels without applying anything');
  const form=page.locator('#theme-editor');
+ assert.equal(await form.locator('button[name=theme_operation]').first().getAttribute('value'),'save');
+ const templateName=page.locator('#design-template-loader input[name=template_name]');
+ await templateName.fill('CI Testvorlage');
+ await form.evaluate(f=>f.addEventListener('submit',e=>{
+   e.preventDefault();
+   f.dataset.testSave=e.submitter.value+'|'+new FormData(f).get('template_name');
+ },{once:true}));
+ await templateName.press('Enter');
+ assert.equal(await form.getAttribute('data-test-save'),'template_new|CI Testvorlage');
+ await templateName.fill('');
  assert.deepEqual(await form.locator('.theme-element-section>h3').allTextContents(),['Seite','Header','Hauptbereich','Fragen & Nachrichten','Footer']);
  await form.locator('.theme-element-section').first().locator('summary').first().click();
  await form.locator('input[name=primary_color]').evaluate(e=>{e.value='#abcdef';e.dispatchEvent(new Event('input',{bubbles:true}));});

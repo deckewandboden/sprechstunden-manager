@@ -25,6 +25,13 @@ function readable(bg,preferred){return contrast(bg,preferred)>=4.5?preferred:con
 const editor=document.getElementById('theme-editor');
 const preview=document.getElementById('theme-preview');
 if(editor&&preview){
+  const templateName=editor.elements.namedItem('template_name');
+  templateName?.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'||e.isComposing)return;
+    e.preventDefault();
+    const create=document.querySelector('button[form="theme-editor"][value="template_new"]');
+    if(create)editor.requestSubmit(create);
+  });
   const mode=document.getElementById('theme-preview-mode'),width=document.getElementById('theme-preview-width'),frame=document.getElementById('theme-preview-frame');
   document.getElementById('theme-preview-dialog')?.addEventListener('click',()=>{const dialog=frame.contentDocument?.getElementById('theme-contact-preview');if(dialog){if(dialog.open)dialog.close();else {
   prepareContactPreview(dialog);
