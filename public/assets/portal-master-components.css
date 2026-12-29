@@ -2674,6 +2674,7 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
   flex:0 1 auto;align-self:stretch;width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere
  }
  /* Align list titles with their table. Record and report headers use the reference's intrinsic width. */
+ html[data-portal-palette] .app-shell .workspace .page-heading>div.intrinsic-heading:first-child,
  html[data-portal-palette] .app-shell .workspace .page-heading:is(:has(.record-back),:has(+.report-tabs))>div:first-child{
   align-self:center;width:fit-content
  }

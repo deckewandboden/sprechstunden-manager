@@ -163,6 +163,10 @@ final class PortalController {
             $title='Themenzuordnungen';$description=$record['name'];$headingActions='<a class="button secondary-button record-back" href="?page=topics&amp;edit='.$id.'&amp;topic_settings=1">‹ Zurück zum Beratungsthema</a>';
         }
         if($p==='audit')$description='Protokollierte Änderungen an operativen Vorgängen und Stammdaten.';
+        if($p==='modules'&&($filters['edit']??'')==='new'){
+            $title='Modul hinzufügen';$description='Verfügbare Module.';
+            $headingActions='<a class="button secondary-button record-back" href="?page=modules">‹ Zur Übersicht</a>';
+        }
         if($p==='hours')$description='Organisationsstandard und persönliche Arbeitszeitprofile.';
         if($p==='my_hours')$description='Meine Arbeitszeit und verfügbare Zeitfenster.';
         if(in_array($p,['absences','my_absences'],true)){$title=$p==='absences'?'Abwesenheiten & Vertretungen':'Meine Abwesenheiten & Vertretung';$description='Urlaub, Krankheit und sonstige Abwesenheit mit Vertretung.';}
@@ -172,6 +176,7 @@ final class PortalController {
             $headingActions='<a class="button secondary-button record-back" href="?page='.(($filters['from']??'')==='theme'?'theme':'landing').'">‹ Zur Übersicht</a>';
         }
         if($p==='profiles'&&$title==='Beraterprofil bearbeiten'){
+            if($s->role('administrator'))$headingActions='<a class="button secondary-button record-back" href="?page=profiles">‹ Zur Übersicht</a>';
             $id=$s->role('administrator')?PortalStore::positive($filters['advisor']):$s->actor();
             $description=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'';
         }
