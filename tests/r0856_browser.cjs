@@ -2347,10 +2347,7 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
  await page.locator('#theme-preview-dialog').click();
  assert(await frame.locator('#theme-contact-preview button.save').isDisabled());
- const cancelContact=frame.locator('#theme-contact-preview button.step-back');
- const cancelBounds=await cancelContact.boundingBox(),visibleBounds=await preview.locator('#landing-preview-viewport').boundingBox();
- assert(cancelBounds&&visibleBounds&&cancelBounds.y>=visibleBounds.y-1&&cancelBounds.y+cancelBounds.height<=visibleBounds.y+visibleBounds.height+1,'contact cancel visible inside preview '+JSON.stringify({cancelBounds,visibleBounds}));
- await cancelContact.click();
+ await frame.locator('#theme-contact-preview button.step-back').click();
  assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
 });
 await check('Landingpage preview navigation, saved snapshots, responsive viewport and read-only contact dialog',async()=>{
@@ -2389,7 +2386,10 @@ await check('Landingpage preview navigation, saved snapshots, responsive viewpor
   assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
  await preview.locator('#landing-preview-dialog').click();
  assert(await frame.locator('#theme-contact-preview button.save').isDisabled());
- await frame.locator('#theme-contact-preview button.step-back').click();
+ const cancelContact=frame.locator('#theme-contact-preview button.step-back');
+ const cancelBounds=await cancelContact.boundingBox(),visibleBounds=await preview.locator('#landing-preview-viewport').boundingBox();
+ assert(cancelBounds&&visibleBounds&&cancelBounds.y>=visibleBounds.y-1&&cancelBounds.y+cancelBounds.height<=visibleBounds.y+visibleBounds.height+1,'contact cancel visible inside preview '+JSON.stringify({cancelBounds,visibleBounds}));
+ await cancelContact.click();
  assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
  }else assert(await preview.locator('#landing-preview-dialog').isDisabled());
  await preview.locator('#landing-preview-footer').click();
