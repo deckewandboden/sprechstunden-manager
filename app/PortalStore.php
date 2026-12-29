@@ -513,12 +513,16 @@ final class PortalStore {
             $this->audit('calendar.period_deleted','calendar_period',$id);
         });
     }
+    private function ownCalendarEvents(int $advisor,int $except):array {
+            $ids=[];$key=$this->graph->calendarIdentity($advisor);
+            if($except&&$key){$r=$this->one("SELECT g.event_id FROM booking_graph_events g JOIN bookings b ON b.id=g.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id WHERE g.organization_id=? AND sl.organization_id=? AND sl.id=? AND g.advisor_id=? AND g.mapping_key=? AND g.state='synced' AND g.event_id IS NOT NULL",[$this->org,$this->org,$except,$advisor,$key]);if($r)$ids[]=$r['event_id'];}
+            return $ids;
+    }
     public function availability(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,int $except=0):bool {
         if(!$this->withinWorkingHours($advisor,$start,$end))return false;
         if(OpenConsultation::reserved($this,$advisor,$start,$end))return false;
         if($this->enabled('integrations')&&$this->graph){
-            $ids=[];$key=$this->graph->calendarIdentity($advisor);
-            if($except&&$key){$r=$this->one("SELECT g.event_id FROM booking_graph_events g JOIN bookings b ON b.id=g.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id WHERE g.organization_id=? AND sl.organization_id=? AND sl.id=? AND g.advisor_id=? AND g.mapping_key=? AND g.state='synced' AND g.event_id IS NOT NULL",[$this->org,$this->org,$except,$advisor,$key]);if($r)$ids[]=$r['event_id'];}
+            $ids=$this->ownCalendarEvents($advisor,$except);
             if(!$this->graph->freeExcept($advisor,$start,$end,$ids))return false;
         }
         return !$this->blockConflict($advisor,$start,$end);
@@ -727,21 +731,31 @@ final class PortalStore {
         $day=$this->local($date.'T00:00');$next=$day->modify('+1 day');
         if($next->getTimestamp()<=time()||$day->getTimestamp()>time()+366*86400)throw new \InvalidArgumentException('Datum liegt außerhalb des Planungszeitraums.');
         $policy=new BookingPolicy($this);$buffer=$slot?$policy->minutes($slot):$policy->get($type)['buffer_minutes'];
+        $enumerate=function()use($date,$duration,$policy,$advisor,$buffer,$slot,$contact){
+            $times=[];
+            for($minute=0;$minute<1440;$minute+=15){
+                $time=sprintf('%02d:%02d',intdiv($minute,60),$minute%60);
+                try{$a=$this->local($date.'T'.$time);}catch(\InvalidArgumentException){continue;}
+                if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400)continue;
+                $b=$a->add(new \DateInterval('PT'.$duration.'M'));
+                if(!$policy->available($advisor,$a,$b,$buffer,$slot))continue;
+                if($contact)try{$this->assertContactAvailable($contact,$a,$b,$slot);}catch(\InvalidArgumentException){continue;}
+                $times[]=$time;
+            }
+            return $times;
+        };
         $graph='Nicht zugeordnet – lokale Verfügbarkeit';
         if($this->enabled('integrations')&&$this->graph&&$this->graph->mapped($advisor)){
-            try{$this->graph->warm($advisor,$day,$next);$graph='Outlook-Belegung geprüft';}
-            catch(\Throwable){return ['times'=>[],'duration'=>$duration,'buffer'=>$buffer,'graph'=>'Outlook derzeit nicht prüfbar','available'=>false];}
+            $ids=$slot?$this->ownCalendarEvents($advisor,$slot):[];
+            try{
+                if($ids)$times=$this->graph->withPreviewView($advisor,$day,$next,$ids,$enumerate);
+                else $this->graph->warm($advisor,$day,$next);
+            }catch(\Throwable $failure){
+                if($ids&&!($failure instanceof GraphConnectionError))throw $failure;
+                return ['times'=>[],'duration'=>$duration,'buffer'=>$buffer,'graph'=>'Outlook derzeit nicht prüfbar','available'=>false];}
+            $graph='Outlook-Belegung geprüft';
         }
-        $times=[];
-        for($minute=0;$minute<1440;$minute+=15){
-            $time=sprintf('%02d:%02d',intdiv($minute,60),$minute%60);
-            try{$a=$this->local($date.'T'.$time);}catch(\InvalidArgumentException){continue;}
-            if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400)continue;
-            $b=$a->add(new \DateInterval('PT'.$duration.'M'));
-            if(!$policy->available($advisor,$a,$b,$buffer,$slot))continue;
-            if($contact)try{$this->assertContactAvailable($contact,$a,$b,$slot);}catch(\InvalidArgumentException){continue;}
-            $times[]=$time;
-        }
+        $times??=$enumerate();
         return ['times'=>$times,'duration'=>$duration,'buffer'=>$buffer,'graph'=>$graph,'available'=>true];
     }
     /** Create the slot, booking, calendar identity and delivery jobs as one atomic operation. */

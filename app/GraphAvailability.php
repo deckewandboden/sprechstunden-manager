@@ -260,35 +260,57 @@ final class GraphAvailability {
         if(!$ids)return $this->free($advisor,$start,$end);
         if($this->configurationError||$start>=$end||!$this->mapped($advisor))return false;
         if($this->aggregate)return $this->delegates[$advisor]->freeExcept($advisor,$start,$end,$ids);
+        $snapshot=$this->previewView;
+        $busy=$snapshot&&$snapshot['advisor']===$advisor&&$snapshot['ids']===$ids&&$start>=$snapshot['start']&&$end<=$snapshot['end']
+            ?$snapshot['busy']:$this->calendarBusyExcept($advisor,$start,$end,$ids);
+        if($busy===null)return false;
+        foreach($busy as [$a,$b])if($start<$b&&$end>$a)return false;
+        return true;
+    }
+    private ?array $previewView=null;
+    /** Reuse one complete calendarView only while enumerating a single day's alternatives. */
+    public function withPreviewView(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,array $ids,callable $enumerate):array {
+        if(!$ids||$start>=$end||$this->configurationError||!$this->mapped($advisor))throw new GraphConnectionError('Outlook derzeit nicht prüfbar.');
+        if($this->aggregate)return $this->delegates[$advisor]->withPreviewView($advisor,$start,$end,$ids,$enumerate);
+        $busy=$this->calendarBusyExcept($advisor,$start,$end,$ids);
+        if($busy===null)throw new GraphConnectionError('Outlook derzeit nicht prüfbar.');
+        $prior=$this->previewView;
+        $this->previewView=compact('advisor','start','end','ids','busy');
+        try{return $enumerate();}finally{$this->previewView=$prior;}
+    }
+    private function calendarBusyExcept(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end,array $ids):?array {
         try{
             $utc=new \DateTimeZone('UTC');$user=$this->config['mailbox_users'][$advisor]??$this->config['mailboxes'][$advisor];
             $path='/v1.0/users/'.rawurlencode($user).'/calendarView';
             $url='https://graph.microsoft.com'.$path.'?'.http_build_query(['startDateTime'=>$start->setTimezone($utc)->format('c'),'endDateTime'=>$end->setTimezone($utc)->format('c'),'$select'=>'id,start,end,showAs,isCancelled','$top'=>100]);
-            $visited=[];$expected=null;$received=0;
+            $visited=[];$expected=null;$received=0;$busy=[];$seen=[];
             for($page=0;$page<30;$page++){
-                if(!str_starts_with($url,'https://graph.microsoft.com/v1.0/')||parse_url($url,PHP_URL_PATH)!==$path||isset($visited[$url]))return false;
+                if(!str_starts_with($url,'https://graph.microsoft.com/v1.0/')||parse_url($url,PHP_URL_PATH)!==$path||isset($visited[$url]))return null;
                 $visited[$url]=true;
                 $r=($this->transport)($url,['Authorization: Bearer '.$this->accessToken(),'Accept: application/json','Prefer: IdType="ImmutableId", outlook.timezone="UTC"'],'');
-                if(isset($r['error'])||!is_array($r['value']??null)||!array_is_list($r['value']))return false;
+                if(isset($r['error'])||!is_array($r['value']??null)||!array_is_list($r['value']))return null;
                 if(array_key_exists('@odata.count',$r)){
                     $count=$r['@odata.count'];
                     if(is_string($count)&&preg_match('/^[0-9]+$/D',$count))$count=(int)$count;
-                    if(!is_int($count)||$count<0||($expected!==null&&$expected!==$count))return false;
+                    if(!is_int($count)||$count<0||($expected!==null&&$expected!==$count))return null;
                     $expected=$count;
                 }
                 $received+=count($r['value']);
                 foreach($r['value'] as $event){
-                    if(!is_array($event)||!is_string($event['id']??null)||$event['id']===''||!is_bool($event['isCancelled']??null)||!is_string($event['showAs']??null))return false;
+                    if(!is_array($event)||!is_string($event['id']??null)||$event['id']===''||!is_bool($event['isCancelled']??null)||!is_string($event['showAs']??null))return null;
+                    if(isset($seen[$event['id']]))return null;
+                    $seen[$event['id']]=true;
                     if(in_array($event['id'],$ids,true)||$event['isCancelled']||$event['showAs']==='free')continue;
                     $a=self::scheduleTime($event['start']);$b=self::scheduleTime($event['end']);
                     if(preg_match('/\.\d*[1-9]\d*Z?$/D',$event['end']['dateTime']))$b=$b->modify('+1 second');
-                    if($a>=$b||($start<$b&&$end>$a))return false;
+                    if($a>=$b)return null;
+                    $busy[]=[$a,$b];
                 }
-                if(!isset($r['@odata.nextLink']))return $expected===null||$received===$expected;
-                if(!is_string($r['@odata.nextLink']))return false;$url=$r['@odata.nextLink'];
+                if(!isset($r['@odata.nextLink']))return ($expected===null||$received===$expected)?$busy:null;
+                if(!is_string($r['@odata.nextLink']))return null;$url=$r['@odata.nextLink'];
             }
         }catch(\Throwable){}
-        return false;
+        return null;
     }
     public function free(int $advisor,\DateTimeImmutable $start,\DateTimeImmutable $end):bool {
         if($start>=$end)return false;

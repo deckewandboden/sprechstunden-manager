@@ -80,6 +80,21 @@ $events[]=$event('foreign-id','busy','10:30:00','11:00:00');
 ck(!$view->freeExcept(2,$when('10:15:00'),$when('10:45:00'),['own-id']),'foreign overlap still blocks');
 ck(!$view->freeExcept(2,$when('10:15:00'),$when('10:25:00'),['different']),'unrelated event not excluded');
 
+$reads=0;
+$previewGraph=new G($config,function($url)use(&$reads,&$events){
+    if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'fixture.token'];
+    $reads++;
+    return ['value'=>$events,'@odata.count'=>count($events)];
+});
+$checkWindow=fn($a,$b)=>$previewGraph->freeExcept(2,$when($a),$when($b),['own-id']);
+$results=$previewGraph->withPreviewView(2,$when('09:00:00'),$when('12:00:00'),['own-id'],fn()=>[
+    $checkWindow('10:00:00','10:30:00'),$checkWindow('10:15:00','10:45:00'),$checkWindow('11:00:00','11:30:00')
+]);
+ck($reads===1&&$results===[true,false,true],'one calendar read covers preview including adjacent free intervals');
+$events[]=$event('new-id','busy','11:00:00','11:30:00');
+ck(!$checkWindow('11:00:00','11:30:00')&&$reads===2,'saving after preview detects newly added conflict');
+$events=[$events[0],$events[0]];
+ck(!$checkWindow('10:00:00','10:30:00'),'duplicated event ID cannot hide missing appointment');
 // Separate identity check; successful calendar access is not equivalent to directory access.
 $dirCfg=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture','mailboxes'=>[1=>'advisor@example.invalid']];
 $dir=new \SprechstundenManager\GraphAvailability($dirCfg,static function($url){if(str_contains($url,'oauth2'))return ['access_token'=>'fixture'];if(!str_contains($url,'/users/advisor%40example.invalid?%24select='))throw new RuntimeException('Unexpected directory query');return ['id'=>'00000000-0000-0000-0000-000000000003','mail'=>'advisor@example.invalid','userPrincipalName'=>'advisor@example.invalid'];});
