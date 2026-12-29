@@ -2089,6 +2089,19 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  assert(reportColumn>=0&&termColumn>=0&&reportColumn!==termColumn,'independent report and appointment status columns');
  const reportRows=sessionTable.locator('tbody tr:not([data-empty])');
  assert(await reportRows.count()>0,'actual report data available');
+ const reportListUrl=page.url();
+ await reportRows.first().getByRole('link',{name:'Öffnen',exact:true}).click();
+ await page.locator('.report-detail-shell').waitFor();
+ const reportAddress=new URL(page.url());
+ await page.locator('.page-heading-actions').getByRole('link',{name:'Termin öffnen',exact:true}).click();
+ await page.locator('#session-plan-dialog[open]').waitFor();
+ await page.keyboard.press('Escape');
+ await page.locator('.report-detail-shell').waitFor();
+ const returned=new URL(page.url());
+ for(const key of ['page','report_tab','report_session','from','until','year','topic_filter','type_filter','advisor_filter']){
+   assert.equal(returned.searchParams.get(key),reportAddress.searchParams.get(key),'report return preserves '+key);
+ }
+ await page.goto(reportListUrl);
  const reportState=(await reportRows.first().locator('td').nth(reportColumn).innerText()).trim();
  assert(['Importiert','Bericht fehlt','Ausstehend','Nicht vorgesehen'].includes(reportState),'valid actual report status '+reportState);
  await sessionTable.locator('.table-column').selectOption({label:'Berichtsstatus'});

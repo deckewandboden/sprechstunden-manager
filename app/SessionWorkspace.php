@@ -160,7 +160,8 @@ final class SessionWorkspace {
             $conflict=OpenConsultation::occurrenceConflict($s,array_replace($r,$o,['occurrence_id'=>$oid]));
             // The editor remains available to resolve conflicts without deleting the plan.
             if($conflict!==null)$fields='<p class="form-field-full notice error" role="alert">'.V::e($conflict).'. Bitte Termin oder Berater korrigieren. Die öffentliche Teilnahme ist bis dahin gesperrt.</p>'.$fields;
-            $back=$calendar??'?page=sessions';
+            $reportBack=isset($filters['from_report'])?(new Reporting($s))->occurrenceReturn($oid,$filters):null;
+            $back=$calendar??$reportBack??'?page=sessions';
             $editor=$editable?V::dialogForm(substr($back,strlen('?page=')),'session_edit_occurrence',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid,'plan_revision'=>$revision]):'';
             $summary='<p>'.V::e($types[$type]??'Sprechstunde').' · '.V::e($pages[$page]??'Landingpage').' · '.V::e($a->format('d.m.Y H:i').' – '.$b->format('H:i')).' Uhr</p>';
             if($editable)$summary.='<p>Änderungen betreffen nur diesen Einzeltermin, nicht die gesamte Serie.</p>';
@@ -194,7 +195,7 @@ final class SessionWorkspace {
                     $label=($archiveState['state']??'')==='deleted'?'Bericht erneut importieren':'Microsoft-Anwesenheitsbericht abrufen';
                     $summary.=$refreshReason===null?V::form('session_attendance','',$label,['id'=>$id,'occurrence'=>$oid]):'<div class="form"><div class="actions"><button type="button" class="save" disabled aria-describedby="attendance-refresh-protection">'.V::e($label).'</button></div></div>';
                 }
-                $summary.='<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$oid.'&amp;year='.$a->format('Y').'">Zur Auswertung</a></div>';
+                $summary.='<a class="button" href="'.V::e($reportBack??'?page=reports&report_tab=sessions&report_session='.$oid.'&year='.$a->format('Y')).'">Zur Auswertung</a></div>';
             }
             if($editable){
                 // Keep cancellation independent from validation and unsaved editor values.

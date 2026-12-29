@@ -210,6 +210,15 @@ final class Reporting {
         return V::table(['Name','Termine gesamt','Gebucht','Nicht gebucht','Storniert','Buchungen gesamt','Abgesagte Buchungen','Buchungsquote'],array_map(fn($r)=>[V::e($r['name']),V::e($r['slots']),V::e($r['booked']),V::e($r['unbooked']),V::e($r['cancelled']),V::e($r['bookings']),V::e($r['cancelled_bookings']),self::occupancy($r['occupancy'])],$rows));
     }
     private static function query(array $f):string{return http_build_query(['from'=>$f['from'],'until'=>$f['until'],'type_filter'=>$f['type'],'advisor_filter'=>$f['advisor'],'topic_filter'=>$f['topic'],'year'=>$f['year']],'','&',PHP_QUERY_RFC3986);}
+    /** Only report filters may cross the boundary into a session dialog. */
+    public static function origin(array $input):array {
+        if(($input['from_report']??null)!=='1')return [];
+        return array_intersect_key($input,array_flip(['from_report','from','until','year','type_filter','topic_filter','advisor_filter']));
+    }
+    public function occurrenceReturn(int $id,array $input):?string {
+        if(!self::origin($input)||!$this->s->enabled('reports')||!$this->s->role('administrator'))return null;
+        return '?page=reports&report_tab=sessions&report_session='.$id.'&'.self::query($this->filters($input));
+    }
     private function personDetail(array $data,string $person,string $tabs):string {
         $this->s->requireRole('administrator');
         $x=$data['sessions']??throw new PortalDenied('Bericht nicht verfügbar.');$f=$data['filters'];
@@ -230,7 +239,7 @@ final class Reporting {
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($e['name']),V::e($e['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
         $zone=new \DateTimeZone($f['zone']);$starts=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$ends=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
-        $this->detailTitle=$r['type'];$this->detailDescription=$starts->format('d.m.Y · H:i').' – '.$ends->format($starts->format('Y-m-d')===$ends->format('Y-m-d')?'H:i':'d.m.Y H:i').' Uhr';$this->detailActions=$back.$csv.'<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'">Termin öffnen</a>';
+        $this->detailTitle=$r['type'];$this->detailDescription=$starts->format('d.m.Y · H:i').' – '.$ends->format($starts->format('Y-m-d')===$ends->format('Y-m-d')?'H:i':'d.m.Y H:i').' Uhr';$this->detailActions=$back.$csv.'<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'&amp;from_report=1&amp;'.$q.'">Termin öffnen</a>';
         $summary='<div class="report-detail-shell"><div class="report-detail-info">';
         foreach(['Beratungsthema'=>$r['topics']?:'–','Berater / Gastgeber'=>$r['advisor'],'Landingpage'=>$r['page_name'],'Teilnehmer'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
         $summary.='<div><small>Berichtsstatus</small>'.V::badge(self::reportStatusLabel($r['report_status'])).'</div><div class="report-detail-extension"><small>Terminstatus</small><strong>'.V::e($r['status']).'</strong></div>';

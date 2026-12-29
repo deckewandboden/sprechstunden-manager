@@ -82,6 +82,11 @@ ck($original!==null&&$original===$snapshot(),'rejected refresh preserves meeting
 $response=null;
 $during=function()use($archive,$last){ck($archive->fetch($last)===1,'concurrent report refresh completes');};
 deny(fn()=>$archive->fetch($last),'older response cannot overwrite a concurrent refresh');
+$origin=$f+['from_report'=>'1','type_filter'=>(string)$type,'advisor_filter'=>(string)$a,'report_session'=>'999','page'=>'foreign'];
+$back=(new Reporting($s))->occurrenceReturn($first,$origin);
+parse_str(parse_url($back,PHP_URL_QUERY),$args);
+ck($args['page']==='reports'&&$args['report_session']===(string)$first&&$args['from']===$f['from']&&$args['until']===$f['until']&&$args['advisor_filter']===(string)$a&&$args['type_filter']===(string)$type,'oldest local meeting retains report scope and ignores submitted destinations');
+ck((new Reporting($make($v)))->occurrenceReturn($first,$origin)===null,'viewer cannot acquire attendance details via return state');
 $retry=$insert(55);
 $visible[55]['totalParticipantCount']=1;
 $response=['value'=>[]];
