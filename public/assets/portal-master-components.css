@@ -2676,3 +2676,17 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
  }
  html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child:has(>p)>p{margin-top:4px}
 }
+
+/* Calendar shortcuts: keep complete labels, even with an Outlook action. */
+@media(max-width:520px){
+ html[data-portal-palette] .app-shell .workspace .unified-month-controls>.inline-actions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;width:100%
+ }
+ html[data-portal-palette] .app-shell .workspace .unified-month-controls>.inline-actions>a.button{
+  min-width:0;width:100%;height:auto;min-height:42px;white-space:normal;overflow-wrap:anywhere;line-height:20px;padding:9px 6px
+ }
+ html[data-portal-palette] .app-shell .workspace .unified-month-controls>.inline-actions>a:last-child:nth-child(odd){grid-column:1/-1}
+}
+@media(max-width:359px){
+ html[data-portal-palette] .app-shell .workspace .unified-month-controls>.inline-actions{grid-template-columns:minmax(0,1fr)}
+}

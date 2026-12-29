@@ -2378,6 +2378,25 @@ function reviewPublicTiles(label,reference,actual){
          }
        }
      }
+     if(w===390){
+       for(const width of [320,390,520]){
+         await actual.setViewportSize({width,height:h});
+         const shortcuts=await actual.locator('.unified-month-controls>.inline-actions').evaluate(group=>{
+           const outer=group.getBoundingClientRect();
+           return [...group.querySelectorAll('a')].map(a=>{
+             const r=a.getBoundingClientRect();
+             return {name:a.textContent.trim(),x:r.x,y:r.y,width:r.width,height:r.height,clipped:r.left<outer.left-1||r.right>outer.right+1||r.right>innerWidth||a.scrollWidth>a.clientWidth+1||a.scrollHeight>a.clientHeight+1};
+           });
+         });
+         console.log('MONTH SHORTCUTS '+JSON.stringify({width,shortcuts}));
+         assert.ok(shortcuts.length>=3&&shortcuts.every(a=>a.height>=42&&!a.clipped),'Month action sizing at '+width);
+         for(let i=1;i<shortcuts.length;i++){
+           const a=shortcuts[i-1],b=shortcuts[i];
+           assert.ok(b.y>=a.y+a.height+7||b.x>=a.x+a.width+7,'Month shortcut spacing at '+width);
+         }
+       }
+       await actual.setViewportSize({width:w,height:h});
+     }
      console.log('CALENDAR CONTROL REVIEW '+JSON.stringify({width:w,toolbar,toolbarIssues,sourceEvents,targetEvents}));
      structuralGeometry.cases.push({route:title+'-month-toolbar',width:w,toolbar,issues:toolbarIssues});
      if(toolbarIssues.length)structuralGeometry.failures.push({route:title+'-month-toolbar',width:w,toolbarIssues});
