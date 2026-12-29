@@ -20,6 +20,17 @@ $type=ConsultationTypes::create($db,$org,'Plan Type',30);$other=ConsultationType
 $page=$s->saveLanding(0,['title'=>'Independent landing'],false,0);
 $page2=$s->saveLanding($other,['title'=>'Other landing'],false,0);
 $first=new DateTimeImmutable('next monday',new DateTimeZone('Europe/Berlin'));$date=$first->format('Y-m-d');$next=$first->modify('+7 days')->format('Y-m-d');
+$calendar=new \SprechstundenManager\CalendarWorkspace($s);
+$onlySlot=$first->modify('+63 days')->setTime(10,0);
+$s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$type,$b,PortalStore::utc($onlySlot),PortalStore::utc($onlySlot->modify('+30 minutes'))]);
+$singleSlot=$s->id();
+ck(str_contains($calendar->render('',$b),'value="'.$onlySlot->format('Y-m-d').'"'),'default week finds individual appointment without sessions');
+ck(str_contains($calendar->renderMonth('',$b),'value="'.$onlySlot->format('Y-m').'"'),'month and week select the same individual appointment');
+ck(!str_contains($calendar->render('',$a),'value="'.$onlySlot->format('Y-m-d').'"'),'automatic week respects advisor filter');
+ck(str_contains($calendar->render($date,$b),'value="'.$date.'"'),'explicit week does not jump');
+$s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$singleSlot]);
+ck(!str_contains($calendar->render('',$b),'value="'.$onlySlot->format('Y-m-d').'"'),'cancelled appointment no longer selects week');
+$s->run('DELETE FROM consultation_slots WHERE id=?',[$singleSlot]);
 $f=['host'=>(string)$a,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>''];
 ck(!str_contains($c->page('landing','',false,['edit'=>(string)$page]),'name="open_host"'),'landing editor has no planning fields');
 ck(str_contains($c->page('sessions','',false,['edit'=>'new']),'id="session-plan-dialog"'),'planning dialog follows table');

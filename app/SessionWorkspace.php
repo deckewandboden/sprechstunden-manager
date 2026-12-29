@@ -27,14 +27,15 @@ final class SessionWorkspace {
         }
         return V::table($compact?['Sprechstundentyp','Datum','Uhrzeit','Eingeplant','Durchführung','Status','Aktionen']:['Sprechstundentyp','Datum','Uhrzeit','Berater','Landingpage','Wiederholung','Status','Aktionen'],$rows);
     }
-    public function events(bool $mine=false,?string $from=null,?string $until=null):array {
+    public function events(bool $mine=false,?string $from=null,?string $until=null,int $advisor=0):array {
         $s=$this->s;$s->requireModule('consultations');$s->requireRole('administrator','advisor');
         $out=[];$zone=new \DateTimeZone($s->organization()['timezone']);
         $sql="SELECT ".OpenSessionPlans::DEPENDENCIES.",p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at,o.cancelled,t.name,t.active,l.draft_json,l.published_json,l.published_type_id FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id JOIN consultation_types t ON t.id=p.type_id JOIN landing_page_records l ON l.id=p.page_id WHERE p.organization_id=?";
         $args=[$s->org];if($from!==null){$sql.=' AND o.local_date>=?';$args[]=$from;}if($until!==null){$sql.=' AND o.local_date<?';$args[]=$until;}if($mine||!$s->role('administrator')){$sql.=' AND p.advisor_id=?';$args[]=$s->actor();}
-        $now=time();
+        elseif($advisor){$sql.=' AND p.advisor_id=?';$args[]=$advisor;}
+        $hosts=[];$now=time();
         foreach($s->rows($sql.' ORDER BY o.starts_at,p.id',$args) as $r){
-            $owner=(int)$r['advisor_id'];$host=OpenConsultation::host($s,$owner,false);
+            $owner=(int)$r['advisor_id'];if(!array_key_exists($owner,$hosts))$hosts[$owner]=OpenConsultation::host($s,$owner,false);$host=$hosts[$owner];
             $published=$r['status']==='planned'&&!$r['cancelled']&&$r['active']&&$host&&!empty($host['published'])&&$r['published_json'];
             $a=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$b=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':(!$r['active']?'Archiviert':(!$host?'Gastgeber inaktiv':($r['status']==='draft'?'Entwurf':($b->getTimestamp()<=$now?'Abgelaufen':'Geplant'))));

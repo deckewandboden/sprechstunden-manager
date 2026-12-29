@@ -45,7 +45,7 @@ final class CalendarWorkspace {
         usort($blocks,static fn($a,$b)=>strcmp($a['starts_at'],$b['starts_at']));
         $hours=[];
         foreach(OpenConsultation::hosts($s) as $id=>$name){if($advisor&&(int)$id!==$advisor)continue;foreach($s->effectiveWorkingHours((int)$id) as $row)$hours[]=$row+['advisor_id'=>(int)$id,'advisor'=>$name];}
-        $sessions=(new SessionWorkspace($s))->events(false,$monday->format('Y-m-d'),$end->format('Y-m-d'));
+        $sessions=(new SessionWorkspace($s))->events(false,$monday->format('Y-m-d'),$end->format('Y-m-d'),$advisor);
         $days=[];
         for($d=$monday;$d<$end;$d=$d->modify('+1 day')){
             $a=PortalStore::utc($d);$b=PortalStore::utc($d->modify('+1 day'));
@@ -70,13 +70,30 @@ final class CalendarWorkspace {
         $attrs=' class="calendar-event '.($record['blocking']?'status-block':'status-hint').'"'.(!$record['blocking']?' title="Planungshinweis"':'');
         return $link!==''?'<a'.$attrs.' href="'.V::e($link).'">'.$content.'</a>':'<div'.$attrs.'>'.$content.'</div>';
     }
+    /** Earliest non-cancelled item, scoped by the advisor resolved in range().
+     * Never enumerate the full session history or fetch Graph links to choose a date. */
+    private function nextActivityDate(int $advisor,\DateTimeZone $zone):?string {
+        $s=$this->s;
+        $args=[$s->org,...($advisor?[$advisor]:[])];
+        $session=$s->one("SELECT o.starts_at FROM open_session_occurrences o
+            JOIN open_session_plans p ON p.id=o.plan_id
+            JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id AND t.active=1
+            JOIN users u ON u.id=p.advisor_id AND u.organization_id=p.organization_id AND u.active=1
+            WHERE p.organization_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP()
+            AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code IN ('administrator','advisor'))".
+            ($advisor?' AND p.advisor_id=?':'').' ORDER BY o.starts_at LIMIT 1',$args);
+        $slot=$s->one("SELECT starts_at FROM consultation_slots WHERE organization_id=? AND status<>'cancelled' AND ends_at>UTC_TIMESTAMP()".
+            ($advisor?' AND advisor_id=?':'').' ORDER BY starts_at LIMIT 1',$args);
+        $starts=array_filter([$session['starts_at']??null,$slot['starts_at']??null]);
+        return $starts?PortalStore::fromUtc(min($starts))->setTimezone($zone)->format('Y-m-d'):null;
+    }
     public function render(string $date='',int $advisor=0):string {
         $s=$this->s;$w=$this->week($date,$advisor);
         if($date===''){
             $hasEvents=false;foreach($w['days'] as $day)if($day['sessions']||$day['slots']||$day['blocks']){$hasEvents=true;break;}
             if(!$hasEvents){
-                $today=(new \DateTimeImmutable('today',new \DateTimeZone($s->organization()['timezone'])))->format('Y-m-d');
-                foreach((new SessionWorkspace($s))->events() as $candidate)if($candidate['date']>=$today&&(!in_array($candidate['status'],['Archiviert','Gastgeber inaktiv','Abgesagt'],true))&&(!$w['advisor']||$candidate['host_id']===$w['advisor'])){$w=$this->week($candidate['date'],$advisor);break;}
+                $date=$this->nextActivityDate($w['advisor'],$w['monday']->getTimezone())??'';
+                if($date!=='')$w=$this->week($date,$advisor);
             }
         }
         $m=$w['monday'];$selected=$w['advisor'];$dayNames=['Mo','Di','Mi','Do','Fr','Sa','So'];
@@ -109,13 +126,8 @@ final class CalendarWorkspace {
         if($month===''){
             // Default to the next scheduled month when the current one has no upcoming appointments.
             // Explicit month navigation always stays on the requested month, even if it is empty.
-            $nextDate=null;$end=$m->modify('first day of next month')->format('Y-m-d');
-            foreach((new SessionWorkspace($s))->events(false,$todayStr) as $e){
-                if((!$e['future']&&!$e['ongoing'])||($selected&&$e['host_id']!==$selected)||in_array($e['status'],['Archiviert','Gastgeber inaktiv','Abgesagt'],true))continue;
-                $nextDate=$e['date'];break;
-            }
-            $slot=$s->one("SELECT sl.starts_at FROM consultation_slots sl WHERE sl.organization_id=? AND sl.status<>'cancelled' AND sl.ends_at>UTC_TIMESTAMP()".($selected?' AND sl.advisor_id=?':'').' ORDER BY sl.starts_at LIMIT 1',[$s->org,...($selected?[$selected]:[])]);
-            if($slot){$slotDate=PortalStore::fromUtc($slot['starts_at'])->setTimezone($m->getTimezone())->format('Y-m-d');if($nextDate===null||$slotDate<$nextDate)$nextDate=$slotDate;}
+            $end=$m->modify('first day of next month')->format('Y-m-d');
+            $nextDate=$this->nextActivityDate($selected,$m->getTimezone());
             if($nextDate!==null&&$nextDate>=$end){$w=$this->month(substr($nextDate,0,7),$advisor);$m=$w['month'];}
         }
         $monthNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
