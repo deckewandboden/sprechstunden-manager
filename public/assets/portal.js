@@ -1096,6 +1096,22 @@ function revealPortalAnchor(){
 window.addEventListener('pageshow',event=>{if(!event.persisted)revealPortalAnchor();});
 window.addEventListener('hashchange',revealPortalAnchor);
 
+// Keep keyboard focus rings inside the table viewport, even for partially
+// visible buttons. Never move the page or shift a pointer target on press.
+document.addEventListener('focusin',event=>{
+ const target=event.target;
+ if(!target.matches('.app-shell main table :is(a[href],button,input,select,textarea,summary):focus-visible'))return;
+ for(let el=target.parentElement;el&&el.tagName!=='MAIN';el=el.parentElement){
+   if(el.scrollWidth<=el.clientWidth+1||!['auto','scroll'].includes(getComputedStyle(el).overflowX))continue;
+   const rect=target.getBoundingClientRect(),start=el.getBoundingClientRect().left+el.clientLeft;
+   const pad=Math.min(4,Math.max(0,(el.clientWidth-rect.width)/2));
+   const left=rect.left-start-pad,right=rect.right-start-el.clientWidth+pad;
+   const delta=left<0?Math.floor(left):right>0?Math.ceil(right):0;
+   if(delta)el.scrollBy({left:delta,behavior:'instant'});
+   break;
+ }
+});
+
 // Make horizontally scrolling table wrappers reachable without a pointer.
 // Preserve author-defined roles, names and tab order.
 (()=>{

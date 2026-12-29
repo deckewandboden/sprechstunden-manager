@@ -1832,6 +1832,21 @@ function reviewPublicTiles(label,reference,actual){
  assert.ok(await region.evaluate(el=>el.tabIndex===0&&document.activeElement===el&&(el.hasAttribute('aria-label')||el.hasAttribute('aria-labelledby'))),'Scrollable table is named and keyboard accessible');
  await actual.keyboard.press('ArrowRight');
  await actual.waitForFunction(el=>el.scrollLeft>0,region,{timeout:3000});
+ await region.evaluate(el=>{el.scrollLeft=0;});
+ const focusEdges=await region.evaluate(el=>{
+   const actions=[...el.querySelectorAll('tbody tr:first-child td :is(a[href],button:enabled)')].filter(e=>e.getClientRects().length);
+   const first=el.querySelector('thead button:enabled,thead a[href]');
+   const pageX=window.scrollX,pageY=window.scrollY;
+   return [actions.at(-1),first].map(target=>{
+     if(!target)return null;
+     target.focus({preventScroll:true});
+     const box=target.getBoundingClientRect(),left=el.getBoundingClientRect().left+el.clientLeft;
+     return {focused:document.activeElement===target,inside:box.left>=left-1&&box.right<=left+el.clientWidth+1,offset:el.scrollLeft,stable:window.scrollX===pageX&&window.scrollY===pageY};
+   });
+ });
+ console.log('TABLE KEYBOARD EDGES '+JSON.stringify(focusEdges));
+ assert(focusEdges.every(x=>x?.focused&&x.inside&&x.stable)&&focusEdges[0].offset>focusEdges[1].offset,'Keyboard focus must reveal both table edges without moving the page');
+ await region.focus();
  await region.evaluate(el=>{el.scrollLeft=0;el.blur();});
  await scroller.dispose();
  const plusProbe=await actual.locator('.page-heading-actions a.dn-plus-fallback').first().evaluate(async link=>{
