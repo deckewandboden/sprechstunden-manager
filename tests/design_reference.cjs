@@ -1244,8 +1244,30 @@ function reviewPublicTiles(label,reference,actual){
            if(hexIssues.length)structuralGeometry.failures.push({route:c.id,width:w,component:'picker-hex-field',issues:hexIssues});
            console.log('PICKER HEX FIELD '+JSON.stringify({width:w,source:sourceHex,target:targetHex,issues:hexIssues}));
            const picker=actual.locator('dialog[open].sm-picker'),channels=picker.locator('.cp-rgb input'),code=picker.locator('.cp-code');
+           const modes=await picker.evaluate(dialog=>{
+             const root=document.documentElement,original=[root.dataset.theme,root.dataset.personalColors],results=[];
+             const lum=c=>c.match(/[\d.]+/g).slice(0,3).map(x=>Number(x)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+             try{
+               for(const theme of ['light','dark'])for(const colors of ['organization','monochrome','contrast']){
+                 root.dataset.theme=theme;root.dataset.personalColors=colors;
+                 const ratios=[...dialog.querySelectorAll('header strong,.cp-body strong,.cp-code,.cp-rgb input,footer button')].map(el=>{
+                   let parent=el;
+                   while(parent&&getComputedStyle(parent).backgroundColor==='rgba(0, 0, 0, 0)')parent=parent.parentElement;
+                   const fg=lum(getComputedStyle(el).color),bg=lum(getComputedStyle(parent).backgroundColor);
+                   return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);
+                 });
+                 results.push({theme,colors,ratios});
+               }
+             }finally{[root.dataset.theme,root.dataset.personalColors]=original;}
+             return results;
+           });
+           console.log('PICKER MODES '+JSON.stringify({w,modes}));
+           assert(modes.length===6&&modes.every(m=>m.ratios.length===8&&m.ratios.every(r=>r>=4.5)),'Picker text must remain readable in all appearance modes');
            const applyColor=picker.locator('footer button').last();
            const savedColor=await actual.locator('input[name=nameplate_bg]').first().inputValue();
+           const swatch=actual.locator('input[name=nameplate_bg]+button.sm-color-trigger').first();
+           assert.equal(await swatch.getAttribute('aria-haspopup'),'dialog');
+           assert.equal(await swatch.getAttribute('aria-description'),'Aktuelle Farbe '+savedColor.toUpperCase());
            for(const [index,wrong] of [[0,''],[1,'256'],[2,'1.5']]){
              const channel=channels.nth(index);
              await channel.fill(wrong);
