@@ -43,3 +43,4 @@ $cancelled=V::table(['Konkreter Termin'],[['25.01.2027, 11:00 (Abgesagt)']]);
 if(!str_contains($cancelled,'<span class="dn-time-token">25.01.2027, 11:00</span> (Abgesagt)'))throw new RuntimeException('Cancelled question date split');
 $span=V::table(['Von','Bis'],[['25.01.2027','29.01.2027']]);
 if(substr_count($span,'dn-date-only')!==2)throw new RuntimeException('Absence endpoints not classified');
+file_put_contents('/tmp/sm-temporal-cells.html',V::panel('Zeitangaben','<div class="temporal-fixture">'.$span.$cancelled.'</div>'));

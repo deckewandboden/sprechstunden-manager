@@ -1792,6 +1792,26 @@ function reviewPublicTiles(label,reference,actual){
  console.log('CREATE GLYPH REFLOW '+JSON.stringify(plusProbe));
  assert.ok(plusProbe[0].lines>1&&plusProbe[1].lines===1&&plusProbe.every(x=>x.dx<1&&x.dy<1),'Creation symbol follows first line after reflow');
  const fixtures=JSON.parse(await fs.readFile('/tmp/sm-r0874-table-components.json','utf8'));
+ // Separate, nonempty PHP render cases, independent of the mutable browser database.
+ const temporalHtml=await fs.readFile('/tmp/sm-temporal-cells.html','utf8');
+ await actual.goto(base+'?page=topics');
+ await actual.locator('.workspace .panel').first().evaluate((node,html)=>{node.outerHTML=html;},temporalHtml);
+ for(const width of [320,390,768]){
+   await actual.setViewportSize({width,height:844});
+   const result=await actual.locator('.workspace .temporal-fixture').evaluate(el=>{
+     const items=[...el.querySelectorAll('td.dn-date-only,td .dn-time-token')];
+     return items.map(node=>{
+       const range=document.createRange();range.selectNodeContents(node);
+       const rects=Array.from(range.getClientRects()).filter(r=>r.width>0);
+       const cell=node.closest('td').getBoundingClientRect();
+       return {text:node.textContent,ok:rects.length===1&&rects[0].left>=cell.left-1&&rects[0].right<=cell.right+1};
+     });
+   });
+   console.log('TEMPORAL ENDPOINTS '+JSON.stringify({width,result}));
+   assert.deepEqual(result.map(r=>r.text),['25.01.2027','29.01.2027','25.01.2027, 11:00']);
+   assert(result.every(r=>r.ok),'Missing, wrapped or clipped absence or cancelled question date');
+ }
+
  for(const [w,h] of [[1920,1080],[390,844]]){
    await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
    for(const [key,fixture] of Object.entries(fixtures)){
