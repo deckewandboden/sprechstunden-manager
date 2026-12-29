@@ -227,13 +227,27 @@ final class OpenSessionAttendance {
             foreach($s->rows("SELECT o.id occurrence_id,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$b,$a]) as $other)
                 if(OpenSessionGraphSync::link($s,(int)$other['occurrence_id'],OpenSessionPlans::config($other))===$cfg['link'])throw new \InvalidArgumentException('Der Bericht überlappt mehrere Termine desselben Teams-Links. Keine automatische Zuordnung.');
             // Keep the last complete snapshot when a refresh loses attendance records.
-            $priorKeys=array_column($s->rows('SELECT record_key FROM open_session_attendees WHERE occurrence_id=?',[$id]),'record_key');
+            $priorRows=$s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=?',[$id]);
+            $priorKeys=array_column($priorRows,'record_key');
             $previous=count($priorKeys);
             if(count($rows)<$previous)throw new \InvalidArgumentException('Der neue Bericht enthält weniger Teilnehmerdaten. Der bisherige Bericht bleibt erhalten.');
             // A larger response may still be incomplete if new records mask missing old ones.
             if($previous&&array_diff($priorKeys,array_column($rows,'key')))
                 throw new \InvalidArgumentException('Im neuen Teams-Bericht fehlen bisherige Teilnahmedatensätze. Der gespeicherte Bericht bleibt erhalten.');
-            if(count($rows)===$previous&&$this->identicalReport($id,$report['key'],$a,$b,$rows)){
+            $incoming=array_column($rows,null,'key');
+            foreach($priorRows as $prior){
+                $old=json_decode($prior['intervals_json']??'[]',true,16);
+                if(!is_array($old)||!array_is_list($old))throw new \InvalidArgumentException('Gespeicherte Anwesenheitszeiten konnten nicht geprüft werden.');
+                $new=$incoming[$prior['record_key']]['intervals'];
+                // The same record ID may arrive without some or all of its visit details.
+                if(($prior['first_join_at']!==null&&$incoming[$prior['record_key']]['first']===null)||
+                    ($prior['last_leave_at']!==null&&$incoming[$prior['record_key']]['last']===null)||
+                    count($new)<count($old)||self::timeCoverage($new,'join')<self::timeCoverage($old,'join')||
+                    self::timeCoverage($new,'leave')<self::timeCoverage($old,'leave')||
+                    self::timeCoverage($new,'both')<self::timeCoverage($old,'both'))
+                    throw new \InvalidArgumentException('Im neuen Teams-Bericht fehlen Anwesenheitszeiten. Der gespeicherte Bericht bleibt erhalten.');
+            }
+            if(count($rows)===$previous&&$this->identicalReport($id,$report['key'],$a,$b,$incoming,$priorRows)){
                 // Advance the concurrency token even when there is no report write.
                 $this->mark($id,'imported');
                 $s->audit('open_session.attendance_checked','open_session_occurrence',$id);
@@ -254,13 +268,19 @@ final class OpenSessionAttendance {
         usort($intervals,static fn($a,$b)=>[$a['join']??null,$a['leave']??null,$a['seconds']??null]<=>[$b['join']??null,$b['leave']??null,$b['seconds']??null]);
         return $intervals;
     }
+    private static function timeCoverage(array $visits,string $field):int {
+        $count=0;
+        foreach($visits as $visit){
+            if($field==='both'?isset($visit['join'],$visit['leave']):isset($visit[$field]))++$count;
+        }
+        return $count;
+    }
     /** A repeated check of the same data is not a new receipt for retention.
      * Match by provider record key, independent of page and participant order. */
-    private function identicalReport(int $id,string $key,string $start,string $end,array $rows):bool {
+    private function identicalReport(int $id,string $key,string $start,string $end,array $byKey,array $priorRows):bool {
         $old=$this->s->one('SELECT report_key,meeting_start,meeting_end FROM open_session_reports WHERE occurrence_id=?',[$id]);
         if(!$old||$old['report_key']!==$key||$old['meeting_start']!==$start||$old['meeting_end']!==$end)return false;
-        $byKey=array_column($rows,null,'key');
-        foreach($this->s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=?',[$id]) as $prior){
+        foreach($priorRows as $prior){
             $p=$byKey[$prior['record_key']]??null;
             if(!$p||$prior['participant_key']!==$p['participant']||$prior['display_name']!==$p['name']||
                $prior['email']!==$p['email']||(int)$prior['seconds_attended']!==$p['seconds']||

@@ -133,6 +133,18 @@ ck($archive->fetch($retry)===3&&$storedIntervals()===array_reverse($chronologica
 $response['value'][2]['attendanceIntervals'][1]=$interval(25);
 ck($archive->fetch($retry)===3&&$storedIntervals()[1]['join']!==$chronological[1]['join']&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at>meeting_end',[$retry]),'corrected visit updates report with unchanged total duration');
 $s->run('UPDATE open_session_reports SET received_at=meeting_end WHERE occurrence_id=?',[$retry]);
+$completeResponse=$response;
+$beforeVisits=$storedIntervals();
+foreach(['missing','empty','short','joinDateTime','leaveDateTime'] as $loss){
+    $response=$completeResponse;
+    if($loss==='missing')unset($response['value'][2]['attendanceIntervals']);
+    elseif($loss==='empty')$response['value'][2]['attendanceIntervals']=[];
+    elseif($loss==='short')array_pop($response['value'][2]['attendanceIntervals']);
+    else $response['value'][2]['attendanceIntervals'][0][$loss]=null;
+    deny(fn()=>$archive->fetch($retry),'incomplete visit details rejected '.$loss);
+    ck($beforeVisits===$storedIntervals()&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at=meeting_end',[$retry]),'archive and retention clock intact '.$loss);
+}
+$response=$completeResponse;
 $response['value'][0]['totalAttendanceInSeconds']=25;
 ck($archive->fetch($retry)===3&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at>meeting_end',[$retry]),'corrected duration is new data');
 $response=['value'=>[$guest]];
