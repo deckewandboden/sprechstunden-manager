@@ -824,8 +824,26 @@ final class PortalStore {
         if($r['has_history']||$r['status']!=='open'||strtotime($r['starts_at'].' UTC')<=time())return 'Vergangene, stornierte oder bereits geänderte Termine bleiben in der Verlaufshistorie erhalten.';
         return null;
     }
-    public function deleteSlot(int $id):void {
-        $this->transaction(function()use($id){
+    /** Bind administrative commands to the exact slot and booking shown in the dialog. */
+    public static function slotRevision(array $row):string {
+        $values=[];
+        foreach(['organization_id','id','type_id','advisor_id','starts_at','ends_at','status','buffer','booking_id','contact_id','reminder_minutes','advisor_reminder','move_count'] as $key){
+            $values[]=isset($row[$key])?(string)$row[$key]:null;
+        }
+        return hash('sha256',json_encode($values,JSON_THROW_ON_ERROR));
+    }
+    private function verifySlotRevision(int $slot,?string $expected):void {
+        if($expected===null)return;
+        $row=$this->one('SELECT s.*,COALESCE(bf.minutes,0) buffer,b.id booking_id,b.contact_id,bd.reminder_minutes,bd.advisor_reminder,
+            (SELECT COUNT(*) FROM slot_revisions sr WHERE sr.slot_id=s.id AND sr.organization_id=s.organization_id) move_count
+            FROM consultation_slots s LEFT JOIN slot_buffers bf ON bf.slot_id=s.id LEFT JOIN bookings b ON b.slot_id=s.id
+            LEFT JOIN booking_details bd ON bd.booking_id=b.id WHERE s.organization_id=? AND s.id=? FOR UPDATE',[$this->org,$slot]);
+        if(!$row||!hash_equals(self::slotRevision($row),$expected))
+            throw new \InvalidArgumentException('Der Beratungstermin wurde inzwischen geändert. Bitte schließen Sie den Dialog und öffnen Sie den aktuellen Termin erneut.');
+    }
+    public function deleteSlot(int $id,?string $expected=null):void {
+        $this->transaction(function()use($id,$expected){
+            $this->verifySlotRevision($id,$expected);
             $reason=$this->slotDeletionReason($id);
             if($reason!==null)throw new \InvalidArgumentException($reason);
             $this->run('DELETE FROM slot_buffers WHERE slot_id=?',[$id]);
@@ -833,9 +851,10 @@ final class PortalStore {
             $this->audit('slot.deleted','slot',$id);
         });
     }
-    public function cancelSlot(int $id,string $reason):void {
+    public function cancelSlot(int $id,string $reason,?string $expected=null):void {
         $this->requireModule('appointments');
-        $this->transaction(function()use($id,$reason){
+        $this->transaction(function()use($id,$reason,$expected){
+            $this->verifySlotRevision($id,$expected);
             $this->requireModule('appointments');
             $slot=$this->one('SELECT * FROM consultation_slots WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Termin fehlt.');
             $this->cancelLocked($slot,self::text($reason,190));
@@ -889,9 +908,10 @@ final class PortalStore {
         return $r;
     }
     /** Save date, time, advisor and reminder in one transaction. Contact/topic binding remains historical. */
-    public function updateBooking(int $id,int $advisor,string $newStart,?int $reminder):void {
+    public function updateBooking(int $id,int $advisor,string $newStart,?int $reminder,?string $expected=null):void {
         if($reminder!==null&&($reminder<0||$reminder>10080))throw new \InvalidArgumentException('Ungültiger Erinnerungszeitpunkt.');
-        $this->transaction(function()use($id,$advisor,$newStart,$reminder){
+        $this->transaction(function()use($id,$advisor,$newStart,$reminder,$expected){
+            $this->verifySlotRevision($id,$expected);
             $r=$this->editableBooking($id,true);
             $this->advisorScope($advisor);
             $start=$this->local($newStart);$seconds=self::fromUtc($r['ends_at'])->getTimestamp()-self::fromUtc($r['starts_at'])->getTimestamp();
@@ -906,18 +926,20 @@ final class PortalStore {
             elseif($old!==$reminder&&$this->enabled('reminders'))DeliveryQueue::scheduleReminders($this,(int)$r['booking_id'],(new BookingPolicy($this))->get((int)$r['type_id']),$start->getTimestamp(),['reminder_minutes'=>$reminder,'advisor_reminder'=>1]);
         });
     }
-    public function transfer(int $slot,int $target):void {
+    public function transfer(int $slot,int $target,?string $expected=null):void {
         $this->requireRole('administrator');$this->requireModule('appointments');$this->requireModule('calendar');
-        $this->transaction(function()use($slot,$target){
+        $this->transaction(function()use($slot,$target,$expected){
+            $this->verifySlotRevision($slot,$expected);
             $this->requireModule('appointments');$this->requireModule('calendar');
             $r=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND id=? AND status<>'cancelled' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$slot])??throw new \InvalidArgumentException('Termin nicht verfügbar.');
             if((int)$r['advisor_id']===$target)throw new \InvalidArgumentException('Bereits diesem Berater zugeordnet.');
             $this->moveLocked($r,$target,self::fromUtc($r['starts_at']),self::fromUtc($r['ends_at']),'transferred');
         });
     }
-    public function reschedule(int $id,string $newStart):void {
+    public function reschedule(int $id,string $newStart,?string $expected=null):void {
         $this->requireModule('appointments');$this->requireModule('calendar');
-        $this->transaction(function()use($id,$newStart){
+        $this->transaction(function()use($id,$newStart,$expected){
+            $this->verifySlotRevision($id,$expected);
             $this->requireModule('appointments');$this->requireModule('calendar');
             $r=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND id=? AND status<>'cancelled' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$id])??throw new \InvalidArgumentException('Termin nicht verfügbar.');
             $advisor=(int)$r['advisor_id'];$this->advisorScope($advisor);
@@ -1016,8 +1038,11 @@ final class PortalStore {
             if(!$policy->available((int)$s['advisor_id'],$start,$end,$buffer,$slot))throw new \InvalidArgumentException('Termin nicht mehr verfügbar.');
         return [$s,$p,$start,$end];
     }
-    public function book(int $type,int $slot,string $email,string $name,bool $public=true):int {
-        return $this->transaction(fn()=>$this->bookLocked($type,$slot,$email,$name,$public));
+    public function book(int $type,int $slot,string $email,string $name,bool $public=true,?string $expected=null):int {
+        return $this->transaction(function()use($type,$slot,$email,$name,$public,$expected){
+            $this->verifySlotRevision($slot,$expected);
+            return $this->bookLocked($type,$slot,$email,$name,$public);
+        });
     }
     public function bookLocked(int $type,int $slot,string $email,string $name,bool $public=true,int $request=0,?array $details=null):int {
         [$s,$p,$start,$end]=$this->bookingSlotLocked($type,$slot,$public,$request);

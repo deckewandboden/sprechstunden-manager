@@ -933,6 +933,14 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(await editor.locator('[name=reminder]').inputValue(),'30');
  await editor.locator('.booking-time-grid button[value="15:00"]').waitFor(); // current slot excluded from conflict check
  assert.equal(await editor.locator('.booking-time-grid button[value="15:00"]').getAttribute('aria-pressed'),'true');
+ const oldEditTab=await page.context().newPage(),oldCancelTab=await page.context().newPage();
+ const cancelAddress=new URL(page.url());cancelAddress.searchParams.set('record','cancel');
+ await oldEditTab.goto(page.url());await oldCancelTab.goto(cancelAddress.href);
+ const oldEditor=oldEditTab.locator('#booking-plan-dialog[open]');
+ const oldCancel=oldCancelTab.locator('form:has(input[name=action][value=slot_cancel])');
+ const originalVersion=await editor.locator('[name=slot_revision]').inputValue();
+ assert.match(originalVersion,/^[0-9a-f]{64}$/);
+ assert.equal(await oldCancel.locator('[name=slot_revision]').inputValue(),originalVersion);
  console.log("STAGE booking: reject invalid edit");
  await editor.locator('[name=time]').fill('00:00');await editor.locator('[name=reminder]').selectOption('60');
  await editor.getByRole('button',{name:'Speichern',exact:true}).click();await editor.locator('.plan-errors .notice.error').waitFor();
@@ -941,6 +949,22 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await editor.locator('.booking-time-grid button[value="15:15"]').waitFor();await editor.locator('.booking-time-grid button[value="15:15"]').click();
  await editor.getByRole('button',{name:'Speichern',exact:true}).click();await page.waitForURL(/page=bookings$/);
  assert.match(await row.innerText(),/15:15 Uhr/);
+ try{
+  const staleSubmit=async(tab,submit)=>{
+   const response=tab.waitForResponse(r=>r.request().method()==='POST'&&r.request().isNavigationRequest());
+   await submit();
+   const result=await response;
+   assert.equal(result.status(),422);
+   assert.match(await result.text(),/Beratungstermin wurde inzwischen geändert/);
+  };
+  await staleSubmit(oldEditTab,()=>oldEditor.getByRole('button',{name:'Speichern',exact:true}).click());
+  assert.equal(await oldEditor.locator('[name=slot_revision]').inputValue(),originalVersion,'retry cannot silently accept a newer revision');
+  await oldCancel.locator('[name=reason]').fill('stale cancellation');
+  await oldCancel.locator('button.danger').click();
+  await staleSubmit(oldCancelTab,()=>oldCancelTab.locator('.record-confirm-dialog .danger').click());
+  console.log('PASS simultaneous appointment editing and cancellation rejected after reschedule');
+ }finally{await oldEditTab.close();await oldCancelTab.close();}
+
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();await editor.waitFor();
  assert.equal(await editor.locator('[name=reminder]').inputValue(),'60');
  assert.equal(await editor.locator('[name=time]').inputValue(),'15:15');
