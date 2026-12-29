@@ -101,6 +101,12 @@ $a->question($q,'in_progress',null,$type,$occ);
 ck((int)$w->question($q)['occurrence_id']===$occ,'question linked to concrete session');
 ck(str_contains($c->questionDetail($q),'10.01.2098'),'linked session shown');
 ck(str_contains($c->questionDetail($q),'Content contact · Kontakt aus Anfrageformular'),'no email fallback in question heading');
+$privacyDoc=['privacy'=>'https://example.invalid/privacy'];
+foreach([true,false] as $isPreview){
+    $questionHtml=\SprechstundenManager\LandingReference::question($type,$privacyDoc,'',$isPreview);
+    ck(substr_count($questionHtml,'href="https://example.invalid/privacy"')===($isPreview?0:2),'privacy links only in public form');
+    ck(str_contains($questionHtml,'name="privacy" value="1" required'),'privacy acknowledgement retained');
+}
 
  // Exercise historical questions outside the old 300-row ceiling and
  // verify administrator / assigned-advisor scopes, filters and local dates.

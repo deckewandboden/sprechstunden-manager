@@ -1385,6 +1385,8 @@ function reviewPublicTiles(label,reference,actual){
      }
      if(issues.length)structuralGeometry.failures.push({route:'contact-preview-field-layout',width:w,issues});
      const privacy=ad.locator('label.check.privacy');
+     assert.equal(await privacy.locator('a[href]').count(),0);
+     assert(await ad.locator('button.save').isDisabled());
      assert(await privacy.locator('input[required][type=checkbox]').isVisible());
      assert(await privacy.evaluate(e=>{const box=e.getBoundingClientRect(),t=e.querySelector('span').getBoundingClientRect();return t.left>=box.left&&t.right<=box.right+1&&t.bottom<=box.bottom+1;}));
      const a=await rd.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
@@ -1399,7 +1401,12 @@ function reviewPublicTiles(label,reference,actual){
      assert.equal(await af.locator('script').count(),0);
      dialogs.push({route:'contact-preview',width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',referenceLayout,actualLayout,pixels,notes:'Actual preview is non-submitting (sandbox, CSP and no script); required privacy acknowledgement intentionally retained.'});
      if(!actualLayout.boundsOk||actualLayout.buttons.some(b=>b.clipped))structuralGeometry.failures.push({route:'contact-preview',width:w,actualLayout});
+     await ad.locator('button.step-back').click();
+     await ad.waitFor({state:'hidden',timeout:3000});
+     await actual.locator('#theme-preview-dialog').click();
+     await ad.waitFor({state:'visible',timeout:3000});
      await actual.locator('#theme-preview-dialog').click();await ref.locator('#approval-contact').click();
+     await ad.waitFor({state:'hidden',timeout:3000});
    }catch(e){dialogs.push({route:'contact-preview',width:w,status:'NOT_COMPARABLE',error:e.message});}
  }
  // Match the real production tables with identical names, status values and

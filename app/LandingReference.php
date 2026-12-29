@@ -35,7 +35,8 @@ final class LandingReference {
         $title=($d['question_title']??'')?:'Haben Sie bereits eine konkrete Frage?';
         $intro=($d['question_intro']??'')?:'Schicken Sie uns Ihr Anliegen gerne vorab. So können wir in der Sprechstunde direkt auf Ihre Fragen eingehen.';
         $label=($d['question_label']??'')?:'Was möchten Sie wissen?';
-        $privacy=!empty($d['privacy'])?'<a href="'.V::e($d['privacy']).'" target="_blank" rel="noopener noreferrer">Datenschutz</a>':'Datenschutzhinweise';
+        // Preview frames disallow popups. Preserve the label without an unusable link.
+        $privacy=$preview&&!empty($d['privacy'])?'Datenschutz':(!empty($d['privacy'])?'<a href="'.V::e($d['privacy']).'" target="_blank" rel="noopener noreferrer">Datenschutz</a>':'Datenschutzhinweise');
         $field='<div class="field" data-step="1"><label for="reference-question">'.V::e($label).'</label><textarea id="reference-question" name="body" required maxlength="2000" placeholder="'.V::e(($d['question_placeholder']??'')?:'Beschreiben Sie hier Ihr Anliegen …').'"'.($preview?' disabled':'').'></textarea>'.$topic.'</div><p class="form-help">Ihre Angaben werden ausschließlich zur Bearbeitung Ihrer Anfrage verwendet. '.$privacy.'</p><button class="btn btn-blue form-submit landing-cta step-next'.($preview?' preview-appearance':'').'" type="button"'.($preview?' disabled':' hidden').'>'.V::e(($d['question_button_label']??'')?:'Frage versenden').' <span aria-hidden="true">→</span></button>';
         $h='<section class="ask" id="frage" aria-labelledby="question-title"><div class="wrap ask-inner"><div><h2 id="question-title">'.V::e($title).'</h2><p>'.V::e($intro).'</p></div>';
         $disabled=$preview?' disabled':'';
