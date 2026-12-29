@@ -229,12 +229,34 @@ final class OpenSessionAttendance {
             // Keep the last complete snapshot when a refresh loses attendance records.
             $previous=(int)$s->one('SELECT COUNT(*) AS n FROM open_session_attendees WHERE occurrence_id=?',[$id])['n'];
             if(count($rows)<$previous)throw new \InvalidArgumentException('Der neue Bericht enthält weniger Teilnehmerdaten. Der bisherige Bericht bleibt erhalten.');
+            if(count($rows)===$previous&&$this->identicalReport($id,$report['key'],$a,$b,$rows)){
+                // Advance the concurrency token even when there is no report write.
+                $this->mark($id,'imported');
+                $s->audit('open_session.attendance_checked','open_session_occurrence',$id);
+                return count($rows);
+            }
             $this->storeReport($id,$report['key'],$a,$b);
             $s->run('DELETE FROM open_session_attendees WHERE occurrence_id=?',[$id]);
             foreach($rows as $p)$s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)',[$id,$p['key'],$p['participant'],$p['name'],$p['email'],$p['seconds'],$p['first'],$p['last'],json_encode($p['intervals'],JSON_THROW_ON_ERROR)]);
             $this->mark($id,'imported');
             $s->audit('open_session.attendance_imported','open_session_occurrence',$id);return count($rows);
         });}catch(\InvalidArgumentException $e){if(!$auto)throw $e;$this->retry($id,$snapshot,'assignment_conflict');return null;}
+    }
+    /** A repeated check of the same data is not a new receipt for retention.
+     * Match by provider record key, independent of page and participant order. */
+    private function identicalReport(int $id,string $key,string $start,string $end,array $rows):bool {
+        $old=$this->s->one('SELECT report_key,meeting_start,meeting_end FROM open_session_reports WHERE occurrence_id=?',[$id]);
+        if(!$old||$old['report_key']!==$key||$old['meeting_start']!==$start||$old['meeting_end']!==$end)return false;
+        $byKey=array_column($rows,null,'key');
+        foreach($this->s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=?',[$id]) as $prior){
+            $p=$byKey[$prior['record_key']]??null;
+            if(!$p||$prior['participant_key']!==$p['participant']||$prior['display_name']!==$p['name']||
+               $prior['email']!==$p['email']||(int)$prior['seconds_attended']!==$p['seconds']||
+               $prior['first_join_at']!==$p['first']||$prior['last_leave_at']!==$p['last']||
+               json_decode((string)$prior['intervals_json'],true,16)!==$p['intervals'])return false;
+            unset($byKey[$prior['record_key']]);
+        }
+        return !$byKey;
     }
     /** The organization lock does not serialize two organizations using the same
      * Microsoft tenant. A competing insert must never update the winning report. */
