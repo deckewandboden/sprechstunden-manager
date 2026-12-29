@@ -820,6 +820,15 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(frame){
     const viewport=document.getElementById('landing-preview-viewport'),canvas=viewport.querySelector('.landing-inspection-canvas');
     const width=document.getElementById('landing-preview-width'),mode=document.getElementById('landing-preview-mode'),contact=document.getElementById('landing-preview-dialog');
+    const alignContact=()=>{
+      const d=frame.contentDocument?.getElementById('theme-contact-preview');
+      if(!d?.open||!frame.offsetWidth)return;
+      const scale=frame.getBoundingClientRect().width/frame.offsetWidth;
+      const box=d.getBoundingClientRect(),close=d.querySelector('button.step-back')?.getBoundingClientRect();
+      const bottom=(close?.bottom??box.bottom)*scale;
+      const center=(box.top+box.height/2)*scale-viewport.clientHeight/2;
+      viewport.scrollTop=Math.max(0,center,bottom+12-viewport.clientHeight);
+    };
     const layout=()=>{
       const doc=frame.contentDocument;if(!doc?.documentElement)return;
       const virtualWidth=({desktop:1366,tablet:768,mobile:390,small:320})[width.value]||1366;
@@ -828,6 +837,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       const height=Math.max(360,doc.documentElement.scrollHeight);
       frame.style.height=height+'px';frame.style.transform='scale('+scale+')';
       canvas.style.width=Math.floor(virtualWidth*scale)+'px';canvas.style.height=Math.ceil(height*scale)+'px';
+      alignContact();
     };
     const dialog=()=>frame.contentDocument?.getElementById('theme-contact-preview');
     const initialize=()=>{
@@ -845,8 +855,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     mode.addEventListener('change',()=>{if(frame.contentDocument?.documentElement)frame.contentDocument.documentElement.dataset.theme=mode.value;layout()});
     contact.addEventListener('click',()=>{const d=dialog();if(!d)return;if(d.open)d.close();else{
       prepareContactPreview(d);
-      d.showModal();const r=d.getBoundingClientRect();const scale=canvas.clientWidth/frame.offsetWidth;
-      viewport.scrollTop=Math.max(0,(r.top+r.height/2)*scale-viewport.clientHeight/2);
+      d.showModal();
+      alignContact();
+      viewport.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
     }});
     document.getElementById('landing-preview-header').addEventListener('click',()=>viewport.scrollTop=0);
     document.getElementById('landing-preview-footer').addEventListener('click',()=>viewport.scrollTop=viewport.scrollHeight);

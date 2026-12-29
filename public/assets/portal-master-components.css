@@ -2651,3 +2651,9 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
   margin:0;border-radius:9px;font-size:13px;line-height:1.15;white-space:normal;
  }
 }
+
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-shell)>.panel-header:has(a[href*="from_report=1"]){
+  padding-block:16.5px;
+ }
+}
