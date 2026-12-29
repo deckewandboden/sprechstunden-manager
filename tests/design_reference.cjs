@@ -420,6 +420,41 @@ function reviewPublicTiles(label,reference,actual){
            structuralGeometry.failures.push({route:r,width:w,component:'calendar-year-'+key,reference:m.field?.[key],actual:n.field?.[key]});
        }
        if(!standalone){
+         // Check actual actions inside every visible table, including nested panels.
+         // A clipped scroll viewport is fine only if the overflow is reachable.
+         const rowAudit=await actualContent.evaluate(()=>{
+           let rows=0,controls=0;
+           const issues=[];
+           for(const cell of document.querySelectorAll('main table tbody td')){
+             const buttons=[...cell.querySelectorAll('a[href],button')].filter(el=>el.closest('td')===cell&&el.getClientRects().length&&getComputedStyle(el).visibility==='visible');
+             if(!buttons.length)continue;
+             rows++;
+             const rect=cell.getBoundingClientRect(),previous=[];
+             for(const button of buttons){
+               controls++;
+               const b=button.getBoundingClientRect(),label=button.textContent.trim().slice(0,45);
+               const fail=reason=>issues.push({label,reason,cell:[rect.x,rect.width],control:[b.x,b.width,b.height]});
+               if(b.left<rect.left-1||b.right>rect.right+1||b.top<rect.top-1||b.bottom>rect.bottom+1)fail('outside table cell');
+               if(button.clientWidth&&button.scrollWidth>button.clientWidth+1)fail('text overflow');
+               if(previous.some(a=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1))fail('overlap');
+               previous.push(b);
+               for(let ancestor=button.parentElement;ancestor;ancestor=ancestor.parentElement){
+                 const style=getComputedStyle(ancestor);
+                 if(style.overflowX==='visible')continue;
+                 if(style.overflowX==='auto'||style.overflowX==='scroll')break;
+                 const bounds=ancestor.getBoundingClientRect();
+                 if(b.left<bounds.left-1||b.right>bounds.right+1){fail('clipped by '+ancestor.className);break;}
+               }
+             }
+           }
+           return {rows,controls,count:issues.length,issues:issues.slice(0,3)};
+         });
+         if(rowAudit.controls||r==='bookings'){
+           console.log('TABLE ACTION AUDIT '+JSON.stringify({r,w,...rowAudit}));
+           const result={route:r,width:w,component:'table-action-bounds',...rowAudit};
+           structuralGeometry.cases.push(result);
+           if(rowAudit.count||!rowAudit.controls)structuralGeometry.failures.push(result);
+         }
          const controls=async(page)=>page.evaluate(()=>{
            const heading=[...document.querySelectorAll('.page-heading')].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');if(!heading)return [];
            const origin=heading.getBoundingClientRect();
