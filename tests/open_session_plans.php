@@ -188,6 +188,14 @@ ck($new!==$id3&&(int)$s->one('SELECT plan_id FROM open_session_occurrences WHERE
 ck((int)$plans->find($new)['type_id']===$other&&(int)$plans->find($new)['advisor_id']===$b,'type and host changed independently');
 ck(OpenSessionPlans::config($plans->find($new))['place']==='CI test location','individual format and place saved');
 ck((int)$s->one('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$new])['topic_id']===$topic,'individual topic association saved');
+$s->run('UPDATE consultation_topics SET active=0 WHERE id=?',[$topic]);
+ck(!str_contains($c->page('sessions','',false,['edit'=>'new']),'CI custom topic'),'archived topic hidden for new sessions');
+ck(str_contains($c->page('sessions','',false,['edit'=>(string)$new,'occurrence'=>(string)$future]),'CI custom topic (archiviert)'),'assigned archived topic visible when editing');
+ck(!in_array($topic,array_map('intval',array_column($plans->topicChoices($id2),'id')),true),'other plan does not inherit archived topic');
+deny(fn()=>$plans->save($id2,$type,$page,array_replace($f,['first'=>$next,'last'=>$next,'host'=>(string)$b]),'planned',[(string)$topic]),'no new archived assignment on other plan');
+$plans->editOccurrence($new,$future,$other,$page,$change,'planned',[(string)$topic]);
+ck((int)$s->one('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$new])['topic_id']===$topic,'editing preserves the linked archived topic');
+
 ck((int)$s->one('SELECT cancelled FROM open_session_occurrences WHERE id=?',[$occ3])['cancelled']===1,'original cancelled occurrence unaffected');
 ck($s->landingType($page)===$type,'same landing reused across types without rewriting form default');
 $plans->remove($id2,'delete');

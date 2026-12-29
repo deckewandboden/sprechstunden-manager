@@ -101,6 +101,25 @@ final class OpenSessionPlans {
         if($expected!==null&&!hash_equals($this->revision($plan),$expected))
             throw new \InvalidArgumentException('Die Sprechstunde wurde inzwischen geändert. Bitte schließen Sie den Dialog und öffnen Sie die aktuelle Planung erneut.');
     }
+    /** Existing archived topics can be retained or explicitly removed, never newly assigned. */
+    public function topicChoices(int $plan):array {
+        return $this->s->rows('SELECT t.id,t.name,t.active FROM consultation_topics t
+            WHERE t.organization_id=? AND (t.active=1 OR EXISTS (
+                SELECT 1 FROM open_session_topics x JOIN open_session_plans p ON p.id=x.plan_id
+                WHERE x.topic_id=t.id AND x.plan_id=? AND p.organization_id=t.organization_id
+            )) ORDER BY t.name,t.id',[$this->s->org,$plan]);
+    }
+    private function validatedTopicIds(int $plan,array $topics):array {
+        if(!$topics)return [];
+        $allowed=array_column($this->topicChoices($plan),null,'id');
+        $ids=[];
+        foreach($topics as $topic){
+            $id=PortalStore::positive($topic);
+            if(!isset($allowed[$id]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');
+            $ids[$id]=$id;
+        }
+        return $ids;
+    }
     public function save(int $id,int $type,int $page,array $fields,string $status,array $topics=[],?string $expected=null):int{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         if(!in_array($status,['draft','planned'],true))throw new \InvalidArgumentException('Ungültiger Planungsstatus.');
@@ -110,8 +129,8 @@ final class OpenSessionPlans {
             $cfg=OpenConsultation::validated($s,['enabled'=>'1']+$fields);
             OpenConsultation::assertUnoccupied($s,$cfg,$id);
             foreach(OpenConsultation::occurrences($cfg,$s->organization()['timezone']) as [$a,$b]){$this->assertPageFree($page,$a,$b,$id);if($a->getTimestamp()<=time())throw new \InvalidArgumentException('Neue Sprechstunden müssen in der Zukunft liegen.');if($s->enabled('calendar')&&$s->hasWorkingHours((int)$cfg['host'])&&!$s->withinWorkingHours((int)$cfg['host'],$a,$b))throw new \InvalidArgumentException('Sprechstunde liegt außerhalb der Arbeitszeiten: '.$a->format('d.m.Y H:i'));if(!$this->graphFree((int)$cfg['host'],$a,$b,$id))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar: '.$a->format('d.m.Y H:i'));}
+            $ids=$this->validatedTopicIds($id,$topics);
             $id=self::write($s->db,$s->org,$type,$page,$cfg,$status,null,$id?:null,$s->organization()['timezone']);
-            $ids=[];foreach($topics as $topic){$topic=PortalStore::positive($topic);if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$s->org,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');$ids[$topic]=$topic;}
             $s->run('DELETE FROM open_session_topics WHERE plan_id=?',[$id]);
             foreach($ids as $topic)$s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$id,$topic]);
             $s->audit('open_session.saved','open_session',$id);return $id;
@@ -182,7 +201,7 @@ final class OpenSessionPlans {
             // An unchanged interval on the same host may be edited without asking Outlook again.
             $old=$s->one('SELECT starts_at,ends_at FROM open_session_occurrences WHERE id=?',[$occurrence]);
             if(((int)$prior['advisor_id']!==(int)$cfg['host']||$old['starts_at']!==PortalStore::utc($a)||$old['ends_at']!==PortalStore::utc($b))&&!$this->graphFree((int)$cfg['host'],$a,$b,$id,$occurrence))throw new \InvalidArgumentException('Outlook-Zeitfenster belegt oder nicht prüfbar.');
-            $ids=[];foreach($topics as $topic){$topic=PortalStore::positive($topic);if(!$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND id=? AND active=1',[$s->org,$topic]))throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.');$ids[$topic]=$topic;}
+            $ids=$this->validatedTopicIds($id,$topics);
             $json=json_encode($cfg,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id<>? LIMIT 1',[$id,$occurrence])){
                 $s->run('INSERT INTO open_session_plans(organization_id,type_id,page_id,advisor_id,status,config_json) VALUES(?,?,?,?,?,?)',[$s->org,$type,$page,$cfg['host'],$status,$json]);$new=$s->id();

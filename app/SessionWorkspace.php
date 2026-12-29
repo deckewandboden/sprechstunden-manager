@@ -50,9 +50,9 @@ final class SessionWorkspace {
         return $out;
     }
     /** Preserve multiselect functionality in the original compact topic field. */
-    private function topicControl(array $selected):string {
-        $options=$this->s->rows('SELECT id,name FROM consultation_topics WHERE organization_id=? AND active=1 ORDER BY name',[$this->s->org]);
-        $checks='';$names=[];foreach($options as $t){$checked=in_array((int)$t['id'],$selected,true);if($checked)$names[]=$t['name'];$checks.='<label class="check"><input type="checkbox" name="topics[]" value="'.(int)$t['id'].'"'.($checked?' checked':'').'> <span>'.V::e($t['name']).'</span></label>';}
+    private function topicControl(int $plan,array $selected):string {
+        $options=(new OpenSessionPlans($this->s))->topicChoices($plan);
+        $checks='';$names=[];foreach($options as $t){if(!$t['active'])$t['name'].=' (archiviert)';$checked=in_array((int)$t['id'],$selected,true);if($checked)$names[]=$t['name'];$checks.='<label class="check"><input type="checkbox" name="topics[]" value="'.(int)$t['id'].'"'.($checked?' checked':'').'> <span>'.V::e($t['name']).'</span></label>';}
         $summary=count($names)>1?count($names).' Themen ausgewählt':($names[0]??'Kein Thema');
         return '<div class="plan-topics-control"><span class="plan-topics-label" id="plan-topics-label">Beratungsthemen (optional)</span><details class="plan-topic-picker"><summary aria-labelledby="plan-topics-label plan-topics-summary"><span id="plan-topics-summary">'.V::e($summary).'</span></summary><div class="plan-topic-list">'.($checks?:'<p>Keine aktiven Beratungsthemen.</p>').'</div></details></div>';
     }
@@ -148,7 +148,7 @@ final class SessionWorkspace {
             $value=static fn($k,$default='')=>is_string($draft[$k]??null)?$draft[$k]:(string)$default;
             $selected=array_map('intval',array_column($s->rows('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$id]),'topic_id'));
             if($draft)$selected=is_array($draft['topics']??null)?array_map('intval',array_filter($draft['topics'],'is_string')):[];
-            $fields='<fieldset class="plan-group"><legend>Zuordnung</legend><div class="theme-field-grid">'.V::select('type','Sprechstundentyp',[''=>'Bitte Sprechstundentyp auswählen']+$types,$value('type',$type)).V::select('landing_id','Landingpage',[''=>'Bitte Landingpage auswählen']+$pages,$value('landing_id',$page)).V::select('open_host','Berater / Gastgeber',[''=>'Bitte Berater auswählen']+OpenConsultation::hosts($s),$value('open_host',$cfg['host'])).$this->topicControl($selected).'</div></fieldset>';
+            $fields='<fieldset class="plan-group"><legend>Zuordnung</legend><div class="theme-field-grid">'.V::select('type','Sprechstundentyp',[''=>'Bitte Sprechstundentyp auswählen']+$types,$value('type',$type)).V::select('landing_id','Landingpage',[''=>'Bitte Landingpage auswählen']+$pages,$value('landing_id',$page)).V::select('open_host','Berater / Gastgeber',[''=>'Bitte Berater auswählen']+OpenConsultation::hosts($s),$value('open_host',$cfg['host'])).$this->topicControl($id,$selected).'</div></fieldset>';
             $canCancel=$future&&!$o['cancelled']&&$r['status']!=='cancelled';
             $block=OpenSessionPlans::changeBlock($o);
             $editable=$canCancel&&$block==='';
@@ -223,7 +223,7 @@ final class SessionWorkspace {
         if(is_array($posted))$selected=is_array($posted['topics']??null)?array_map('intval',array_filter($posted['topics'],'is_string')):[];
         $v=static fn($k,$default='')=>(string)($cfg[$k]??$default);
         $today=(new \DateTimeImmutable('tomorrow',new \DateTimeZone($s->organization()['timezone'])))->format('Y-m-d');
-        $fields='<input type="hidden" name="open_enabled" value="1"><fieldset class="plan-group"><legend>Zuordnung</legend><div class="theme-field-grid">'.V::select('type','Sprechstundentyp',[''=>'Bitte Sprechstundentyp auswählen']+$types,$type).V::select('landing_id','Landingpage',[''=>'Bitte Landingpage auswählen']+$pages,$page).V::select('open_host','Berater / Gastgeber',[''=>'Bitte Berater auswählen']+OpenConsultation::hosts($s),$v('host')).$this->topicControl($selected).'</div></fieldset>';
+        $fields='<input type="hidden" name="open_enabled" value="1"><fieldset class="plan-group"><legend>Zuordnung</legend><div class="theme-field-grid">'.V::select('type','Sprechstundentyp',[''=>'Bitte Sprechstundentyp auswählen']+$types,$type).V::select('landing_id','Landingpage',[''=>'Bitte Landingpage auswählen']+$pages,$page).V::select('open_host','Berater / Gastgeber',[''=>'Bitte Berater auswählen']+OpenConsultation::hosts($s),$v('host')).$this->topicControl($id,$selected).'</div></fieldset>';
         $defaults=[];
         if(!$id&&!is_array($posted))foreach($types as $tid=>$name){$d=ConsultationTypes::defaults($s,(int)$tid);$defaults[$tid]=['weekday'=>$d['weekday'],'start'=>$d['start_time'],'end'=>$d['end_time'],'host'=>$d['advisor_id']&&OpenConsultation::host($s,$d['advisor_id'],false)?$d['advisor_id']:null];}
         $defaultData=V::e(json_encode($defaults,JSON_THROW_ON_ERROR));
