@@ -82,6 +82,31 @@ $week=(new CalendarWorkspace($s))->week($date,$other);
 ck(count($week['days'])===7,'seven day calendar');
 ck(array_sum(array_map(fn($day)=>count($day['slots']),$week['days']))===1,'filtered calendar includes only target slot');
 ck(str_contains((new CalendarWorkspace($s))->render($date,$other),'Wochenkalender'),'week HTML rendered');
+// A private Outlook interval crosses midnight. Only the busy slices may be rendered.
+$overlayStore=$make($admin);
+$overlayMailbox='private-calendar@example.invalid';
+$overlayCalls=0;
+$overlayStart=new DateTimeImmutable('2027-01-13 23:40',CalendarRules::timezone($s->organization()['timezone']));
+$overlayUtc=static fn($d)=>['dateTime'=>$d->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
+$overlayStore->graph=new SprechstundenManager\GraphAvailability([
+ 'tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002',
+ 'client_secret'=>'fixture-only','mailboxes'=>[$other=>$overlayMailbox]
+],function($url,$headers,$body)use(&$overlayCalls,$overlayMailbox,$overlayStart,$overlayUtc){
+ if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'fixture.test.token'];
+ ++$overlayCalls;
+ return ['value'=>[['scheduleId'=>$overlayMailbox,'scheduleItems'=>[[
+ 'start'=>$overlayUtc($overlayStart),'end'=>$overlayUtc($overlayStart->modify('+40 minutes')),
+ 'status'=>'busy','subject'=>'Private fixture subject','location'=>'Private fixture room'
+ ]]]]];
+});
+$overlayWorkspace=new CalendarWorkspace($overlayStore);
+$overlayWorkspace->render('2027-01-13',$other);
+$overlayWorkspace->render('2027-01-13',$advisor,true);
+ck($overlayCalls===0,'no Outlook query when hidden or advisor unmapped');
+$overlayWeek=$overlayWorkspace->render('2027-01-13',$other,true);
+ck($overlayCalls===1&&substr_count($overlayWeek,'Belegt (Outlook)')===2,'one week lookup, two busy days');
+ck(str_contains($overlayWeek,'23:40–24:00')&&str_contains($overlayWeek,'00:00–00:20'),'split at local midnight');
+ck(!str_contains($overlayWeek,'Private fixture')&&!str_contains($overlayWeek,$overlayMailbox),'no private Outlook metadata rendered');
 $series=$s->series($type,$advisor,$date.'T14:00',$d->modify('+14 days')->format('Y-m-d'),1);
 $seriesSlots=$s->rows('SELECT sl.id FROM series_slots x JOIN consultation_slots sl ON sl.id=x.slot_id WHERE x.series_id=? ORDER BY sl.starts_at',[$series]);
 denied(fn()=>$s->deleteSlot((int)$seriesSlots[1]['id']),'individual deletion of series slot denied');
