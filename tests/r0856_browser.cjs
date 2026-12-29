@@ -933,7 +933,8 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(await editor.locator('[name=reminder]').inputValue(),'30');
  await editor.locator('.booking-time-grid button[value="15:00"]').waitFor(); // current slot excluded from conflict check
  assert.equal(await editor.locator('.booking-time-grid button[value="15:00"]').getAttribute('aria-pressed'),'true');
- const oldEditTab=await page.context().newPage(),oldCancelTab=await page.context().newPage();
+ const concurrentTabs=await browser.newContext({storageState:await page.context().storageState()});
+ const oldEditTab=await concurrentTabs.newPage(),oldCancelTab=await concurrentTabs.newPage();
  const cancelAddress=new URL(page.url());cancelAddress.searchParams.set('record','cancel');
  await oldEditTab.goto(page.url());await oldCancelTab.goto(cancelAddress.href);
  const oldEditor=oldEditTab.locator('#booking-plan-dialog[open]');
@@ -963,7 +964,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   await oldCancel.locator('button.danger').click();
   await staleSubmit(oldCancelTab,()=>oldCancelTab.locator('.record-confirm-dialog .danger').click());
   console.log('PASS simultaneous appointment editing and cancellation rejected after reschedule');
- }finally{await oldEditTab.close();await oldCancelTab.close();}
+ }finally{await concurrentTabs.close();}
 
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();await editor.waitFor();
  assert.equal(await editor.locator('[name=reminder]').inputValue(),'60');
