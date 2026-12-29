@@ -398,6 +398,7 @@ function reviewPublicTiles(label,reference,actual){
          });
          const pair=await Promise.all([measureEditor(refContent.locator('.dn-theme-layout').first()),measureEditor(actualContent.locator('.theme-studio').first())]);
          console.log('DESIGNER GRID RAIL '+JSON.stringify({w,pair}));
+         if(['editor','rail','railY'].some(key=>Math.abs(pair[0][key]-pair[1][key])>1))structuralGeometry.failures.push({route:r,width:w,component:'designer-save-actions',pair});
          if(w===1920&&['panel','themeGrid'].some(key=>Math.abs(m[key].height-n[key].height)>1))structuralGeometry.failures.push({route:r,width:w,component:'designer-height',pair});
        }
        if(r==='profiles/1'||r==='profiles/new'){

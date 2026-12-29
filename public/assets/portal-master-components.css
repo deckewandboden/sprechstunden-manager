@@ -2643,3 +2643,11 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel>.designer-context{padding:12px 13px}
 }
+
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-actions>:is(button,a.button){
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+  width:auto;min-width:0;max-width:100%;height:auto;min-height:42px;padding:0 16px;
+  margin:0;border-radius:9px;font-size:13px;line-height:1.15;white-space:normal;
+ }
+}
