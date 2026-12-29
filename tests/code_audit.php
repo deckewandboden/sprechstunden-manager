@@ -63,10 +63,13 @@ $c->act('type_create',$typeDefaults);$withDefaults=(int)$s->one('SELECT id FROM 
 $expected=ConsultationTypes::validatedDefaults('Beschreibung',1,'11:00','12:00',$advisor);
 ck(ConsultationTypes::defaults($s,$withDefaults)===$expected,'type standards persisted');
 ck(!$s->one('SELECT id FROM open_session_plans WHERE type_id=?',[$withDefaults]),'type defaults do not plan any sessions');
+denied(fn()=>$c->act('type_update',$typeDefaults+['id'=>(string)$withDefaults]),'missing type revision rejected');
+$typeDefaults['type_revision']=ConsultationTypes::revision($s->type($withDefaults),$expected);
 denied(fn()=>$c->act('type_update',array_replace($typeDefaults,['id'=>(string)$withDefaults,'name'=>'Invalid changes','default_end'=>'10:00'])),'invalid times rejected');
 ck($s->type($withDefaults)['name']===$typeDefaults['name']&&ConsultationTypes::defaults($s,$withDefaults)===$expected,'invalid type edit rollback');
 denied(fn()=>$c->act('type_update',array_replace($typeDefaults,['id'=>(string)$withDefaults,'default_advisor'=>(string)$viewer])),'invalid host role rejected');
 $c->act('type_update',array_replace($typeDefaults,['id'=>(string)$withDefaults,'active'=>'0','weekday'=>'none','default_advisor'=>'0','default_start'=>'','default_end'=>'']));
+denied(fn()=>$c->act('type_update',$typeDefaults+['id'=>(string)$withDefaults]),'stale type cannot reactivate and restore old scheduling defaults');
 ck(!$s->type($withDefaults)['active']&&ConsultationTypes::defaults($s,$withDefaults)['weekday']===null,'status and standards editable');
 $c->act('type_delete',['id'=>(string)$withDefaults]);
 ck(!$s->one('SELECT type_id FROM consultation_type_defaults WHERE type_id=?',[$withDefaults]),'type defaults removed with record');
