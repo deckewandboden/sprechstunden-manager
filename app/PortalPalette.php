@@ -80,6 +80,17 @@ final class PortalPalette {
                     }
                 }
 
+                // R08.61 mini portraits use the muted surface and the link ink.
+                // Compute the final sRGB mix before checking custom palette contrast.
+                $share=$mode==='dark'?50:58;
+                $muted='#';
+                foreach([1,3,5] as $offset){
+                    $page=hexdec(substr($p['surface_page'],$offset,2));
+                    $card=hexdec(substr($p['surface_card'],$offset,2));
+                    $muted.=sprintf('%02x',(int)round(($page*$share+$card*(100-$share))/100));
+                }
+                $p['avatar_surface']=$muted;
+                $p['avatar_ink']=ThemeDesign::ink($muted,$p['link']);
                 // Destructive outlined actions remain red where possible, and never sacrifice legibility for a custom surface.
                 $dangerCandidates=$mode==='dark'?['#ffb4ad','#ffd5d2','#b42318','#7a1914']:['#b42318','#7a1914','#ffb4ad','#ffd5d2'];
                 $p['danger_outline']=ThemeDesign::ink($p['surface_card'],$dangerCandidates[0]);

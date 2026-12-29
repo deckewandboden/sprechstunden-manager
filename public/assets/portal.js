@@ -1,4 +1,13 @@
 'use strict';
+// Let the existing initials show when a private portrait cannot be decoded.
+// Capture also covers lazy images and rows added after filtering.
+function restorePortraitInitials(image){
+  if(image instanceof HTMLImageElement&&image.matches('.dn-mini-avatar[data-initials] > img'))image.remove();
+}
+document.addEventListener('error',event=>restorePortraitInitials(event.target),true);
+for(const image of document.querySelectorAll('.dn-mini-avatar[data-initials] > img')){
+  if(image.complete&&!image.naturalWidth)restorePortraitInitials(image);
+}
 // The parent controls the sandboxed preview. Only closing is interactive.
 function prepareContactPreview(dialog){
   for(const button of dialog.querySelectorAll('button')){

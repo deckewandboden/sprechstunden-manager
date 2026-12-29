@@ -363,7 +363,7 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
  * Native input remains available without JS; enhanced picker retains validation. */
 html[data-portal-palette] .app-shell .workspace .dn-usercell{display:flex;align-items:center;gap:9px;min-width:120px}
 html[data-portal-palette] .app-shell .workspace .dn-usercell strong{font-weight:650;min-width:0;overflow-wrap:anywhere}
-html[data-portal-palette] .app-shell .workspace .dn-mini-avatar{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:50%;overflow:hidden;background:var(--ref-secondary);border:1px solid var(--ref-line);font-size:11px;color:var(--ref-primary);font-weight:700}
+html[data-portal-palette] .app-shell .workspace .dn-mini-avatar{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:50%;overflow:hidden;background:var(--tp-avatar-surface,var(--ref-surface));border:1px solid var(--ref-line);font-size:11px;color:var(--tp-avatar-ink,var(--link));font-weight:700}
 html[data-portal-palette] .app-shell .workspace .dn-mini-avatar:not(:has(img))::before{content:attr(data-initials)}
 html[data-portal-palette] .app-shell .workspace .dn-mini-avatar img{width:100%;height:100%;object-fit:cover}
 html[data-portal-palette] .app-shell .workspace .dn-upload-card[data-image-kind=internal_avatar] .dn-editor-image{height:110px;min-height:110px;background:var(--ref-surface)}

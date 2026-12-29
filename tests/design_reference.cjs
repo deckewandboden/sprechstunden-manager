@@ -1644,6 +1644,39 @@ function reviewPublicTiles(label,reference,actual){
          }catch(e){headerComponents.push({route:composition,width:w,status:'NOT_COMPARABLE',error:e.message});console.log('LIST COMPOSITION ERROR '+composition+' '+e.message);}
        }
 
+       if(['profiles','users'].includes(key)){
+         // Run after unmodified screenshots. Exercise a broken image on a
+         // temporary clone so no real portrait is removed during the check.
+         const audit=await production.evaluate(root=>{
+           const avatar=root.querySelector('.dn-mini-avatar[data-initials]');
+           if(!avatar)return {issues:['missing portrait']};
+           const sample=avatar.cloneNode(false),html=document.documentElement;
+           const before=['data-theme','data-personal-colors'].map(k=>[k,html.getAttribute(k)]);
+           const issues=[],samples=[];
+           const luminance=rgb=>rgb.match(/[\d.]+/g).slice(0,3).reduce((sum,v,i)=>{
+             const c=Number(v)/255;
+             return sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+           },0);
+           try{
+             avatar.after(sample);
+             const broken=new Image();sample.append(broken);broken.dispatchEvent(new Event('error'));
+             if(sample.querySelector('img')||!sample.dataset.initials||['none','normal','""'].includes(getComputedStyle(sample,'::before').content))issues.push('missing fallback');
+             for(const mode of ['light','dark'])for(const colors of ['organization','monochrome','contrast']){
+               html.dataset.theme=mode;html.dataset.personalColors=colors;
+               const css=getComputedStyle(sample),a=luminance(css.color),b=luminance(css.backgroundColor);
+               const ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+               samples.push([mode,colors,css.backgroundColor,css.color,ratio.toFixed(2)]);
+               if(!Number.isFinite(ratio)||ratio<4.5||sample.offsetHeight!==30||sample.offsetWidth!==30)issues.push([mode,colors,ratio]);
+             }
+           }finally{
+             sample.remove();
+             for(const [k,v] of before)if(v===null)html.removeAttribute(k);else html.setAttribute(k,v);
+           }
+           return {issues,samples};
+         }).catch(error=>({issues:[error.message]}));
+         console.log('PORTRAIT CHECK '+JSON.stringify({key,w,...audit}));
+         if(audit.issues.length)structuralGeometry.failures.push({route:name,width:w,...audit});
+       }
      }catch(e){headerComponents.push({route:name,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }
  }
