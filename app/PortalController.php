@@ -367,8 +367,12 @@ final class PortalController {
             $hosts=[0=>'Kein Standardberater']+OpenConsultation::hosts($s);
             if($d['advisor_id']&&!isset($hosts[$d['advisor_id']]))$hosts[$d['advisor_id']]='Bisheriger Berater (nicht verfügbar)';
             $fields='<fieldset class="r52-section form-field-full"><legend>Sprechstundentyp</legend><div class="structured-form-grid theme-field-grid">'.V::field('name','Bezeichnung',$values['name']).V::field('duration','Standarddauer (Minuten)',$values['duration'],'number').V::select('active','Status',[1=>'Aktiv',0=>'Inaktiv'],$values['active']).V::area('description','Beschreibung',$values['description'],false).'</div></fieldset>';
-            $fields.='<fieldset class="r52-section form-field-full"><legend>Standardtermin</legend><div class="structured-form-grid theme-field-grid">'.V::select('weekday','Wochentag',['none'=>'Keine Vorgabe']+ConsultationTypes::DAYS,$values['weekday']).V::select('default_advisor','Berater',$hosts,$values['default_advisor']).V::field('default_start','Beginn',$values['default_start'],'time',false).V::field('default_end','Ende',$values['default_end'],'time',false).'</div></fieldset>';
-            $h=V::panel('Stammdaten',V::editorForm('types',$id?'type_update':'type_create',$fields,'Speichern',$id?['id'=>$id]:[]));
+            $defaults='<fieldset class="r52-section form-field-full"><legend>Standardtermin</legend><div class="structured-form-grid theme-field-grid">'.V::select('weekday','Wochentag',['none'=>'Keine Vorgabe']+ConsultationTypes::DAYS,$values['weekday']).V::select('default_advisor','Berater',$hosts,$values['default_advisor']).V::field('default_start','Beginn',$values['default_start'],'time',false).V::field('default_end','Ende',$values['default_end'],'time',false).'</div></fieldset>';
+            $editor=V::editorForm('types',$id?'type_update':'type_create',$fields,'Speichern',$id?['id'=>$id]:[]);
+            // Extra planning defaults belong to the same atomic save as the master record.
+            $h=V::panel('Stammdaten',str_replace('<form method=', '<form id="type-editor" method=', $editor));
+            $defaults=str_replace(['<select name=', '<input name='],['<select form="type-editor" name=', '<input form="type-editor" name='],$defaults);
+            $h.=V::panel('Planungsvorgaben','<div class="form">'.$defaults.'<div class="actions"><button class="save" type="submit" form="type-editor">Alle Angaben speichern</button></div></div>');
             if($id){
                 $p=(new BookingPolicy($s))->get($id);
                 $h.=V::panel('Buchungsregeln',V::form('type_policy',

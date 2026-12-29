@@ -1826,7 +1826,7 @@ await check('Every management entry is a table, dedicated editors and actual typ
    assert.deepEqual(await form.locator('fieldset').first().locator('input:not([type=hidden]),select,textarea').evaluateAll(es=>es.map(e=>e.name)),['name','duration','active','description']);
    assert.equal(await form.locator('[name=duration]').inputValue(),'60');
    assert.deepEqual(await form.locator(':scope > .actions > :is(button,a)').allTextContents(),['Abbrechen','Speichern']);
-   await form.locator('[name=duration]').fill('45');await form.locator('[name=description]').fill('CI Standardbeschreibung');await form.locator('[name=weekday]').selectOption('1');await form.locator('[name=default_advisor]').selectOption(String(f.admin));await form.locator('[name=default_start]').fill('11:30');await form.locator('[name=default_end]').fill('12:15');
+   await form.locator('[name=duration]').fill('45');await form.locator('[name=description]').fill('CI Standardbeschreibung');await page.locator('[form=type-editor][name=weekday]').selectOption('1');await page.locator('[form=type-editor][name=default_advisor]').selectOption(String(f.admin));await page.locator('[form=type-editor][name=default_start]').fill('11:30');await page.locator('[form=type-editor][name=default_end]').fill('12:15');
   }
   else {await form.locator('[name=default_advisor]').selectOption(String(f.admin));await form.locator('[name=reminder]').selectOption('30');}
   await form.getByRole('button',{name:'Speichern',exact:true}).click();
@@ -1899,7 +1899,7 @@ await check('Every management entry is a table, dedicated editors and actual typ
   await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
   const edit=page.locator('form:has(input[name=action][value='+action+'_update])');
   await edit.locator('[name=name]').fill(name+' geändert');
-  if(route==='types'){assert.equal(await edit.locator('[name=description]').inputValue(),'CI Standardbeschreibung');assert.equal(await edit.locator('[name=weekday]').inputValue(),'1');assert.equal(await edit.locator('[name=default_start]').inputValue(),'11:30');await edit.locator('[name=active]').selectOption('0');}
+  if(route==='types'){assert.equal(await edit.locator('[name=description]').inputValue(),'CI Standardbeschreibung');assert.equal(await page.locator('[form=type-editor][name=weekday]').inputValue(),'1');assert.equal(await page.locator('[form=type-editor][name=default_start]').inputValue(),'11:30');await edit.locator('[name=active]').selectOption('0');}
   if(route==='topics'){assert.equal(await edit.locator('[name=default_advisor]').inputValue(),String(f.admin));assert.equal(await edit.locator('[name=reminder]').inputValue(),'30');await edit.locator('[name=reminder]').selectOption('0');}
   await edit.getByRole('button',{name:'Speichern',exact:true}).click();
   const changed=page.locator('tbody tr').filter({hasText:name+' geändert'});
