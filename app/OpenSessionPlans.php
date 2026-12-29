@@ -173,9 +173,10 @@ final class OpenSessionPlans {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         $s->transaction(function()use($s,$id,$occurrence,$date,$start,$end){
             $r=$this->find($id);$this->assertNoRegistrations($id,$occurrence);$cfg=self::config($r);
-            if(!$s->one('SELECT id FROM open_session_occurrences WHERE id=? AND plan_id=? AND cancelled=0 AND starts_at>UTC_TIMESTAMP()',[$occurrence,$id]))throw new \InvalidArgumentException('Nur zukünftige, nicht abgesagte Einzeltermine können verschoben werden.');
-            $cfg=OpenConsultation::validated($s,['enabled'=>'1','host'=>(string)$r['advisor_id'],'first'=>$date,'last'=>$date,'start'=>$start,'end'=>$end,'repeat'=>'once','format'=>$cfg['format'],'place'=>$cfg['place'],'link'=>$cfg['link'],'exceptions'=>'']);
+            $current=$s->one('SELECT starts_at,ends_at FROM open_session_occurrences WHERE id=? AND plan_id=? AND cancelled=0 AND starts_at>UTC_TIMESTAMP()',[$occurrence,$id])??throw new \InvalidArgumentException('Nur zukünftige, nicht abgesagte Einzeltermine können verschoben werden.');
+            $cfg=OpenConsultation::validated($s,['enabled'=>'1','host'=>(string)$r['advisor_id'],'first'=>$date,'last'=>$date,'start'=>$start,'end'=>$end,'repeat'=>'once','format'=>$cfg['format'],'place'=>$cfg['place'],'link'=>$cfg['link'],'meeting_mode'=>$cfg['meeting_mode']??'manual','exceptions'=>'']);
             [$a,$b]=OpenConsultation::occurrences($cfg,$s->organization()['timezone'])[0];
+            if(PortalStore::utc($a)===$current['starts_at']&&PortalStore::utc($b)===$current['ends_at'])throw new \InvalidArgumentException('Termin unverändert.');
             if($a->getTimestamp()<=time())throw new \InvalidArgumentException('Neuer Termin muss in der Zukunft liegen.');
             if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND local_date=? AND id<>?',[$id,$date,$occurrence]))throw new \InvalidArgumentException('Ein weiterer Einzeltermin dieser Serie liegt bereits an diesem Tag.');
             OpenConsultation::assertUnoccupied($s,$cfg,0,0,$occurrence);$this->assertPageFree((int)$r['page_id'],$a,$b,0,$occurrence);

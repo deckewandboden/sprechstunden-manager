@@ -121,6 +121,10 @@ $calendarStamp=static function()use($guest,$type,$page):string {
 $firstStamp=$calendarStamp();
 $sequence=static fn()=>$guest->publicLanding($type)['open']['calendar_sequence'];
 ck($sequence()===0,'initial calendar sequence');
+$transferSlot=SprechstundenManager\Slots::create($db,$org,$type,$b,$s->local($date.'T11:10'),$s->local($date.'T11:40'));
+deny(fn()=>$s->transfer($transferSlot,$a),'advisor transfer into open consultation denied');
+ck((int)$s->one('SELECT advisor_id FROM consultation_slots WHERE id=?',[$transferSlot])['advisor_id']===$b,'rejected transfer preserves advisor');
+$s->run('DELETE FROM consultation_slots WHERE id=?',[$transferSlot]);
 // An imported open slot may overlap a planned session even though new slots cannot.
 $s->run("INSERT INTO contacts(organization_id,email,display_name) VALUES(?,?,'Import CI')",[$org,'import-ci@example.invalid']);
 $importContact=$s->id();
@@ -183,6 +187,17 @@ ck($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$id])['id'
 ck($sequence()===1,'calendar sequence advances when the plan start changes');
 $plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00']),'planned');
 ck($sequence()===1,'unchanged time does not advance calendar sequence');
+deny(fn()=>$plans->move($id,(int)$occ,$date,'10:00','11:00'),'identical move does not create a calendar revision');
+$beforeGraph=$plans->find($id)['config_json'];
+$graphConfig=array_replace(json_decode($beforeGraph,true),['meeting_mode'=>'graph','link'=>'']);
+$s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[json_encode($graphConfig),$id]);
+try{
+    $blockedGraph=false;
+    try{$plans->move($id,(int)$occ,$date,'09:00','10:00');}
+    catch(InvalidArgumentException $error){$blockedGraph=str_contains($error->getMessage(),'Microsoft Graph');}
+    ck($blockedGraph,'moving an automatic Teams meeting requires its advisor mapping');
+}finally{$s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[$beforeGraph,$id]);}
+ck($sequence()===1,'rejected moves do not change calendar sequence');
 $plans->move($id,(int)$occ,$date,'09:00','10:00');
 ck($guest->publicLanding($type)['open']['start']==='09:00','public page uses moved individual occurrence time');
 ck($sequence()===2,'individual move advances calendar sequence again');
