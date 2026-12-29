@@ -1082,3 +1082,37 @@ function revealPortalAnchor(){
 }
 window.addEventListener('pageshow',event=>{if(!event.persisted)revealPortalAnchor();});
 window.addEventListener('hashchange',revealPortalAnchor);
+
+// Make horizontally scrolling table wrappers reachable without a pointer.
+// Preserve author-defined roles, names and tab order.
+(()=>{
+ const tracked=new Map();
+ const measure=()=>{
+   for(const [region,managed] of tracked){
+     const overflow=region.clientWidth>0&&region.scrollWidth>region.clientWidth+1;
+     if(overflow&&!managed.active){
+       if(!region.hasAttribute('tabindex')){region.tabIndex=0;managed.tab=true;}
+       if(!region.hasAttribute('role')){region.setAttribute('role','region');managed.role=true;}
+       if(!region.hasAttribute('aria-label')&&!region.hasAttribute('aria-labelledby')){
+         const title=region.closest('.panel')?.querySelector('h2,h3')?.textContent.trim();
+         region.setAttribute('aria-label',(title||'Tabelle')+' – mit Pfeiltasten horizontal verschieben');managed.label=true;
+       }
+       managed.active=true;
+     }else if(!overflow&&managed.active){
+       if(managed.tab)region.removeAttribute('tabindex');
+       if(managed.role)region.removeAttribute('role');
+       if(managed.label)region.removeAttribute('aria-label');
+       tracked.set(region,{});
+     }
+   }
+ };
+ const observer=new ResizeObserver(measure);
+ for(const table of document.querySelectorAll('.app-shell main table')){
+   for(let el=table.parentElement;el&&el.tagName!=='MAIN';el=el.parentElement){
+     if(!['auto','scroll'].includes(getComputedStyle(el).overflowX))continue;
+     if(!tracked.has(el))tracked.set(el,{});
+     observer.observe(table);observer.observe(el);break;
+   }
+ }
+ measure();
+})();

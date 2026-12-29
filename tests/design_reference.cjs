@@ -1631,6 +1631,20 @@ function reviewPublicTiles(label,reference,actual){
  // on a real creation link and restore its CSS before leaving this page.
  await actual.setViewportSize({width:390,height:844});
  await actual.goto(base+'?page=topics');
+ const scroller=await actual.locator('main table tbody td').first().evaluateHandle(cell=>{
+   for(let el=cell.parentElement;el;el=el.parentElement){
+     if(['auto','scroll'].includes(getComputedStyle(el).overflowX)&&el.scrollWidth>el.clientWidth+1)return el;
+   }
+   return null;
+ });
+ const region=scroller.asElement();
+ assert.ok(region,'Topic table has a reachable scroll area at 390px');
+ await region.focus();
+ assert.ok(await region.evaluate(el=>el.tabIndex===0&&document.activeElement===el&&(el.hasAttribute('aria-label')||el.hasAttribute('aria-labelledby'))),'Scrollable table is named and keyboard accessible');
+ await actual.keyboard.press('ArrowRight');
+ await actual.waitForFunction(el=>el.scrollLeft>0,region,{timeout:3000});
+ await region.evaluate(el=>{el.scrollLeft=0;el.blur();});
+ await scroller.dispose();
  const plusProbe=await actual.locator('.page-heading-actions a.dn-plus-fallback').first().evaluate(async link=>{
    await document.fonts.ready;
    const before=link.style.cssText, measurements=[];
