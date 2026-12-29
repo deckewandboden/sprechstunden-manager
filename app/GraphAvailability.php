@@ -189,6 +189,13 @@ final class GraphAvailability {
                 $expected=$count;
             }
             if(!isset($r['@odata.nextLink'])){
+                if($expected!==null){
+                    $ids=[];
+                    foreach($items as $item){
+                        if(!is_string($item['id']??null)||trim($item['id'])===''||isset($ids[$item['id']]))throw new GraphConnectionError('Microsoft liefert fehlende oder doppelte Datensatz-IDs.');
+                        $ids[$item['id']]=true;
+                    }
+                }
                 if($expected!==null&&count($items)!==$expected)throw new GraphConnectionError('Microsoft-Anwesenheitsdaten sind unvollständig.');
                 return $items;
             }

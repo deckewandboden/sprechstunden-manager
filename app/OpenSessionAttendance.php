@@ -226,9 +226,9 @@ final class OpenSessionAttendance {
             $a=PortalStore::utc($report['start']);$b=PortalStore::utc($report['end']);
             foreach($s->rows("SELECT o.id occurrence_id,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$b,$a]) as $other)
                 if(OpenSessionGraphSync::link($s,(int)$other['occurrence_id'],OpenSessionPlans::config($other))===$cfg['link'])throw new \InvalidArgumentException('Der Bericht überlappt mehrere Termine desselben Teams-Links. Keine automatische Zuordnung.');
-            // A refresh without any participants cannot silently clear the archive.
-            // Intentional removal is handled by the separate audited deletion action.
-            if(!$rows&&$s->one('SELECT 1 FROM open_session_attendees WHERE occurrence_id=? LIMIT 1',[$id]))throw new \InvalidArgumentException('Der neue Bericht enthält keine Teilnehmer. Der bisherige Bericht bleibt erhalten.');
+            // Keep the last complete snapshot when a refresh loses attendance records.
+            $previous=(int)$s->one('SELECT COUNT(*) AS n FROM open_session_attendees WHERE occurrence_id=?',[$id])['n'];
+            if(count($rows)<$previous)throw new \InvalidArgumentException('Der neue Bericht enthält weniger Teilnehmerdaten. Der bisherige Bericht bleibt erhalten.');
             $this->storeReport($id,$report['key'],$a,$b);
             $s->run('DELETE FROM open_session_attendees WHERE occurrence_id=?',[$id]);
             foreach($rows as $p)$s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)',[$id,$p['key'],$p['participant'],$p['name'],$p['email'],$p['seconds'],$p['first'],$p['last'],json_encode($p['intervals'],JSON_THROW_ON_ERROR)]);
