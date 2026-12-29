@@ -1914,7 +1914,17 @@ await check('Every management entry is a table, dedicated editors and actual typ
    }finally{await other.close();}
    await edit.locator('[name=name]').fill(name+' geändert');
    await edit.locator('[name=active]').selectOption('0');}
-  if(route==='topics'){assert.equal(await edit.locator('[name=default_advisor]').inputValue(),String(f.admin));assert.equal(await edit.locator('[name=reminder]').inputValue(),'30');await edit.locator('[name=reminder]').selectOption('0');}
+  if(route==='topics'){assert.equal(await edit.locator('[name=default_advisor]').inputValue(),String(f.admin));assert.equal(await edit.locator('[name=reminder]').inputValue(),'30');const prior=await edit.evaluate(el=>Object.fromEntries(new FormData(el)));
+   await edit.locator('[name=reminder]').selectOption('0');
+   const res=await page.request.post(base+'?page=topics',{form:{...prior,name,reminder:'0'}});
+   assert.ok(res.ok());
+   const stale=await page.request.post(base+'?page=topics',{form:prior});
+   assert.equal(stale.status(),409);
+   assert.match(await stale.text(),/Beratungsthema wurde inzwischen geändert/);
+   await page.reload();
+   assert.equal(await edit.locator('[name=reminder]').inputValue(),'0');
+   await edit.locator('[name=name]').fill(name+' geändert');
+  }
   await edit.getByRole('button',{name:'Speichern',exact:true}).click();
   const changed=page.locator('tbody tr').filter({hasText:name+' geändert'});
   await changed.getByRole('button',{name:'Löschen',exact:true}).click();

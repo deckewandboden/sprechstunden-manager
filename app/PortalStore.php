@@ -19,6 +19,7 @@ require_once __DIR__.'/ContactLifecycle.php';
 require_once __DIR__.'/PrivacyRetention.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
 
+final class StaleTopic extends \InvalidArgumentException {}
 final class PortalStore {
     private ?string $mutationModule=null;
     public function mutationModule(?string $module):void{$this->mutationModule=$module;}
@@ -667,6 +668,22 @@ final class PortalStore {
     }
     /** Defaults are suggestions, not restrictions on the actual assigned advisor. */
     public const TOPIC_REMINDERS=['default'=>'Vorgabe des Sprechstundentyps',0=>'Keine Erinnerung',15=>'15 Minuten vorher',30=>'30 Minuten vorher',60=>'1 Stunde vorher',120=>'2 Stunden vorher',1440=>'1 Tag vorher',2880=>'2 Tage vorher',10080=>'7 Tage vorher'];
+    public static function topicRevision(array $row):string {
+        return hash('sha256',json_encode([(int)$row['id'],$row['name'],(int)$row['active'],
+            $row['duration_minutes']===null?null:(int)$row['duration_minutes'],
+            $row['advisor_id']===null?null:(int)$row['advisor_id'],
+            $row['reminder_minutes']===null?null:(int)$row['reminder_minutes']],JSON_THROW_ON_ERROR));
+    }
+    public function topicSnapshot(int $id):array {
+        return $this->one('SELECT t.id,t.name,t.active,t.duration_minutes,d.advisor_id,d.reminder_minutes FROM consultation_topics t LEFT JOIN topic_defaults d ON d.topic_id=t.id WHERE t.organization_id=? AND t.id=?',[$this->org,$id])
+            ??throw new StaleTopic('Dieses Beratungsthema ist nicht mehr verfügbar.');
+    }
+    /** Validate after the organization lock, before any writes. */
+    public function requireCurrentTopic(int $id,string $expected):array {
+        $row=$this->topicSnapshot($id);
+        if(!hash_equals(self::topicRevision($row),$expected))throw new StaleTopic('Das Beratungsthema wurde inzwischen geändert. Bitte prüfen Sie den aktuellen Stand in der Übersicht.');
+        return $row;
+    }
     public function topicDefaults(int $topic):array {
         return $this->one('SELECT d.advisor_id,d.reminder_minutes FROM consultation_topics t LEFT JOIN topic_defaults d ON d.topic_id=t.id WHERE t.organization_id=? AND t.id=?',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema fehlt.');
     }
