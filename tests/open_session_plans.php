@@ -177,7 +177,7 @@ $plans->save($id,$type,$page,array_replace($f,['start'=>'10:00','end'=>'11:00'])
 $oldFields=['id'=>(string)$id,'type'=>(string)$type,'landing_id'=>(string)$page,'status'=>'planned','occurrence'=>(string)$occ,'date'=>$date,'start'=>'11:00','end'=>'12:00','plan_revision'=>$priorStamp];
 foreach($f as $key=>$value)$oldFields['open_'.$key]=$value;
 $oldFields['occurrence_revision']=$oldOccurrence;
-foreach(['session_save','session_edit_occurrence','session_cancel','session_delete','session_cancel_occurrence','session_occurrence_delete'] as $action){
+foreach(['session_save','session_move','session_edit_occurrence','session_cancel','session_delete','session_cancel_occurrence','session_occurrence_delete'] as $action){
     try{$c->act($action,$oldFields);throw new RuntimeException('Stale plan edit accepted');}
     catch(InvalidArgumentException $e){ck(str_contains($e->getMessage(),'inzwischen geändert'),'stale '.$action.' rejected before write');}
 }
@@ -218,6 +218,28 @@ try{
 }finally{
     $s->graph=$originalGraph;
     $s->run("UPDATE open_session_plans SET status='planned' WHERE id=?",[$id]);
+}
+// A single, reused provider object must not carry a free preview into a write.
+$withoutRevision=$oldFields;unset($withoutRevision['plan_revision']);
+deny(fn()=>$c->act('session_move',$withoutRevision),'unversioned move cannot bypass concurrency protection');
+$moveChecks=0;
+$entry=['readonly_enabled'=>true,'tenant_id'=>$guid,'client_id'=>$guid,'client_secret'=>'test-only','mailboxes'=>[$a=>'move@example.invalid']];
+foreach([$entry,['connections'=>[$entry]]] as $settings){
+    $moveChecks=0;
+    $s->graph=new \SprechstundenManager\GraphAvailability($settings,static function(string $url)use($first,&$moveChecks){
+        if(str_contains($url,'/token'))return ['access_token'=>'mock-token'];
+        ++$moveChecks;
+        $at=static fn(int $m)=>['dateTime'=>$first->setTime(9,$m)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
+        return ['value'=>[['scheduleId'=>'move@example.invalid','scheduleItems'=>$moveChecks===1?[]:[['status'=>'busy','start'=>$at(20),'end'=>$at(40)]]]]];
+    });
+    try{
+        ck($s->graph->free($a,$first->setTime(9,0),$first->setTime(10,0)),'initial Outlook preview is free');
+        $moveFields=array_replace($oldFields,['plan_revision'=>$plans->revision($plans->find($id)),'start'=>'09:00','end'=>'10:00']);
+        $busy=false;
+        try{$c->act('session_move',$moveFields);}
+        catch(InvalidArgumentException $error){$busy=str_contains($error->getMessage(),'Outlook');}
+        ck($busy&&$moveChecks===2&&$sequence()===1,'move refreshes preview and rejects intervening Outlook booking');
+    }finally{$s->graph=$originalGraph;}
 }
 $beforeGraph=$plans->find($id)['config_json'];
 $graphConfig=array_replace(json_decode($beforeGraph,true),['meeting_mode'=>'graph','link'=>'']);

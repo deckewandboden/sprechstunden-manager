@@ -53,6 +53,13 @@ final class GraphAvailability {
             $unavailable->configurationError=true;return $unavailable;
         }
     }
+    /** A preview result is valid only within its read operation. Keep the
+     * transport and access token, never a prior transaction's calendar data. */
+    public function discardAvailability():void {
+        $this->cache=[];
+        $this->previewView=null;
+        foreach($this->delegates as $delegate)$delegate->discardAvailability();
+    }
     public function configurationError():bool{return $this->configurationError;}
     public function mapped(int $advisor):bool{return $this->configurationError||($this->aggregate?isset($this->delegates[$advisor]):isset($this->config['mailboxes'][$advisor]));}
     /** Stable in-memory fingerprint of the current organizer mapping; never persisted. */

@@ -1482,7 +1482,7 @@ final class PortalController {
                 $fields=['first'=>$str('date'),'start'=>$str('start'),'end'=>$str('end')];foreach(['host','format','place','link','meeting_mode','capacity'] as $k)$fields[$k]=$str('open_'.$k);
                 $this->savedSessionId=(new OpenSessionPlans($s))->editOccurrence($i('id'),$i('occurrence'),$i('type'),$i('landing_id'),$fields,$str('status'),is_array($f['topics']??null)?$f['topics']:[],$str('plan_revision'));break;
             case 'group_attendance':(new GroupRegistration($s))->attendance($i('id'),$i('occurrence'),$str('attendance'));break;
-            case 'session_move':(new OpenSessionPlans($s))->move($i('id'),$i('occurrence'),$str('date'),$str('start'),$str('end'));break;
+            case 'session_move':(new OpenSessionPlans($s))->move($i('id'),$i('occurrence'),$str('date'),$str('start'),$str('end'),$str('plan_revision'));break;
             case 'attendance_archive_enable':case 'attendance_archive_disable':(new OpenSessionAttendance($s))->configure($action==='attendance_archive_enable');break;
             case 'session_attendance':(new OpenSessionAttendance($s))->fetch($i('occurrence'));break;
             case 'session_attendance_delete':(new OpenSessionAttendance($s))->delete($i('occurrence'));break;

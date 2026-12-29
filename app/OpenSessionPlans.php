@@ -204,10 +204,10 @@ final class OpenSessionPlans {
         $s=$this->s;
         if($s->one("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.page_id=? AND p.status<>'cancelled' AND o.cancelled=0 AND o.starts_at<? AND o.ends_at>? AND p.id<>? AND o.id<>? LIMIT 1",[$s->org,$page,PortalStore::utc($b),PortalStore::utc($a),$excludePlan,$excludeOccurrence]))throw new \InvalidArgumentException('Landingpage ist bereits für eine andere Sprechstunde eingeplant: '.$a->format('d.m.Y H:i'));
     }
-    public function move(int $id,int $occurrence,string $date,string $start,string $end):void{
+    public function move(int $id,int $occurrence,string $date,string $start,string $end,?string $expected=null):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
-        $s->transaction(function()use($s,$id,$occurrence,$date,$start,$end){
-            $r=$this->find($id);$this->assertNoRegistrations($id,$occurrence);$cfg=self::config($r);
+        $s->transaction(function()use($s,$id,$occurrence,$date,$start,$end,$expected){
+            $r=$this->find($id);$this->verifyRevision($r,$expected);$this->assertNoRegistrations($id,$occurrence);$cfg=self::config($r);
             $current=$s->one('SELECT starts_at,ends_at FROM open_session_occurrences WHERE id=? AND plan_id=? AND cancelled=0 AND starts_at>UTC_TIMESTAMP()',[$occurrence,$id])??throw new \InvalidArgumentException('Nur zukünftige, nicht abgesagte Einzeltermine können verschoben werden.');
             $cfg=OpenConsultation::validated($s,['enabled'=>'1','host'=>(string)$r['advisor_id'],'first'=>$date,'last'=>$date,'start'=>$start,'end'=>$end,'repeat'=>'once','format'=>$cfg['format'],'place'=>$cfg['place'],'link'=>$cfg['link'],'meeting_mode'=>$cfg['meeting_mode']??'manual','exceptions'=>'']);
             [$a,$b]=OpenConsultation::occurrences($cfg,$s->organization()['timezone'])[0];

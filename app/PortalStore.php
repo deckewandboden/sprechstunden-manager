@@ -56,6 +56,7 @@ final class PortalStore {
             }
             // Reload the private Graph settings under the same lock as bookings and activation.
             if($this->graphConfigPath!==null)$this->graph=GraphAvailability::forPortal(Config::load($this->graphConfigPath));
+            else $this->graph?->discardAvailability();
             if($this->mutationModule!==null)$this->requireModule($this->mutationModule);
             $result=$fn();$this->db->commit();return $result;
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
