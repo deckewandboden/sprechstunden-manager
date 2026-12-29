@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/CalendarRules.php';
 require_once __DIR__.'/ContactInput.php';
+final class MissingConsultationType extends \InvalidArgumentException {}
 final class StaleConsultationType extends \InvalidArgumentException {}
 final class ConsultationTypes {
  public static function create(\PDO $db,int $org,string $name,int $duration): int {
@@ -44,7 +45,8 @@ final class ConsultationTypes {
   return $rows;
  }
  public static function requireRevision(PortalStore $s,int $id,string $expected):void {
-  $record=$s->type($id);
+  $record=$s->one('SELECT id,name,duration_minutes,active FROM consultation_types WHERE organization_id=? AND id=?',[$s->org,$id])
+   ??throw new MissingConsultationType('Dieser Sprechstundentyp ist nicht mehr verfügbar.');
   if(!hash_equals(self::revision($record,self::defaults($s,$id)),$expected))
    throw new StaleConsultationType('Der Sprechstundentyp wurde inzwischen geändert. Die aktuellen Angaben wurden neu geladen. Bitte erneut prüfen.');
  }

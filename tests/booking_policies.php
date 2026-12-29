@@ -96,9 +96,10 @@ $job=$s->one("SELECT due_at,state FROM delivery_jobs WHERE booking_id=? AND kind
 ck($job['state']==='pending'&&$job['due_at']===gmdate('Y-m-d H:i:s',strtotime($row['starts_at'].' UTC')-6*3600),'reschedule applies latest reminder rule');
 ck(str_contains($c->page('bookings'),'15 Min. Puffer'),'booking list displays snapshot');
 ck(str_contains((new PortalController($guest))->publicPage($type),'48 Stunden Vorlauf'),'public booking rule visible');
+$topicRow=static fn($id):array=>['id'=>(string)$id,'topic_revision'=>PortalStore::topicRevision($s->topicSnapshot((int)$id))];
 $c->act('topic_create',['name'=>'Direct booking topic','duration'=>'45']);$topic=(int)$s->one('SELECT id FROM consultation_topics WHERE organization_id=? AND name=?',[$org,'Direct booking topic'])['id'];
 ck((int)$s->one('SELECT duration_minutes FROM consultation_topics WHERE id=?',[$topic])['duration_minutes']===45,'topic default duration saved');
-denied(fn()=>$c->act('topic_update',['id'=>(string)$topic,'name'=>'Direct booking topic','duration'=>'0']),'invalid topic duration rejected');
+denied(fn()=>$c->act('topic_update',$topicRow($topic)+['name'=>'Direct booking topic','duration'=>'0']),'invalid topic duration rejected');
 $available=$s->bookingAvailability($plain,$advisor,$date,$topic);
 ck($available['available']&&in_array('15:00',$available['times'],true)&&$available['duration']===45,'selectable time preview uses topic duration');
 denied(fn()=>$a->bookingAvailability($plain,$other,$date,$topic),'preview other advisor denied');
@@ -119,7 +120,7 @@ $reminder=(new SprechstundenManager\DeliveryQueue($s))->preview((int)$jobs[0]['i
 ck($reminder->to==='policy-advisor@example.invalid'&&str_contains($reminder->text,'Direct booking topic'),'advisor reminder goes to actual advisor, not participant');
 $participant=(new SprechstundenManager\DeliveryQueue($s))->preview((int)$jobs[1]['id']);
 ck($participant->to==='direct-policy@example.invalid','participant reminder independently addressed');
-denied(fn()=>$c->act('topic_delete',['id'=>(string)$topic]),'referenced booking topic cannot be deleted');
+denied(fn()=>$c->act('topic_delete',$topicRow($topic)),'referenced booking topic cannot be deleted');
 
 $contact=(int)$booked['contact_id'];
 ck(count($a->bookingContacts($contact))===1&&count($make($other)->bookingContacts($contact))===0,'contact choices scoped to advisor');
@@ -138,7 +139,7 @@ ck(count($s->rows('SELECT b.id FROM bookings b JOIN consultation_slots sl ON sl.
 $html=$c->page('bookings','',false,['edit'=>'plan']);
 ck(str_contains($html,'id="booking-plan-dialog"')&&str_contains($html,'value="booking_plan"'),'direct booking modal is served');
 $newslot=(int)$s->one('SELECT slot_id FROM bookings WHERE id=?',[$plan])['slot_id'];
-$c->act('topic_update',['id'=>(string)$topic,'name'=>'Direct booking topic','duration'=>'60']);
+$c->act('topic_update',$topicRow($topic)+['name'=>'Direct booking topic','duration'=>'60']);
 $s->reschedule($newslot,$date.'T15:15');
 $moved=$s->one('SELECT starts_at,ends_at FROM consultation_slots WHERE id=?',[$newslot]);ck(strtotime($moved['ends_at'].' UTC')-strtotime($moved['starts_at'].' UTC')===2700,'existing booking duration stable after topic edit and reschedule');
 $newstart=$s->one('SELECT starts_at FROM consultation_slots WHERE id=?',[$newslot])['starts_at'];
@@ -174,24 +175,24 @@ $defaultsTopic=(int)$s->one('SELECT id FROM consultation_topics WHERE organizati
 $defaults=$s->topicDefaults($defaultsTopic);
 denied(fn()=>$c->act('topic_create',$defaultsTopicFields),'duplicate topic rejected with validation');
 ck((int)$defaults['advisor_id']===$other&&(int)$defaults['reminder_minutes']===60,'editor can save default advisor and reminder');
-denied(fn()=>$c->act('topic_update',['id'=>(string)$defaultsTopic,'name'=>'Invalid partial update','default_advisor'=>'99999999','reminder'=>'30']),'unavailable default advisor rejected');
+denied(fn()=>$c->act('topic_update',$topicRow($defaultsTopic)+['name'=>'Invalid partial update','default_advisor'=>'99999999','reminder'=>'30']),'unavailable default advisor rejected');
 ck($s->topicDefaults($defaultsTopic)===$defaults&&$s->one('SELECT name FROM consultation_topics WHERE id=?',[$defaultsTopic])['name']==='CI topic defaults','invalid update rolled back');
-denied(fn()=>$c->act('topic_update',['id'=>(string)$defaultsTopic,'name'=>'CI topic defaults','reminder'=>'11']),'unsupported reminder rejected');
-denied(fn()=>(new PortalController($v))->act('topic_update',['id'=>(string)$defaultsTopic,'name'=>'Denied','reminder'=>'0']),'viewer cannot edit topic defaults');
-$c->act('topic_update',['id'=>(string)$defaultsTopic,'name'=>'CI topic defaults']);
+denied(fn()=>$c->act('topic_update',$topicRow($defaultsTopic)+['name'=>'CI topic defaults','reminder'=>'11']),'unsupported reminder rejected');
+denied(fn()=>(new PortalController($v))->act('topic_update',$topicRow($defaultsTopic)+['name'=>'Denied','reminder'=>'0']),'viewer cannot edit topic defaults');
+$c->act('topic_update',$topicRow($defaultsTopic)+['name'=>'CI topic defaults']);
 ck($s->topicDefaults($defaultsTopic)===$defaults,'omitted fields preserve settings in older client');
 $free=$s->bookingAvailability($plain,$advisor,$date,$defaultsTopic)['times'];$time=end($free);ck(is_string($time),'free time for topic defaults');
 $automatic=$s->planBooking($plain,$advisor,$date.'T'.$time,0,'default-reminder@example.invalid','Default reminder',$defaultsTopic);
 $meta=$s->one('SELECT d.reminder_minutes,sl.advisor_id FROM booking_details d JOIN bookings b ON b.id=d.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id WHERE d.booking_id=?',[$automatic]);
 ck((int)$meta['reminder_minutes']===60&&(int)$meta['advisor_id']===$advisor,'topic reminder inherited while actual advisor remains chosen');
 ck(count($s->rows("SELECT id FROM delivery_jobs WHERE booking_id=? AND kind IN ('reminder','advisor_reminder')",[$automatic]))===2,'topic reminder queues both recipients');
-$c->act('topic_update',['id'=>(string)$defaultsTopic,'name'=>'CI topic defaults','reminder'=>'30']);
+$c->act('topic_update',$topicRow($defaultsTopic)+['name'=>'CI topic defaults','reminder'=>'30']);
 ck((int)$s->one('SELECT reminder_minutes FROM booking_details WHERE booking_id=?',[$automatic])['reminder_minutes']===60,'changing topic does not change existing appointment reminder');
 $free=$s->bookingAvailability($plain,$other,$date,$defaultsTopic)['times'];$time=end($free);ck(is_string($time),'free time for explicit override');
 $override=$s->planBooking($plain,$other,$date.'T'.$time,0,'override-reminder@example.invalid','No reminder',$defaultsTopic,0);
 ck((int)$s->one('SELECT reminder_minutes FROM booking_details WHERE booking_id=?',[$override])['reminder_minutes']===0&&!$s->one("SELECT id FROM delivery_jobs WHERE booking_id=? AND kind IN ('reminder','advisor_reminder')",[$override]),'explicit zero overrides topic default');
 $disposable=Users::create($db,$org,'topic-default-disposable@example.invalid','CI-only-password-123!','advisor');
-$c->act('topic_update',['id'=>(string)$defaultsTopic,'name'=>'CI topic defaults','default_advisor'=>(string)$disposable]);
+$c->act('topic_update',$topicRow($defaultsTopic)+['name'=>'CI topic defaults','default_advisor'=>(string)$disposable]);
 $s->deleteUser($disposable);
 ck($s->topicDefaults($defaultsTopic)['advisor_id']===null&&(int)$s->topicDefaults($defaultsTopic)['reminder_minutes']===30,'deleting unused advisor clears suggestion but retains reminder');
 

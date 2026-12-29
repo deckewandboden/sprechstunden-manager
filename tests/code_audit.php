@@ -86,7 +86,10 @@ ck((bool)$s->type($withDefaults)['active'],'fresh type activation accepted');
 $c->act('type_delete',$typeRow($withDefaults));
 ck(!$s->one('SELECT type_id FROM consultation_type_defaults WHERE type_id=?',[$withDefaults]),'type defaults removed with record');
 $unusedType=ConsultationTypes::create($db,$org,'Unused type',30);
-$c->act('type_delete',$typeRow($unusedType));
+$deletedRow=$typeRow($unusedType);
+$c->act('type_delete',$deletedRow);
+try{$c->act('type_update',$deletedRow+['name'=>'Deleted','duration'=>'45']);throw new RuntimeException('missing type edit accepted');}
+catch(SprechstundenManager\MissingConsultationType){ck(true,'deleted type edit returns to overview');}
 ck(!$s->one('SELECT id FROM consultation_types WHERE id=?',[$unusedType]),'unused type deleted');
 denied(fn()=>$c->act('type_delete',['id'=>(string)$unusedType]),'missing type rejected');
 ck(str_contains($c->page('types'),'Wirklich löschen?'),'destructive action confirmation');
