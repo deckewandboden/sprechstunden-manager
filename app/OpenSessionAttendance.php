@@ -26,7 +26,7 @@ final class OpenSessionAttendance {
                 if($a!==null&&($first===null||$a<$first))$first=$a;if($b!==null&&($last===null||$b>$last))$last=$b;
                 $cleanIntervals[]=['join'=>$a,'leave'=>$b,'seconds'=>$duration];
             }
-            $value=['key'=>$key,'participant'=>$email!==''?hash('sha256',$email):null,'name'=>$name,'email'=>$email?:null,'seconds'=>$r['totalAttendanceInSeconds'],'first'=>$first,'last'=>$last,'intervals'=>$cleanIntervals];
+            $value=['key'=>$key,'participant'=>$email!==''?hash('sha256',$email):null,'name'=>$name,'email'=>$email?:null,'seconds'=>$r['totalAttendanceInSeconds'],'first'=>$first,'last'=>$last,'intervals'=>self::orderedIntervals($cleanIntervals)];
             if(isset($out[$key])&&$out[$key]!==$value)throw new \InvalidArgumentException('Microsoft liefert widersprüchliche Teilnehmerdaten.');
             $out[$key]=$value;
         }
@@ -246,6 +246,14 @@ final class OpenSessionAttendance {
             $s->audit('open_session.attendance_imported','open_session_occurrence',$id);return count($rows);
         });}catch(\InvalidArgumentException $e){if(!$auto)throw $e;$this->retry($id,$snapshot,'assignment_conflict');return null;}
     }
+    /** Graph may reorder intervals on subsequent reads. Preserve multiplicity
+     * and compare UTC timestamps and durations, including historical JSON. */
+    private static function orderedIntervals(array $intervals):array {
+        foreach($intervals as &$interval)if(is_array($interval))ksort($interval,SORT_STRING);
+        unset($interval);
+        usort($intervals,static fn($a,$b)=>[$a['join']??null,$a['leave']??null,$a['seconds']??null]<=>[$b['join']??null,$b['leave']??null,$b['seconds']??null]);
+        return $intervals;
+    }
     /** A repeated check of the same data is not a new receipt for retention.
      * Match by provider record key, independent of page and participant order. */
     private function identicalReport(int $id,string $key,string $start,string $end,array $rows):bool {
@@ -257,7 +265,8 @@ final class OpenSessionAttendance {
             if(!$p||$prior['participant_key']!==$p['participant']||$prior['display_name']!==$p['name']||
                $prior['email']!==$p['email']||(int)$prior['seconds_attended']!==$p['seconds']||
                $prior['first_join_at']!==$p['first']||$prior['last_leave_at']!==$p['last']||
-               json_decode((string)$prior['intervals_json'],true,16)!==$p['intervals'])return false;
+               !is_array($stored=json_decode((string)$prior['intervals_json'],true,16))||!array_is_list($stored)||
+               self::orderedIntervals($stored)!==$p['intervals'])return false;
             unset($byKey[$prior['record_key']]);
         }
         return !$byKey;

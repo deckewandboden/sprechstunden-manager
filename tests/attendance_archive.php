@@ -115,11 +115,24 @@ foreach([[$guest],[$guest,['id'=>'guest-2']+$guest]] as $replacement){
     deny(fn()=>$archive->fetch($retry),'same or greater count cannot mask a missing prior attendee');
     ck($s->one('SELECT email FROM open_session_attendees WHERE occurrence_id=?',[$retry])['email']==='history@example.invalid','original identity retained after incomplete refresh');
 }
+$meeting=new DateTimeImmutable($visible[array_key_last($visible)]['meetingStartDateTime']);
+$interval=static fn(int $offset)=>['joinDateTime'=>$meeting->modify("+$offset minutes")->format(DATE_ATOM),'leaveDateTime'=>$meeting->modify('+'.($offset+10).' minutes')->format(DATE_ATOM),'durationInSeconds'=>600];
+$known['attendanceIntervals']=[$interval(20),$interval(0)];
 $response=['@odata.count'=>3,'value'=>[$known,$guest,['id'=>'guest-2']+$guest]];
 ck($archive->fetch($retry)===3,'different anonymous guest IDs remain separate');
 $s->run('UPDATE open_session_reports SET received_at=meeting_end WHERE occurrence_id=?',[$retry]);
 $response['value']=array_reverse($response['value']);
 ck($archive->fetch($retry)===3&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at=meeting_end',[$retry]),'reordered guests preserve receipt date');
+$response['value'][2]['attendanceIntervals']=array_reverse($known['attendanceIntervals']);
+$storedIntervals=static fn()=>json_decode($s->one("SELECT intervals_json FROM open_session_attendees WHERE occurrence_id=? AND email='history@example.invalid'",[$retry])['intervals_json'],true,16,JSON_THROW_ON_ERROR);
+$chronological=$storedIntervals();
+ck(count($chronological)===2&&$chronological[0]['join']<$chronological[1]['join'],'multiple visits stored chronologically');
+$historical=json_encode(array_reverse($chronological),JSON_THROW_ON_ERROR);
+$s->run("UPDATE open_session_attendees SET intervals_json=? WHERE occurrence_id=? AND email='history@example.invalid'",[$historical,$retry]);
+ck($archive->fetch($retry)===3&&$storedIntervals()===array_reverse($chronological)&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at=meeting_end',[$retry]),'reordered visits preserve historical rows and retention clock');
+$response['value'][2]['attendanceIntervals'][1]=$interval(25);
+ck($archive->fetch($retry)===3&&$storedIntervals()[1]['join']!==$chronological[1]['join']&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at>meeting_end',[$retry]),'corrected visit updates report with unchanged total duration');
+$s->run('UPDATE open_session_reports SET received_at=meeting_end WHERE occurrence_id=?',[$retry]);
 $response['value'][0]['totalAttendanceInSeconds']=25;
 ck($archive->fetch($retry)===3&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at>meeting_end',[$retry]),'corrected duration is new data');
 $response=['value'=>[$guest]];
