@@ -373,12 +373,13 @@ ck($s->cancelSeries($heldSeries,'Only available',true,$revision)===1&&$s->series
 $s->run('UPDATE booking_requests SET verify_until=UTC_TIMESTAMP() WHERE organization_id=? AND slot_id=?',[$org,$heldSlot]);
 ck($s->seriesSummary($heldSeries)[0]===1,'expiry releases slot');
 $s->cancelSeries($heldSeries,'Expired',false,$s->seriesSummary($heldSeries)[2]);
-$s->addHours($a,1,'08:00','17:00');
+$delegate=Users::create($db,$org,'series-delegate@example.invalid','CI-delegate-only-password-123!','advisor');
+$s->addHours($delegate,1,'08:00','17:00');
 $delegated=$s->series($type,$b,$seriesStart.'T15:00',$seriesEnd,1);
 $oldOwner=$make($b);
 $previous=$oldOwner->seriesSummary($delegated)[2];
 $delegatedSlot=(int)$s->one('SELECT MIN(slot_id) id FROM series_slots WHERE series_id=?',[$delegated])['id'];
-$s->transfer($delegatedSlot,$a);
+$s->transfer($delegatedSlot,$delegate);
 deny(fn()=>$oldOwner->cancelSeries($delegated,'Old view',true,$previous),'transfer invalidates previous advisor view');
 [$remaining,,$current]=$oldOwner->seriesSummary($delegated);
 ck($remaining===1&&$s->seriesSummary($delegated)[0]===2,'advisor sees own remaining slot, admin sees complete series');

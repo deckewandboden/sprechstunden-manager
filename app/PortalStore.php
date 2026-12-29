@@ -891,6 +891,10 @@ final class PortalStore {
             $this->requireModule('appointments');$this->requireModule('calendar');
             $series=$this->one('SELECT * FROM session_series WHERE id=? AND organization_id=?',[$id,$this->org])??throw new \InvalidArgumentException('Serie fehlt.');
             if(!$this->role('administrator'))$this->advisorScope((int)$series['advisor_id']);
+            // Unversioned callers request the entire series. Never silently
+            // narrow that request to a subset after a transfer.
+            if($expected===null&&!$this->role('administrator')&&$this->one("SELECT sl.id FROM series_slots ss JOIN consultation_slots sl ON sl.id=ss.slot_id WHERE ss.series_id=? AND sl.organization_id=? AND sl.advisor_id<>? AND sl.starts_at>UTC_TIMESTAMP() AND sl.status<>'cancelled' LIMIT 1",[$id,$this->org,$this->actor()]))
+                throw new PortalDenied('Die Serie enthält übertragene Termine. Bitte prüfen Sie Ihre eigenen Termine in der aktuellen Übersicht.');
             $rows=$this->futureSeriesSlots($id);
             if($expected!==null&&!hash_equals(self::seriesStamp($id,$rows),$expected))
                 throw new \InvalidArgumentException('Die Terminserie wurde inzwischen geändert. Bitte prüfen Sie die aktuellen Buchungen vor der Stornierung.');
