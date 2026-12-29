@@ -180,7 +180,7 @@ final class GraphAvailability {
             if(!str_starts_with($url,'https://graph.microsoft.com/v1.0/')||parse_url($url,PHP_URL_PATH)!==$path||isset($visited[$url]))throw new GraphConnectionError('Ungültige Microsoft-Folgeseite.');
             $visited[$url]=true;
             $r=($this->transport)($url,['Authorization: Bearer '.$this->accessToken(),'Accept: application/json'],'');
-            if(!isset($r['value'])||!is_array($r['value'])||!array_is_list($r['value']))throw new GraphConnectionError('Microsoft-Anwesenheitsdaten sind unvollständig.');
+            if(isset($r['error'])||!isset($r['value'])||!is_array($r['value'])||!array_is_list($r['value']))throw new GraphConnectionError('Microsoft-Anwesenheitsdaten sind unvollständig.');
             foreach($r['value'] as $item){if(!is_array($item))throw new GraphConnectionError('Ungültige Microsoft-Anwesenheitsdaten.');$items[]=$item;if(count($items)>10000)throw new GraphConnectionError('Anwesenheitsbericht überschreitet die Verarbeitungsgrenze.');}
             if(array_key_exists('@odata.count',$r)){
                 $count=$r['@odata.count'];
@@ -257,12 +257,19 @@ final class GraphAvailability {
             $utc=new \DateTimeZone('UTC');$user=$this->config['mailbox_users'][$advisor]??$this->config['mailboxes'][$advisor];
             $path='/v1.0/users/'.rawurlencode($user).'/calendarView';
             $url='https://graph.microsoft.com'.$path.'?'.http_build_query(['startDateTime'=>$start->setTimezone($utc)->format('c'),'endDateTime'=>$end->setTimezone($utc)->format('c'),'$select'=>'id,start,end,showAs,isCancelled','$top'=>100]);
-            $visited=[];
+            $visited=[];$expected=null;$received=0;
             for($page=0;$page<30;$page++){
                 if(!str_starts_with($url,'https://graph.microsoft.com/v1.0/')||parse_url($url,PHP_URL_PATH)!==$path||isset($visited[$url]))return false;
                 $visited[$url]=true;
                 $r=($this->transport)($url,['Authorization: Bearer '.$this->accessToken(),'Accept: application/json','Prefer: IdType="ImmutableId", outlook.timezone="UTC"'],'');
-                if(!is_array($r['value']??null)||!array_is_list($r['value']))return false;
+                if(isset($r['error'])||!is_array($r['value']??null)||!array_is_list($r['value']))return false;
+                if(array_key_exists('@odata.count',$r)){
+                    $count=$r['@odata.count'];
+                    if(is_string($count)&&preg_match('/^[0-9]+$/D',$count))$count=(int)$count;
+                    if(!is_int($count)||$count<0||($expected!==null&&$expected!==$count))return false;
+                    $expected=$count;
+                }
+                $received+=count($r['value']);
                 foreach($r['value'] as $event){
                     if(!is_array($event)||!is_string($event['id']??null)||$event['id']===''||!is_bool($event['isCancelled']??null)||!is_string($event['showAs']??null))return false;
                     if(in_array($event['id'],$ids,true)||$event['isCancelled']||$event['showAs']==='free')continue;
@@ -270,7 +277,7 @@ final class GraphAvailability {
                     if(preg_match('/\.\d*[1-9]\d*Z?$/D',$event['end']['dateTime']))$b=$b->modify('+1 second');
                     if($a>=$b||($start<$b&&$end>$a))return false;
                 }
-                if(!isset($r['@odata.nextLink']))return true;
+                if(!isset($r['@odata.nextLink']))return $expected===null||$received===$expected;
                 if(!is_string($r['@odata.nextLink']))return false;$url=$r['@odata.nextLink'];
             }
         }catch(\Throwable){}

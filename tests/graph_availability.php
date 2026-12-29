@@ -72,6 +72,10 @@ $event=fn($id,$status,$a,$b)=>['id'=>$id,'showAs'=>$status,'isCancelled'=>false,
 $events=[$event('own-id','busy','10:00:00','10:30:00')];
 $view=new G($config,function($url,$headers,$body)use(&$events){if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'fixture.test.token'];if(!str_contains($url,'/calendarView?')||!str_contains(implode(' ',$headers),'ImmutableId'))throw new RuntimeException('wrong endpoint');return ['value'=>$events];});
 ck($view->freeExcept(2,$when('10:15:00'),$when('10:45:00'),['own-id']),'owned immutable event does not block reschedule');
+foreach([['error'=>['code'=>'ServiceUnavailable']],['@odata.count'=>2],['@odata.count'=>1]] as $index=>$meta){
+    $partialView=new G($config,static fn($url)=>str_contains($url,'login.microsoftonline.com')?['access_token'=>'fixture.token']:$meta+['value'=>$events]);
+    ck($partialView->freeExcept(2,$when('10:15:00'),$when('10:45:00'),['own-id'])===($index===2),'rescheduling requires a complete error-free calendar view '.$index);
+}
 $events[]=$event('foreign-id','busy','10:30:00','11:00:00');
 ck(!$view->freeExcept(2,$when('10:15:00'),$when('10:45:00'),['own-id']),'foreign overlap still blocks');
 ck(!$view->freeExcept(2,$when('10:15:00'),$when('10:25:00'),['different']),'unrelated event not excluded');
