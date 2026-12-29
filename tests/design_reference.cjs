@@ -1897,6 +1897,18 @@ function reviewPublicTiles(label,reference,actual){
        const sourceData=await original.evaluate(read),targetData=await production.evaluate(read);
        assert.deepEqual(sourceData,targetData,'identical visible component data (including empty-state/action text)');
        const title='same-data-table-'+w+'-'+key;
+       const contrastResults=await production.evaluate(root=>{
+         const ratio=el=>{
+           let bg=el;
+           while(bg&&getComputedStyle(bg).backgroundColor==='rgba(0, 0, 0, 0)')bg=bg.parentElement;
+           const lum=value=>value.match(/[\d.]+/g).slice(0,3).map(x=>Number(x)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+           const a=lum(getComputedStyle(el).color),b=lum(bg?getComputedStyle(bg).backgroundColor:'rgb(255,255,255)');
+           return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+         };
+         return {count:ratio(root.querySelector('.dn-table-count')),sort:[...root.querySelectorAll('.workorder-table .table-sort span')].filter(el=>el.getClientRects().length).map(ratio)};
+       });
+       console.log('TABLE CONTRAST '+JSON.stringify({title,...contrastResults}));
+       if(!(contrastResults.count>=4.5&&contrastResults.sort.every(value=>value>=3)))structuralGeometry.failures.push({route:title,component:'table-contrast',contrastResults});
        const refShot=await original.screenshot({path:out+'/'+title+'-reference.png',animations:'disabled'});
        const actualShot=await production.screenshot({path:out+'/'+title+'-actual.png',animations:'disabled'});
        const pix=pixelDifference(refShot,actualShot);

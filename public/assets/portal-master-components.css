@@ -266,10 +266,10 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table 
  text-align:left!important;
 }
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .table-sort span{
- color:color-mix(in srgb,var(--ref-muted) 65%,var(--ref-surface))!important;
+ color:var(--ref-muted)!important;
 }
 html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-table-count{
- color:color-mix(in srgb,var(--ref-muted) 89%,var(--ref-surface));
+ margin-left:auto;color:var(--ref-muted);
 }
 html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .dn-row-action-wrap :is(a.button,button):not(dialog *){
  min-width:80px!important;
