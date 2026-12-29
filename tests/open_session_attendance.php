@@ -198,7 +198,10 @@ foreach([$importCsv,$personCsv,$r->csv('attendance',$f+['occurrence'=>(string)$i
 ck(substr_count($importCsv,'Importiert')===2&&!str_contains($importCsv,'Bericht fehlt'),'same CSV switches from missing to imported after actual local archive');
 
 $meetingDetail=$r->render($f+['report_tab'=>'sessions','report_session'=>(string)$ids[0]['id']]);
-ck(str_contains($r->detailActions,'Termin öffnen')&&str_contains($r->detailActions,'occurrence='.$ids[0]['id'].'"'),'completed meeting opens correct read-only occurrence');
+ck(preg_match('~href="([^"]+)">Termin öffnen</a>~u',$r->detailActions,$link)===1,'meeting details link available');
+parse_str(parse_url(html_entity_decode($link[1],ENT_QUOTES,'UTF-8'),PHP_URL_QUERY),$destination);
+ck($destination['page']==='sessions'&&$destination['occurrence']===(string)$ids[0]['id']&&$destination['edit']===(string)$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$ids[0]['id']])['plan_id'],'completed meeting opens correct read-only occurrence');
+ck($destination['from_report']==='1'&&$destination['from']===$f['from']&&$destination['until']===$f['until'],'meeting link preserves selected report dates');
 ck(str_contains($meetingDetail,'Termin &amp; Anwesenheitsbericht')&&str_contains($meetingDetail,'person@example.invalid')&&str_contains($meetingDetail,'report_person='),'meeting report detail links to participant journey');
 ck(str_contains($meetingDetail,'Attendance page two')&&str_contains($meetingDetail,'Berichtsstatus')&&str_contains($meetingDetail,'Importiert')&&str_contains($meetingDetail,'Terminstatus'),'report detail shows actual landingpage and separate statuses');
 ck($r->detailDescription===(new DateTimeImmutable($next))->format('d.m.Y').' · 11:00 – 12:00 Uhr','report heading shows correct local appointment time');
