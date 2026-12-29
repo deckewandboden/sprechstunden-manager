@@ -126,6 +126,8 @@ final class GraphAvailability {
         return $d;
     }
     public static function parse(array $response,string $mailbox):array {
+        // A partial or failed response must never be cached as an empty calendar.
+        if(isset($response['error'])||isset($response['@odata.nextLink']))throw new \RuntimeException('Graph schedule incomplete');
         $rows=$response['value']??null;
         if(is_array($rows)&&isset($rows[0]['error'])&&is_array($rows[0]['error'])){
             $code=$rows[0]['error']['responseCode']??null;
@@ -137,6 +139,7 @@ final class GraphAvailability {
             });
         }
         if(!is_array($rows)||!array_is_list($rows)||count($rows)!==1||!is_array($rows[0])||isset($rows[0]['error'])||!is_string($rows[0]['scheduleId']??null)||strcasecmp($rows[0]['scheduleId'],$mailbox)!==0||!is_array($rows[0]['scheduleItems']??null)||!array_is_list($rows[0]['scheduleItems']))throw new \RuntimeException('Graph schedule unavailable');
+        if(isset($rows[0]['scheduleItems@odata.nextLink']))throw new \RuntimeException('Graph schedule incomplete');
         $busy=[];
         foreach($rows[0]['scheduleItems'] as $item){
             if(!is_array($item)||!is_array($item['start']??null)||!is_array($item['end']??null))throw new \RuntimeException('Graph schedule invalid');

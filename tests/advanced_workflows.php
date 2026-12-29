@@ -85,15 +85,16 @@ ck(str_contains((new CalendarWorkspace($s))->render($date,$other),'Wochenkalende
 // A private Outlook interval crosses midnight. Only the busy slices may be rendered.
 $overlayStore=$make($admin);
 $overlayMailbox='private-calendar@example.invalid';
-$overlayCalls=0;
+$overlayCalls=0;$failAt=0;
 $overlayStart=new DateTimeImmutable('2027-01-13 23:40',CalendarRules::timezone($s->organization()['timezone']));
 $overlayUtc=static fn($d)=>['dateTime'=>$d->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s'),'timeZone'=>'UTC'];
 $overlayStore->graph=new SprechstundenManager\GraphAvailability([
  'tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002',
  'client_secret'=>'fixture-only','mailboxes'=>[$other=>$overlayMailbox]
-],function($url,$headers,$body)use(&$overlayCalls,$overlayMailbox,$overlayStart,$overlayUtc){
+],function($url,$headers,$body)use(&$overlayCalls,&$failAt,$overlayMailbox,$overlayStart,$overlayUtc){
  if(str_contains($url,'login.microsoftonline.com'))return ['access_token'=>'fixture.test.token'];
  ++$overlayCalls;
+ if($failAt===$overlayCalls)throw new RuntimeException('Confidential fixture failure');
  return ['value'=>[['scheduleId'=>$overlayMailbox,'scheduleItems'=>[[
  'start'=>$overlayUtc($overlayStart),'end'=>$overlayUtc($overlayStart->modify('+40 minutes')),
  'status'=>'busy','subject'=>'Private fixture subject','location'=>'Private fixture room'
@@ -107,6 +108,14 @@ $overlayWeek=$overlayWorkspace->render('2027-01-13',$other,true);
 ck($overlayCalls===1&&substr_count($overlayWeek,'Belegt (Outlook)')===2,'one week lookup, two busy days');
 ck(str_contains($overlayWeek,'23:40–24:00')&&str_contains($overlayWeek,'00:00–00:20'),'split at local midnight');
 ck(!str_contains($overlayWeek,'Private fixture')&&!str_contains($overlayWeek,$overlayMailbox),'no private Outlook metadata rendered');
+$failAt=$overlayCalls+1;
+$failedWeek=$overlayWorkspace->render('2027-01-13',$other,true);
+ck(str_contains($failedWeek,'Leere Zeiten sind nicht als frei bestätigt')&&str_contains($failedWeek,'Outlook ungeprüft')&&!str_contains($failedWeek,'Keine Termine oder Sperren'),'outage does not imply a free calendar');
+$failAt=$overlayCalls+2;
+$failedMonth=$overlayWorkspace->renderMonth('2027-01',$other,true);
+ck($overlayCalls===$failAt&&str_contains($failedMonth,'Leere Zeiten sind nicht als frei bestätigt')&&!str_contains($failedMonth,'Belegt (Outlook)')&&!str_contains($failedMonth,'Confidential fixture failure'),'second month request failure suppresses partial data and internal errors');
+$recoveredWeek=$overlayWorkspace->render('2027-01-13',$other,true);
+ck(!str_contains($recoveredWeek,'Outlook ungeprüft')&&substr_count($recoveredWeek,'Belegt (Outlook)')===2,'fresh response clears warning and restores overlay');
 $series=$s->series($type,$advisor,$date.'T14:00',$d->modify('+14 days')->format('Y-m-d'),1);
 $seriesSlots=$s->rows('SELECT sl.id FROM series_slots x JOIN consultation_slots sl ON sl.id=x.slot_id WHERE x.series_id=? ORDER BY sl.starts_at',[$series]);
 denied(fn()=>$s->deleteSlot((int)$seriesSlots[1]['id']),'individual deletion of series slot denied');

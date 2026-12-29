@@ -87,9 +87,12 @@ final class CalendarWorkspace {
         $starts=array_filter([$session['starts_at']??null,$slot['starts_at']??null]);
         return $starts?PortalStore::fromUtc(min($starts))->setTimezone($zone)->format('Y-m-d'):null;
     }
+    private static function outlookWarning(string $info):string {
+        return '<p class="notice error" role="alert">'.V::e($info).'. Es werden nur lokale Einträge angezeigt. Leere Zeiten sind nicht als frei bestätigt.</p>';
+    }
     private function availability(array $w,bool $outlook):array {
         $s=$this->s;$selected=$w['advisor'];
-        $info='Outlook · keine Live-Abfrage';
+        $info='Outlook · keine Live-Abfrage';$loaded=false;
         $external=[];
         if($outlook){
             if(!$selected||!$s->enabled('integrations')||!$s->graph||$s->graph->configurationError()||!$s->graph->mapped($selected))$info='Outlook · kein prüfbarer Zugang für den ausgewählten Berater';
@@ -101,11 +104,11 @@ final class CalendarWorkspace {
                     if($split<$w['end'])$busy=array_merge($busy,$s->graph->busyIntervals($selected,$split,$w['end']));
                     // Meetings crossing the split can be present in both responses.
                     foreach($busy as [$a,$b])$external[$a->getTimestamp().':'.$b->getTimestamp()]=[$a,$b];
-                    $info='Outlook · Belegung abgerufen';
+                    $info='Outlook · Belegung abgerufen';$loaded=true;
                 }catch(\Throwable){$external=[];$info='Outlook · Belegung konnte nicht abgerufen werden';}
             }
         }
-        return [$info,$external];
+        return [$info,$external,$outlook&&!$loaded];
     }
     /** Never expose appointment subjects, participants or mailbox details. */
     private static function externalEntries(array $external,\DateTimeImmutable $d):array {
@@ -129,7 +132,7 @@ final class CalendarWorkspace {
         $m=$w['monday'];$selected=$w['advisor'];$dayNames=['Mo','Di','Mi','Do','Fr','Sa','So'];
         $options=$s->role('administrator')?[0=>'Alle Gastgeber']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
         $outlook=$outlook&&$selected>0;
-        [$info,$external]=$this->availability($w,$outlook);
+        [$info,$external,$unavailable]=$this->availability($w,$outlook);
         $flag=$outlook?'&amp;outlook=1':'';
         $url=static fn(\DateTimeImmutable $d)=>'?page=calendar&amp;week='.$d->format('Y-m-d').'&amp;advisor_filter='.$selected.$flag;
         // Keep the requested day when a week crosses a month or year boundary.
@@ -143,7 +146,8 @@ final class CalendarWorkspace {
         if($outlook)$h.='<div class="inline-actions"><a class="button secondary-button" href="'.str_replace('&amp;outlook=1','',$url($focus)).'">Outlook ausblenden</a></div>';
         elseif($selected&&$s->enabled('integrations')&&$s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($selected))$h.='<div class="inline-actions"><a class="button secondary-button" href="'.$url($focus).'&amp;outlook=1">Outlook-Belegung laden</a></div>';
         if($w['truncated'])$h.='<p class="notice error">Zu viele Einträge. Bitte einen einzelnen Berater auswählen.</p>';
-        $h.='<p class="muted">Lokale Zeitzone: '.V::e($s->organization()['timezone']).' · Arbeitszeit, lokale Termine und Sperren. '.V::e($info).'</p><div class="calendar-week">';
+        if($unavailable)$h.=self::outlookWarning($info);
+        $h.='<p class="muted">Lokale Zeitzone: '.V::e($s->organization()['timezone']).' · Arbeitszeit, lokale Termine und Sperren.'.($unavailable?'':' '.V::e($info)).'</p><div class="calendar-week">';
         foreach($w['days'] as $i=>$day){
             $d=$day['date'];$h.='<section class="calendar-day'.($d->format('Y-m-d')===(new \DateTimeImmutable('today',$d->getTimezone()))->format('Y-m-d')?' today':'').'"><h3>'.V::e($dayNames[$i].' '.$d->format('d.m.')).'</h3>';
             foreach($day['hours'] as $r)$h.='<div class="calendar-hours">'.V::e(substr($r['start_time'],0,5).'–'.substr($r['end_time'],0,5).' '.$r['advisor']).'</div>';
@@ -152,7 +156,7 @@ final class CalendarWorkspace {
             foreach($day['blocks'] as $r)$h.=$this->blockElement($r,'<strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small>',$d,str_replace('&amp;','&',$url($focus)));
             $busy=self::externalEntries($external,$d);
             foreach($busy as $entry)$h.=$entry['html'];
-            if(!$busy&&!$day['slots']&&!$day['blocks']&&!$day['sessions'])$h.='<p class="muted">Keine Termine oder Sperren</p>';
+            if(!$busy&&!$day['slots']&&!$day['blocks']&&!$day['sessions'])$h.='<p class="muted">'.($unavailable?'Keine lokalen Einträge · Outlook ungeprüft':'Keine Termine oder Sperren').'</p>';
             $h.='</section>';
         }
         return V::panel('Wochenkalender',$h.'</div>');
@@ -174,8 +178,9 @@ final class CalendarWorkspace {
         $monthLink=static fn(\DateTimeImmutable $day)=>$url($day).($outlook&&$selected?'&amp;outlook=1':'');
         $keepOutlook=$outlook&&$selected?'<input type="hidden" name="keep_outlook_for" value="'.$selected.'">':'';
         $actions=($m->format('Y-m')>'2000-01'?'<a class="button" aria-label="Vorheriger Monat" href="'.$monthLink($m->modify('-1 month')).'">‹</a>':'').'<a class="button" href="'.$monthLink($today).'">Heute</a>'.($m->format('Y-m')<'2100-12'?'<a class="button" aria-label="Nächster Monat" href="'.$monthLink($m->modify('+1 month')).'">›</a>':'');
-        [$info,$external]=$this->availability($w,$outlook);
-        $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3><span class="muted">'.V::e($info).'</span></div><form method="get" class="unified-month-filter"><input type="hidden" name="page" value="calendar">'.$keepOutlook.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
+        [$info,$external,$unavailable]=$this->availability($w,$outlook);
+        $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3>'.($unavailable?'':'<span class="muted">'.V::e($info).'</span>').'</div><form method="get" class="unified-month-filter"><input type="hidden" name="page" value="calendar">'.$keepOutlook.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
+        if($unavailable)$h.=self::outlookWarning($info);
         $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions">';
         if($s->enabled('calendar')){
             $h.='<a class="button secondary-button" href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='. $selected.($outlook&&$selected?'&amp;outlook=1':'').'">Wochenansicht</a>';

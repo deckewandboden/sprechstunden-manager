@@ -22,6 +22,12 @@ ck($g->free(2,$when('11:05:00'),$when('11:20:00')),'free status allowed');
 ck(!$g->free(2,$when('12:05:00'),$when('12:20:00')),'tentative denied');
 ck(!$g->free(2,$when('13:05:00'),$when('13:20:00')),'unknown denied');
 ck(count($requests)===2,'read cache scoped to request');
+foreach([['error'=>['code'=>'ServiceUnavailable']],['@odata.nextLink'=>'https://example.invalid/more'],[]] as $extra){
+    $row=['scheduleId'=>$mail,'scheduleItems'=>[]];
+    if(!$extra)$row['scheduleItems@odata.nextLink']='https://example.invalid/more';
+    $partial=new G($config,static fn($url)=>str_contains($url,'login.microsoftonline.com')?['access_token'=>'fixture.token']:$extra+['value'=>[$row]]);
+    ck(!$partial->free(2,$when('09:00:00'),$when('10:00:00')),'partial or failed schedule does not authorize a booking');
+}
 ck(count(G::parse($response,$mail))===3,'only blocked intervals retained');
 $overlay=$g->busyIntervals(2,$when('09:00:00'),$when('14:00:00'));
 ck(count($overlay)===3&&count($overlay[0])===2&&$overlay[0][0] instanceof DateTimeImmutable&&$overlay[0][1] instanceof DateTimeImmutable&&!str_contains(json_encode($overlay),'PRIVATE'),'calendar overlay returns only busy intervals, no subjects or locations');
