@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,OpenSessionPlans,OpenSessionAttendance,GraphAvailability,GraphConnectionError,ConsultationTypes,Users,Reporting};
@@ -12,7 +13,7 @@ $a=Users::create($db,$org,'archive-ci-admin@example.invalid','CI-open-only-passw
 $v=Users::create($db,$org,'archive-ci-viewer@example.invalid','CI-open-only-password-123!','viewer');
 $make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'test@example.invalid','roles'=>PortalAuth::roles($db,$id),'session_version'=>PortalAuth::version($db,$id)]);
 $s=$make($a);$s->setModules(PortalStore::MODULES);
-$c=new PortalController($s);$c->act('profile',['id'=>(string)$a,'name'=>'Host CI','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$c=new PortalController($s);$c->act('profile',['profile_revision'=>renderedProfileRevision($s,$a),'id'=>(string)$a,'name'=>'Host CI','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $type=ConsultationTypes::create($db,$org,'Archive CI',60);
 $yesterday=new DateTimeImmutable('yesterday',new DateTimeZone('Europe/Berlin'));$date=$yesterday->format('Y-m-d');$next=$yesterday->modify('-1 day')->format('Y-m-d');
 $link='https://teams.microsoft.com/l/meetup-join/mock-only';

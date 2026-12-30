@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,GroupRegistration,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config,PortalDenied,ContactLifecycle};
@@ -38,7 +39,7 @@ try {
  $s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'group-admin@example.invalid','roles'=>PortalAuth::roles($db,$admin)],null,$path);
  $guest=new PortalStore($db,$org,null,null,$path);$groups=new GroupRegistration($guest);$plans=new OpenSessionPlans($s);$out=new MessageOutbox($guest);$c=new PortalController($s);
  $s->setModules(PortalStore::MODULES);
- $c->act('profile',['id'=>(string)$admin,'name'=>'Group Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+ $c->act('profile',['profile_revision'=>renderedProfileRevision($s,$admin),'id'=>(string)$admin,'name'=>'Group Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
  $type=ConsultationTypes::create($db,$org,'Groups CI',60);
  $page=$s->saveLanding(0,['title'=>'Independent group landing','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']],true,0);
  $date=(new DateTimeImmutable('next monday',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');

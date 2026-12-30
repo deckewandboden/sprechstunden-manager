@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,PortalView,Users,Organization,ConsultationTypes,ThemeDesign,ThemeDesigner,ConfigurationTransfer,Security};
@@ -285,7 +286,7 @@ denied(fn()=>$L::save($a,$a->actor(),$one,['layout_mode'=>'individual','avatar_p
 ck(!isset($L::offers($a,$a->actor())[$one]),'unassigned offer absent from profile form');
 $future=(new DateTimeImmutable('next monday',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
 $openDraft=array_replace($landing,['sections'=>['appointment','advisors','questions'],'open_settings'=>['enabled'=>'1','host'=>(string)$a->actor(),'first'=>$future,'last'=>$future,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'https://teams.microsoft.com/l/meetup-join/test','exceptions'=>'']]);
-$c->act('profile',['id'=>(string)$a->actor(),'name'=>'CI Trainer','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$c->act('profile',['profile_revision'=>renderedProfileRevision($s,$a->actor()),'id'=>(string)$a->actor(),'name'=>'CI Trainer','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $s->saveLanding($one,$openDraft,true);
 ck(isset($L::offers($a,$a->actor())[$one]),'assigned offer shown');
 (new PortalController($a))->act('public_layout_self',['id'=>(string)$a->actor(),'offer'=>(string)$one,'layout_mode'=>'individual','avatar_position'=>'off','nameplate_position'=>'right','public_role_label'=>'Coach']);

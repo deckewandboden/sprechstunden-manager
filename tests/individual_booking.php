@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,IndividualBooking,MessageOutbox,SmtpChannel,SmtpFailure,Config,PortalDenied,DeliveryQueue};
@@ -29,7 +30,7 @@ try {
  $guest=new PortalStore($db,$org,null,null,$path);$manager=new IndividualBooking($guest);$out=new MessageOutbox($guest);
  $s->setModules(PortalStore::MODULES);
  $advisor=Users::create($db,$org,'individual-advisor@example.invalid','CI-individual-advisor-123!','advisor');
- (new PortalController($s))->act('profile',['id'=>(string)$advisor,'name'=>'CI Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+ (new PortalController($s))->act('profile',['profile_revision'=>renderedProfileRevision($s,$advisor),'id'=>(string)$advisor,'name'=>'CI Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
  $type=ConsultationTypes::create($db,$org,'Individual CI',30);
  $page=$s->saveLanding($type,['title'=>'Independent booking landing','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['bookings']],true,0);
  $date=(new DateTimeImmutable('+7 days',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');

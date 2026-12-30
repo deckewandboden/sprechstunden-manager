@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,QuestionWorkflow,ReminderConsent,PasswordRecovery,MessageOutbox,SmtpChannel,SmtpFailure,OpenSessionPlans,Config,MailTemplates,MailMessage,AnnouncementTemplates,OfferDemo};
@@ -52,7 +53,7 @@ ck($out->dispatch($cfg,fn()=>throw new RuntimeException('duplicate'))===0,'no du
 $consent->revoke($revoke);ck(!$s->one('SELECT m.subscription_id FROM subscription_mail_tokens m JOIN reminder_subscriptions r ON r.id=m.subscription_id JOIN contacts c ON c.id=r.contact_id WHERE c.organization_id=?',[$org]),'withdrawal removes encrypted capability');
 // A scheduled open session creates a single announcement inside its 24-hour window.
 (new PortalController($s))->act('advisor_grant',['id'=>(string)$admin]);$s->user['roles']=PortalAuth::roles($db,$admin);
-(new PortalController($s))->act('profile',['id'=>(string)$admin,'name'=>'CI Gastgeber','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+(new PortalController($s))->act('profile',['profile_revision'=>renderedProfileRevision($s,$admin),'id'=>(string)$admin,'name'=>'CI Gastgeber','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $start=(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->modify('+2 hours');$start=$start->setTime((int)$start->format('H'),0);if($start->format('H')==='23')$start=$start->modify('+1 hour');$end=$start->modify('+30 minutes');
 $plan=(new OpenSessionPlans($s))->save(0,$type,$page,['host'=>(string)$admin,'first'=>$start->format('Y-m-d'),'last'=>$start->format('Y-m-d'),'start'=>$start->format('H:i'),'end'=>$end->format('H:i'),'repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>''],'planned');
 $token=$consent->request($type,$email,'CI recipient');ck($out->dispatch($cfg,fn()=>new NotificationChannel($reply))===1,'new consent mail accepted');

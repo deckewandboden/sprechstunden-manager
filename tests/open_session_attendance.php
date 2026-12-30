@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalDenied,OpenSessionPlans,OpenSessionAttendance,GraphAvailability,GraphConnectionError,ConsultationTypes,Users,Reporting,PrivacyRetention,Contacts};
@@ -12,7 +13,7 @@ $a=Users::create($db,$org,'attendance-ci-admin@example.invalid','CI-open-only-pa
 $v=Users::create($db,$org,'attendance-ci-viewer@example.invalid','CI-open-only-password-123!','viewer');
 $make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'test@example.invalid','roles'=>PortalAuth::roles($db,$id),'session_version'=>PortalAuth::version($db,$id)]);
 $s=$make($a);$s->setModules(PortalStore::MODULES);
-$c=new PortalController($s);$c->act('profile',['id'=>(string)$a,'name'=>'Host CI','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$c=new PortalController($s);$c->act('profile',['profile_revision'=>renderedProfileRevision($s,$a),'id'=>(string)$a,'name'=>'Host CI','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $type=ConsultationTypes::create($db,$org,'Attendance CI',60);
 $yesterday=new DateTimeImmutable('yesterday',new DateTimeZone('Europe/Berlin'));$date=$yesterday->format('Y-m-d');$next=$yesterday->modify('-1 day')->format('Y-m-d');
 $link='https://teams.microsoft.com/l/meetup-join/mock-only';
@@ -292,7 +293,7 @@ $org2=(int)$db->lastInsertId();
 $admin2=Users::create($db,$org2,'archive-other-org@example.invalid','CI-open-only-password-123!','administrator');
 $otherStore=new PortalStore($db,$org2,['id'=>$admin2,'organization_id'=>$org2,'email'=>'archive-other-org@example.invalid','roles'=>PortalAuth::roles($db,$admin2),'session_version'=>PortalAuth::version($db,$admin2)]);
 $otherStore->setModules(PortalStore::MODULES);
-(new PortalController($otherStore))->act('profile',['id'=>(string)$admin2,'name'=>'Host CI','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+(new PortalController($otherStore))->act('profile',['profile_revision'=>renderedProfileRevision($otherStore,$admin2),'id'=>(string)$admin2,'name'=>'Host CI','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $otherType=ConsultationTypes::create($db,$org2,'Second archive',60);
 $otherStore->saveLanding($otherType,$base+['open_settings'=>array_replace($fields,['host'=>(string)$admin2,'first'=>$next,'last'=>$next])],true,0);
 $otherId=(int)$otherStore->one('SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=?',[$org2])['id'];

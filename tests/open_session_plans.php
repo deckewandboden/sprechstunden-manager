@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 require_once dirname(__DIR__).'/app/Slots.php';
@@ -18,8 +19,8 @@ $db->prepare("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHE
 $make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'test@example.invalid','roles'=>PortalAuth::roles($db,$id),'session_version'=>PortalAuth::version($db,$id)]);
 $s=$make($a);$c=new PortalController($s);$plans=new OpenSessionPlans($s);$guest=new PortalStore($db,$org);
 $s->setModules(PortalStore::MODULES);
-$c->act('profile',['id'=>(string)$a,'name'=>'Plan Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
-$c->act('profile',['id'=>(string)$b,'name'=>'Plan Trainer','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$c->act('profile',['profile_revision'=>renderedProfileRevision($s,$a),'id'=>(string)$a,'name'=>'Plan Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$c->act('profile',['profile_revision'=>renderedProfileRevision($s,$b),'id'=>(string)$b,'name'=>'Plan Trainer','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $type=ConsultationTypes::create($db,$org,'Plan Type',30);$other=ConsultationTypes::create($db,$org,'Other Plan Type',30);
 $page=$s->saveLanding(0,['title'=>'Independent landing'],false,0);
 $page2=$s->saveLanding($other,['title'=>'Other landing'],false,0);

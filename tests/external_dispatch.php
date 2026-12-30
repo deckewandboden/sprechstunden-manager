@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 use SprechstundenManager\{PortalStore,PortalAuth,PortalController,Users,ConsultationTypes,Contacts,GraphAvailability,GraphConnectionError,GraphCalendarWriter,OpenSessionPlans,OpenSessionGraphSync,DeliveryQueue,SmtpChannel,SmtpFailure,Config,PortalDenied,WorkerMonitor};
@@ -12,7 +13,7 @@ $entry=['readonly_enabled'=>true,'tenant_id'=>'00000000-0000-0000-0000-000000000
 $read=new GraphAvailability($entry,static fn($url)=>str_contains($url,'oauth2')?['access_token'=>'fixture-token']:(str_contains($url,'calendarView')?['value'=>[]]:['value'=>[['scheduleId'=>'organizer@example.invalid','scheduleItems'=>[]]] ]));
 $s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'dispatch-admin@example.invalid','roles'=>PortalAuth::roles($db,$admin)],$read);
 $worker=new PortalStore($db,$org);$s->setModules(PortalStore::MODULES);
-(new PortalController($s))->act('profile',['id'=>(string)$admin,'name'=>'Dispatch Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+(new PortalController($s))->act('profile',['profile_revision'=>renderedProfileRevision($s,$admin),'id'=>(string)$admin,'name'=>'Dispatch Host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $type=ConsultationTypes::create($db,$org,'Dispatch Type',30);
 $page=$s->saveLanding(0,['title'=>'Dispatch page','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true,0);
 $date=(new DateTimeImmutable('next monday',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
 use SprechstundenManager\{PortalStore,PortalAuth,PortalController,PortalImages,PortalDenied,OpenConsultation,Users,ConsultationTypes,LandingSections,ConfigurationTransfer};
@@ -22,7 +23,7 @@ deny(fn()=>PortalImages::save($viewer,'internal_avatar',$a,$bytes),'foreign inte
 deny(fn()=>PortalImages::save($viewer,'public_avatar',$v,$bytes),'viewer public image forbidden');
 PortalImages::save($viewer,'internal_avatar',$v,$bytes);
 ck(str_contains((new PortalController($viewer))->page('account','',false,['section'=>'profile']),'Profilbild'),'viewer own private profile');
-$c->act('profile_self',['id'=>(string)$a,'name'=>'Open CI host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$c->act('profile_self',['profile_revision'=>renderedProfileRevision($s,$a,'account'),'id'=>(string)$a,'name'=>'Open CI host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $s->setModules(PortalStore::MODULES);
 ck(PortalImages::read($guest,'public_avatar',$a)['mime']==='image/png','admin published avatar accessible');
 $type=ConsultationTypes::create($db,$org,'Open CI type',60);
@@ -57,21 +58,21 @@ ck(str_contains($preview,'preview-appearance')&&str_contains($preview,'Microsoft
 $s->saveLanding($type,$base+['open_settings'=>$fields],true);
 ck(str_contains($pc->publicPage($type),'Nächster Termin')&&!str_contains($pc->publicPage($type),'test@example.invalid'),'public page uses explicit profile, not login');
 $meta=['id'=>(string)$a,'name'=>'Open CI host','email'=>'advisor-contact@example.invalid','phone'=>'+49 1234 98765','bio'=>'Public bio','published'=>'1','company'=>'CI Partner','website'=>'https://advisor.example.invalid/','show_contact'=>'1'];
-$c->act('profile_self',$meta);
+$c->act('profile_self',['profile_revision'=>renderedProfileRevision($s,$a,'account')]+$meta);
 $row=$s->one('SELECT public_company,public_website,public_contact_visible FROM advisor_profiles WHERE user_id=?',[$a]);
 ck($row['public_company']==='CI Partner'&&$row['public_website']===$meta['website']&&(int)$row['public_contact_visible']===1,'public advisor profile metadata saved');
 $page=$pc->publicPage($type);
 ck(str_contains($page,$meta['email'])&&str_contains($page,'advisor.example.invalid'),'published personal contact and website');
-$c->act('profile_self',array_replace($meta,['show_contact'=>'0']));
+$c->act('profile_self',['profile_revision'=>renderedProfileRevision($s,$a,'account')]+array_replace($meta,['show_contact'=>'0']));
 $page=$pc->publicPage($type);
 ck(!str_contains($page,$meta['email'])&&!str_contains($page,'advisor.example.invalid')&&!str_contains($page,'123498765'),'hidden profile contacts not emitted publicly');
 // Keep the entire transaction intact when URL validation fails.
-deny(fn()=>$c->act('profile_self',array_replace($meta,['name'=>'Should not persist','website'=>'javascript:alert(1)'])),'unsafe profile website rejected');
+deny(fn()=>$c->act('profile_self',['profile_revision'=>renderedProfileRevision($s,$a,'account')]+array_replace($meta,['name'=>'Should not persist','website'=>'javascript:alert(1)'])),'unsafe profile website rejected');
 $row=$s->one('SELECT public_name,public_contact_visible,public_website FROM advisor_profiles WHERE user_id=?',[$a]);
 ck($row['public_name']==='Open CI host'&&(int)$row['public_contact_visible']===0&&$row['public_website']===$meta['website'],'invalid website rolls back profile update');
-deny(fn()=>(new PortalController($viewer))->act('profile_self',array_replace($meta,['id'=>(string)$a])),'viewer cannot change another profile');
+deny(fn()=>(new PortalController($viewer))->act('profile_self',['profile_revision'=>renderedProfileRevision($s,$a,'account')]+array_replace($meta,['id'=>(string)$a])),'viewer cannot change another profile');
 ck(!str_contains((new ConfigurationTransfer($s))->export(),$meta['website']),'profile website excluded from configuration transfer');
-$c->act('profile_self',['id'=>(string)$a,'name'=>'Open CI host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+$c->act('profile_self',['profile_revision'=>renderedProfileRevision($s,$a,'account'),'id'=>(string)$a,'name'=>'Open CI host','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 ck($s->one('SELECT public_company FROM advisor_profiles WHERE user_id=?',[$a])['public_company']==='CI Partner','legacy form preserves new metadata');
 
 ck(!str_contains((new ConfigurationTransfer($s))->export(),$cfg['link']),'transfer excludes meeting URL');
