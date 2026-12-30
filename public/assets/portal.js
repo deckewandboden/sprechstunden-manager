@@ -942,6 +942,30 @@ document.addEventListener('DOMContentLoaded',()=>{
  restrictDates();
  checkReportRange();
  year?.addEventListener('change',()=>{restrictDates();from.value=year.value==='all'?'':year.value+'-01-01';until.value=year.value==='all'?'':year.value+'-12-31';from.r52Sync?.(true);until.r52Sync?.(true);checkReportRange();});
+ // The tables and CSV URLs represent the last submitted filter, not pending edits.
+ const exports=[...document.querySelectorAll('a[href*="export=report_"]')].map(a=>[a,a.getAttribute('href')]);
+ if(exports.length){
+   const criteria=[year,form.elements.type_filter,form.elements.topic_filter,form.elements.advisor_filter,from,until];
+   const applied=criteria.map(el=>el.tagName==='SELECT'?[...el.options].find(o=>o.defaultSelected)?.value??el.options[0].value:el.defaultValue);
+   const notice=document.createElement('p');
+   notice.setAttribute('role','status');notice.hidden=true;
+   notice.textContent='Filter geändert. Bitte „Filtern“ wählen, um die Auswertung zu aktualisieren und den CSV-Export freizugeben.';
+   form.after(notice);
+   const syncExport=()=>{
+     const pending=criteria.some((el,i)=>el.value!==applied[i]||!(el.r52Display||el).validity.valid);
+     notice.hidden=!pending;
+     for(const [link,url] of exports){
+       if(pending){
+         link.removeAttribute('href');link.setAttribute('aria-disabled','true');link.setAttribute('role','link');
+         link.title=notice.textContent;
+       }else{
+         link.setAttribute('href',url);link.removeAttribute('aria-disabled');link.removeAttribute('role');link.removeAttribute('title');
+       }
+     }
+   };
+   form.addEventListener('input',syncExport);form.addEventListener('change',syncExport);
+   window.addEventListener('pageshow',syncExport);syncExport();
+ }
 });
 
 // A read-only preview uses the saved draft or published snapshot, never test data.
