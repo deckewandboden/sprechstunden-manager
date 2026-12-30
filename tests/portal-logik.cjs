@@ -11,7 +11,7 @@ check("sortKey('11.01.2027 11:59:59') < sortKey('11.01.2027 12:00:00')",true);
 check("sortKey('11.01.2027, 11:30 (Abgesagt)')",'2027-01-11 11:30');
 check("sortKey('11.01.2027 · 11:30 – 12:00')",'2027-01-11 11:30');
 console.log('PASS '+count+' JavaScript-Logikprüfungen (Node, DOM-Testdoubles; kein Browser)');
-const field=(column='')=>({value:'',dataset:{column},handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;},setCustomValidity(x){this.error=x;},fire(event='change'){this.handlers[event]?.();}});
+const field=(column='')=>({value:'',dataset:{column},handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;},setCustomValidity(x){this.error=x;},attributes:{},setAttribute(k,v){this.attributes[k]=v;},removeAttribute(k){delete this.attributes[k];},reportValidity(){return !this.error;},fire(event='change'){this.handlers[event]?.();}});
 const s=field(), col=field(), val=field(), status=field('2'), host=field('1'), from=field(), to=field(), apply=field(), reset=field(), counter={textContent:''};
 const rows=[['11.01.2027','Markus','Aktiv','Bearbeiten'],['18.01.2027','Alex','Entwurf','Bearbeiten'],['02.02.2027','Markus','Entwurf','Bearbeiten']].map(values=>({hidden:false,hasAttribute:()=>false,cells:values.map((textContent,i)=>({textContent,classList:{contains:x=>i===3&&x==='action-cell'}}))}));
 const body={rows:rows.slice(),append(row){this.rows=this.rows.filter(r=>r!==row);this.rows.push(row);},insertRow(){
@@ -23,6 +23,10 @@ const toolbar={...field(),parentElement:{querySelector:()=>activePager},nextElem
 vm.runInNewContext(src.slice(src.indexOf("document.querySelectorAll('.table-tools').forEach"),src.indexOf('// The portal displays local dates')),{document:{querySelectorAll:()=>[toolbar]}});
 function visible(n){assert.equal(body.rows.filter(r=>!r.hidden&&!r.hasAttribute('data-empty')).length,n);assert.equal(counter.textContent,n+' von 3 Einträgen');count++;}
 apply.fire('click');visible(3);
+val.value=' Mark ';val.fire('input');visible(0);
+assert.equal(col.attributes['aria-invalid'],'true');assert.match(col.error,/Spalte/);
+col.value='1';col.fire();visible(2);assert.equal(col.attributes['aria-invalid'],undefined);
+reset.fire('click');visible(3);
 status.value='Entwurf';status.fire();visible(2);
 host.value='Markus';host.fire();visible(1);
 from.value='2027-02-01';from.fire();visible(1);
