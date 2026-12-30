@@ -176,6 +176,15 @@ try {
  $s->run("DELETE FROM group_registrations WHERE id=? AND status='expired'",[$attempt]);
  ck($new!==$mr&&$groups->manage($new)['status']==='confirmed'&&(int)$groups->manage($new)['occurrence_id']===$oid4,'new distinct verified confirmed registration');
  ck($groups->manage($mr)['status']==='cancelled'&&$groups->manage($mw)['status']==='confirmed','old row retained, waiting guest promoted');
+ $waitingId=(int)$groups->manage($mw)['id'];
+ ck($s->one("SELECT id FROM message_outbox WHERE organization_id=? AND entity_id=? AND kind='group_ack' AND state='superseded' AND sealed_body IS NULL",[$org,$waitingId]),'obsolete queued waitlist notice retired on promotion');
+ $offset=count($channels);$out->dispatch($cfg,$connector);
+ $sentLinks=[];
+ foreach(array_slice($channels,$offset) as $mail){
+     try{$sentLinks[]=$mail->token('manage');}catch(RuntimeException){}
+ }
+ ck(count(array_keys($sentLinks,$mw,true))===1,'promotion delivers original management link exactly once');
+ ck($s->one("SELECT id FROM message_outbox WHERE organization_id=? AND entity_id=? AND kind='group_promoted' AND state='sent' AND sealed_body IS NULL",[$org,$waitingId]),'current confirmation delivered and encrypted body cleared');
  ck((int)$groups->manage($new)['contact_id']===$contact,'same contact identity across rescheduling');
  deny(fn()=>$groups->move($mr,$oid4),'old cancellation token cannot move again');
  deny(fn()=>$groups->move($mw,$oid4),'full destination cannot release another participant');

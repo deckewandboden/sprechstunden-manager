@@ -35,7 +35,7 @@ final class GroupRegistration {
         if($n<=0)return;
         foreach($s->rows("SELECT * FROM group_registrations WHERE occurrence_id=? AND status='waiting' ORDER BY verified_at,id LIMIT ".$n,[$oid]) as $r){
             $s->run("UPDATE group_registrations SET status='confirmed',updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);
-            $this->enqueue($r,$e,'group_promoted','Ihr Platz ist frei geworden',$this->date($e)."\nIhre Anmeldung ist bestätigt. Verwenden Sie Ihren bereits erhaltenen persönlichen Verwaltungslink.",$r['manage_hash']);
+            (new MessageOutbox($s))->promoteGroup($r,$e,$this->date($e));
             $s->audit('group.promoted','group_registration',(int)$r['id']);
         }
     }

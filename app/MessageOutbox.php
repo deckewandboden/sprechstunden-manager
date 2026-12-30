@@ -40,6 +40,39 @@ final class MessageOutbox {
         $s->run('INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,sealed_body,guard_hash,occurrence_id,occurrence_start) VALUES(?,?,?,?,?,?,?,?,?,?)',[$s->org,$kind,$id,$dedupe,$mail->to,$mail->subject,$this->seal($mail->text,$this->context($dedupe)),$guard,$occurrence,$occurrenceStart]);
         return true;
     }
+    /** Called under the same organization lock as dispatch. A pending
+     * waiting-list acknowledgement contains the only copy of the access link.
+     * Carry it forward before retiring the obsolete notification. */
+    public function promoteGroup(array $registration,array $event,string $date):void {
+        $s=$this->s;
+        if(!$s->db->inTransaction())throw new \LogicException('Promotion requires transaction');
+        $id=(int)$registration['id'];$oid=(int)$event['occurrence_id'];
+        $recipient=$registration['email'];$guard=$registration['manage_hash'];
+        $prior=$s->one("SELECT id,state,dedupe,sealed_body FROM message_outbox
+            WHERE organization_id=? AND kind='group_ack' AND entity_id=? AND occurrence_id=?
+              AND recipient=? AND guard_hash=? AND state IN ('queued','failed','sending')
+              AND sealed_body IS NOT NULL FOR UPDATE",[$s->org,$id,$oid,$recipient,$guard]);
+        $body=$date."\nIhre Anmeldung ist bestätigt.";
+        if($prior){
+            $plain=$this->open($prior['sealed_body'],$this->context($prior['dedupe']));
+            preg_match_all('/\?group=manage#([a-f0-9]{64})(?![a-f0-9])/D',$plain,$matches);
+            $link=null;
+            foreach($matches[1] as $token)if(hash_equals($guard,hash('sha256',$token))){
+                $link=self::base($s->privateConfig()).'?group=manage#'.$token;
+                break;
+            }
+            if(!$link)throw new \RuntimeException('Verwaltungslink für die Nachrückerbestätigung fehlt.');
+            $body.="\nIhr persönlicher Verwaltungslink:\n".$link;
+        }else $body.=' Verwenden Sie Ihren bereits erhaltenen persönlichen Verwaltungslink.';
+        if(!$this->queue('group_promoted',$id,$recipient,'Ihr Platz ist frei geworden',$body,$guard,$oid,$event['starts_at']))
+            throw new \RuntimeException('Nachrückerbestätigung konnte nicht vorbereitet werden.');
+        if($prior){
+            // An interrupted SMTP claim may already have reached the server.
+            $uncertain=$prior['state']==='sending';
+            $s->run('UPDATE message_outbox SET state=?,error_code=?,sealed_body=NULL,updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND id=?',
+                [$uncertain?'unknown':'superseded',$uncertain?'acceptance_unknown':null,$s->org,$prior['id']]);
+        }
+    }
     private function subscription(int $id):?array {
         return $this->s->one('SELECT r.id,r.status,r.type_id,c.email,k.purpose,k.token_hash,k.expires_at FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id LEFT JOIN subscription_tokens k ON k.subscription_id=r.id WHERE c.organization_id=? AND r.id=?',[$this->s->org,$id]);
     }
