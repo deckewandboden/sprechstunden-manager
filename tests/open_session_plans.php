@@ -12,6 +12,9 @@ function deny(callable $f,string $msg){try{$f();}catch(InvalidArgumentException|
 $db->exec("INSERT INTO organizations(name,timezone) VALUES('Plan CI','Europe/Berlin')");$org=(int)$db->lastInsertId();
 $a=Users::create($db,$org,'plan-ci-admin@example.invalid','CI-open-only-password-123!','administrator');
 $b=Users::create($db,$org,'plan-ci-advisor@example.invalid','CI-open-only-password-123!','advisor');
+// The same person must be eligible for both workflows. Administrator alone
+// can host an open session but would fail advisor validation before overlap.
+$db->prepare("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code='advisor'")->execute([$a]);
 $make=fn($id)=>new PortalStore($db,$org,['id'=>$id,'organization_id'=>$org,'email'=>'test@example.invalid','roles'=>PortalAuth::roles($db,$id),'session_version'=>PortalAuth::version($db,$id)]);
 $s=$make($a);$c=new PortalController($s);$plans=new OpenSessionPlans($s);$guest=new PortalStore($db,$org);
 $s->setModules(PortalStore::MODULES);
