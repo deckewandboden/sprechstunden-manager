@@ -42,21 +42,30 @@ if(editor&&preview){
     if(create)editor.requestSubmit(create);
   });
   const mode=document.getElementById('theme-preview-mode'),width=document.getElementById('theme-preview-width'),frame=document.getElementById('theme-preview-frame');
-  document.getElementById('theme-preview-dialog')?.addEventListener('click',()=>{const dialog=frame.contentDocument?.getElementById('theme-contact-preview');if(dialog){if(dialog.open)dialog.close();else {
-  prepareContactPreview(dialog);
-  dialog.showModal();
-  // A fixed dialog inside the full-page iframe cannot scroll its outer viewport.
-  // Map its rectangle into the scaled preview and keep the footer reachable.
-  const box=dialog.getBoundingClientRect(),outer=preview.getBoundingClientRect(),inner=frame.getBoundingClientRect();
-  const scale=inner.width/frame.offsetWidth;
-  const center=inner.top-outer.top-preview.clientTop+preview.scrollTop+(box.top+box.height/2)*scale;
-  if(getComputedStyle(preview).overflowY==='clip'){
-    window.scrollBy({top:outer.top+center-(window.innerHeight+82)/2,behavior:'instant'});
-  }else{
-    preview.scrollTop=Math.max(0,center-preview.clientHeight/2);
-    if(outer.top<0||outer.bottom>window.innerHeight)preview.scrollIntoView({block:'center',behavior:'instant'});
-  }
-}}});
+  const alignDesignerContact=()=>{
+    const dialog=frame.contentDocument?.getElementById('theme-contact-preview');
+    if(!dialog?.open||!frame.offsetWidth)return;
+    const box=dialog.getBoundingClientRect(),outer=preview.getBoundingClientRect(),inner=frame.getBoundingClientRect();
+    const scale=inner.width/frame.offsetWidth;
+    const bottom=(dialog.querySelector('button.step-back')?.getBoundingClientRect().bottom??box.bottom)*scale;
+    const center=(box.top+box.height/2)*scale;
+    if(getComputedStyle(preview).overflowY==='clip'){
+      const move=Math.max(inner.top+center-(window.innerHeight+82)/2,inner.top+bottom+12-window.innerHeight);
+      window.scrollBy({top:move,behavior:'instant'});
+    }else{
+      const origin=inner.top-outer.top-preview.clientTop+preview.scrollTop;
+      preview.scrollTop=Math.max(0,origin+center-preview.clientHeight/2,origin+bottom+12-preview.clientHeight);
+      if(outer.top<0||outer.bottom>window.innerHeight)preview.scrollIntoView({block:'center',behavior:'instant'});
+    }
+  };
+  document.getElementById('theme-preview-dialog')?.addEventListener('click',()=>{
+    const dialog=frame.contentDocument?.getElementById('theme-contact-preview');
+    if(!dialog)return;
+    if(dialog.open){dialog.close();return;}
+    prepareContactPreview(dialog);
+    dialog.showModal();
+    alignDesignerContact();
+  });
   for(const [id,edge] of [['theme-preview-header','top'],['theme-preview-footer','bottom']]){
     document.getElementById(id)?.addEventListener('click',()=>{
       const top=edge==='top';
@@ -127,7 +136,8 @@ if(editor&&preview){
   };
   const selectMode=()=>{mode.value=get('theme')==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):get('theme');};
   selectMode();editor.addEventListener('input',e=>{if(e.target.name==='theme')selectMode();render();});editor.addEventListener('change',render);
-  mode.addEventListener('change',render);width.addEventListener('change',render);frame.addEventListener('load',render);window.addEventListener('resize',render);render();
+  mode.addEventListener('change',render);const resizeDesigner=()=>{render();alignDesignerContact();};
+  width.addEventListener('change',resizeDesigner);frame.addEventListener('load',render);window.addEventListener('resize',resizeDesigner);render();
 
 }
 document.getElementById('nav-toggle')?.addEventListener('click',e=>{const open=document.getElementById('sidebar').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',String(open));});

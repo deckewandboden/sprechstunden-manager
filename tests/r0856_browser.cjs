@@ -2639,6 +2639,15 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert(await frame.locator('#theme-contact-preview').evaluate(e=>e.open));
  assert.equal(await frame.locator('#theme-contact-preview :is(input,button.save):enabled').count(),0);
  assert(await frame.locator('#theme-contact-preview button.step-back').isEnabled());
+ const priorSize=page.viewportSize();
+ try{
+   await page.setViewportSize({width:390,height:580});
+   for(const device of ['desktop','mobile']){
+     await page.locator('#theme-preview-width').selectOption(device);
+     const cancel=await frame.locator('#theme-contact-preview button.step-back').boundingBox();
+     assert(cancel&&cancel.y>=65&&cancel.y+cancel.height<=580,'designer dialog cancel visible after '+device+' switch '+JSON.stringify(cancel));
+   }
+ }finally{await page.setViewportSize(priorSize);}
  await page.locator('#theme-preview-dialog').click();
  assert(!(await frame.locator('#theme-contact-preview').evaluate(e=>e.open)));
  await page.locator('#theme-preview-dialog').click();
