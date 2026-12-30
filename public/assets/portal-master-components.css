@@ -1318,6 +1318,10 @@ html[data-portal-palette] .app-shell .workspace .unified-month-grid .calendar-ev
    7px bottom margin; the structured sections use the source rhythm. */
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choices{position:relative;margin-bottom:14px}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .personal-choices>legend{font-size:12px;line-height:1.35;font-weight:600;color:var(--ref-heading);width:100%;margin-bottom:12px}
+html[data-portal-palette][data-theme=dark][data-personal-colors=monochrome] .app-shell .workspace .personal-settings-form .personal-choices>legend{color:var(--ref-ink)}
+@media(prefers-color-scheme:dark){
+ html[data-portal-palette][data-theme=system][data-personal-colors=monochrome] .app-shell .workspace .personal-settings-form .personal-choices>legend{color:var(--ref-ink)}
+}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form :is(.dn-theme-mini,.dn-option-symbol){line-height:normal}
 html[data-portal-palette] .app-shell .workspace .personal-settings-form .dn-theme-mini{gap:0}
 @media(min-width:851px){
