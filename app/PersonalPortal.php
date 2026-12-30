@@ -65,9 +65,18 @@ final class PersonalPortal {
         if($prefs['density']!=='organization')$design['density']=$prefs['density'];
         return ThemeDesign::validated($design);
     }
-    public static function saveName(PortalStore $s,string $name):void {
+    public static function identityRevision(PortalStore $s,int $id,string $name,string $email):string {
+        return hash('sha256',serialize([$s->org,$id,$name,$email]));
+    }
+    private static function checkIdentity(PortalStore $s,int $id,string $revision):void {
+        $user=$s->one('SELECT email FROM users WHERE organization_id=? AND id=? FOR UPDATE',[$s->org,$id])??throw new PortalDenied('Benutzer nicht verfügbar.');
+        if(!hash_equals(self::identityRevision($s,$id,self::displayName($s,$id),$user['email']),$revision))
+            throw new \InvalidArgumentException('Die Kontodaten wurden zwischenzeitlich geändert. Bitte die aktuellen Angaben prüfen.');
+    }
+    public static function saveName(PortalStore $s,string $name,?string $revision=null):void {
         if(!$s->actor()||!empty($s->user['mfa_setup_required']))throw new PortalDenied('Nur eigene Einstellungen.');
-        $s->transaction(function()use($s,$name){
+        $s->transaction(function()use($s,$name,$revision){
+            if($revision!==null)self::checkIdentity($s,$s->actor(),$revision);
             $p=self::get($s);
             $p['name']=$name;
             self::persistLocked($s,$p);
@@ -76,9 +85,10 @@ final class PersonalPortal {
     public static function displayName(PortalStore $s,int $id):string {
         return self::forUser($s,$id)['name']?:($s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id])['public_name']??'');
     }
-    public static function saveIdentity(PortalStore $s,int $id,string $name,string $email):void {
+    public static function saveIdentity(PortalStore $s,int $id,string $name,string $email,?string $revision=null):void {
         $s->requireRole('administrator');$name=ContactInput::name($name);$email=ContactInput::email($email);
-        $s->transaction(function()use($s,$id,$name,$email){
+        $s->transaction(function()use($s,$id,$name,$email,$revision){
+            if($revision!==null)self::checkIdentity($s,$id,$revision);
             $u=$s->one('SELECT email FROM users WHERE organization_id=? AND id=?',[$s->org,$id])??throw new PortalDenied('Benutzer nicht verfügbar.');
             $prefs=self::forUser($s,$id);$prefs['name']=$name;
             if($s->one('SELECT id FROM users WHERE organization_id=? AND email=? AND id<>?',[$s->org,$email,$id]))throw new \InvalidArgumentException('Diese Login-E-Mail ist bereits vorhanden.');
@@ -88,7 +98,8 @@ final class PersonalPortal {
         });
     }
     public static function identity(PortalStore $s):string {
-        return V::form('personal_name',V::field('name','Name',self::displayName($s,$s->actor())).($s->role('administrator')?V::field('login_email','E-Mail-Adresse',$s->user['email'],'email'):'<label>E-Mail-Adresse<input type="email" value="'.V::e($s->user['email']).'" readonly></label>'),'Profil speichern');
+        $name=self::displayName($s,$s->actor());
+        return V::form('personal_name',V::field('name','Name',$name).($s->role('administrator')?V::field('login_email','E-Mail-Adresse',$s->user['email'],'email'):'<label>E-Mail-Adresse<input type="email" value="'.V::e($s->user['email']).'" readonly></label>'),'Profil speichern',['identity_revision'=>self::identityRevision($s,$s->actor(),$name,$s->user['email'])]);
     }
     // Markup from the approved R08.61 settings component. The labels and
     // miniature previews describe the real, persisted personal preferences.

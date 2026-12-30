@@ -348,7 +348,10 @@ final class PortalController {
             $id=PortalStore::positive($edit);$r=array_column($people,null,'id')[$id]??throw new \InvalidArgumentException('Benutzer nicht gefunden.');
             $rs=PortalAuth::roles($s->db,$id,false);$self=$id===$s->actor();
             $name=PersonalPortal::displayName($s,$id);
-            $h=V::panel('Benutzerdaten',V::form('user_identity',V::field('name','Name (intern)',$val('name',$name)).V::field('email','Login-E-Mail',$val('email',$r['email']),'email').'<p class="form-wide muted">Bei einer Änderung der Login-E-Mail werden bestehende Sitzungen beendet.</p>','Speichern',['id'=>$id]));
+            $revision=PersonalPortal::identityRevision($s,$id,$name,$r['email']);
+            // Never stamp a stale retry with the latest revision.
+            $retry=$val('identity_revision')===$revision;
+            $h=V::panel('Benutzerdaten',V::form('user_identity',V::field('name','Name (intern)',$retry?$val('name',$name):$name).V::field('email','Login-E-Mail',$retry?$val('email',$r['email']):$r['email'],'email').'<p class="form-wide muted">Bei einer Änderung der Login-E-Mail werden bestehende Sitzungen beendet.</p>','Speichern',['id'=>$id,'identity_revision'=>$revision]));
             $roleFields='';foreach($roles as $code=>$label)$roleFields.='<label class="check"><input type="checkbox" name="roles[]" value="'.$code.'"'.(in_array($code,$rs,true)?' checked':'').'> '.V::e($label).'</label>';
             $h.=V::panel('Rollen und Berechtigungen',$self?'<p>'.V::e(implode(', ',array_intersect_key($roles,array_flip($rs)))).'</p><p>Die eigene Administratorrolle ist geschützt.</p>'.(in_array('advisor',$rs,true)?'':V::form('user_advisor_grant','','Beraterrolle ergänzen',['id'=>$id])):V::form('user_roles',$roleFields,'Rollen speichern',['id'=>$id]));
             $public=(bool)array_intersect(['administrator','advisor'],$rs);
@@ -1494,7 +1497,7 @@ final class PortalController {
                 if($name!==''){$s->setting('personal_'.$id,json_encode(array_replace(PersonalPortal::DEFAULT,['name'=>$name]),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));if(in_array($str('role'),['advisor','administrator'],true))$s->run('INSERT INTO advisor_profiles(user_id,public_name,bio) VALUES(?,?,?)',[$id,$name,'']);}
                 $s->audit('user.created','user',$id);
             });break;
-            case 'user_identity':PersonalPortal::saveIdentity($s,$i('id'),$str('name'),$str('email'));break;
+            case 'user_identity':PersonalPortal::saveIdentity($s,$i('id'),$str('name'),$str('email'),$str('identity_revision'));break;
             case 'user_roles':$s->changeRoles($i('id'),is_array($f['roles']??null)?$f['roles']:[]);break;
             case 'user_delete':$s->deleteUser($i('id'));break;
             case 'user_active':$s->setUser($i('id'),$bool('active'));break;
@@ -1583,8 +1586,8 @@ final class PortalController {
                 if(array_key_exists('login_email',$f)&&$str('login_email')!==$s->user['email']){
                     $s->requireRole('administrator');
                     if(!empty($s->user['mfa_setup_required']))throw new PortalDenied('Nur eigene Einstellungen.');
-                    PersonalPortal::saveIdentity($s,$s->actor(),$str('name'),$str('login_email'));
-                }else PersonalPortal::saveName($s,$str('name'));
+                    PersonalPortal::saveIdentity($s,$s->actor(),$str('name'),$str('login_email'),$str('identity_revision'));
+                }else PersonalPortal::saveName($s,$str('name'),$str('identity_revision'));
                 break;
             case 'personal_preferences':PersonalPortal::save($s,['appearance_only'=>$str('appearance_only'),'appearance_revision'=>$str('appearance_revision'),'name'=>$str('name'),'mode'=>$str('mode'),'colors'=>$str('colors'),'density'=>$str('density'),'motion'=>$str('motion')==='1'?'1':'0']);break;
             case 'public_layout_admin':case 'public_layout_self':$id=$i('id');if($action==='public_layout_self'&&$id!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');LandingLayout::save($s,$id,$str('offer')==='0'?0:$i('offer'),$f);break;

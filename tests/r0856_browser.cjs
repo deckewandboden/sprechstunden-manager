@@ -1627,6 +1627,31 @@ await check('User management: own and other accounts, identity, roles, images, p
  await own.locator('input[name=name]').fill('CI Eigenes Konto');
  await own.getByRole('button',{name:'Speichern',exact:true}).click();
  assert.equal(await own.locator('input[name=name]').inputValue(),'CI Eigenes Konto');
+ const accountTab=await page.context().newPage();
+ try{
+   await accountTab.goto(base+'?page=account&section=profile');
+   const personal=accountTab.locator('form:has(input[name=action][value=personal_name])');
+   const staleNotice='Die Kontodaten wurden zwischenzeitlich geändert.';
+   const savePersonal=async name=>{
+     await personal.locator('input[name=name]').fill(name);
+     await personal.getByRole('button',{name:'Profil speichern',exact:true}).click();
+   };
+   const saveAdmin=async name=>{
+     await own.locator('input[name=name]').fill(name);
+     await own.getByRole('button',{name:'Speichern',exact:true}).click();
+   };
+   await savePersonal('CI Aktuelles Profil');
+   assert.equal(await personal.locator('input[name=name]').inputValue(),'CI Aktuelles Profil');
+   await saveAdmin('CI Alte Verwaltung');
+   await page.getByText(staleNotice,{exact:false}).first().waitFor();
+   assert.equal(await own.locator('input[name=name]').inputValue(),'CI Aktuelles Profil');
+   await saveAdmin('CI Eigenes Konto');
+   await savePersonal('CI Altes Profil');
+   await accountTab.getByText(staleNotice,{exact:false}).first().waitFor();
+   await accountTab.goto(base+'?page=account&section=profile');
+   assert.equal(await personal.locator('input[name=name]').inputValue(),'CI Eigenes Konto');
+ }finally{await accountTab.close();}
+
  assert.equal(await page.locator('form:has(input[name=action][value=user_roles])').count(),0);
  assert.equal(await page.locator('form:has(input[name=action][value=graph_save])').count(),0);
  await page.locator('#graph-assignment').getByRole('link',{name:'+ Verbindung anlegen'}).click();
