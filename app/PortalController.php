@@ -560,9 +560,25 @@ final class PortalController {
         if(!$s->actor()||!empty($s->user['mfa_setup_required'])||(!$s->role('administrator')&&$s->actor()!==$id))throw new PortalDenied('Nur eigenes Profil.');
         if(!$s->one('SELECT id FROM users WHERE organization_id=? AND id=?'.($allowInactiveAdmin&&$s->role('administrator')?'':' AND active=1'),[$s->org,$id])||!array_intersect(['administrator','advisor'],PortalAuth::roles($s->db,$id,!($allowInactiveAdmin&&$s->role('administrator')))))throw new PortalDenied('Öffentliches Beraterprofil nicht verfügbar.');
     }
+    // All profile editors and the publication shortcut act on the same public fields.
+    private static function publicProfileSnapshot(PortalStore $s,int $id):array {
+        $row=$s->one('SELECT p.public_name,p.public_company,p.public_phone,p.public_email,p.public_website,p.public_contact_visible,p.bio,p.published,os.setting_value AS job_title
+            FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id
+            LEFT JOIN organization_settings os ON os.organization_id=u.organization_id AND os.setting_key=?
+            WHERE u.organization_id=? AND u.id=?',['advisor_function_'.$id,$s->org,$id])??throw new PortalDenied('Benutzer nicht verfügbar.');
+        $row['profile_revision']=hash('sha256',serialize([$s->org,$id,$row]));
+        return $row;
+    }
+    private static function checkPublicProfile(PortalStore $s,int $id,string $revision):array {
+        $row=self::publicProfileSnapshot($s,$id);
+        if(!hash_equals($row['profile_revision'],$revision))
+            throw new \InvalidArgumentException('Das öffentliche Profil wurde zwischenzeitlich geändert. Bitte die aktuellen Angaben prüfen.');
+        return $row;
+    }
     public static function profileFields(PortalStore $s,int $id,string $return='profiles'):string {
         self::profilePermit($s,$id,$return==='users');
-        $p=$s->one('SELECT * FROM advisor_profiles WHERE user_id=?',[$id])??[];
+        $p=self::publicProfileSnapshot($s,$id);
+        $hidden=['id'=>$id,'profile_revision'=>$p['profile_revision']];
         $identity=$s->one('SELECT email,active FROM users WHERE organization_id=? AND id=?',[$s->org,$id]);
         $roles=PortalAuth::roles($s->db,$id);
         $roleLabels=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Leser'];
@@ -576,7 +592,7 @@ final class PortalController {
         $publication=V::select('published','Profilstatus',[0=>'Entwurf',1=>'Veröffentlicht'],(int)($p['published']??0));
         $nameField=($return!=='profiles'?V::field('name','Öffentlicher Name',$p['public_name']??''):'');
         $companyField=V::field('company','Unternehmen / Partner',$p['public_company']??'','text',false);
-        $jobField=V::field('function','Funktion / Titel',$s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,'advisor_function_'.$id])['setting_value']??'','text',false);
+        $jobField=V::field('function','Funktion / Titel',$p['job_title']??'','text',false);
         $phoneField=V::field('phone','Telefon',$p['public_phone']??'','tel',false);
         $emailField=V::field('email','Öffentliche E-Mail',$p['public_email']??'','email',false);
         $websiteField=V::field('website','Website',$p['public_website']??'','url',false);
@@ -584,7 +600,7 @@ final class PortalController {
             ?$phoneField.$emailField.$websiteField.$jobField.$nameField.$companyField
             :$nameField.$companyField.$jobField.$phoneField.$emailField.$websiteField;
         $fields=$account.'<fieldset class="'.$sectionClass.'"><legend>Öffentliches Beraterprofil</legend><div class="'.$gridClass.'">'.$contacts.V::select('show_contact','Kontaktdaten anzeigen',[1=>'Ja',0=>'Nein'],(int)($p['public_contact_visible']??1)).($return==='account'?$publication.$bio:$bio.$publication).'</div></fieldset>';
-        return ($return==='profiles'?V::editorForm('profiles','profile',$fields,'Speichern',['id'=>$id]+($s->role('administrator')?['original_login_email'=>$identity['email']]:[])):V::form($return==='account'?'profile_self':'profile_user',$fields,$return==='account'?'Öffentliches Profil speichern':'Speichern',['id'=>$id])) .($return==='users'?($s->enabled('consultations')&&$identity['active']?'<p><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Persönliche Landingpage-Gestaltung bearbeiten</a></p>':''):'' );
+        return ($return==='profiles'?V::editorForm('profiles','profile',$fields,'Speichern',$hidden+($s->role('administrator')?['original_login_email'=>$identity['email']]:[])):V::form($return==='account'?'profile_self':'profile_user',$fields,$return==='account'?'Öffentliches Profil speichern':'Speichern',$hidden)) .($return==='users'?($s->enabled('consultations')&&$identity['active']?'<p><a class="button" href="?page=profiles&amp;advisor='.$id.'#profile-design">Persönliche Landingpage-Gestaltung bearbeiten</a></p>':''):'' );
     }
     /** Shared reference identity cell for advisor and account tables. */
     private function personCell(int $id,string $name):string {
@@ -629,12 +645,12 @@ final class PortalController {
         }elseif(!$admin) $selected=$s->actor();
         if(!$selected)return $h;
         self::profilePermit($s,$selected);
-        $profile=$s->one('SELECT public_name,published FROM advisor_profiles WHERE user_id=?',[$selected])??[];
+        $profile=self::publicProfileSnapshot($s,$selected);
         $name=$profile['public_name']??'Profil';$published=!empty($profile['published']);
         $links='<a class="button" href="#profile-design">Persönliches Landingpage-Design</a>';
         if($admin&&$this->graphPath!==null)$links.='<a class="button" href="#graph-assignment">Microsoft Graph &amp; Outlook</a>';
         if($admin){
-            $links.=V::form('profile_state','',$published?'Zurückziehen':'Veröffentlichen',['id'=>$selected,'published'=>$published?0:1],$published,$published?'Das öffentliche Beraterprofil wird zurückgezogen.':'Dieses Beraterprofil öffentlich anzeigen?',confirmationRecord:$name);
+            $links.=V::form('profile_state','',$published?'Zurückziehen':'Veröffentlichen',['id'=>$selected,'published'=>$published?0:1,'profile_revision'=>$profile['profile_revision']],$published,$published?'Das öffentliche Beraterprofil wird zurückgezogen.':'Dieses Beraterprofil öffentlich anzeigen?',confirmationRecord:$name);
             if($selected!==$s->actor())$links.=V::form('advisor_active','','Deaktivieren',['id'=>$selected,'active'=>0],true,'Das Beraterkonto deaktivieren? Bestehende Daten bleiben erhalten.',confirmationRecord:$name);
             if(!in_array('advisor',PortalAuth::roles($s->db,$selected),true))$links.=V::form('advisor_grant','','Beraterrolle ergänzen',['id'=>$selected]);
         }
@@ -1625,13 +1641,14 @@ final class PortalController {
             });break;
             case 'advisor_active':$s->setUser($i('id'),$bool('active'));break;
             case 'advisor_delete':$s->deleteUser($i('id'));break;
-            case 'profile_state':$s->requireRole('administrator');$s->transaction(function()use($s,$i,$bool){
-                $id=$i('id');self::profilePermit($s,$id);$profile=$s->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$id]);
-                if(!$profile||trim($profile['public_name'])==='')throw new \InvalidArgumentException('Bitte zunächst das Profil bearbeiten und einen öffentlichen Namen speichern.');
+            case 'profile_state':$s->requireRole('administrator');$s->transaction(function()use($s,$i,$bool,$str){
+                $id=$i('id');self::profilePermit($s,$id);$profile=self::checkPublicProfile($s,$id,$str('profile_revision'));
+                if(trim($profile['public_name']??'')==='')throw new \InvalidArgumentException('Bitte zunächst das Profil bearbeiten und einen öffentlichen Namen speichern.');
                 $s->run('UPDATE advisor_profiles SET published=? WHERE user_id=?',[(int)$bool('published'),$id]);$s->audit('profile.publication','user',$id);
             });break;
             case 'landing_publish':$s->transaction(function()use($s,$i,$str){$id=$i('id');$r=$s->landingRecord($id);PortalStore::checkLandingRevision($r,$str('landing_revision'));$draft=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);$s->saveLandingLocked((int)$r['type_id'],$draft,true,$id);});break;
             case 'profile':case 'profile_user':case 'profile_self':$s->transaction(function()use($s,$str,$i,$action,$f){$id=$i('id');if($action==='profile_self'&&$id!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');self::profilePermit($s,$id,$action==='profile_user');
+                self::checkPublicProfile($s,$id,$str('profile_revision'));
                 if(array_key_exists('login_email',$f)){
                     if($action!=='profile'||!$s->role('administrator'))throw new PortalDenied('Login-E-Mail über das Benutzerkonto ändern.');
                     $current=$s->one('SELECT email FROM users WHERE organization_id=? AND id=? FOR UPDATE',[$s->org,$id]);

@@ -257,7 +257,12 @@ check($imgService::exists($a,'internal_avatar',$advisor),'internal avatar persis
 rejects(fn()=>$imgService::read($p,'internal_avatar',$advisor),'internal avatar anonymous access denied');
 $imgService::save($a,'public_avatar',$advisor,$bytes);
 rejects(fn()=>$imgService::read($p,'public_avatar',$advisor),'unpublished avatar denied');
-$ac->act('profile',['id'=>(string)$advisor,'name'=>'Public CI Advisor','email'=>'','phone'=>'','bio'=>'Public contact profile','published'=>'1']);
+$profileToken=static function($store,$id,$route='profiles'){
+    $html=PortalController::profileFields($store,$id,$route);
+    if(!preg_match('/name="profile_revision" value="([a-f0-9]{64})"/',$html,$match))throw new RuntimeException('missing profile revision');
+    return $match[1];
+};
+$ac->act('profile',['profile_revision'=>$profileToken($a,$advisor),'id'=>(string)$advisor,'name'=>'Public CI Advisor','email'=>'','phone'=>'','bio'=>'Public contact profile','published'=>'1']);
 check($imgService::read($p,'public_avatar',$advisor)['mime']==='image/png','published avatar accessible');
 rejects(fn()=>$imgService::save($a,'public_avatar',$other,$bytes),'foreign avatar write denied');
 rejects(fn()=>$imgService::normalize('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),'SVG upload rejected');
@@ -371,8 +376,13 @@ $appearance['appearance_revision']=$appearanceToken($self);
 PersonalPortal::save($self,$appearance);
 $oldPreferences=PersonalPortal::get($self);
 $oldVersion=PortalAuth::version($db,$selfId);
-$publicFields=['id'=>(string)$selfId,'name'=>'Öffentlicher Testname','email'=>'','phone'=>'','bio'=>'Test','published'=>'0'];
+$publicFields=['profile_revision'=>$profileToken($self,$selfId,'account'),'id'=>(string)$selfId,'name'=>'Öffentlicher Testname','email'=>'','phone'=>'','bio'=>'Test','published'=>'0'];
 $accountController->act('profile_self',$publicFields);
+foreach(['profile_self','profile_user','profile','profile_state'] as $profileAction){
+    rejects(fn()=>$accountController->act($profileAction,array_replace($publicFields,['published'=>'1','name'=>'Veraltet'])),'stale public profile denied '.$profileAction);
+}
+$publicFields['profile_revision']=$profileToken($self,$selfId);
+check($publicFields['profile_revision']===$profileToken($self,$selfId,'users'),'user and advisor profile forms share a snapshot');
 $profileBefore=$self->one('SELECT * FROM advisor_profiles WHERE user_id=?',[$selfId]);
 $staleFields=array_replace($publicFields,['name'=>'Veralteter Name','login_email'=>'other-login@example.invalid','original_login_email'=>'previous@example.invalid']);
 rejects(fn()=>$accountController->act('profile',$staleFields),'stale advisor form must not overwrite current login');
