@@ -979,6 +979,19 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  weekFocus.setUTCDate(weekFocus.getUTCDate()+(weekFocus.getUTCDay()===0?-1:1));
  for(const [key,value] of [['week',weekFocus.toISOString().slice(0,10)],['month',f.date.slice(0,7)]]){
   await page.goto(base+'?page=calendar&'+key+'='+value+'&advisor_filter='+f.admin+'&outlook=1');
+  await page.locator('.dn-plan-action[href*="edit=new"]').first().click();
+  const planner=page.locator('#session-plan-dialog[open]');
+  await planner.waitFor({timeout:10000});
+  assert.equal(await planner.locator('select[name=open_host]').inputValue(),String(f.admin));
+  for(const label of ['Schließen','Abbrechen']){
+   const target=new URL(await planner.getByRole('link',{name:label,exact:true}).getAttribute('href'),base);
+   assert.equal(target.searchParams.get('page'),'calendar');
+   assert.equal(target.searchParams.get(key),value);
+   assert.equal(target.searchParams.get('advisor_filter'),String(f.admin));
+   assert.equal(target.searchParams.get('outlook'),'1');
+  }
+  await planner.getByRole('link',{name:key==='week'?'Schließen':'Abbrechen',exact:true}).click();
+  await page.waitForURL(u=>u.searchParams.get('page')==='calendar'&&u.searchParams.get(key)===value);
   await page.locator('a.calendar-event[href*="slot_edit='+id+'"]').click();
   const modal=page.locator('#booking-record-dialog[open]');
   const mail=modal.getByRole('link',{name:'E-Mail-Vorschau · Teilnehmer',exact:true});

@@ -87,6 +87,7 @@ final class PortalController {
         if($p==='landing_preview')return isset($filters['id'])?$this->landingPreview($filters):$this->page('landing',$message,$error);
         $org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
         $reporter=$p==='reports'?new Reporting($s):null;
+        $planContext='';
         $h=match($p){
             'dashboard'=>$this->dashboard($p),
             'reports'=>$reporter->render($filters),
@@ -101,7 +102,7 @@ final class PortalController {
             'landing'=>$this->landing($filters),
             'sessions','my_sessions'=>(new SessionWorkspace($s))->page($p==='my_sessions',$filters),
             'profiles'=>$this->profiles($filters),
-            'calendar'=>$this->calendar($filters),
+            'calendar'=>$this->calendar($filters,$planContext),
             'hours','absences','organization_calendar','my_hours','my_absences'=>$this->calendarRecords($p,$filters),
             'bookings'=>$this->bookings($filters),
             'questions'=>$this->questions($filters),
@@ -136,7 +137,7 @@ final class PortalController {
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions=$createAction($p,$newLabels[$p]);
         if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions='<a class="button secondary-button" href="?export=contacts">CSV exportieren</a>'.$headingActions;
         if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'||ctype_digit((string)$filters['edit'])))$headingActions=$s->enabled('contacts')?$createAction('bookings','Termin buchen','plan'):$createAction('bookings','Freies Zeitfenster');
-        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button secondary-button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new" aria-label="+ Sprechstunde planen">＋ Sprechstunde planen</a>':'');
+        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button secondary-button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new'.$planContext.'" aria-label="+ Sprechstunde planen">＋ Sprechstunde planen</a>':'');
         if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){
             $headingActions=$createAction($p,(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit')));
             if(in_array($p,['hours','my_hours'],true))$headingActions=$createAction($p,'Arbeitszeitprofil','profile-new');
@@ -616,7 +617,7 @@ final class PortalController {
         $details=V::panel('Weitere Einstellungen','<div id="profile-actions" class="profile-section-actions">'.$links.'</div>');
         return $h.'<div id="profile-edit">'.V::panel('Beraterprofil',self::profileFields($s,$selected).'<fieldset class="profile-section"><legend>Profilbild &amp; Landingpage-Avatar</legend><div class="image-grid">'.PortalImages::form($s,'internal_avatar',$selected,'Profilbild','profiles').PortalImages::form($s,'public_avatar',$selected,'Landingpage-Avatar','profiles').'</div></fieldset>').'</div>'.$details.'<div id="profile-design">'.LandingLayout::forms($s,$selected,'profiles').'</div>'.($admin&&$this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$selected,true):'');
     }
-    private function calendar(array $filters=[]):string{
+    private function calendar(array $filters,string &$planContext):string{
         $s=$this->s;
         if(!$s->enabled('calendar'))return (new SessionWorkspace($s))->render(false,is_string($filters['month']??null)?$filters['month']:'','calendar').($s->role('administrator')?V::panel('Arbeitszeiten und Beratungstermine','<a class="button" href="?page=modules">Kalendermodul konfigurieren</a>'):'');
         // Old deep links remain functional; the normal calendar is a calendar only.
@@ -629,7 +630,8 @@ final class PortalController {
         $workspace=new CalendarWorkspace($s);
         $weekly=$date!=='';
         if($advisor>0&&($filters['keep_outlook_for']??null)===(string)$advisor)$filters['outlook']='1';
-        $view=$weekly?$workspace->render($date,$advisor,($filters['outlook']??'')==='1'):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1');
+        $view=$weekly?$workspace->render($date,$advisor,($filters['outlook']??'')==='1'):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1',$resolvedMonth);
+        $planContext=V::e('&'.http_build_query(['from_calendar'=>$weekly?$date:$resolvedMonth,'advisor_filter'=>$advisor]+(($filters['outlook']??'')==='1'?['outlook'=>1]:[])));
         if(isset($filters['block_edit'])){
             if(isset($filters['slot_edit']))throw new \InvalidArgumentException('Bitte nur einen Kalendereintrag bearbeiten.');
             $id=(string)PortalStore::positive($filters['block_edit']);

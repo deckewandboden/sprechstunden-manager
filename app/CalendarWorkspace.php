@@ -161,7 +161,7 @@ final class CalendarWorkspace {
         }
         return V::panel('Wochenkalender',$h.'</div>');
     }
-    public function renderMonth(string $month='',int $advisor=0,bool $outlook=false):string {
+    public function renderMonth(string $month='',int $advisor=0,bool $outlook=false,?string &$resolvedMonth=null):string {
         $s=$this->s;$w=$this->month($month,$advisor);$m=$w['month'];$selected=$w['advisor'];
         $today=new \DateTimeImmutable('today',$m->getTimezone());$todayStr=$today->format('Y-m-d');
         if($month===''){
@@ -171,6 +171,7 @@ final class CalendarWorkspace {
             $nextDate=$this->nextActivityDate($selected,$m->getTimezone());
             if($nextDate!==null&&$nextDate>=$end){$w=$this->month(substr($nextDate,0,7),$advisor);$m=$w['month'];}
         }
+        $resolvedMonth=$m->format('Y-m');
         $monthNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
         $name=$monthNames[(int)$m->format('n')-1].' '.$m->format('Y');
         $options=$s->role('administrator')?[0=>'Alle Berater']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));

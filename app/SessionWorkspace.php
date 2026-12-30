@@ -124,7 +124,16 @@ final class SessionWorkspace {
         $calendar=self::calendarReturn($filters);
         $ownList=$calendar==='?page=my_sessions';
         $originSuffix=$ownList?'&amp;from_view=my_sessions':'';
-        $listBack=$ownList?'?page=my_sessions':'?page=sessions';
+        $listBack=$calendar??'?page=sessions';
+        if($calendar!==null&&!$ownList){
+            $origin=['from_calendar'=>$filters['from_calendar']];
+            if(str_starts_with($calendar,'?page=calendar&')){
+                $origin['advisor_filter']=$filters['advisor_filter']??'0';
+                if(($filters['outlook']??'')==='1')$origin['outlook']='1';
+                if(!$id&&!is_array($posted)&&isset(OpenConsultation::hosts($s)[$origin['advisor_filter']]))$cfg['host']=$origin['advisor_filter'];
+            }else $origin['from_view']=$filters['from_view'];
+            $originSuffix=V::e('&'.http_build_query($origin));
+        }
         if(!$s->role('administrator')){
             $events=$this->events(true);
             $rows=array_values(array_filter($events,fn($e)=>$e['id']===$id));
@@ -228,7 +237,7 @@ final class SessionWorkspace {
             return $this->planningDialog('Sprechstunde bearbeiten',$detail.($editable?'':'<div class="actions"><a class="button cancel" href="'.V::e($back).'">Zurück zur Übersicht</a></div>'),$back,$ownList?$this->render(true):null);
         }
         $past=$r&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]);$individual=$r&&(!empty($cfg['locked'])||$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND individually_edited=1 LIMIT 1',[$id]));
-        if(!$types||!$pages)return $this->planningDialog('Sprechstunde planen',V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>'));
+        if(!$types||!$pages)return $this->planningDialog('Sprechstunde planen',V::panel('Stammdaten erforderlich','<p>Mindestens einen aktiven Sprechstundentyp und eine Landingpage anlegen.</p><div class="inline-actions"><a class="button" href="?page=types">Sprechstundentypen</a><a class="button" href="?page=landing">Landingpages</a></div>'),$listBack);
         $selected=$r?array_map('intval',array_column($s->rows('SELECT topic_id FROM open_session_topics WHERE plan_id=?',[$id]),'topic_id')):[];
         if(is_array($posted))$selected=is_array($posted['topics']??null)?array_map('intval',array_filter($posted['topics'],'is_string')):[];
         $v=static fn($k,$default='')=>(string)($cfg[$k]??$default);
@@ -241,7 +250,7 @@ final class SessionWorkspace {
         $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).V::field('open_place','Veranstaltungsort',$v('place'),'text',false).$this->meetingControls($v('host'),$v('format','online'),$v('meeting_mode','manual'),$v('link'),$v('repeat','once')!=='once').'<div class="plan-participation">'.V::field('open_capacity','Teilnehmerlimit (0 = offen)',$v('capacity','0'),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$status) .'</div></div></fieldset>';
         $canCancel=$id&&$r['status']!=='cancelled'&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0 LIMIT 1',[$id]);
         $seriesBlock=$id?(new OpenSessionPlans($s))->planBlock($id):'';
-        $editor=($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten.'.($canCancel?' Zukünftige Termine können unten abgesagt werden.':'').'</p>':V::dialogForm($ownList?'my_sessions':'sessions','session_save',$fields,'Speichern',['id'=>$id,'plan_revision'=>$revision]);
+        $editor=($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten.'.($canCancel?' Zukünftige Termine können unten abgesagt werden.':'').'</p>':V::dialogForm(substr($listBack,strlen('?page=')),'session_save',$fields,'Speichern',['id'=>$id,'plan_revision'=>$revision]);
         $h=$seriesBlock!==''?'<p>'.V::e($seriesBlock).'</p>':$editor;
         if($id){
             $rows=[];$zone=new \DateTimeZone($s->organization()['timezone']);
@@ -268,7 +277,7 @@ final class SessionWorkspace {
         $inMonth=array_values(array_filter($events,fn($e)=>str_starts_with($e['date'],$month)));
         $link=fn($d)=>'?page='.$page.'&amp;month='.$d->format('Y-m');
         $months=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
-        $nav='<div class="session-month-nav">'.($month>'2000-01'?'<a class="button" href="'.$link($first->modify('-1 month')).'" aria-label="Vormonat">‹</a>':'').'<strong>'.$months[(int)$first->format('n')-1].' '.$first->format('Y').'</strong>'.($month<'2100-12'?'<a class="button" href="'.$link($first->modify('+1 month')).'" aria-label="Folgemonat">›</a>':'').'<a class="button" href="?page='.$page.'&amp;month='.substr($today,0,7).'">Heute</a><form method="get" class="month-picker"><input type="hidden" name="page" value="'.$page.'"><label>Monat <input type="month" name="month" value="'.V::e($month).'"></label><button>Öffnen</button></form>'.($s->role('administrator')?'<a class="button" href="?page=sessions&amp;edit=new">Sprechstunden planen</a>':'').'</div>';
+        $nav='<div class="session-month-nav">'.($month>'2000-01'?'<a class="button" href="'.$link($first->modify('-1 month')).'" aria-label="Vormonat">‹</a>':'').'<strong>'.$months[(int)$first->format('n')-1].' '.$first->format('Y').'</strong>'.($month<'2100-12'?'<a class="button" href="'.$link($first->modify('+1 month')).'" aria-label="Folgemonat">›</a>':'').'<a class="button" href="?page='.$page.'&amp;month='.substr($today,0,7).'">Heute</a><form method="get" class="month-picker"><input type="hidden" name="page" value="'.$page.'"><label>Monat <input type="month" name="month" value="'.V::e($month).'"></label><button>Öffnen</button></form>'.($s->role('administrator')?'<a class="button" href="?page=sessions&amp;edit=new&amp;from_calendar='.$month.'&amp;from_view='.$page.'">Sprechstunden planen</a>':'').'</div>';
         $grid='<div class="session-month-grid">';foreach(['Mo','Di','Mi','Do','Fr','Sa','So'] as $day)$grid.='<div class="month-day-name">'.$day.'</div>';
         $cursor=$first->modify('monday this week');$end=$first->modify('last day of this month')->modify('sunday this week');
         for(;$cursor<=$end;$cursor=$cursor->modify('+1 day')){
