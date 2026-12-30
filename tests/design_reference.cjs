@@ -2965,6 +2965,10 @@ function reviewPublicTiles(label,reference,actual){
  for(const c of componentResults.filter(c=>/^worktime-|^personal-appearance-|^same-data-palette-/.test(c.route)))console.log('COMPONENT GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,source:c.source,target:c.target}));
  for(const c of componentResults.filter(c=>/^same-data-table-/.test(c.route))){
    const differences=c.differences?.filter(d=>['x','y','w','h','fontSize','fontWeight','padding','margin','gap','gridTemplateColumns','color','backgroundColor'].includes(d.attribute))??[];
+   if(/^same-data-table-390-(records|wide)$/.test(c.route)){
+     const offsets=differences.filter(d=>['actions','edit','delete'].includes(d.component)&&['x','y','w','h'].includes(d.attribute));
+     if(offsets.length)structuralGeometry.failures.push({route:c.route,width:390,component:'mobile-table-actions',differences:offsets});
+   }
    console.log('TABLE GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,normalizedPixels:c.normalizedPixels,differenceCount:differences.length,differences:differences.slice(0,24)}));
  }
  // Review thumbnails are additional diagnostic images, not pixel acceptance.
