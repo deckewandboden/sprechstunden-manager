@@ -380,9 +380,14 @@ rejects(fn()=>$accountController->act('profile_self',array_replace($staleFields,
 check($self->one('SELECT * FROM advisor_profiles WHERE user_id=?',[$selfId])===$profileBefore&&$self->one('SELECT email FROM users WHERE id=?',[$selfId])['email']==='account-test@example.invalid'&&PortalAuth::version($db,$selfId)===$oldVersion,'stale form preserves public fields, login and sessions');
 $accountController->act('profile',array_replace($staleFields,['original_login_email'=>'account-test@example.invalid','login_email'=>'account-test@example.invalid','name'=>'Aktueller Name']));
 check($self->one('SELECT public_name FROM advisor_profiles WHERE user_id=?',[$selfId])['public_name']==='Aktueller Name','current advisor form accepted');
-rejects(fn()=>$accountController->act('personal_name',['name'=>'Nicht übernommen','login_email'=>'portal-viewer@example.invalid']),'duplicate email rejected for own admin profile');
+$identityHtml=PersonalPortal::identity($self);
+check(preg_match('/name="identity_revision" value="([a-f0-9]{64})"/',$identityHtml,$identityMatch)===1,'own profile supplies identity revision');
+$identityRevision=$identityMatch[1];
+rejects(fn()=>$accountController->act('personal_name',['name'=>'Ohne Revision']),'missing identity revision denied');
+rejects(fn()=>$accountController->act('personal_name',['identity_revision'=>str_repeat('0',64),'name'=>'Veraltet','login_email'=>'account-edited@example.invalid']),'stale login change denied');
+rejects(fn()=>$accountController->act('personal_name',['identity_revision'=>$identityRevision,'name'=>'Nicht übernommen','login_email'=>'portal-viewer@example.invalid']),'duplicate email rejected for own admin profile');
 check(PersonalPortal::get($self)===$oldPreferences&&PortalAuth::version($db,$selfId)===$oldVersion,'failed email change preserves preferences, name and session');
-$accountController->act('personal_name',['name'=>'Neuer Anzeigename','login_email'=>'account-edited@example.invalid']);
+$accountController->act('personal_name',['identity_revision'=>$identityRevision,'name'=>'Neuer Anzeigename','login_email'=>'account-edited@example.invalid']);
 check($self->one('SELECT email FROM users WHERE id=?',[$selfId])['email']==='account-edited@example.invalid'&&PortalAuth::version($db,$selfId)!==$oldVersion,'own email updated and old sessions invalidated');
 check(PersonalPortal::get($self)===array_replace($oldPreferences,['name'=>'Neuer Anzeigename']),'renaming own account retains personal appearance');
 rejects(fn()=>$vc->act('personal_name',['name'=>'Unzulässig','login_email'=>'wrong@example.invalid']),'viewer cannot bypass readonly login field');
