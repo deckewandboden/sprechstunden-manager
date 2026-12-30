@@ -717,6 +717,17 @@ final class PortalStore {
         $r=$topic===null?null:($this->one('SELECT t.name,t.duration_minutes,d.reminder_minutes FROM consultation_topics t LEFT JOIN topic_defaults d ON d.topic_id=t.id WHERE t.organization_id=? AND t.id=? AND t.active=1',[$this->org,$topic])??throw new \InvalidArgumentException('Beratungsthema nicht verfügbar.'));
         return ['name'=>$r['name']??null,'duration'=>CalendarRules::duration((int)($r['duration_minutes']??$t['duration_minutes'])),'reminder'=>isset($r['reminder_minutes'])?(int)$r['reminder_minutes']:null];
     }
+    /** Imported slots can contain non-zero seconds. Preserve elapsed UTC
+     * time across preview, transfer and calendar edits, including DST. */
+    public static function slotSeconds(array $row):int {
+        $seconds=self::fromUtc($row['ends_at'])->getTimestamp()-self::fromUtc($row['starts_at'])->getTimestamp();
+        if($seconds<=0)throw new \InvalidArgumentException('Ungültige Termindauer.');
+        return $seconds;
+    }
+    public static function durationLabel(int $seconds):string {
+        $minutes=intdiv($seconds,60);$rest=$seconds%60;
+        return $minutes.' Min.'.($rest?' '.$rest.' Sek.':'');
+    }
     /** Read-only selectable 15-minute starts. Saving always checks again under the organization lock. */
     public function bookingAvailability(int $type,int $advisor,string $date,?int $topic=null,int $contact=0,int $slot=0):array {
         $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
@@ -724,21 +735,21 @@ final class PortalStore {
         if($slot){
             $row=$this->editableBooking($slot);
             $type=(int)$row['type_id'];$contact=(int)$row['contact_id'];
-            $duration=intdiv(self::fromUtc($row['ends_at'])->getTimestamp()-self::fromUtc($row['starts_at'])->getTimestamp(),60);
+            $seconds=self::slotSeconds($row);$duration=intdiv($seconds,60);
         }else{
             if($contact<0||($contact&&!$this->bookingContacts($contact)))throw new \InvalidArgumentException('Aktiver Kontakt nicht verfügbar.');
-            $detail=$this->bookingTopic($type,$topic);$duration=$detail['duration'];
+            $detail=$this->bookingTopic($type,$topic);$duration=$detail['duration'];$seconds=$duration*60;
         }
         $day=$this->local($date.'T00:00');$next=$day->modify('+1 day');
         if($next->getTimestamp()<=time()||$day->getTimestamp()>time()+366*86400)throw new \InvalidArgumentException('Datum liegt außerhalb des Planungszeitraums.');
         $policy=new BookingPolicy($this);$buffer=$slot?$policy->minutes($slot):$policy->get($type)['buffer_minutes'];
-        $enumerate=function()use($date,$duration,$policy,$advisor,$buffer,$slot,$contact){
+        $enumerate=function()use($date,$seconds,$policy,$advisor,$buffer,$slot,$contact){
             $times=[];
             for($minute=0;$minute<1440;$minute+=15){
                 $time=sprintf('%02d:%02d',intdiv($minute,60),$minute%60);
                 try{$a=$this->local($date.'T'.$time);}catch(\InvalidArgumentException){continue;}
                 if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400)continue;
-                $b=$a->add(new \DateInterval('PT'.$duration.'M'));
+                $b=$a->setTimestamp($a->getTimestamp()+$seconds);
                 if(!$policy->available($advisor,$a,$b,$buffer,$slot))continue;
                 if($contact)try{$this->assertContactAvailable($contact,$a,$b,$slot);}catch(\InvalidArgumentException){continue;}
                 $times[]=$time;
@@ -753,11 +764,11 @@ final class PortalStore {
                 else $this->graph->warm($advisor,$day,$next);
             }catch(\Throwable $failure){
                 if($ids&&!($failure instanceof GraphConnectionError))throw $failure;
-                return ['times'=>[],'duration'=>$duration,'buffer'=>$buffer,'graph'=>'Outlook derzeit nicht prüfbar','available'=>false];}
+                return ['times'=>[],'duration'=>$duration,'duration_label'=>self::durationLabel($seconds),'buffer'=>$buffer,'graph'=>'Outlook derzeit nicht prüfbar','available'=>false];}
             $graph='Outlook-Belegung geprüft';
         }
         $times??=$enumerate();
-        return ['times'=>$times,'duration'=>$duration,'buffer'=>$buffer,'graph'=>$graph,'available'=>true];
+        return ['times'=>$times,'duration'=>$duration,'duration_label'=>self::durationLabel($seconds),'buffer'=>$buffer,'graph'=>$graph,'available'=>true];
     }
     /** Create the slot, booking, calendar identity and delivery jobs as one atomic operation. */
     public function planBooking(int $type,int $advisor,string $start,int $contact,string $email,string $name,?int $topic=null,?int $reminder=null):int {
@@ -958,7 +969,7 @@ final class PortalStore {
             $this->verifySlotRevision($id,$expected);
             $r=$this->editableBooking($id,true);
             $this->advisorScope($advisor);
-            $start=$this->local($newStart);$seconds=self::fromUtc($r['ends_at'])->getTimestamp()-self::fromUtc($r['starts_at'])->getTimestamp();
+            $start=$this->local($newStart);$seconds=self::slotSeconds($r);
             $moved=self::utc($start)!==$r['starts_at']||$advisor!==(int)$r['advisor_id'];
             $old=$r['reminder_minutes']===null?null:(int)$r['reminder_minutes'];
             if($old!==$reminder){
@@ -987,7 +998,7 @@ final class PortalStore {
             $this->requireModule('appointments');$this->requireModule('calendar');
             $r=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND id=? AND status<>'cancelled' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$id])??throw new \InvalidArgumentException('Termin nicht verfügbar.');
             $advisor=(int)$r['advisor_id'];$this->advisorScope($advisor);
-            $start=$this->local($newStart);$seconds=self::fromUtc($r['ends_at'])->getTimestamp()-self::fromUtc($r['starts_at'])->getTimestamp();
+            $start=$this->local($newStart);$seconds=self::slotSeconds($r);
             if(self::utc($start)===$r['starts_at'])throw new \InvalidArgumentException('Termin unverändert.');
             $this->moveLocked($r,$advisor,$start,$start->setTimestamp($start->getTimestamp()+$seconds),'rescheduled');
         });

@@ -634,7 +634,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const result=await response.json();if(version!==revision)return;
    if(!response.ok)throw Error(result.error||'Verfügbarkeit konnte nicht geprüft werden.');
    if(!Array.isArray(result.times)||!result.times.every(t=>typeof t==='string'&&/^\d{2}:\d{2}$/.test(t)))throw Error('Ungültige Verfügbarkeitsantwort.');
-   detail.textContent='Dauer: '+result.duration+' Min. · Terminpuffer: '+result.buffer+' Min. · '+result.graph;
+   detail.textContent='Dauer: '+(result.duration_label||result.duration+' Min.')+' · Terminpuffer: '+result.buffer+' Min. · '+result.graph;
    if(!result.available){feedback.textContent='Verfügbarkeit konnte nicht sicher geprüft werden.';return;}
    times=result.times;checked=true;
    for(const time of times){const b=document.createElement('button');b.type='button';b.className='button';b.value=time;b.textContent=time;b.addEventListener('click',()=>{form.elements.time.value=time;showSelection();});grid.append(b);}

@@ -157,6 +157,15 @@ foreach(['10:30','10:45','11:00','11:15','11:45'] as $blockedTime){
     deny(fn()=>$s->reschedule($moveSlot,$date.'T'.$blockedTime),'calendar rejects conflicting appointment '.$blockedTime);
     ck(!$db->inTransaction()&&$beforeMove===$snapshotMove(),'rejection rolls back revision, time, advisor and reminder '.$blockedTime);
 }
+// One additional second makes the previously valid 10:15 start conflict
+// with the session at 11:00 once the full buffer is included.
+$s->run('UPDATE consultation_slots SET ends_at=DATE_ADD(ends_at,INTERVAL 1 SECOND) WHERE id=?',[$moveSlot]);
+$precise=$s->bookingAvailability($type,$a,$date,null,$importContact,$moveSlot);
+ck($precise['duration_label']==='30 Min. 1 Sek.'&&!in_array('10:15',$precise['times'],true)&&
+    in_array('10:00',$precise['times'],true)&&in_array('12:00',$precise['times'],true),'preview preserves imported seconds at buffer boundary');
+$beforeMove=$snapshotMove();
+deny(fn()=>$s->updateBooking($moveSlot,$a,$date.'T10:15',60),'save rejects one second overlap');
+ck($snapshotMove()===$beforeMove,'rejected one second overlap leaves imported duration and reminder intact');
 $s->run('DELETE FROM booking_details WHERE booking_id=?',[$moveBooking]);
 $s->run('DELETE FROM bookings WHERE id=?',[$moveBooking]);
 $s->run('DELETE FROM slot_buffers WHERE slot_id=?',[$moveSlot]);

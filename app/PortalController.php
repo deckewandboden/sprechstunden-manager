@@ -909,10 +909,10 @@ final class PortalController {
         $reminders=PortalStore::TOPIC_REMINDERS;$reminder=$val('reminder',$r['reminder_minutes']===null?'default':(string)$r['reminder_minutes']);
         if(!isset($reminders[$reminder])&&ctype_digit($reminder)&&(int)$reminder<=10080)$reminders[$reminder]=$reminder.' Minuten vorher';
         $readonly=static fn(string $label,string $v):string=>'<label>'.V::e($label).'<input value="'.V::e($v).'" readonly></label>';
-        $duration=intdiv(strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'),60);
+        $duration=PortalStore::durationLabel(PortalStore::slotSeconds($r));
         $fields=V::select('advisor','Berater',$advisors,$advisor)
             .$readonly('Kontakt',(string)($r['display_name']??'–'))
-            .$readonly('Thema',($r['topic_name']??$r['type_name']).' ('.$duration.' Min.)')
+            .$readonly('Thema',($r['topic_name']??$r['type_name']).' ('.$duration.')')
             .V::field('date','Datum',$val('date',$local->format('Y-m-d')),'date')
             .V::field('time','Uhrzeit',$val('time',$local->format('H:i')),'time')
             .$readonly('Status','Bestätigt')
@@ -942,9 +942,9 @@ final class PortalController {
         if($state)$previewContext.='&amp;'.V::e(http_build_query($state));
         $bookedView=$r['booking_id']&&in_array($mode,['details','edit'],true);
         if($bookedView){
-            $minutes=intdiv(strtotime($r['ends_at'].' UTC')-strtotime($r['starts_at'].' UTC'),60);
+            $durationText=PortalStore::durationLabel(PortalStore::slotSeconds($r));
             $localStart=preg_replace('/^(\d{2}\.\d{2}\.\d{4}) /','$1 · ',$s->display($r['starts_at']));
-            $h='<div class="dn-booking-detail"><div class="dn-question-summary">'.($r['status']==='booked'?'<span class="badge" data-status="booked">Bestätigt</span>':V::badge($r['status'])).'<span><small>Termin</small><strong>'.V::e($localStart).' Uhr · '.$minutes.' Min.</strong></span></div><div class="dn-detail-grid"><div><small>Berater</small><strong>'.V::e($r['advisor']).'</strong><span>'.V::e($r['advisor_email']).'</span></div><div><small>Teilnehmer</small><strong>'.($s->enabled('contacts')?V::e($r['display_name']??'–'):'–').'</strong><span>'.($s->enabled('contacts')?V::e($r['email']??''):'').'</span></div></div>';
+            $h='<div class="dn-booking-detail"><div class="dn-question-summary">'.($r['status']==='booked'?'<span class="badge" data-status="booked">Bestätigt</span>':V::badge($r['status'])).'<span><small>Termin</small><strong>'.V::e($localStart).' Uhr · '.$durationText.'</strong></span></div><div class="dn-detail-grid"><div><small>Berater</small><strong>'.V::e($r['advisor']).'</strong><span>'.V::e($r['advisor_email']).'</span></div><div><small>Teilnehmer</small><strong>'.($s->enabled('contacts')?V::e($r['display_name']??'–'):'–').'</strong><span>'.($s->enabled('contacts')?V::e($r['email']??''):'').'</span></div></div>';
             $bookingMeta='<h3>Weitere Termindaten</h3><dl class="booking-meta"><div><dt>Sprechstundentyp</dt><dd>'.V::e($r['type_name']).'</dd></div><div><dt>Ende</dt><dd>'.V::e($s->display($r['ends_at'])).' Uhr</dd></div><div><dt>Terminpuffer</dt><dd>'.(int)$r['buffer'].' Min.</dd></div><div><dt>Beratungsthema</dt><dd>'.V::e($r['topic_name']??'–').'</dd></div></dl>';
         }else{
         $h='<dl class="booking-summary"><div><dt>Berater</dt><dd>'.V::e($r['advisor']).'</dd></div><div><dt>Kontakt</dt><dd>'.($s->enabled('contacts')?V::e($r['display_name']??'–').'<br>'.V::e($r['email']??''):'–').'</dd></div><div><dt>Sprechstundentyp</dt><dd>'.V::e($r['type_name']).'</dd></div><div><dt>Beratungsthema</dt><dd>'.V::e($r['topic_name']??'–').'</dd></div><div><dt>Beginn</dt><dd>'.V::e($s->display($r['starts_at'])).'</dd></div><div><dt>Ende</dt><dd>'.V::e($s->display($r['ends_at'])).'</dd></div><div><dt>Status</dt><dd>'.V::badge($r['display_status']).'</dd></div><div><dt>Terminpuffer</dt><dd>'.(int)$r['buffer'].' Min.</dd></div></dl>';
