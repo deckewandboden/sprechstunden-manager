@@ -115,6 +115,18 @@ foreach([[$guest],[$guest,['id'=>'guest-2']+$guest]] as $replacement){
     deny(fn()=>$archive->fetch($retry),'same or greater count cannot mask a missing prior attendee');
     ck($s->one('SELECT email FROM open_session_attendees WHERE occurrence_id=?',[$retry])['email']==='history@example.invalid','original identity retained after incomplete refresh');
 }
+$identitySnapshot=static fn()=>[
+    $s->one('SELECT * FROM open_session_reports WHERE occurrence_id=?',[$retry]),
+    $s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=? ORDER BY record_key',[$retry])
+];
+$identified=$identitySnapshot();
+foreach(['','invalid','other@example.invalid'] as $mail){
+    $response=['@odata.count'=>2,'value'=>[['emailAddress'=>$mail]+$known,$guest]];
+    deny(fn()=>$archive->fetch($retry),'stable record ID cannot silently remove or reassign a known participant');
+    ck($identitySnapshot()===$identified,'identity conflict leaves receipt, guests and prior attendance intact');
+}
+$response=['@odata.count'=>1,'value'=>[['emailAddress'=>' HISTORY@EXAMPLE.INVALID ']+$known]];
+ck($archive->fetch($retry)===1&&$identitySnapshot()===$identified,'normalized address remains the same participant');
 $meeting=new DateTimeImmutable($visible[array_key_last($visible)]['meetingStartDateTime']);
 $interval=static fn(int $offset)=>['joinDateTime'=>$meeting->modify("+$offset minutes")->format(DATE_ATOM),'leaveDateTime'=>$meeting->modify('+'.($offset+10).' minutes')->format(DATE_ATOM),'durationInSeconds'=>600];
 $known['attendanceIntervals']=[$interval(20),$interval(0)];

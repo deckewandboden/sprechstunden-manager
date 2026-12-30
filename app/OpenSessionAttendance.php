@@ -236,6 +236,11 @@ final class OpenSessionAttendance {
                 throw new \InvalidArgumentException('Im neuen Teams-Bericht fehlen bisherige Teilnahmedatensätze. Der gespeicherte Bericht bleibt erhalten.');
             $incoming=array_column($rows,null,'key');
             foreach($priorRows as $prior){
+                // A stable attendance-record ID alone cannot establish that the
+                // refreshed row still belongs to the same identified person.
+                $candidate=$incoming[$prior['record_key']];
+                if($prior['participant_key']!==null&&$candidate['participant']!==$prior['participant_key'])
+                    throw new \InvalidArgumentException('Die Zuordnung eines Teams-Teilnehmers fehlt oder hat sich geändert. Der bisherige Bericht bleibt erhalten. Bitte den Originalbericht prüfen.');
                 $old=json_decode($prior['intervals_json']??'[]',true,16);
                 if(!is_array($old)||!array_is_list($old))throw new \InvalidArgumentException('Gespeicherte Anwesenheitszeiten konnten nicht geprüft werden.');
                 $new=$incoming[$prior['record_key']]['intervals'];
