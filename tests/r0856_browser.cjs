@@ -825,6 +825,12 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.goto(base+'?page=bookings');
  const bookingNav=page.locator('.panel-header .record-tabs[aria-label="Terminverwaltung"]');
  assert.equal(await bookingNav.locator('a').count(),3);
+ const bookingHeaderInsets=await bookingNav.evaluate(nav=>{
+   const header=nav.closest('.panel-header'),style=getComputedStyle(header);
+   return [style.paddingTop,style.paddingBottom,style.paddingLeft,style.paddingRight];
+ });
+ assert.equal(bookingHeaderInsets[0],bookingHeaderInsets[1],'booking header uses equal vertical insets');
+ assert.equal(bookingHeaderInsets[2],bookingHeaderInsets[3],'booking header uses equal side insets');
  await bookingNav.getByRole('link',{name:'Terminänderungen'}).click();
  assert.equal(await bookingNav.locator('[aria-current=page]').innerText(),'Terminänderungen');
  await bookingNav.getByRole('link',{name:'Buchungen'}).click();
