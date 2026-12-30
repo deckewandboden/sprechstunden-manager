@@ -1719,6 +1719,13 @@ function reviewPublicTiles(label,reference,actual){
              if(content.panel.actions.length===0&&Math.abs(a.w-b.w)>1)issues.push({reason:'Original full-width panel title rail',reference:a.w,actual:b.w});
              if(a.h<=1.5*parseFloat(a.fontSize)&&b.h<=1.5*parseFloat(b.fontSize)&&Math.abs(a.h-b.h)>1)issues.push({reason:'Original single-line title height',reference:a.h,actual:b.h});
            }
+           if(w===1920&&['session-types','topics','landingpages','bookings'].includes(key)){
+             const [srcBox,dstBox]=await Promise.all([refMain.boundingBox(),liveMain.boundingBox()]);
+             if(!srcBox||!dstBox||Math.abs(srcBox.height-dstBox.height)>1)
+               issues.push({reason:'Short list must follow reference content height',source:srcBox,target:dstBox});
+             if(key==='bookings'&&ah&&bh&&Math.abs(ah.h-bh.h)>0.5)
+               issues.push({reason:'Booking header height',source:ah.h,target:bh.h});
+           }
            structuralGeometry.cases.push({route:composition+'-panel-title',width:w,issues});
            if(issues.length)structuralGeometry.failures.push({route:composition+'-panel-title',width:w,issues});
            const [refImage,liveImage]=await Promise.all([refMain.screenshot({path:out+'/'+composition+'-reference.png',animations:'disabled'}),liveMain.screenshot({path:out+'/'+composition+'-actual.png',animations:'disabled'})]);

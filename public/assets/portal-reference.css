@@ -43,7 +43,7 @@ html[data-portal-palette] .app-shell .topbar{height:68px;padding:0 28px;backgrou
 html[data-portal-palette] .app-shell .global-search{width:min(720px,52vw);height:40px;background:var(--ref-surface);padding:3px 4px 3px 8px;gap:5px;border:1px solid var(--ref-line);border-radius:8px}
 html[data-portal-palette] .app-shell .global-search input{border:0;box-shadow:none;background:transparent;flex:1;width:100%;min-width:0}
 html[data-portal-palette] .app-shell .global-search button{min-height:32px;border-radius:7px;font-size:12px;background:var(--ref-primary);color:var(--ref-primary-text)}
-html[data-portal-palette] .app-shell #main{padding:28px;display:flex;flex-direction:column;gap:20px;min-width:0;max-width:none;min-height:calc(100vh - 68px);width:100%}
+html[data-portal-palette] .app-shell #main{padding:28px;display:flex;flex-direction:column;gap:20px;min-width:0;max-width:none;min-height:0;width:100%}
 html[data-portal-palette] .app-shell #main>.notice{margin:0}
 html[data-portal-palette] .app-shell .page-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 0 20px;min-width:0}
 html[data-portal-palette] .app-shell .page-heading h1{margin:0;font-size:var(--portal-heading-size,24px);line-height:normal;color:var(--ref-heading);letter-spacing:-.5px}
@@ -136,7 +136,7 @@ html[data-portal-palette] .app-shell .sr-only{position:absolute;width:1px;height
  html[data-portal-palette] .app-shell{display:block}
  html[data-portal-palette] .app-shell .sidebar{display:none;position:fixed;top:76px;height:calc(100dvh - 76px);width:min(85vw,300px);z-index:11}
  html[data-portal-palette] .app-shell .sidebar.open{display:flex}
- html[data-portal-palette] .app-shell .workspace #main{padding:12px;gap:16px;min-height:calc(100vh - 76px)}
+ html[data-portal-palette] .app-shell .workspace #main{padding:12px;gap:16px}
  html[data-portal-palette] .app-shell .topbar{height:76px;padding:0 18px;gap:6px}
  html[data-portal-palette] .app-shell .global-search{width:auto;flex:1}
  html[data-portal-palette] .app-shell .dashboard-main{grid-template-columns:minmax(0,1fr)}

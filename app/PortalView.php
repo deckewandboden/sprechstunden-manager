@@ -241,7 +241,7 @@ final class PortalView {
         if($hero!==''&&is_array($publicContact)){
             $address=$publicContact['address']??'';$ft=$d['footer_text']!==''?$d['footer_text']:($address?:$name);
             $h.='<footer class="footer public-footer"><div class="wrap footer-inner public-footer-inner"><span class="footer-text" data-default="'.self::e($address?:$name).'">'.self::e($ft).'</span>'.$links.'</div></footer>';
-        }else $h.=$nav?'<footer>SprechstundenManager · R08.74 Prüfstand</footer>':'<footer class="public-footer"><div class="public-footer-inner">'.'<span class="footer-text" data-default="'.self::e($name).'">'.self::e($d['footer_text']!==''?$d['footer_text']:($hero!==''?$name:'')).'</span>'.$links.'<small>SprechstundenManager · R08.74 Prüfstand</small></div></footer>';
+        }else $h.=$nav?'':'<footer class="public-footer"><div class="public-footer-inner">'.'<span class="footer-text" data-default="'.self::e($name).'">'.self::e($d['footer_text']!==''?$d['footer_text']:($hero!==''?$name:'')).'</span>'.$links.'<small>SprechstundenManager · R08.74 Prüfstand</small></div></footer>';
         if($nav)$h.='</div></div>';
         return $h.'</body></html>';
     }
