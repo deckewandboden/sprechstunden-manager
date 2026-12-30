@@ -2184,7 +2184,8 @@ await check('Independent landing creation in designer',async()=>{
  const history=page.locator('details').filter({has:page.locator('summary',{hasText:'Veröffentlichte Versionen'})});
  await history.locator('summary').click();
  const firstVersion=await history.locator('input[name=version]').first().inputValue();
- const oldLandingTab=await page.context().newPage();
+ const oldLandingContext=await browser.newContext({storageState:await page.context().storageState()});
+ const oldLandingTab=await oldLandingContext.newPage();
  await oldLandingTab.goto(editorUrl);
  const outdated=oldLandingTab.locator('form:has(input[name=action][value=landing_save])');
  await outdated.locator('input[name=title]').fill('Ältere Eingabe <b>Entwurf</b>');
@@ -2203,7 +2204,7 @@ await check('Independent landing creation in designer',async()=>{
  await oldLandingTab.goto(editorUrl+'&landing_draft%5Btitle%5D=Fremder+Text');
  assert.equal(await outdated.locator('input[name=title]').inputValue(),'Zweite veröffentlichte Fassung');
  assert.equal(await recovered.count(),0);
- await oldLandingTab.close();
+ await oldLandingContext.close();
  console.log('LANDING TWO TAB RETRY AND LIVE VERSION PASS');
  await page.goto(editorUrl);
  await history.locator('summary').click();
