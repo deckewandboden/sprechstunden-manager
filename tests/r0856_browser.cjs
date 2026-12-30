@@ -1538,7 +1538,16 @@ await check('User management: own and other accounts, identity, roles, images, p
  await create.locator('input[name=email]').fill('browser-crud@example.invalid');
  await create.locator('select[name=role]').selectOption('advisor');
  await create.locator('input[name=password]').fill('kurz');
+ await create.locator('[data-password-error]').waitFor({state:'visible',timeout:3000});
  assert.match(await create.locator('[data-password-error]').innerText(),/14–72/);
+ assert.equal(await create.locator('input[name=password]').getAttribute('aria-invalid'),'true');
+ await create.evaluate(form=>form.reset());
+ assert.ok(await create.locator('[data-password-error]').isHidden());
+ assert.equal(await create.locator('[data-password-error]').textContent(),'');
+ assert.ok(await create.evaluate(form=>[form.elements.password,form.elements.confirm_password].every(field=>!field.validity.customError&&!field.hasAttribute('aria-invalid'))));
+ await create.locator('input[name=name]').fill('CI Benutzer neu');
+ await create.locator('input[name=email]').fill('browser-crud@example.invalid');
+ await create.locator('select[name=role]').selectOption('advisor');
  await create.locator('input[name=password]').fill('CI-browser-password-123!');
  await create.locator('input[name=confirm_password]').fill('CI-browser-password-123!');
  await create.getByRole('button',{name:'Speichern',exact:true}).click();

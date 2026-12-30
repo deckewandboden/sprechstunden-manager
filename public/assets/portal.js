@@ -472,7 +472,21 @@ document.querySelectorAll('.r52-row-dialog').forEach(dialog=>{
 document.querySelectorAll('form:has(input[name="action"][value="advisor_create"]),form:has(input[name="action"][value="user_create"])').forEach(form=>{
  const pw=form.elements.password,confirm=form.elements.confirm_password,error=form.querySelector('[data-password-error]');
  const validate=()=>{const n=new TextEncoder().encode(pw.value).length,pm=n<14||n>72||pw.value.includes(String.fromCharCode(0))?'Das Passwort muss 14–72 UTF-8-Bytes umfassen.':'',cm=pw.value!==confirm.value?'Die Passwörter stimmen nicht überein.':'';pw.setCustomValidity(pm);confirm.setCustomValidity(cm);pw.setAttribute('aria-invalid',String(!!pm));confirm.setAttribute('aria-invalid',String(!!cm));error.textContent=pm||cm;error.hidden=!error.textContent;return !pm&&!cm;};
- pw.addEventListener('input',validate);confirm.addEventListener('input',validate);form.addEventListener('submit',e=>{if(!validate()){e.preventDefault();form.reportValidity();}});form.addEventListener('reset',()=>{pw.setCustomValidity('');confirm.setCustomValidity('');error.hidden=true;});
+ for(const field of [pw,confirm]){
+  field.addEventListener('input',validate);
+  field.addEventListener('change',validate);
+ }
+ // The deferred script can run after a browser has already filled the fields.
+ const checkExisting=()=>{if(pw.value||confirm.value)validate();};
+ checkExisting();
+ window.addEventListener('pageshow',checkExisting);
+ form.addEventListener('submit',e=>{if(!validate()){e.preventDefault();form.reportValidity();}});
+ form.addEventListener('reset',e=>queueMicrotask(()=>{
+  if(e.defaultPrevented)return;
+  for(const field of [pw,confirm]){field.setCustomValidity('');field.removeAttribute('aria-invalid');}
+  error.textContent='';error.hidden=true;
+  checkExisting();
+ }));
 });
 /* Locale-independent German date control: every date field uses the same visual component. */
 const r52DateLabel=iso=>/^\d{4}-\d{2}-\d{2}$/.test(iso)?iso.slice(8,10)+'.'+iso.slice(5,7)+'.'+iso.slice(0,4):'';
