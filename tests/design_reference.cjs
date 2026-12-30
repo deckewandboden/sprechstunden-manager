@@ -1707,6 +1707,10 @@ function reviewPublicTiles(label,reference,actual){
            }
            if(w===1920&&key==='reports/sessions'&&refRegions.toolbar&&liveRegions.toolbar&&Math.abs((refRegions.toolbar.y-refRegions.panelHeader.y)-(liveRegions.toolbar.y-liveRegions.panelHeader.y))>1.5)
              issues.push({reason:'Original report table toolbar immediately follows panel header',reference:refRegions.toolbar.y-refRegions.panelHeader.y,actual:liveRegions.toolbar.y-liveRegions.panelHeader.y});
+           const listShadow=main=>main.locator('.dn-data-table').first().evaluate(t=>getComputedStyle(t.closest('.panel')).boxShadow);
+           const [sourceShadow,liveShadow]=await Promise.all([listShadow(refMain),listShadow(liveMain)]);
+           console.log('LIST PANEL SHADOW '+JSON.stringify({route:composition,sourceShadow,liveShadow}));
+           if(sourceShadow!==liveShadow)issues.push({reason:'Original list shadow',sourceShadow,liveShadow});
            const a=refRegions.panelTitle,b=liveRegions.panelTitle,ah=refRegions.panelHeader,bh=liveRegions.panelHeader;
            if(!a||!b||!ah||!bh)issues.push({reason:'Shared list panel header missing',a,b,ah,bh});
            else{
