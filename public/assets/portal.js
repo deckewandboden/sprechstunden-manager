@@ -862,8 +862,27 @@ document.addEventListener('DOMContentLoaded',()=>{
      date.max=(year.value==='all'?'2100':year.value)+'-12-31';
    }
  };
+ const checkReportRange=()=>{
+   const start=from.r52Display||from,end=until.r52Display||until;
+   if(end.dataset.rangeError==='report'){
+     end.setCustomValidity('');
+     end.dataset.rangeError='';
+     end.setAttribute('aria-invalid',String(!end.validity.valid));
+   }
+   // A malformed visible date can leave the previous ISO date in the hidden field.
+   if(!start.validity.valid||!end.validity.valid)return;
+   if(from.value&&until.value&&until.value<from.value){
+     end.dataset.rangeError='report';
+     end.setCustomValidity('Das Bis-Datum darf nicht vor dem Von-Datum liegen.');
+     end.setAttribute('aria-invalid','true');
+   }
+ };
+ for(const event of ['input','change'])form.addEventListener(event,e=>{
+   if([from,until,from.r52Display,until.r52Display].includes(e.target))checkReportRange();
+ });
  restrictDates();
- year?.addEventListener('change',()=>{restrictDates();from.value=year.value==='all'?'':year.value+'-01-01';until.value=year.value==='all'?'':year.value+'-12-31';from.r52Sync?.(true);until.r52Sync?.(true);});
+ checkReportRange();
+ year?.addEventListener('change',()=>{restrictDates();from.value=year.value==='all'?'':year.value+'-01-01';until.value=year.value==='all'?'':year.value+'-12-31';from.r52Sync?.(true);until.r52Sync?.(true);checkReportRange();});
 });
 
 // A read-only preview uses the saved draft or published snapshot, never test data.
