@@ -121,10 +121,10 @@ try {
     return $m[1];
  };
  deny(fn()=>$manager->request($page,$type,$first,$email,'Person',$offerFor($html,$second)),'another slot revision cannot reserve the chosen appointment');
- $s->reschedule($unused,$date.'T16:15');
- deny(fn()=>$manager->request($page,$type,$unused,$email,'Person',$offerFor($html,$unused)),'obsolete booking form cannot silently reserve a moved appointment');
+ $s->reschedule($second,$date.'T11:15');
+ deny(fn()=>$manager->request($page,$type,$second,$email,'Person',$offerFor($html,$second)),'obsolete booking form cannot silently reserve a moved appointment');
  ck(!$s->one('SELECT id FROM booking_requests WHERE organization_id=?',[$org]),'no pending request after stale offer');
- $s->reschedule($unused,$date.'T16:00');
+ $s->reschedule($second,$date.'T11:00');
  $offer=$offerFor((new PortalController($guest))->publicPage($page),$first);
  // Two independent PHP processes and database connections start together.
  $workers=[];
