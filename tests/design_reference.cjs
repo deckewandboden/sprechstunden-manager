@@ -1721,10 +1721,14 @@ function reviewPublicTiles(label,reference,actual){
            }
            if(w===1920&&['session-types','topics','landingpages','bookings'].includes(key)){
              const [srcBox,dstBox]=await Promise.all([refMain.boundingBox(),liveMain.boundingBox()]);
-             if(!srcBox||!dstBox||Math.abs(srcBox.height-dstBox.height)>1)
+             // The generic panel helper lacks the original booking tab container.
+             // The unmodified bookings route checks the absolute table and field positions.
+             // Check the space below the last panel independently on every short list.
+             const bottom=(box,regions)=>box.height-regions.panel.y-regions.panel.h;
+             if(!srcBox||!dstBox||Math.abs(bottom(srcBox,refRegions)-bottom(dstBox,liveRegions))>1)
+               issues.push({reason:'Short list bottom inset',source:srcBox,target:dstBox});
+             if(key!=='bookings'&&Math.abs(srcBox.height-dstBox.height)>1)
                issues.push({reason:'Short list must follow reference content height',source:srcBox,target:dstBox});
-             if(key==='bookings'&&ah&&bh&&Math.abs(ah.h-bh.h)>0.5)
-               issues.push({reason:'Booking header height',source:ah.h,target:bh.h});
            }
            structuralGeometry.cases.push({route:composition+'-panel-title',width:w,issues});
            if(issues.length)structuralGeometry.failures.push({route:composition+'-panel-title',width:w,issues});

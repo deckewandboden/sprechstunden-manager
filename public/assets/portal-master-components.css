@@ -2786,9 +2786,3 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolb
  color:var(--ref-primary-text)!important;
  filter:none!important;
 }
-
-/* The application shell fills the viewport. Short main regions follow the
-   last panel, retaining the version in the navigation only. */
-@media(min-width:901px){
- html[data-portal-palette] .app-shell .workspace .panel-header:has(.record-tabs[aria-label="Terminverwaltung"]){min-height:73px}
-}
