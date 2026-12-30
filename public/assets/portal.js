@@ -512,8 +512,21 @@ document.querySelectorAll('.r52-row-dialog').forEach(dialog=>{
  dialog.querySelector('.r52-close-dialog')?.addEventListener('click',()=>{dialog.querySelector('form')?.reset();dialog.close();});
  dialog.querySelectorAll('form').forEach(form=>form.addEventListener('reset',()=>{if(dialog.open)dialog.close();}));
 });
+// Do not truncate a password to a potentially valid prefix. Existing accounts
+// retain their original minimum length until a password change.
+document.querySelectorAll('input[autocomplete="current-password"]').forEach(field=>{
+ const validate=()=>{
+   const invalid=new TextEncoder().encode(field.value).length>72||field.value.includes(String.fromCharCode(0));
+   field.setCustomValidity(invalid?'Das Passwort darf höchstens 72 UTF-8-Bytes umfassen und kein Nullzeichen enthalten.':'');
+   if(invalid)field.setAttribute('aria-invalid','true');else field.removeAttribute('aria-invalid');
+ };
+ for(const event of ['input','change'])field.addEventListener(event,validate);
+ field.form?.addEventListener('reset',()=>queueMicrotask(validate));
+ window.addEventListener('pageshow',validate);
+ validate();
+});
 document.querySelectorAll('form:has([data-password-error])').forEach(form=>{
- const pw=form.elements.namedItem('new')||form.elements.namedItem('password');
+ const pw=form.elements.namedItem('new')||form.elements.namedItem('admin_password')||form.elements.namedItem('password');
  const confirm=form.elements.namedItem('confirm')||form.elements.namedItem('confirm_password');
  const error=form.querySelector('[data-password-error]');
  if(!pw||!confirm)return;

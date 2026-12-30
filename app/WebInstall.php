@@ -92,7 +92,7 @@ final class WebInstall {
             .$field('admin_email','Administrator-E-Mail','email','autocomplete="email"')
             .$field('admin_password','Administrator-Passwort','password','autocomplete="new-password" aria-describedby="installation-password-help"')
             .$field('confirm_password','Passwort bestätigen','password','autocomplete="new-password"')
-            .'<p class="installation-wide installation-hint" id="installation-password-help">14–72 Byte ohne Nullzeichen. Beide Passwörter müssen übereinstimmen.</p>'
+            .'<p class="installation-wide installation-hint" id="installation-password-help">14–72 UTF-8-Bytes ohne Nullzeichen. Beide Passwörter müssen übereinstimmen.</p><p class="installation-wide r52-field-error" data-password-error role="status" hidden></p>'
             .'</div></fieldset>'
             .'<div class="actions"><button type="submit">Installation starten</button></div></form>';
         return PortalView::auth('Installation',$html,null,$error,'Einrichtung einer separaten Staging-Installation mit leerer Datenbank. Kein E-Mail-Versand.');

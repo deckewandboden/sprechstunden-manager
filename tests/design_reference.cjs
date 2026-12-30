@@ -3245,6 +3245,18 @@ function reviewPublicTiles(label,reference,actual){
        await installerGuest.screenshot({path:out+'/review-installation-'+theme+'-'+w+'-actual.png',animations:'disabled',fullPage:true});
      }
    }
+   const adminPassword=installerGuest.locator('input[name=admin_password]');
+   const passwordAgain=installerGuest.locator('input[name=confirm_password]');
+   const databaseHost=installerGuest.locator('input[name=db_host]');
+   await databaseHost.fill('database.example.invalid');
+   for(const [value,valid] of [['a'.repeat(13),false],['ü'.repeat(7),true],['a'.repeat(72),true],['ä'.repeat(36)+'X',false]]){
+     await adminPassword.fill(value);await passwordAgain.fill(value);
+     assert.equal(await adminPassword.evaluate(el=>el.validity.valid),valid);
+     assert.equal(await installerGuest.locator('[data-password-error]').isVisible(),!valid);
+   }
+   await adminPassword.fill('installation-password');
+   assert.equal(await passwordAgain.evaluate(el=>el.validity.valid),false);
+   assert.equal(await databaseHost.inputValue(),'database.example.invalid');
    for(const name of expected){
      if(name==='db_port')continue;
      await installerGuest.locator('[name="'+name+'"]').fill(name==='admin_email'?'qa@example.invalid':name==='setup_key'?'wrong-test-key':name==='admin_password'||name==='confirm_password'?'test-password-not-real':'qa-test');

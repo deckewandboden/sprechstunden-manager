@@ -62,6 +62,15 @@ async function checkPasswordBytes(form){
 for(const authView of ['login','recovery']){
  await page.goto(base+(authView==='recovery'?'?recover=1':''));
  if(authView==='recovery')await checkPasswordBytes(page.locator('form:has(input[name=action][value=password_recover])'));
+ if(authView==='login'){
+   const loginPassword=page.locator('input[autocomplete="current-password"]');
+   for(const [input,valid] of [['x'.repeat(73),false],['ö'.repeat(37),false],['ö'.repeat(36),true],['x'.repeat(72),true]]){
+     await loginPassword.fill(input);
+     assert.equal(await loginPassword.inputValue(),input);
+     assert.equal(await loginPassword.evaluate(e=>e.validity.valid),valid);
+   }
+   await loginPassword.fill('');
+ }
  for(const mode of ['light','dark']){
   // A configured system appearance first toggles to its opposite; at most
   // two clicks select either explicit appearance without changing the tenant.

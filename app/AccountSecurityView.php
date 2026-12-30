@@ -6,7 +6,7 @@ use SprechstundenManager\PortalView as V;
 final class AccountSecurityView {
     public static function second():string{return '<label>Authenticator- oder Wiederherstellungscode<input name="second" type="text" autocomplete="one-time-code" maxlength="17" required></label>';}
     public static function password(string $name='password',string $label='Ihr aktuelles Passwort'):string {
-        return '<label>'.V::e($label).'<input name="'.V::e($name).'" type="password" autocomplete="current-password" maxlength="72" required></label>';
+        return '<label>'.V::e($label).'<input name="'.V::e($name).'" type="password" autocomplete="current-password" required></label>';
     }
     public static function newPassword(string $name,string $label):string {
         return '<label>'.V::e($label).'<input name="'.V::e($name).'" type="password" autocomplete="new-password" required></label>';
