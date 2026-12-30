@@ -3016,6 +3016,11 @@ await check('Management table pagination, filtering, sorting and responsive cont
   await testPage.setViewportSize({width:1366,height:900});
   await testPage.goto(base+'?page=audit&scope=mine');
   const audit=testPage.locator('.dn-data-table').first(),auditForm=audit.locator('form[data-server-table]'),auditPager=audit.locator('.server-pagination');
+  for(const invalidFilter of ['from=2027-02-01&to=2027-01-01','from=2027-02-29','quick%5B2%5D=CI-no-such-event']){
+   await testPage.goto(base+'?page=audit&scope=mine&'+invalidFilter);
+   assert.equal(await audit.locator('tbody tr:not([data-empty])').count(),0,invalidFilter);
+   assert(await testPage.locator('main .notice.error').first().isVisible());
+  }
   await testPage.goto(base+'?page=audit&scope=mine&column=9999&contains=topic.created');
   assert.equal(await audit.locator('tbody tr:not([data-empty])').count(),0);
   assert.match(await testPage.locator('main .notice.error').first().innerText(),/eine Spalte aus/);

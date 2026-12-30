@@ -229,9 +229,13 @@ final class PortalController {
             return (int)$m[1]>=1000&&checkdate((int)$m[2],(int)$m[3],(int)$m[1]);
         };
         $from=$get('from');$to=$get('to');$error='';
+        if($contains!==''&&$column==='')$error='Bitte wählen Sie für „Enthält“ eine Spalte aus.';
+        if($event!==''&&!isset($selected[2]))$error='Dieses Ereignis ist nicht verfügbar. Bitte wählen Sie ein anderes Ereignis oder setzen Sie die Filter zurück.';
         if(($from!==''&&!$validDate($from))||($to!==''&&!$validDate($to))||($from!==''&&$to!==''&&$from>$to)){
-            $error='Bitte einen gültigen Zeitraum eingeben. Das Bis-Datum darf nicht vor dem Von-Datum liegen.';$from=$to='';
+            $error='Bitte einen gültigen Zeitraum eingeben. Das Bis-Datum darf nicht vor dem Von-Datum liegen.';if(!$validDate($from))$from='';
+            if(!$validDate($to))$to='';
         }
+        if($error!=='')$where.=' AND 1=0';
         if($from!==''){$where.=' AND a.created_at>=?';$args[]=$from.' 00:00:00';}
         if($to!==''){$where.=' AND a.created_at<=?';$args[]=$to.' 23:59:59';}
         $sort=$get('sort');if(!in_array($sort,['0','1','2','3','4'],true))$sort='0';
