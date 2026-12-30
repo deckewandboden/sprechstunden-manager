@@ -2088,6 +2088,11 @@ await check('Every management entry is a table, dedicated editors and actual typ
   }
   await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
   const edit=page.locator('form:has(input[name=action][value='+action+'_update])');
+  await edit.waitFor();
+  const editorURL=new URL(page.url());
+  editorURL.searchParams.set(action+'_draft[name]','Fremder Entwurf');
+  await page.goto(editorURL.href);
+  assert.equal(await edit.locator('[name=name]').inputValue(),name,'URL darf '+route+' nicht überschreiben');
   await edit.locator('[name=name]').fill(name+' geändert');
   if(route==='types'){assert.equal(await edit.locator('[name=description]').inputValue(),'CI Standardbeschreibung');assert.equal(await page.locator('[form=type-editor][name=weekday]').inputValue(),'1');assert.equal(await page.locator('[form=type-editor][name=default_start]').inputValue(),'11:30');const other=await browser.newPage({storageState:await page.context().storageState()});
    try {
