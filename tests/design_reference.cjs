@@ -1718,6 +1718,13 @@ function reviewPublicTiles(label,reference,actual){
              const a=refRegions[region],b=liveRegions[region];
              if(a&&b&&a.lineHeight!==b.lineHeight)issues.push({reason:'Original heading line metrics',region,reference:a.lineHeight,actual:b.lineHeight});
            }
+           if(w===390&&['topics','reminders','branding'].includes(key)){
+             const a=refRegions.headingTitle,b=liveRegions.headingTitle;
+             if(!a||!b||Math.abs(a.x-b.x)>0.5||Math.abs(a.w-b.w)>0.5)
+               issues.push({reason:'Mobile list title alignment',reference:a,actual:b});
+           }
+           if(refRegions.headingActions&&liveRegions.headingActions&&refRegions.headingActions.margin!==liveRegions.headingActions.margin)
+             issues.push({reason:'Heading action alignment',reference:refRegions.headingActions.margin,actual:liveRegions.headingActions.margin});
            if(content.heading.description&&refRegions.headingTitle&&liveRegions.headingTitle&&refRegions.headingTitle.margin!==liveRegions.headingTitle.margin)
              issues.push({reason:'Original title margin',reference:refRegions.headingTitle.margin,actual:liveRegions.headingTitle.margin});
            if(w===1920&&key==='integrations'&&Math.abs(refRegions.panel.y-liveRegions.panel.y)>1)
