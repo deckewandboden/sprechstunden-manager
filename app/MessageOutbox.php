@@ -54,15 +54,24 @@ final class MessageOutbox {
               AND sealed_body IS NOT NULL FOR UPDATE",[$s->org,$id,$oid,$recipient,$guard]);
         $body=$date."\nIhre Anmeldung ist bestätigt.";
         if($prior){
-            $plain=$this->open($prior['sealed_body'],$this->context($prior['dedupe']));
+            // A damaged earlier notification must not roll back another person's
+            // cancellation. Never regenerate the token or copy unverified text.
+            $plain='';
+            if(strlen($prior['sealed_body'])>28){
+                try{$plain=$this->open($prior['sealed_body'],$this->context($prior['dedupe']));}
+                catch(\RuntimeException){$plain='';}
+            }
             preg_match_all('/\?group=manage#([a-f0-9]{64})(?![a-f0-9])/D',$plain,$matches);
             $link=null;
             foreach($matches[1] as $token)if(hash_equals($guard,hash('sha256',$token))){
                 $link=self::base($s->privateConfig()).'?group=manage#'.$token;
                 break;
             }
-            if(!$link)throw new \RuntimeException('Verwaltungslink für die Nachrückerbestätigung fehlt.');
-            $body.="\nIhr persönlicher Verwaltungslink:\n".$link;
+            if($link!==null)$body.="\nIhr persönlicher Verwaltungslink:\n".$link;
+            else{
+                $body.="\nIhr bisheriger Verwaltungslink bleibt gültig. Falls er Ihnen nicht vorliegt, wenden Sie sich bitte an den Veranstalter.";
+                $s->audit('group.link_unavailable','group_registration',$id);
+            }
         }else $body.=' Verwenden Sie Ihren bereits erhaltenen persönlichen Verwaltungslink.';
         if(!$this->queue('group_promoted',$id,$recipient,'Ihr Platz ist frei geworden',$body,$guard,$oid,$event['starts_at']))
             throw new \RuntimeException('Nachrückerbestätigung konnte nicht vorbereitet werden.');

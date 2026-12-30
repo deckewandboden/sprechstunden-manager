@@ -217,11 +217,26 @@ try {
  ck($s->one('SELECT status FROM group_registrations WHERE occurrence_id=?',[$lateOpen])['status']==='expired','expiry sweep reaches occurrences beyond first 200 unchanged holds');
  $choices=$groups->screen('manage',$mw);
  ck(str_contains($choices,'value="'.$lateOpen.'"'),'reschedule reaches available occurrence beyond 100 full earlier candidates');
+ // Corrupt only the unsent acknowledgement of a new waiting guest.
+ $out->dispatch($cfg,$connector);
+ $groups->request($page,$oid3,'next-guest@example.invalid','Next guest');
+ $offset=count($channels);
+ ck($out->dispatch($cfg,$connector)===1,'next guest receives verification');
+ $nextToken=$groups->confirm($channels[$offset]->token('confirm'));
+ $waiting=$groups->manage($nextToken);
+ ck($waiting['status']==='waiting','next guest waits while the current guest holds the seat');
+ ck($s->run("UPDATE message_outbox SET sealed_body=? WHERE organization_id=? AND entity_id=? AND kind='group_ack' AND state='queued'",[random_bytes(60),$org,$waiting['id']])===1,'one damaged unsent waiting notice');
+ $groups->cancel($mw);
+ ck($groups->manage($mw)['status']==='cancelled','another guest’s damaged mail cannot roll back cancellation');
+ ck($groups->manage($nextToken)['status']==='confirmed'&&$groups->occupied($oid3)===1,'promotion preserves current guest token and capacity');
+ ck($s->one("SELECT id FROM audit_events WHERE organization_id=? AND event_code='group.link_unavailable' AND entity_id=?",[$org,$waiting['id']]),'missing link recorded without storing the token');
+ ck($out->dispatch($cfg,$connector)===2,'cancellation and updated confirmation still dispatched');
+ ck($s->one("SELECT id FROM message_outbox WHERE organization_id=? AND entity_id=? AND kind='group_ack' AND state='superseded' AND sealed_body IS NULL",[$org,$waiting['id']]),'corrupt acknowledgement cannot be retried');
  $updated=['title'=>'Independent group landing','intro'=>'CI','privacy'=>'https://example.invalid/Privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']];
  $s->saveLanding(0,$updated,false,$page);
  ck($groups->occupied($firstBlocked)===1,'privacy draft does not affect a reservation');
  $s->saveLanding(0,$updated,true,$page);
- ck($groups->occupied($firstBlocked)===0&&$groups->manage($mw)['status']==='confirmed','new notice releases old holds without changing confirmed registrations');
+ ck($groups->occupied($firstBlocked)===0&&$groups->manage($nextToken)['status']==='confirmed','new notice releases old holds without changing confirmed registrations');
 
 
 
