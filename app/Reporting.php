@@ -233,12 +233,16 @@ final class Reporting {
         $summary='<div class="report-detail-shell"><div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Gesamtanwesenheit</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).' Min.</strong></div></div><p class="muted report-history-note">Quelle: Microsoft Teams. Bei unvollständigen Zeitintervallen zeigt ≥ die nachweisbare Mindestdauer an.</p></div>';
         return $tabs.V::panel('Teilnehmerhistorie',$summary).V::panel('Besuchte Sprechstunden',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[self::scheduledDate($e),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
     }
+    private static function attendanceExportAvailable(array $meeting):bool {
+        // A zero-person report is valid. Only suppress personal files emptied by erasure.
+        return $meeting['report']&&($meeting['redacted']===0||$meeting['count']>$meeting['redacted']);
+    }
     private function sessionDetail(array $data,int $id,string $tabs):string {
         $this->s->requireRole('administrator');
         $x=$data['sessions']??throw new PortalDenied('Bericht nicht verfügbar.');$f=$data['filters'];
         $r=array_values(array_filter($x['meetings'],fn($m)=>$m['id']===$id))[0]??throw new PortalDenied('Sprechstunde im gewählten Zeitraum nicht verfügbar.');
         $q=V::e(self::query($f));$back='<a class="button secondary-button" href="?page=reports&amp;report_tab=sessions&amp;'.$q.'">‹ Zur Übersicht</a>';
-        $csv=$r['report']?'<a class="button secondary-button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
+        $csv=self::attendanceExportAvailable($r)?'<a class="button secondary-button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id)$rows[]=[V::e($e['name']),V::e($e['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">Verlauf öffnen</a>'];
         $zone=new \DateTimeZone($f['zone']);$starts=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$ends=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
@@ -362,7 +366,7 @@ final class Reporting {
             foreach($r['history'] as $e)$write([$e['date'],$e['type'],$e['advisor'],$e['topics'],$e['name'],$e['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams',$e['id'],$e['starts_at'],$e['ends_at']]);
         }elseif($kind==='attendance'){
             $raw=$input['occurrence']??'';if(!is_string($raw))throw new \InvalidArgumentException('Ungültiger Termin.');$id=PortalStore::positive($raw);
-            $matches=array_values(array_filter($d['sessions']['meetings'],fn($r)=>$r['id']===$id&&$r['report']));
+            $matches=array_values(array_filter($d['sessions']['meetings'],fn($r)=>$r['id']===$id&&self::attendanceExportAvailable($r)));
             if(!$matches)throw new PortalDenied('Anwesenheitsbericht nicht verfügbar.');
             $meeting=$matches[0];$write(['Datum','Sprechstundentyp','Teilnehmer','E-Mail','Erster Beitritt (UTC)','Letztes Verlassen (UTC)','Sekunden','Dauerstatus','Quelle','Termin-ID','Beginn (UTC)','Ende (UTC)']);
             foreach($d['sessions']['participants'] as $r)foreach($r['history'] as $e)if($e['id']===$id)$write([$meeting['date'],$meeting['type'],$e['name'],$e['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams',$meeting['id'],$meeting['starts_at'],$meeting['ends_at']]);

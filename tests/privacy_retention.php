@@ -112,6 +112,14 @@ $p->correct($active,'Verified name','privacy-corrected@example.invalid',true,'Ve
 ck(Contacts::find($db,$org,$active)['company']==='Verified company','verified company correction');
 ck(Contacts::find($db,$org,$active)['email']==='privacy-corrected@example.invalid','verified unlinked correction');
 ck(Contacts::find($db,$org,$active)['first_name']===''&&Contacts::find($db,$org,$active)['last_name']==='','corrected name does not retain stale structured identity');
+$exporter=new \SprechstundenManager\Reporting($s);
+$yearFilter=['year'=>'2020'];
+$attendanceFilter=$yearFilter+['occurrence'=>(string)$oid];
+$oldPerson=$exporter->data($yearFilter)['sessions']['participants'][0]['id'];
+$personFilter=$yearFilter+['report_person'=>$oldPerson];
+foreach(['attendance'=>$attendanceFilter,'person'=>$personFilter,'participants'=>$yearFilter,'groups'=>$yearFilter] as $kind=>$filters){
+    ck(str_contains($exporter->csv($kind,$filters),'privacy-subject@example.invalid'),'before cleanup export includes verified participant '.$kind);
+}
 $counts=$p->apply($plan['digest'],true);
 ck($counts['contacts']===1&&$counts['attendance']===1,'approved case and report retention executed');
 ck(!Contacts::find($db,$org,$contact)&&Contacts::find($db,$org,$held)&&Contacts::find($db,$org,$recent),'only eligible contact removed');
@@ -140,7 +148,16 @@ ck(!Contacts::find($db,$org,$held),'released old contact removed');
 $reports=(new \SprechstundenManager\Reporting($s))->data(['year'=>'2020']);
 ck($reports['sessions']['total']['participations']===1,'redacted attendance aggregate remains');
 ck($reports['sessions']['total']['redacted']===1&&$reports['sessions']['total']['unknown']===0,'retained counts distinct from unknown guests');
-$redactedReport=(new \SprechstundenManager\Reporting($s))->render(['year'=>'2020','report_tab'=>'sessions','report_session'=>(string)$oid]);
+deny(fn()=>$exporter->csv('attendance',$attendanceFilter),'fully anonymized attendance export no longer available');
+deny(fn()=>$exporter->csv('person',$personFilter),'old person export cannot retrieve erased history');
+deny(fn()=>$exporter->render($personFilter+['report_tab'=>'participants']),'old person link cannot retrieve erased history');
+foreach(['groups','participants','sessions'] as $kind){
+    $cleanCsv=$exporter->csv($kind,$yearFilter);
+    ck(!str_contains($cleanCsv,'privacy-subject@example.invalid')&&!str_contains($cleanCsv,'Sensitive name')&&!str_contains($cleanCsv,$oldPerson),'removed identity absent from '.$kind.' CSV');
+    if($kind!=='sessions')ck(substr_count(trim($cleanCsv),"\n")===0,'no personal placeholder rows in '.$kind.' CSV');
+}
+$redactedReport=$exporter->render(['year'=>'2020','report_tab'=>'sessions','report_session'=>(string)$oid]);
+ck(!str_contains($exporter->detailActions,'report_attendance'),'no empty attendance download after full anonymization');
 ck(str_contains($redactedReport,'Anonymisierte Teilnahmen: 1.')&&!str_contains($redactedReport,'Verlauf öffnen'),'redaction disclosed without an individual history');
 $redactedDialog=$c->page('sessions','',false,['edit'=>(string)$s->one('SELECT plan_id FROM open_session_occurrences WHERE id=?',[$oid])['plan_id'],'occurrence'=>(string)$oid]);
 ck(str_contains($redactedDialog,'Anonymisierte Teilnahmen: 1.')&&!str_contains($redactedDialog,'>Anonymisierte Teilnahme<'),'no fabricated zero-minute attendance after erasure');
