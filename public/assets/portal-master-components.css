@@ -2624,7 +2624,7 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
    flex:1 1 100%;
  }
  html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]) a.secondary-button{
-   flex:1 1 12rem;min-width:0;
+   flex:1 1 12rem;min-width:0;align-self:stretch;
  }
 }
 

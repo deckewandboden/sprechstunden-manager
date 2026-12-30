@@ -1669,7 +1669,9 @@ function reviewPublicTiles(label,reference,actual){
                      node.scrollWidth>node.clientWidth+1||node.scrollHeight>node.clientHeight+1||
                      controls.slice(i+1).some(other=>{
                        const b=other.getBoundingClientRect();
-                       return Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
+                       const sameRow=Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
+                       return sameRow&&(Math.min(a.right,b.right)>Math.max(a.left,b.left)+1||
+                         Math.abs(a.top-b.top)>1||Math.abs(a.bottom-b.bottom)>1);
                      });
                  }).map(node=>node.textContent.trim());
                });
