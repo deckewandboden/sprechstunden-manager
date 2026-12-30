@@ -2728,6 +2728,14 @@ html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-act
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>fieldset.r52-section)>.actions>:is(a,button){width:auto;flex:1 1 auto;min-height:42px}
 }
 
+/* On narrow lists #main already supplies a 16px row gap. The total
+   space between the action row and the list is 20px in R08.61. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace #main>.page-heading:not(:has(.record-back,.advisor-back)):not(:has(+.report-tabs)):has(~ * .dn-data-table){
+  margin-bottom:4px;
+ }
+}
+
 /* Restore R08.61 heading metrics when the actions move below the title.
    Use intrinsic text height so the desktop flex basis never becomes
    a vertical spacer on small screens. */

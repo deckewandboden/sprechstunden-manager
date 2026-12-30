@@ -1718,6 +1718,15 @@ function reviewPublicTiles(label,reference,actual){
              const a=refRegions[region],b=liveRegions[region];
              if(a&&b&&a.lineHeight!==b.lineHeight)issues.push({reason:'Original heading line metrics',region,reference:a.lineHeight,actual:b.lineHeight});
            }
+           if(w===390&&!['hours','organization-calendar','reports/sessions','reports/participants'].includes(key)){
+             // Measure from the bottom of the real heading, independent of
+             // any wrapping and the prototype's oversized mobile title track.
+             const gap=regions=>regions.panel.y-regions.heading.y-regions.heading.h;
+             const reference=gap(refRegions),actualGap=gap(liveRegions);
+             if(!Number.isFinite(actualGap)||!Number.isFinite(reference)||Math.abs(reference-actualGap)>0.5)
+               issues.push({reason:'Mobile heading-to-list spacing',reference,actual:actualGap});
+             console.log('MOBILE LIST GAP '+JSON.stringify({key,reference,actual:actualGap}));
+           }
            if(w===390&&['topics','reminders','branding'].includes(key)){
              const a=refRegions.headingTitle,b=liveRegions.headingTitle;
              if(!a||!b||Math.abs(a.x-b.x)>0.5||Math.abs(a.w-b.w)>0.5)
