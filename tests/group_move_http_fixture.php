@@ -15,6 +15,16 @@ $admin=(int)$f['admin'];$s=new PortalStore($db,$org,['id'=>$admin,'organization_
 $advisor=Users::create($db,$org,'group-host-browser@example.invalid','CI-group-browser-123!','advisor');
 (new PortalController($s))->act('profile',['profile_revision'=>renderedProfileRevision($s,$advisor),'id'=>(string)$advisor,'name'=>'Gruppenberatung Test','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $type=ConsultationTypes::create($db,$org,'Gruppenumbuchung Browser',60);
+// Deterministic validation race: the editor rereads the row after another
+// transaction has changed it. A retry must show the current stored values.
+$editorController=new PortalController($s);
+$topicId=(int)$db->query('SELECT id FROM consultation_topics WHERE organization_id='.$org.' LIMIT 1')->fetchColumn();
+if(!$topicId)throw new RuntimeException('Missing topic for retry regression');
+foreach(['type'=>$type,'topic'=>$topicId] as $entity=>$recordId){
+    $render=new ReflectionMethod($editorController,$entity==='type'?'typePage':'topicsPage');
+    $markup=$render->invoke($editorController,['edit'=>(string)$recordId,$entity.'_draft'=>['name'=>'OBSOLETE_RETRY_VALUE',$entity.'_revision'=>str_repeat('0',64)]]);
+    if(str_contains($markup,'OBSOLETE_RETRY_VALUE')||!str_contains($markup,'Angezeigt wird der aktuelle Stand.'))throw new RuntimeException('Stale retry on '.$entity);
+}
 $landing=$s->saveLanding(0,['title'=>'Gruppenumbuchung Browser','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']],true,0);
 $start=(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->modify('+70 days');$next=$start->modify('+7 days');
 $plans=new OpenSessionPlans($s);$cfg=['host'=>(string)$advisor,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>'','capacity'=>'1'];

@@ -2149,6 +2149,17 @@ await check('Every management entry is a table, dedicated editors and actual typ
   editorURL.searchParams.set(action+'_draft[name]','Fremder Entwurf');
   await page.goto(editorURL.href);
   assert.equal(await edit.locator('[name=name]').inputValue(),name,'URL darf '+route+' nicht überschreiben');
+  const retryPayload=await edit.evaluate(el=>Object.fromEntries(new FormData(el)));
+  const retryName=name+' Korrektur';
+  const retryResponse=await page.request.post(base+'?page='+route,{form:{...retryPayload,name:retryName,duration:'-1'}});
+  assert.equal(retryResponse.status(),422);
+  const retryHTML=await retryResponse.text();
+  const readRetry=await page.evaluate(({source,action})=>{
+   const doc=new DOMParser().parseFromString(source,'text/html');
+   const form=doc.querySelector('input[name=action][value='+action+'_update]').form;
+   return [form.elements.namedItem('name').value,form.elements.namedItem(action+'_revision').value];
+  },{source:retryHTML,action});
+  assert.deepEqual(readRetry,[retryName,retryPayload[action+'_revision']],'Validierungsfehler darf die Eingabe und ihren Versionsstand nicht trennen');
   await edit.locator('[name=name]').fill(name+' geändert');
   if(route==='types'){assert.equal(await edit.locator('[name=description]').inputValue(),'CI Standardbeschreibung');assert.equal(await page.locator('[form=type-editor][name=weekday]').inputValue(),'1');assert.equal(await page.locator('[form=type-editor][name=default_start]').inputValue(),'11:30');const other=await browser.newPage({storageState:await page.context().storageState()});
    try {

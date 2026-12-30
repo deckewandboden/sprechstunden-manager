@@ -382,12 +382,19 @@ final class PortalController {
             $r=$id?$s->type($id):['name'=>'','duration_minutes'=>60,'active'=>1];
             $d=$id?ConsultationTypes::defaults($s,$id):ConsultationTypes::DEFAULTS;
             $values=['name'=>$r['name'],'duration'=>(string)$r['duration_minutes'],'active'=>(string)$r['active'],'description'=>$d['description'],'weekday'=>$d['weekday']===null?'none':(string)$d['weekday'],'default_advisor'=>(string)($d['advisor_id']??0),'default_start'=>$d['start_time']??'','default_end'=>$d['end_time']??''];
-            foreach($values as $key=>$v)if(is_string($filters['type_draft'][$key]??null))$values[$key]=$filters['type_draft'][$key];
+            // A second editor can commit after validation rolls back but before
+            // this response reads the record. Never pair their new revision
+            // with values submitted against an older snapshot.
+            $revision=$id?ConsultationTypes::revision($r,$d):'';
+            $draft=is_array($filters['type_draft']??null)?$filters['type_draft']:[];
+            $changed=$id&&$draft&&($draft['type_revision']??null)!==$revision;
+            if(!$changed)foreach($values as $key=>$v)if(is_string($draft[$key]??null))$values[$key]=$draft[$key];
             $hosts=[0=>'Kein Standardberater']+OpenConsultation::hosts($s);
             if($d['advisor_id']&&!isset($hosts[$d['advisor_id']]))$hosts[$d['advisor_id']]='Bisheriger Berater (nicht verfügbar)';
             $fields='<fieldset class="r52-section form-field-full"><legend>Sprechstundentyp</legend><div class="structured-form-grid theme-field-grid">'.V::field('name','Bezeichnung',$values['name']).V::field('duration','Standarddauer (Minuten)',$values['duration'],'number').V::select('active','Status',[1=>'Aktiv',0=>'Inaktiv'],$values['active']).V::area('description','Beschreibung',$values['description'],false).'</div></fieldset>';
             $defaults='<fieldset class="r52-section form-field-full"><legend>Standardtermin</legend><div class="structured-form-grid theme-field-grid">'.V::select('weekday','Wochentag',['none'=>'Keine Vorgabe']+ConsultationTypes::DAYS,$values['weekday']).V::select('default_advisor','Berater',$hosts,$values['default_advisor']).V::field('default_start','Beginn',$values['default_start'],'time',false).V::field('default_end','Ende',$values['default_end'],'time',false).'</div></fieldset>';
-            $editor=V::editorForm('types',$id?'type_update':'type_create',$fields,'Speichern',$id?['id'=>$id,'type_revision'=>ConsultationTypes::revision($r,$d)]:[]);
+            $editor=V::editorForm('types',$id?'type_update':'type_create',$fields,'Speichern',$id?['id'=>$id,'type_revision'=>$revision]:[]);
+            if($changed)$editor='<p role="alert">Der Sprechstundentyp wurde inzwischen geändert. Angezeigt wird der aktuelle Stand.</p>'.$editor;
             // Extra planning defaults belong to the same atomic save as the master record.
             $h=V::panel('Stammdaten',str_replace('<form method=', '<form id="type-editor" method=', $editor));
             $defaults=str_replace(['<select name=', '<input name='],['<select form="type-editor" name=', '<input form="type-editor" name='],$defaults);
@@ -441,10 +448,14 @@ final class PortalController {
             $choices=[0=>'Kein Standardberater']+V::options($s->advisors());
             if($r['advisor_id']!==null&&!isset($choices[$r['advisor_id']]))$choices[$r['advisor_id']]=($r['advisor_name']??'Berater').' (nicht verfügbar)';
             $draft=is_array($filters['topic_draft']??null)?$filters['topic_draft']:[];
+            $revision=$new?'':PortalStore::topicRevision($r);
+            $changed=!$new&&$draft&&($draft['topic_revision']??null)!==$revision;
+            if($changed)$draft=[];
             $values=['name'=>$r['name'],'duration'=>(string)($r['duration_minutes']??''),'default_advisor'=>(string)($r['advisor_id']??0),'reminder'=>(string)($r['reminder_minutes']??'default')];
             foreach($values as $key=>$v)if(isset($draft[$key])&&is_string($draft[$key]))$values[$key]=$draft[$key];
             $fields=V::field('name','Thema',$values['name']).V::field('duration','Dauer (Min.)',$values['duration'],'number',false).V::select('default_advisor','Standardberater',$choices,$values['default_advisor']).V::select('reminder','Erinnerung an Berater und Teilnehmer',PortalStore::TOPIC_REMINDERS,$values['reminder']);
-            $title=$new?'Beratungsthema anlegen':'Beratungsthema bearbeiten';$form=V::dialogForm('topics',$new?'topic_create':'topic_update',$fields,'Speichern',$new?[]:['id'=>$id,'topic_revision'=>PortalStore::topicRevision($r)]);
+            $title=$new?'Beratungsthema anlegen':'Beratungsthema bearbeiten';$form=V::dialogForm('topics',$new?'topic_create':'topic_update',$fields,'Speichern',$new?[]:['id'=>$id,'topic_revision'=>$revision]);
+            if($changed)$form='<p role="alert">Das Beratungsthema wurde inzwischen geändert. Angezeigt wird der aktuelle Stand.</p>'.$form;
             $more='';
             if(!$new)$more='<details class="r52-section topic-related-settings"'.(!empty($filters['topic_settings'])?' open':'').'><summary>Weitere Einstellungen</summary><div class="topic-related-content"><p>Änderungen an den Stammdaten zuerst speichern.</p><div class="profile-section-actions">'.V::badge($r['active']?'Aktiv':'Archiviert').V::form('topic_active','',$r['active']?'Archivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1,'return_topic'=>1,'topic_revision'=>PortalStore::topicRevision($r)],(bool)$r['active'],confirmationRecord:$r['name']).'<a class="button" href="?page=topics&amp;edit=assign&amp;topic='.$id.'">Zuordnungen verwalten</a></div></div></details>';
             return $this->topicsPage().'<dialog class="r52-row-dialog session-plan-dialog topic-editor-dialog" id="topic-editor-dialog" aria-labelledby="topic-editor-title" data-return="?page=topics"><header><h2 id="topic-editor-title">'.V::e($title).'</h2><a class="button cancel" href="?page=topics" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.$more.'</div></dialog>';
