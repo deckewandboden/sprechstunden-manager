@@ -266,11 +266,18 @@ final class PrivacyRetention {
         $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Aufbewahrungsdienst.');
         return $s->transaction(fn()=>$this->policy()['automatic']?$this->execute($this->collect()):[]);
     }
-    public function correct(int $id,string $name,string $email,bool $verified,?string $company=null):void {
+    public static function identityRevision(int $org,int $id,array $c):string {
+        return hash('sha256',json_encode([$org,$id,$c['display_name'],$c['company'],$c['email'],$c['archived_at']??null],JSON_THROW_ON_ERROR));
+    }
+    private function checkIdentity(int $id,array $c,?string $revision):void {
+        if($revision!==null&&!hash_equals(self::identityRevision($this->s->org,$id,$c),$revision))
+            throw new \InvalidArgumentException('Die Kontaktakte wurde geändert. Bitte die aktuellen Angaben und die Identität erneut prüfen.');
+    }
+    public function correct(int $id,string $name,string $email,bool $verified,?string $company=null,?string $revision=null):void {
         $s=$this->s;$s->requireRole('administrator');if(!$verified)throw new \InvalidArgumentException('Identität und neue Angaben bestätigen.');
         $name=ContactInput::name($name);$email=ContactInput::email($email);if($company!==null)$company=ContactInput::company($company);
-        $s->transaction(function()use($s,$id,$name,$email,$company){
-            $c=$this->target('contact',$id);self::requireNoHold($s,'contact',$id);
+        $s->transaction(function()use($s,$id,$name,$email,$company,$revision){
+            $c=$this->target('contact',$id);$this->checkIdentity($id,$c,$revision);self::requireNoHold($s,'contact',$id);
             if($email!==$c['email']){
                 $d=$this->caseData($c);
                 if(array_sum(array_map('count',$d)))throw new \InvalidArgumentException('E-Mail-Änderung bei verknüpften Vorgängen erfordert eine manuelle Identitätsprüfung und Auflösung der Verknüpfungen; keine Historie wird überschrieben.');
@@ -299,10 +306,10 @@ final class PrivacyRetention {
         }
         unset($r);return $rows;
     }
-    public function exportContact(int $id,bool $verified):array{
+    public function exportContact(int $id,bool $verified,?string $revision=null):array{
         $s=$this->s;$s->requireRole('administrator');if(!$verified)throw new \InvalidArgumentException('Identität der betroffenen Person bestätigen.');
-        return $s->transaction(function()use($s,$id){
-            $c=$this->target('contact',$id);$r=$this->caseData($c);$questions=[];
+        return $s->transaction(function()use($s,$id,$revision){
+            $c=$this->target('contact',$id);$this->checkIdentity($id,$c,$revision);$r=$this->caseData($c);$questions=[];
             foreach($r['questions'] as $q){
                 $qid=(int)$q['id'];
                 $questions[]=[

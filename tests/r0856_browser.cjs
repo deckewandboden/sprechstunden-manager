@@ -1473,6 +1473,9 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  const contactUrl=page.url(),form=action=>page.locator('form:has(input[name=action][value='+action+'])');
  const hold=form('privacy_hold'),correct=form('privacy_correct'),exp=form('privacy_export_contact');
  const contactId=await hold.locator('input[name=id]').inputValue();
+ const beforeCorrection=await correct.locator('input[name=contact_revision]').inputValue();
+ assert.match(beforeCorrection,/^[a-f0-9]{64}$/);
+ assert.equal(await exp.locator('input[name=contact_revision]').inputValue(),beforeCorrection);
  await hold.locator('input[name=reason]').fill('CI Test der Löschsperre');
  await hold.getByRole('button',{name:'Löschsperre setzen',exact:true}).click();
  await hold.getByRole('button',{name:'Löschsperre aufheben',exact:true}).waitFor();
@@ -1502,6 +1505,19 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  assert.equal(data.contact.company,'CI Firmenname C');assert.equal(data.contact.email,'company-browser@example.invalid');assert.equal(data.contact.first_name,'CI');assert.equal(data.contact.last_name,'Firmenkontakt');assert.equal(data.contact.source,'Manuell');assert.equal(data.contact.notes,'CI Kontaktvermerk');assert.equal(Number(data.contact.owner_user_id),Number(f.admin));
  // Verify server validation independently of required/checkbox constraints.
  const csrf=await exp.locator('input[name=csrf]').inputValue();
+ assert.notEqual(await exp.locator('input[name=contact_revision]').inputValue(),beforeCorrection);
+ for(const revision of [beforeCorrection,'']){
+   for(const action of ['privacy_correct','privacy_export_contact']){
+     const stale=await page.request.post(contactUrl,{form:{csrf,action,id:contactId,return_contact:1,verified:1,contact_revision:revision,name:'CI Firmenkontakt',company:'Old Contact Draft',email:'company-browser@example.invalid'}});
+     assert.equal(stale.status(),422);
+     assert(!stale.headers()['content-disposition']);
+     const markup=await stale.text();
+     assert.match(markup,/Kontaktakte wurde geändert/);
+     assert.doesNotMatch(markup,/Old Contact Draft/);
+     assert.match(markup,/CI Firmenname C/);
+   }
+ }
+ console.log('CONTACT STALE CORRECTION AND EXPORT PASS');
  const bad=await page.request.post(contactUrl,{form:{csrf,action:'privacy_export_contact',id:contactId,return_contact:1,verified:0}});
  assert.equal(bad.status(),422);assert.match(await bad.text(),/Identität der betroffenen Person bestätigen/);
  const good=await page.request.get(base+'?page=contacts&contact='+contactId);assert(good.ok());

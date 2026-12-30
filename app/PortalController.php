@@ -1260,7 +1260,11 @@ final class PortalController {
         if(PrivacyRetention::placeholder($s,$id))throw new PortalDenied('Anonymisierte Statistikdaten.');
         $c=$s->one('SELECT c.display_name,c.company,c.email,c.source,c.notes,a.archived_at,COALESCE(NULLIF(p.public_name,\'\'),u.email,\'Nicht zugewiesen\') owner_label FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id LEFT JOIN users u ON u.id=c.owner_user_id AND u.organization_id=c.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE c.organization_id=? AND c.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');
         $h=V::panel('Kontaktakte','<p><strong>'.V::e($c['display_name']).'</strong></p>'.($c['company']!==''?'<p>'.V::e($c['company']).'</p>':'').'<p>'.V::e($c['email']).' · '.V::badge($c['archived_at']?'Archiviert':'active').'</p><p>Quelle: '.V::e(Contacts::SOURCES[$c['source']]??Contacts::SOURCES['unknown']).' · Zuständig: '.V::e($c['owner_label']).'</p>'.(!empty($c['notes'])?'<p class="prewrap">'.V::e($c['notes']).'</p>':''));
+        $revision=PrivacyRetention::identityRevision($s->org,$id,$c);
         $back=['id'=>$id,'return_contact'=>1];$hold=$back+['kind'=>'contact'];
+        $back['contact_revision']=$revision;
+        // A rejected stale form must not repopulate old data under a fresh revision.
+        if(($draft['contact_revision']??'')!==$revision)$draft=array_intersect_key($draft,['reason'=>true]);
         $value=static fn(string $key,string $original):string=>is_string($draft[$key]??null)?$draft[$key]:$original;
         $h.=V::panel('Datenschutz',V::form('privacy_export_contact','<label class="check"><input type="checkbox" name="verified" value="1" required> Identität und Auskunftsberechtigung geprüft; Auszug vor Weitergabe auf Daten Dritter prüfen.</label>','Datenauszug (JSON)',$back).
             (PrivacyRetention::held($s,'contact',$id)?V::form('privacy_hold','','Löschsperre aufheben',$hold+['enabled'=>0],true):V::form('privacy_hold',V::field('reason','Begründung der Löschsperre',$value('reason','')),'Löschsperre setzen',$hold+['enabled'=>1])).
@@ -1435,7 +1439,7 @@ final class PortalController {
             case 'privacy_save':$rules=[];foreach(PrivacyRetention::CATEGORIES as $key=>$label)$rules[$key]=$str('days_'.$key);(new PrivacyRetention($s))->save($rules,$bool('automatic'));break;
             case 'privacy_apply':(new PrivacyRetention($s))->apply($str('digest'),$str('approved')==='1');break;
             case 'privacy_hold':(new PrivacyRetention($s))->hold($str('kind'),$i('id'),$bool('enabled'),$str('reason'));break;
-            case 'privacy_correct':(new PrivacyRetention($s))->correct($i('id'),$str('name'),$str('email'),$str('verified')==='1',array_key_exists('company',$f)?$str('company'):null);break;
+            case 'privacy_correct':(new PrivacyRetention($s))->correct($i('id'),$str('name'),$str('email'),$str('verified')==='1',array_key_exists('company',$f)?$str('company'):null,$str('contact_revision'));break;
             case 'module_toggle':$s->setModule($str('module'),$bool('enabled'));break;
             case 'module_add':$s->addModule($str('module'));break;
             case 'module_delete':$s->removeModule($str('module'));break;
