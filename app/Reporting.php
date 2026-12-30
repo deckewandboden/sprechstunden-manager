@@ -106,7 +106,13 @@ final class Reporting {
         if($f['type']){$where.=' AND p.type_id=?';$args[]=$f['type'];}
         if($f['advisor']){$where.=' AND p.advisor_id=?';$args[]=$f['advisor'];}
         if($f['topic']){$where.=' AND EXISTS(SELECT 1 FROM open_session_topics ot WHERE ot.plan_id=p.id AND ot.topic_id=?)';$args[]=$f['topic'];}
-        $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,p.page_id,CASE WHEN p.status='draft' THEN l.draft_json ELSE l.published_json END AS landing_report_json,r.received_at,ars.state AS archive_state FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id AND ap.published=1 LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state ars ON ars.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
+        $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,p.page_id,CASE WHEN p.status='draft' THEN l.draft_json
+                WHEN o.starts_at<=UTC_TIMESTAMP() THEN COALESCE((
+                    SELECT v.published_json FROM landing_page_versions v
+                    WHERE v.organization_id=p.organization_id AND v.page_id=p.page_id AND v.published_at<=o.starts_at
+                    ORDER BY v.published_at DESC,v.id DESC LIMIT 1
+                ),l.published_json)
+                ELSE l.published_json END AS landing_report_json,r.received_at,ars.state AS archive_state FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id AND ap.published=1 LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state ars ON ars.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
         $tot=['planned'=>0,'draft'=>0,'cancelled'=>0,'past'=>0,'reports'=>0,'missing'=>0,'deleted'=>0,'not_applicable'=>0,'participations'=>0,'identified'=>0,'topics'=>0,'repeat'=>0,'unknown'=>0,'redacted'=>0];$meetings=[];$topics=[];$persons=[];$known=[];$registrationMeetings=[];$registrationPeople=[];$registrationTotals=['sessions'=>0,'confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'past_confirmed'=>0,'present'=>0,'absent'=>0,'unknown'=>0];$groups=['month'=>[],'type'=>[],'topic'=>[],'advisor'=>[]];
         $now=time();$zone=new \DateTimeZone($f['zone']);
         foreach($this->sessionRows($rows) as [$r,$planTopics,$signups,$records]){
@@ -168,8 +174,8 @@ final class Reporting {
                     $groups[$group][$key]['sessions']++;if($count!==null){$groups[$group][$key]['reports']++;$groups[$group][$key]['participations']+=$count;$groups[$group][$key]['identified_keys']+=$identifiedKeys;}elseif(!$deleted&&OpenSessionAttendance::expected($cfg))$groups[$group][$key]['missing']++;
                 }
             }
-            // Use the current published title for real sessions. Never substitute a
-            // pending edit if the page has been withdrawn. Its ID remains stable.
+            // Prefer the last recorded publication at the start of this occurrence.
+            // Older imports can lack versions. Only drafts may use unpublished content.
             $page=json_decode((string)($r['landing_report_json']??''),true);
             $pageName=is_array($page)&&is_string($page['title']??null)&&trim($page['title'])!==''?$page['title']:'Landingpage #'.(int)$r['page_id'];
             $reportStatus=$deleted?'Gelöscht':($r['received_at']!==null?'Importiert':(in_array($status,['Abgesagt','Entwurf'],true)||!OpenSessionAttendance::expected($cfg)?'Nicht vorgesehen':($status==='Abgelaufen'?'Fehlt':'Ausstehend')));

@@ -62,6 +62,16 @@ try{
     ck($reportTitles()===['Unpublished rename','Attendance page'],'publication updates only the assigned landing title');
     $s->run('UPDATE landing_page_records SET published_json=NULL,published_at=NULL,published_type_id=NULL WHERE organization_id=? AND id=?',[$org,$page2]);
     ck($reportTitles()===['Landingpage #'.$page2,'Attendance page'],'withdrawn landing page uses a stable identifier');
+    // Both historical revisions predate this occurrence. A later publication must
+    // neither rewrite this visit nor leak across the other page in the same type.
+    $atStart=$ids[0]['starts_at'];
+    foreach(['Older title','Title at start'] as $title){
+        $s->run('INSERT INTO landing_page_versions(page_id,type_id,organization_id,actor_id,published_json,published_at) VALUES(?,?,?,?,?,?)',
+            [$page2,$type,$org,$a,json_encode(['title'=>$title],JSON_THROW_ON_ERROR),$atStart]);
+    }
+    ck($reportTitles()===['Title at start','Attendance page'],'historical title survives withdrawal and equal-second versions resolve by ID');
+    $s->run('UPDATE landing_page_records SET published_json=draft_json,published_at=UTC_TIMESTAMP(),published_type_id=type_id WHERE organization_id=? AND id=?',[$org,$page2]);
+    ck($reportTitles()===['Title at start','Attendance page'],'later republication cannot relabel a past session');
 }finally{$db->rollBack();}
 ck(array_column($missingRows,'report_status')===['Fehlt','Fehlt'],'missing attendance reports have separate report status');
 $missingHtml=$r->render($f+['report_tab'=>'sessions']);
