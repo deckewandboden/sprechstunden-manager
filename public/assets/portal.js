@@ -833,6 +833,12 @@ document.addEventListener('DOMContentLoaded',()=>{
   syncLocation(format,place,link,meetingMode);
   if(!preview)return;
   preview.hidden=single;preview.replaceChildren();delete preview.dataset.preflight;
+  // The localized control retains its last native value during incomplete edits.
+  if([first,...(single?[]:[last])].some(n=>n.r52Display&&!n.r52Display.validity.valid)){
+   preview.hidden=false;
+   preview.textContent='Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.';
+   return;
+  }
   const a=parse(first.value),b=parse(last.value);
   if(!Number.isFinite(+a)||!Number.isFinite(+b)||b<a||(+b-+a)/day>730){if(!single)preview.textContent='Bitte einen gültigen Zeitraum von höchstens 730 Tagen wählen.';return;}
   if(single){exceptions.value='';preflight([first.value],new Map(),true);return;}
@@ -842,9 +848,10 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(repeat.value==='monthly'){const n=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1));const max=new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth()+1,0)).getUTCDate();n.setUTCDate(Math.min(originalDay,max));d=n;}
    else d=new Date(+d+day*(repeat.value==='weekly'?7:14));
   }
-  for(const x of excluded)if(!dates.includes(x))excluded.delete(x);
-  exceptions.value=[...excluded].join('\n');
-  const summary=document.createElement('p');summary.textContent=(dates.length-excluded.size)+' von '+dates.length+' Terminen ausgewählt. Lokale Vorprüfung; Outlook und Überschneidungen werden beim Speichern verbindlich geprüft.';preview.append(summary);
+  // Keep exclusions in memory while the period changes, but post only dates in this series.
+  const activeExclusions=dates.filter(d=>excluded.has(d));
+  exceptions.value=activeExclusions.join('\n');
+  const summary=document.createElement('p');summary.textContent=(dates.length-activeExclusions.length)+' von '+dates.length+' Terminen ausgewählt. Lokale Vorprüfung; Outlook und Überschneidungen werden beim Speichern verbindlich geprüft.';preview.append(summary);
   const list=document.createElement('div');list.className='plan-series-dates';preview.append(list);
   const statuses=new Map();
   for(const d of dates){
@@ -855,6 +862,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   preflight(dates,statuses,false);
  };
+ for(const n of [first,last])n.r52Display?.addEventListener('input',()=>{if(!n.r52Display.validity.valid)sync();});
  first.addEventListener('change',()=>{if(repeat.value!=='once'&&last.value<first.value){last.value=first.value;last.r52Sync?.(true);}sync();});
  // Type standards are suggestions for unmodified fields in a new plan only.
  const standards=JSON.parse(preview?.dataset.typeDefaults||'{}');

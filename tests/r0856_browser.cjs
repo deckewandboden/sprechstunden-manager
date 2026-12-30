@@ -2441,6 +2441,17 @@ await check('Independent session planning: conflict, input retention, single occ
  assert.equal(await form.locator('[data-plan-date]').count(),3);
  await form.locator('[data-plan-date]').last().uncheck();
  assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),endDate.toISOString().slice(0,10));
+ const seriesEnd=form.locator('label:has(input[name=open_last]) .r52-date-display');
+ await seriesEnd.fill('31.02.2027');
+ assert.equal(await form.locator('[data-plan-date]').count(),0);
+ assert.match(await form.locator('.session-plan-preview').innerText(),/gültiges Datum/);
+ await seriesEnd.fill(startDate);
+ assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),'');
+ assert.match(await form.locator('.session-plan-preview').innerText(),/1 von 1/);
+ await seriesEnd.fill(endDate.toISOString().slice(0,10).split('-').reverse().join('.'));
+ assert.equal(await form.locator('[data-plan-date]').last().isChecked(),false);
+ assert.match(await form.locator('.session-plan-preview').innerText(),/2 von 3/);
+ assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),endDate.toISOString().slice(0,10));
  await form.locator('select[name=open_repeat]').selectOption('once');
  assert.match(await form.locator('.plan-meeting-hint').innerText(),/nur für diesen Termin/);
  await form.locator('select[name=open_meeting_mode]').selectOption('manual');
