@@ -141,11 +141,11 @@ final class PortalView {
                 if(preg_match('~^(?:(?:\\d{2}\\.\\d{2}\\.\\d{4}|\\d{4}-\\d{2}-\\d{2})(?:[ T,]+\\d{2}:\\d{2}(?::\\d{2})?)?|\\d{2}:\\d{2}(?::\\d{2})?(?:\\s*[–—-]\\s*\\d{2}:\\d{2}(?::\\d{2})?)?)(?:\\s*(?:Uhr|UTC|CET|CEST))?$~uD',$plain)){
                     $class.=' dn-chronology-cell';
                     if(preg_match('~^(?:\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})$~D',$plain))$class.=' dn-date-only';
-                    // A long time range may use two lines on a narrow table.
-                    // Preserve exact text and keep each endpoint (and its unit) intact.
-                    if(strip_tags((string)$v)===(string)$v&&preg_match('~^(\d{2}:\d{2}(?::\d{2})?\s*[–—-])(\s*)(\d{2}:\d{2}(?::\d{2})?(?:\s*(?:Uhr|UTC|CET|CEST))?)$~uD',$plain,$m)){
+                    // A long time range can wrap before the end time and before its unit.
+                    // Preserve exact text and keep both numeric endpoints intact.
+                    if(strip_tags((string)$v)===(string)$v&&preg_match('~^(\d{2}:\d{2}(?::\d{2})?\s*[–—-])(\s*)(\d{2}:\d{2}(?::\d{2})?)(\s*(?:Uhr|UTC|CET|CEST))?$~uD',$plain,$m)){
                         $class.=' dn-time-range';
-                        $content='<span class="dn-time-token">'.self::e($m[1]).'</span>'.self::e($m[2]).'<wbr><span class="dn-time-token">'.self::e($m[3]).'</span>';
+                        $content='<span class="dn-time-token">'.self::e($m[1]).'</span>'.self::e($m[2]).'<wbr><span class="dn-time-token">'.self::e($m[3]).'</span>'.self::e($m[4]??'');
                     }
                 }
             }

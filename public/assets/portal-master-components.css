@@ -2729,7 +2729,7 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell.dn-chronology-cell.dn-date-only:not([colspan]){padding-left:8px!important;padding-right:8px!important}
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell.dn-chronology-cell.dn-date-only:first-child{padding-right:7px!important}
- html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell.dn-chronology-cell.dn-time-range{padding-right:9px!important}
+
 }
 
 /* R08.61 fades adjacent months as a group. Apply this to grid lines only
