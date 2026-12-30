@@ -2773,6 +2773,11 @@ await check('Public published page and private draft',async()=>{
  await ask.locator('[name=company]').fill('CI Frageunternehmen');
  await ask.locator('[name=email]').fill('ci-question-company@example.invalid');
  await ask.locator('[name=privacy]').check();
+ const questionPayload=await ask.evaluate(form=>Object.fromEntries(new FormData(form)));
+ assert.match(questionPayload.notice_revision,/^[a-f0-9]{64}$/);
+ const staleNotice=await guest.request.post(guest.url(),{form:{...questionPayload,notice_revision:'0'.repeat(64)}});
+ assert.equal(staleNotice.status(),422);
+ assert.match(await staleNotice.text(),/Datenschutzhinweise haben sich geändert/);
  await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded'}),ask.locator('.contact-dialog button[type=submit]').click()]);
  await guest.getByText('Ihre Frage wurde gespeichert.',{exact:false}).first().waitFor();
  const inboxParams={scope:'inbox',q:'ci-question-company',order:'3.asc',p:'1'};

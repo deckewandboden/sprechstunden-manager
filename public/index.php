@@ -244,11 +244,11 @@ try {
                 $name=$first.' '.$last;$company=PortalStore::text($input($_POST,'company'),160,false);
                 $body=ContactInput::body($body);if($company!=='')$body="Unternehmen: ".$company."\n\n".$body;
             }
-            $public->intake($type,$input($_POST,'email'),$name,$input($_POST,'subject'),$body,in_array($input($_POST,'topic'),['','0'],true)?null:PortalStore::positive($input($_POST,'topic')),$company,$first,$last);
+            $public->intake($type,$input($_POST,'email'),$name,$input($_POST,'subject'),$body,in_array($input($_POST,'topic'),['','0'],true)?null:PortalStore::positive($input($_POST,'topic')),$company,$first,$last,$input($_POST,'notice_revision'));
         }
         else {
             if($input($_POST,'consent')!=='1')throw new \InvalidArgumentException('Einwilligung fehlt.');
-            (new ReminderConsent($public))->request($type,$input($_POST,'email'),$input($_POST,'name'));
+            (new ReminderConsent($public))->request($type,$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'notice_revision'));
             // Token is not disclosed or sent in staging.
         }
         $_SESSION['public_notice']=$action==='public_book'?'Wenn der Termin noch verfügbar ist, erhalten Sie einen Bestätigungslink per E-Mail. Erst danach wird verbindlich gebucht.':($action==='public_question'?'Ihre Frage wurde gespeichert.':((new MessageOutbox($public))->configured()?'Anfrage gespeichert. Wenn erforderlich, wurde eine Bestätigungsmail zum Versand vorgemerkt.':'Anfrage gespeichert. Es wurde keine Bestätigungsmail versendet.'));

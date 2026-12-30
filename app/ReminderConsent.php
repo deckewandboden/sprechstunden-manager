@@ -5,9 +5,9 @@ require_once __DIR__.'/PortalStore.php';
 /** Independent consent for future announcements. No active marketing without address verification. */
 final class ReminderConsent {
     public function __construct(private PortalStore $s){}
-    public function request(int $type,string $email,string $name):?string {
-        $s=$this->s;return $s->transaction(function()use($s,$type,$email,$name){
-            $s->requireModule('reminders');$s->publicSection($type,'reminders');
+    public function request(int $type,string $email,string $name,?string $notice=null):?string {
+        $s=$this->s;return $s->transaction(function()use($s,$type,$email,$name,$notice){
+            $s->requireModule('reminders');$s->checkPublicNotice($type,'reminders',$notice);
             $contact=ContactLifecycle::findOrReactivate($s,$email,$name,'','reminder');
             $r=$s->one('SELECT id,status FROM reminder_subscriptions WHERE contact_id=? AND type_id=?',[$contact,$type]);
             // Repeated anonymous opt-in cannot cancel or alter an existing verified subscription.
