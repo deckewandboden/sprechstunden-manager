@@ -1627,7 +1627,8 @@ await check('User management: own and other accounts, identity, roles, images, p
  await own.locator('input[name=name]').fill('CI Eigenes Konto');
  await own.getByRole('button',{name:'Speichern',exact:true}).click();
  assert.equal(await own.locator('input[name=name]').inputValue(),'CI Eigenes Konto');
- const accountTab=await page.context().newPage();
+ const accountContext=await browser.newContext({storageState:await page.context().storageState()});
+ const accountTab=await accountContext.newPage();
  try{
    await accountTab.goto(base+'?page=account&section=profile');
    const personal=accountTab.locator('form:has(input[name=action][value=personal_name])');
@@ -1650,7 +1651,7 @@ await check('User management: own and other accounts, identity, roles, images, p
    await accountTab.getByText(staleNotice,{exact:false}).first().waitFor();
    await accountTab.goto(base+'?page=account&section=profile');
    assert.equal(await personal.locator('input[name=name]').inputValue(),'CI Eigenes Konto');
- }finally{await accountTab.close();}
+ }finally{await accountContext.close();}
 
  assert.equal(await page.locator('form:has(input[name=action][value=user_roles])').count(),0);
  assert.equal(await page.locator('form:has(input[name=action][value=graph_save])').count(),0);
