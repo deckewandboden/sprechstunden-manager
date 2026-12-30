@@ -2550,6 +2550,14 @@ await check('Independent session planning: conflict, input retention, single occ
  await page.locator('#session-plan-dialog[open]').waitFor({state:'visible',timeout:10000});
  const edit=page.locator('form:has(input[name=action][value=session_edit_occurrence])');assert.equal(await edit.locator('input[name=open_capacity]').inputValue(),'5');
  assert.equal(await edit.evaluate(e=>e.parentElement.classList.contains('session-plan-body')),true,'direct reference editor, not a nested panel');
+ const checkStatus=edit.locator('.occurrence-conflicts');
+ await edit.locator('.occurrence-conflicts[data-preflight=complete]').waitFor({state:'attached'});
+ assert(await checkStatus.isHidden(),'unchanged occurrence excludes itself');
+ await edit.locator('input[name=end]').fill('11:59');
+ await checkStatus.getByText('Das Ende muss nach dem Beginn liegen.').waitFor();
+ await edit.locator('input[name=end]').fill('13:00');
+ await edit.locator('.occurrence-conflicts[data-preflight=complete]').waitFor({state:'attached'});
+ assert(await checkStatus.isHidden(),'corrected occurrence clears stale warning');
  const format=edit.locator('select[name=open_format]'),previousFormat=await format.inputValue();
  assert.match(await edit.locator('.plan-meeting-hint').innerText(),/Noch kein Teams-Link für diesen Termin/);
  await format.selectOption('onsite');assert(await edit.locator('input[name=open_place]').isVisible());assert(!(await edit.locator('input[name=open_link]').isVisible()));assert(await edit.locator('input[name=open_place]').evaluate(e=>e.required));

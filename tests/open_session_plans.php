@@ -391,6 +391,11 @@ ck(str_contains($c->page('calendar'),'Kalender'),'calendar route');
 $topic=$s->transaction(function()use($s){$s->run('INSERT INTO consultation_topics(organization_id,name,active) VALUES(?,?,1)',[$s->org,'CI custom topic']);return $s->id();});
 $seriesFields=array_replace($f,['start'=>'14:00','end'=>'15:00','repeat'=>'weekly','last'=>$next]);
 $id3=$plans->save(0,$type,$page,$seriesFields,'draft',[(string)$topic]);
+$firstInSeries=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? ORDER BY starts_at LIMIT 1',[$id3])['id'];
+ck($plans->previewConflicts($id3,$type,$page,$a,$date,$date,'once','14:00','15:00',$firstInSeries)===[$date=>null],'single preview excludes current event');
+ck($plans->previewConflicts($id3,$type,$page,$a,$next,$next,'once','14:00','15:00',$firstInSeries)===[$next=>'Berater belegt · Sprechstunde'],'single preview retains sibling advisor conflicts');
+ck($plans->previewConflicts($id3,$type,$page,$b,$next,$next,'once','14:00','15:00',$firstInSeries)===[$next=>'Landingpage belegt'],'changing host still checks page collision');
+deny(fn()=>$plans->previewConflicts($id,$type,$page,$a,$date,$date,'once','14:00','15:00',$firstInSeries),'cannot exclude another plan occurrence');
 $requests=[];$busySecond=true;
 $bindCalendar=static function(string $mail)use($a,$guid,$first,&$requests,&$busySecond){
     return new \SprechstundenManager\GraphAvailability(['tenant_id'=>$guid,'client_id'=>$guid,'client_secret'=>'test-only','mailboxes'=>[$a=>$mail]],

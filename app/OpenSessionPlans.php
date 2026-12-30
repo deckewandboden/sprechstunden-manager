@@ -64,9 +64,13 @@ final class OpenSessionPlans {
     /** Read-only, tenant-scoped local preflight. Use the actual reservation,
      * closure, buffer, landingpage and working-hours guards; Graph and the
      * final transactional save remain authoritative. No private event names. */
-    public function previewConflicts(int $id,int $type,int $page,int $host,string $first,string $last,string $repeat,string $start,string $end):array{
+    public function previewConflicts(int $id,int $type,int $page,int $host,string $first,string $last,string $repeat,string $start,string $end,int $occurrence=0):array{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('consultations');
         if($id)$this->find($id);
+        if($occurrence&&(!$id||$repeat!=='once'||!$s->one('SELECT id FROM open_session_occurrences WHERE id=? AND plan_id=? AND cancelled=0',[$occurrence,$id])))
+            throw new \InvalidArgumentException('Einzeltermin gehört nicht zur ausgewählten Planung.');
+        // A single edit must keep the other occurrences of its series occupied.
+        $excludePlan=$occurrence?0:$id;
         $s->type($type,true);$s->landingRecord($page);
         if(!OpenConsultation::host($s,$host,false))throw new \InvalidArgumentException('Gastgeber nicht verfügbar.');
         foreach([$start,$end] as $t)if(!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$t))throw new \InvalidArgumentException('Ungültige Uhrzeit.');
@@ -77,14 +81,14 @@ final class OpenSessionPlans {
             try{$a=CalendarRules::local($date,$start,$zone);$b=CalendarRules::local($date,$end,$zone);}
             catch(\InvalidArgumentException){$out[$date]='Ungültige Ortszeit';continue;}
             if($a>=$b||$a->getTimestamp()<=$now){$out[$date]='Termin liegt nicht in der Zukunft';continue;}
-            $reason=OpenConsultation::localConflict($s,$host,$a,$b,$id);
+            $reason=OpenConsultation::localConflict($s,$host,$a,$b,$excludePlan,0,$occurrence);
             if($reason!==null){$out[$date]=match($reason){
                 'Berater bereits für eine andere Sprechstunde eingeplant'=>'Berater belegt · Sprechstunde',
                 'Sprechstunde kollidiert mit einer Sperrzeit'=>'Sperrzeit / Abwesenheit',
                 'Berater hat bereits ein reserviertes Beratungszeitfenster'=>'Berater belegt · Beratungstermin',
                 default=>'Terminkonflikt'
             };continue;}
-            try{$this->assertPageFree($page,$a,$b,$id);}
+            try{$this->assertPageFree($page,$a,$b,$excludePlan,$occurrence);}
             catch(\InvalidArgumentException){$out[$date]='Landingpage belegt';continue;}
             $out[$date]=$hours&&!$s->withinWorkingHours($host,$a,$b)?'Außerhalb der Arbeitszeiten':null;
         }

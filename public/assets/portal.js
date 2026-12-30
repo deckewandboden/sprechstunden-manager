@@ -820,9 +820,16 @@ document.addEventListener('DOMContentLoaded',()=>{
    format.addEventListener('change',syncOccurrence);meetingMode?.addEventListener('change',syncOccurrence);occurrence.elements.open_host?.addEventListener('change',syncOccurrence);syncOccurrence();
   }
  }
- const form=document.querySelector('form:has(input[name=action][value=session_save])');if(!form)return;
- const first=form.elements.open_first,last=form.elements.open_last,repeat=form.elements.open_repeat,format=form.elements.open_format,place=form.elements.open_place,link=form.elements.open_link,meetingMode=form.elements.open_meeting_mode,exceptions=form.elements.open_exceptions,preview=form.querySelector('.session-plan-preview');
- if(!first||!last||!repeat||!format||!place||!link)return;
+ const form=occurrence||document.querySelector('form:has(input[name=action][value=session_save])');if(!form)return;
+ const occurrenceStatus=occurrence?document.createElement('div'):null;
+ if(occurrenceStatus){
+  occurrenceStatus.className='occurrence-conflicts';
+  occurrenceStatus.setAttribute('aria-live','polite');
+  occurrenceStatus.hidden=true;
+  occurrence.elements.namedItem('date').closest('fieldset').append(occurrenceStatus);
+ }
+ const first=form.elements.open_first,last=form.elements.open_last,repeat=form.elements.open_repeat,format=form.elements.open_format,place=form.elements.open_place,link=form.elements.open_link,meetingMode=form.elements.open_meeting_mode,exceptions=form.elements.open_exceptions,preview=occurrenceStatus||form.querySelector('.session-plan-preview');
+ if(!occurrence&&(!first||!last||!repeat||!format||!place||!link))return;
  const excluded=new Set((exceptions?.value||'').split(/[\s,;]+/).filter(Boolean));
  const day=86400000,iso=d=>d.toISOString().slice(0,10),parse=v=>new Date(v+'T00:00:00Z');
  let previewTimer=null,previewRequest=null,previewSequence=0;
@@ -831,6 +838,12 @@ document.addEventListener('DOMContentLoaded',()=>{
   const keys=['csrf','id','type','landing_id','open_host','open_first','open_last','open_repeat','open_start','open_end'];
   const query=new URLSearchParams({action:'session_plan_preview'});
   for(const key of keys)query.set(key,form.elements[key]?.value||'');
+  if(occurrence){
+   query.set('occurrence',form.elements.namedItem('occurrence').value);
+   query.set('open_repeat','once');
+   for(const [key,name] of Object.entries({open_first:'date',open_last:'date',open_start:'start',open_end:'end'}))
+    query.set(key,form.elements.namedItem(name).value);
+  }
   if(!['type','landing_id','open_host'].every(k=>/^[1-9]\d*$/.test(query.get(k))))return;
   const validTimes=['open_start','open_end'].every(k=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(query.get(k)));
   if(!validTimes||query.get('open_start')>=query.get('open_end')){
@@ -867,6 +880,20 @@ document.addEventListener('DOMContentLoaded',()=>{
    }catch(error){if(error.name!=='AbortError')showError();}
   },220);
  };
+ if(occurrence){
+  const checkOccurrence=()=>{
+   clearTimeout(previewTimer);previewRequest?.abort();previewRequest=null;previewSequence++;
+   preview.hidden=true;preview.replaceChildren();delete preview.dataset.preflight;
+   const date=form.elements.namedItem('date').value;
+   if(date)preflight([date],new Map(),true);
+  };
+  for(const name of ['type','landing_id','open_host','date','start','end']){
+   const input=form.elements.namedItem(name);
+   input.addEventListener('change',checkOccurrence);
+   input.addEventListener('input',checkOccurrence);
+  }
+  checkOccurrence();return;
+ }
  const sync=()=>{
   clearTimeout(previewTimer);previewRequest?.abort();previewRequest=null;previewSequence++;
   const single=repeat.value==='once';
