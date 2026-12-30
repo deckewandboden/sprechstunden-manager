@@ -1530,15 +1530,15 @@ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter{font-
 /* The original field label is 12px/14px with a 7px bottom margin
    plus the field's 6px stack gap. The wrapped production label uses
    the same total 27px from its top to the control. */
-html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>label{font-size:12px;line-height:14px;font-weight:700;gap:13px;color:var(--tp-field-label,var(--ref-ink))}
+html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>label{font-size:12px;line-height:normal;font-weight:700;gap:13px;color:var(--tp-field-label,var(--ref-ink))}
 
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>:is(button,a.button){
  min-height:36px;height:36px;padding:7px 14px;line-height:normal;border-radius:8px;font-size:13px
 }
 html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>button{border:0}
 @media(max-width:650px){
- html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>:is(button,a.button){height:42px;min-height:42px;padding:0 16px;border-radius:9px}
- html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>button:not(.button){padding-inline:17px}
+ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>:is(button,a.button){padding:0 16px;border-radius:9px}
+ html[data-portal-palette] .app-shell .workspace .panel>.form.report-filter>.report-filter-actions>button:not(.button){height:42px;min-height:42px;padding-inline:17px}
 }
 
 /* The report filter uses the same actual date control as the master. The
