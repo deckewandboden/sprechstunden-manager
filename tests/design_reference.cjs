@@ -1278,6 +1278,23 @@ function reviewPublicTiles(label,reference,actual){
              await channel.fill(String(index+1));
            }
            assert.equal(await code.inputValue(),'#010203');
+           await code.focus();
+           await code.evaluate(el=>el.setSelectionRange(3,5));
+           await actual.keyboard.type('af');
+           assert.equal(await code.inputValue(),'#01AF03');
+           assert.equal(await code.evaluate(el=>el.selectionStart),5,'HEX caret stays after the replaced channel');
+           await actual.keyboard.press('Delete');
+           await actual.keyboard.type('c');
+           assert.equal(await code.inputValue(),'#01AFC3');
+           assert.equal(await code.evaluate(el=>el.selectionStart),6);
+           assert.deepEqual(await channels.evaluateAll(nodes=>nodes.map(n=>n.value)),['1','175','195']);
+           const planeControl=picker.locator('.cp-sv');
+           await planeControl.press('ArrowDown');
+           const adjusted=await code.inputValue();
+           assert.notEqual(adjusted,'#01AFC3');
+           assert.ok((await planeControl.getAttribute('aria-label')).includes(adjusted));
+           assert.equal(await actual.locator('input[name=nameplate_bg]').first().inputValue(),savedColor);
+           console.log('PICKER HEX CARET PASS '+w);
            await channels.first().fill('');
            await code.fill('#123456');
            assert.deepEqual(await channels.evaluateAll(nodes=>nodes.map(n=>n.validity.valid?n.value:null)),['18','52','86']);
