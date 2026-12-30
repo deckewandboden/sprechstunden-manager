@@ -1425,6 +1425,14 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  const table=page.locator('.dn-data-table:has(#server-table-contacts-active)');
  const row=table.locator('tbody tr').filter({hasText:'company-browser@example.invalid'});
  await row.waitFor();assert.match(await row.innerText(),/CI Firmenname A/);assert.match(await row.innerText(),/Manuell/);
+ const snapshotAction=async (record,action)=>record.locator('form:has(input[name=action][value='+action+'])').evaluate(el=>Object.fromEntries(new FormData(el)));
+ const rejectObsolete=async payload=>{
+   const res=await page.request.post(base+'?page=contacts',{form:payload,maxRedirects:0});
+   assert.equal(res.status(),422,payload.action);
+   assert.match(await res.text(),/Kontakt oder Archivstatus wurde geändert/);
+ };
+ const oldArchive=await snapshotAction(row,'contact_archive');
+ const oldDelete=await snapshotAction(row,'contact_delete');
  await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  const edit=page.locator('form:has(input[name=action][value=contact_rename])');
  await page.locator('#contact-editor-dialog[open]').waitFor();
@@ -1445,12 +1453,19 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  assert(await row.isVisible());
  await table.getByRole('button',{name:/^Firma/}).click();
  assert.equal(await table.locator('thead th').filter({hasText:'Firma'}).getAttribute('aria-sort'),'ascending');
+ await rejectObsolete(oldArchive);
+ await rejectObsolete(oldDelete);
+ await rejectObsolete({...oldDelete,contact_revision:''});
+ const activeDelete=await snapshotAction(row,'contact_delete');
  // Archived timestamp remains sortable after adding the reference metadata columns.
  await row.getByRole('button',{name:'Archivieren',exact:true}).click();
  await page.locator('dialog[open]').getByRole('button',{name:'Archivieren',exact:true}).click();
  const archive=page.locator('.dn-data-table:has(#server-table-contacts-archived)');
  const archivedRow=archive.locator('tbody tr').filter({hasText:'company-browser@example.invalid'});
  await archivedRow.waitFor();
+ await rejectObsolete(activeDelete);
+ const archivedDelete=await snapshotAction(archivedRow,'contact_delete');
+ const archivedRestore=await snapshotAction(archivedRow,'contact_restore');
  const archivedHeader=archive.locator('th').filter({hasText:'Archiviert (UTC)'});
  await archivedHeader.locator('button').click();
  assert.equal(await archivedHeader.getAttribute('aria-sort'),'ascending');
@@ -1458,6 +1473,9 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  assert.equal(await archivedHeader.getAttribute('aria-sort'),'descending');
  await archivedRow.getByRole('button',{name:'Reaktivieren',exact:true}).click();
  await row.waitFor();
+ await rejectObsolete(archivedDelete);
+ await rejectObsolete(archivedRestore);
+ console.log('CONTACT STALE ARCHIVE RESTORE DELETE PASS');
  const response=await page.request.get(base+'?export=contacts');
  assert(response.ok());assert.match(await response.text(),/"?CI Firmenkontakt"?;"?CI Firmenname B"?;company-browser@example.invalid/);
  const historyLink=row.getByRole('link',{name:'Verlauf',exact:true});

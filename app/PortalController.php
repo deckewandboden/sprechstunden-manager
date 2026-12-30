@@ -1206,7 +1206,7 @@ final class PortalController {
         $reset=($filters['reset']??'')==='1';
         $get=static fn(string $key):string=>!$reset&&is_string($filters[$key]??null)?trim($filters[$key]):'';
         $q=PortalStore::text($get('q'),190,false);
-        $base="SELECT c.id,c.display_name,c.company,c.email,a.archived_at,CASE c.source WHEN 'question' THEN 'Frage' WHEN 'booking' THEN 'Beratungstermin' WHEN 'group' THEN 'Sprechstunde' WHEN 'reminder' THEN 'Erinnerung' WHEN 'manual' THEN 'Manuell' ELSE 'Nicht erfasst' END source_label,COALESCE(NULLIF(p.public_name,''),u.email,'Nicht zugewiesen') owner_label,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id LEFT JOIN users u ON u.id=c.owner_user_id AND u.organization_id=c.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE c.organization_id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts)";
+        $base="SELECT c.id,c.display_name,c.company,c.email,c.first_name,c.last_name,c.source,c.owner_user_id,c.notes,a.archived_at,CASE c.source WHEN 'question' THEN 'Frage' WHEN 'booking' THEN 'Beratungstermin' WHEN 'group' THEN 'Sprechstunde' WHEN 'reminder' THEN 'Erinnerung' WHEN 'manual' THEN 'Manuell' ELSE 'Nicht erfasst' END source_label,COALESCE(NULLIF(p.public_name,''),u.email,'Nicht zugewiesen') owner_label,(SELECT COUNT(*) FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id WHERE b.contact_id=c.id AND sl.organization_id=c.organization_id) bookings,(SELECT COUNT(*) FROM questions q WHERE q.contact_id=c.id AND q.organization_id=c.organization_id) questions FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id LEFT JOIN users u ON u.id=c.owner_user_id AND u.organization_id=c.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE c.organization_id=? AND c.id NOT IN (SELECT contact_id FROM privacy_history_contacts)";
         $panels='';$totalMatched=0;
         foreach(['active'=>'Aktive Kontakte','archived'=>'Archivierte Kontakte'] as $key=>$caption){
             $archived=$key==='archived';
@@ -1247,9 +1247,10 @@ final class PortalController {
             $view=[];foreach($rows as $r){
                 $row=[V::e($r['display_name']),V::e($r['company']!==''?$r['company']:'–'),V::e($r['email']),V::e($r['source_label']),V::e($r['owner_label']),V::e($r['bookings']),V::e($r['questions'])];
                 $actions='<a class="button" href="?page=contacts&amp;contact='.$r['id'].'">Verlauf</a>';
-                if($archived){$row[]=V::e($r['archived_at']);$actions.=V::form('contact_restore','','Reaktivieren',['id'=>$r['id']]);}
-                else $actions.='<a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',['id'=>$r['id']],true);
-                $row[]=$actions.V::form('contact_delete','','Löschen',['id'=>$r['id']],true,'',null,$r['display_name']);$view[]=$row;
+                $record=['id'=>$r['id'],'contact_revision'=>Contacts::revision($s->org,(int)$r['id'],$r)];
+                if($archived){$row[]=V::e($r['archived_at']);$actions.=V::form('contact_restore','','Reaktivieren',$record);}
+                else $actions.='<a class="button" href="?page=contacts&amp;edit='.$r['id'].'">Bearbeiten</a>'.V::form('contact_archive','','Archivieren',$record,true);
+                $row[]=$actions.V::form('contact_delete','','Löschen',$record,true,'',null,$r['display_name']);$view[]=$row;
             }
             $headers=['Name','Firma','E-Mail','Quelle','Zuständig','Buchungen','Fragen'];if($archived)$headers[]='Archiviert (UTC)';$headers[]='Aktionen';
             $server=['id'=>'contacts-'.$key,'query'=>['page'=>'contacts','scope'=>$key,'q'=>$query,'column'=>$column,'contains'=>$contains,'quick'=>$quickSelected,'sort'=>$sort,'direction'=>$direction],'quick'=>$quickOptions,'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
@@ -1656,9 +1657,9 @@ final class PortalController {
             case 'mail_template_reset':(new MailTemplates($s))->reset($str('kind'));break;
             case 'question_send':(new QuestionWorkflow($s))->send($i('id'),$str('answer_version'));break;
             case 'question_answer':(new QuestionWorkflow($s))->answer($i('id'),$str('answer'),$str('prepared')==='1',$str('answer_version'));break;
-            case 'contact_archive':(new ContactLifecycle($s))->archive($i('id'));break;
-            case 'contact_delete':(new ContactLifecycle($s))->delete($i('id'));break;
-            case 'contact_restore':(new ContactLifecycle($s))->restore($i('id'));break;
+            case 'contact_archive':(new ContactLifecycle($s))->archive($i('id'),$str('contact_revision'));break;
+            case 'contact_delete':(new ContactLifecycle($s))->delete($i('id'),$str('contact_revision'));break;
+            case 'contact_restore':(new ContactLifecycle($s))->restore($i('id'),$str('contact_revision'));break;
             case 'question':$s->question($i('id'),$str('status'),in_array($str('advisor'),['','0'],true)?null:$i('advisor'),isset($f['type'])?$i('type'):null,isset($f['occurrence'])?($str('occurrence')==='0'?0:$i('occurrence')):null);break;
             case 'contact_create':$s->transaction(function()use($s,$org,$str,$f){
                 $email=ContactInput::email($str('email'));
