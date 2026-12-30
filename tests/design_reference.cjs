@@ -1931,6 +1931,10 @@ function reviewPublicTiles(label,reference,actual){
          };
          const source=await sampleFilter(original),target=await sampleFilter(production);
          console.log('TABLE FILTER STATES '+JSON.stringify({w,source,target}));
+         for(const state of ['idle','hover']){
+           const differences=['width','height','bg','fg','filter'].filter(k=>source[state][k]!==target[state][k]);
+           if(differences.length)structuralGeometry.failures.push({route:title,component:'filter-'+state,differences,source,target});
+         }
          if([source,target].some(({idle,hover})=>idle.hover||!hover.hover||idle.width!==hover.width||idle.height!==hover.height||idle.bg===hover.bg&&idle.filter===hover.filter))
            structuralGeometry.failures.push({route:title,component:'filter-hover',source,target});
          await clearPointer();

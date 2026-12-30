@@ -2748,4 +2748,5 @@ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-grid>
 html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolbar>button.enterprise-filter-button.primary-button:hover:not(:disabled){
  background:var(--tp-button-primary-hover,var(--ref-primary))!important;
  color:var(--ref-primary-text)!important;
+ filter:none!important;
 }
