@@ -2914,6 +2914,9 @@ await check('Own sessions exposes the approved planning shortcut to administrato
  await page.locator('#session-plan-dialog[open]').waitFor();
  assert.match(page.url(),/page=sessions&edit=new/);
  assert.equal(await page.locator('#session-plan-dialog select[name=open_host]').count(),1);
+ assert.equal(new URL(page.url()).searchParams.get('from_view'),'my_sessions');
+ await page.locator('#session-plan-dialog [aria-label="Schließen"]').first().click();
+ await page.waitForURL(u=>u.searchParams.get('page')==='my_sessions'&&!u.searchParams.has('edit'));
 });
 await check('Complete mobile date and time cells, local table scroll and no document overflow',async()=>{
  const ctx=await browser.newContext({viewport:{width:390,height:844},storageState:await page.context().storageState()}),tab=await ctx.newPage();

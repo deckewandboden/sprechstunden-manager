@@ -91,6 +91,16 @@ foreach(['my_sessions','sessions','calendar'] as $view){
     ck($target==='?page='.$view.'&month='.$ownMonth.($view==='calendar'?'&advisor_filter=0':''),'return to month on '.$view);
 }
 ck(SessionWorkspace::calendarReturn(['from_calendar'=>'2027-02-29'])===null&&SessionWorkspace::calendarReturn(['from_calendar'=>'2027-02','advisor_filter'=>'3&x=1'])===null,'calendar return rejects invalid date and unrelated parameters');
+$adminWorkspace=new SessionWorkspace($s);
+$adminOccurrence=$adminWorkspace->events(true)[0]['occurrence_id'];
+$ownLink='?page=sessions&amp;edit='.$id.'&amp;occurrence='.$adminOccurrence.'&amp;from_view=my_sessions';
+ck(str_contains($adminWorkspace->render(true),$ownLink)&&!str_contains($adminWorkspace->render(false),$ownLink),'administrator personal list preserves origin independently of full list');
+foreach([['occurrence'=>(string)$adminOccurrence],[]] as $selection){
+    $dialog=$adminWorkspace->page(false,['edit'=>(string)$id,'from_view'=>'my_sessions']+$selection);
+    ck(str_contains($dialog,'href="?page=my_sessions" aria-label="Schließen"')&&str_contains($dialog,'href="?page=my_sessions">Abbrechen</a>'),'personal list return for both close and cancel');
+    ck(str_contains($dialog,'<h2>Meine Sprechstunden</h2>'),'personal dialog keeps own list behind it');
+}
+ck(SessionWorkspace::calendarReturn(['from_view'=>'my_sessions&edit=9'])===null,'list origin rejects appended parameters');
 $preview=fn($id,$host,$landing,$from,$until,$repeat,$start,$end)=>$plans->previewConflicts($id,$type,$landing,$host,$from,$until,$repeat,$start,$end);
 $attemptsBefore=(int)$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=?',[$org])['n'];
 ck($preview(0,$a,$page,$date,$next,'weekly','11:00','12:00')===[$date=>'Berater belegt · Sprechstunde',$next=>'Landingpage belegt'],'series preflight distinguishes host and landingpage conflict');

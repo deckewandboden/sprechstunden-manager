@@ -126,7 +126,7 @@ final class PortalController {
         if($p==='integrations'&&empty($filters['graph_connection'])&&!isset($filters['sync_id']))$headingActions='<a class="button primary-action" href="?page=profiles">Beraterprofile</a>';
         if(($p==='sessions'&&($s->role('administrator')||empty($filters['edit'])))||($p==='my_sessions'&&empty($filters['edit']))){
             $headingActions=$this->allowed('calendar')?'<a class="button secondary-button" href="?page=calendar">Kalender</a>':'';
-            if(in_array($p,['sessions','my_sessions'],true)&&$s->role('administrator'))$headingActions.='<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new" aria-label="+ Sprechstunde planen">＋ Sprechstunde planen</a>';
+            if(in_array($p,['sessions','my_sessions'],true)&&$s->role('administrator'))$headingActions.='<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new'.($p==='my_sessions'?'&amp;from_view=my_sessions':'').'" aria-label="+ Sprechstunde planen">＋ Sprechstunde planen</a>';
         }
         if($p==='types'&&empty($filters['edit']))$headingActions=$createAction('types','Sprechstundentyp anlegen');
         if($p==='theme'&&!isset($filters['theme_type'])&&$s->enabled('consultations'))$headingActions=$createAction('landing','Landingpage anlegen','new',['from'=>'theme']);
