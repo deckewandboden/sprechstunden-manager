@@ -2728,6 +2728,15 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
  html[data-portal-palette] .app-shell .workspace .unified-month-controls>.inline-actions{grid-template-columns:minmax(0,1fr)}
 }
 
+/* R08.61 sizes the booking header from its title and hint. The extra
+   36px booking controls may use 3px of the lower inset without enlarging
+   the header. Keep native text metrics and equal padding in both engines. */
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]){
+   margin-block-end:-3px;
+ }
+}
+
 /* Let the advisor column follow the intrinsic width of its heading and
    longest word. Keep names readable without forcing a 128px minimum. */
 @media(max-width:850px){
