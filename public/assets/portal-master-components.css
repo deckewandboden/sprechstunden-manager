@@ -2502,6 +2502,22 @@ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form
  html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid label>select{height:40px;min-height:40px}
 }
 
+/* Keep contact rows independent of the surrounding panel's inherited
+   line-height. Extra public fields remain visible and editable. */
+html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid{
+ row-gap:14px;
+}
+html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid>label:not(.check){
+ font-size:13px;line-height:15.2px;gap:6px;
+}
+html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid label>select{
+ padding-right:36px!important;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid{row-gap:18px}
+ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid>label:not(.check){line-height:16.2px}
+}
+
 /* R08.61 configuration toolbar. Keep the import restriction outside the action row. */
 html[data-portal-palette] .app-shell .workspace .panel:has(>.config-transfer){padding:0;line-height:normal}
 html[data-portal-palette] .app-shell .workspace .panel:has(>.config-transfer)>.panel-header{margin:0;gap:12px}

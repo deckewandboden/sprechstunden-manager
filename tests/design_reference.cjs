@@ -2367,6 +2367,13 @@ function reviewPublicTiles(label,reference,actual){
        const f=appContact.fields.find(a=>a[0]===name),r=refContact.fields.find(a=>a[0]===refName);
        assert.ok(f&&r&&[1,3,4].every(k=>Math.abs(f[k]-r[k])<1)&&f[5]===r[5]&&f[7]===r[7],'Account field geometry '+name+' '+JSON.stringify([f,r]));
      }
+     // Compare relative offsets independently of extra account controls above the grid.
+     const relativeRows=fields=>fields.slice(0,4).map(field=>field[2]-fields[0][2]);
+     const sourceRows=relativeRows(refContact.fields),targetRows=relativeRows(appContact.fields);
+     assert.ok(sourceRows.every((v,i)=>Math.abs(v-targetRows[i])<=1),'Account contact spacing '+JSON.stringify({w,sourceRows,targetRows}));
+     const selectPadding=refContact.fields.find(a=>a[0]==='publicContact')[7];
+     for(const key of ['show_contact','published'])
+       assert.equal(appContact.fields.find(a=>a[0]===key)[7],selectPadding,'Account dropdown arrow inset '+key);
      assert.equal(await actual.locator('.account-public-fields textarea[name=bio]').getAttribute('rows'),'3');
      assert.ok(appContact.fields.findIndex(f=>f[0]==='published')>=0 && appContact.fields.at(-1)[0]==='bio','profile status precedes full-width bio');
      const source=await measure(original),target=await measure(production);
