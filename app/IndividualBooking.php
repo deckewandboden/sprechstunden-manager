@@ -22,14 +22,20 @@ final class IndividualBooking {
         if($smtp['staging']&&strcasecmp($smtp['test_recipient'],$email)!==0)throw new PortalDenied('In dieser Testinstallation sind nur freigegebene Testadressen möglich.');
         return $base;
     }
-    public function request(int $page,int $type,int $slot,string $email,string $name):void {
+    /** Bind the selected row to the appointment and privacy notice shown before submission. */
+    public static function offerRevision(int $page,int $type,array $slot,string $privacy):string {
+        return hash('sha256',implode('|',[$page,$type,self::revision($slot),PortalStore::legalUrl($privacy)]));
+    }
+    public function request(int $page,int $type,int $slot,string $email,string $name,?string $expected=null):void {
         $s=$this->s;$email=ContactInput::email($email);$name=ContactInput::name($name);
-        $s->transaction(function()use($s,$page,$type,$slot,$email,$name){
+        $s->transaction(function()use($s,$page,$type,$slot,$email,$name,$expected){
             $base=$this->emailAllowed($email);$this->page($page,$type);
             // Do not leak or renew an existing reservation, even when a client replays a request.
             if($s->one('SELECT id FROM booking_requests WHERE organization_id=? AND slot_id=? AND verify_until>UTC_TIMESTAMP()',[$s->org,$slot]))return;
             [$r]=$s->bookingSlotLocked($type,$slot);
             $privacy=PortalStore::legalUrl($s->publicSection($type,'bookings')['privacy']);
+            if($expected!==null&&!hash_equals(self::offerRevision($page,$type,$r,$privacy),$expected))
+                throw new \InvalidArgumentException('Termin oder Datenschutzhinweise wurden geändert. Bitte laden Sie die Buchungsseite neu und prüfen Sie Ihre Auswahl.');
             $token=bin2hex(random_bytes(32));$hash=$this->hash($token);
             $s->run('INSERT INTO booking_requests(organization_id,page_id,type_id,slot_id,starts_at,email,display_name,privacy_url,verify_hash,verify_until) VALUES(?,?,?,?,?,?,?,?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE))',[$s->org,$page,$type,$slot,$r['starts_at'],$email,$name,$privacy,$hash]);$id=$s->id();
             if(!(new MessageOutbox($s))->queue('booking_verify',$id,$email,'Beratungstermin bestätigen',"Bestätigen Sie Ihre Anfrage für ".$s->display($r['starts_at'])." innerhalb von 30 Minuten:\n".$base.'?booking=confirm#'.$token,$hash))throw new PortalDenied('Bestätigung konnte nicht vorbereitet werden.');

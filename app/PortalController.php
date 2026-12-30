@@ -1384,8 +1384,12 @@ final class PortalController {
                 if($preview){$h.=V::panel('Persönlichen Beratungstermin vereinbaren','<fieldset disabled class="landing-preview-fields">'.V::select('slot','Verfügbare Termine',[0=>'Termin auswählen']).$contact.'<button class="landing-cta">Bestätigungslink anfordern</button></fieldset>');continue;}
                 $p=(new BookingPolicy($s))->get($type);$info='<p class="muted">Buchbar bis zu '.(int)$p['horizon_days'].' Tage im Voraus'.($p['lead_hours']?', mindestens '.(int)$p['lead_hours'].' Stunden Vorlauf':'').'.</p>';
                 if(!(new MessageOutbox($s))->configured()){$h.=V::panel('Persönlichen Beratungstermin vereinbaren',$info.'<p>Die Online-Buchung ist noch nicht freigegeben. Bitte wenden Sie sich an die Organisation.</p>');continue;}
-                $options=[];foreach($s->publicSlots($type) as $r)$options[$r['id']]=$s->display($r['starts_at']).' – '.$r['advisor'];
-                $h.=V::panel('Persönlichen Beratungstermin vereinbaren',$info.($options?V::form('public_book',V::select('slot','Verfügbare Termine ('.$s->organization()['timezone'].')',$options).$contact,'Bestätigungslink anfordern',['type'=>$pageId,'offer_type'=>$type]):'<p>Derzeit keine freien Termine.</p>'));
+                $options=[];$offers=[];
+                foreach($s->publicSlots($type) as $r){
+                    $options[$r['id']]=$s->display($r['starts_at']).' – '.$r['advisor'];
+                    $offers['offer_revision_'.$r['id']]=IndividualBooking::offerRevision($pageId,$type,$r,$d['privacy']);
+                }
+                $h.=V::panel('Persönlichen Beratungstermin vereinbaren',$info.($options?V::form('public_book',V::select('slot','Verfügbare Termine ('.$s->organization()['timezone'].')',$options).$contact,'Bestätigungslink anfordern',['type'=>$pageId,'offer_type'=>$type]+$offers):'<p>Derzeit keine freien Termine.</p>'));
             }elseif($section==='reminders'&&($preview||$type)&&($designer||$s->enabled('reminders'))){
                 if($preview){$h.=V::panel('Erinnern Sie mich an die Sprechstunde','<fieldset disabled class="landing-preview-fields">'.$contact.'<button class="landing-cta">Einwilligung anfragen</button></fieldset>');continue;}
                 $h.=V::panel('Erinnern Sie mich an die Sprechstunde','<p>Freiwillig und unabhängig von Buchung oder Frage. '.((new MessageOutbox($s))->configured()?'Bestätigen Sie Ihre Einwilligung über den Link in der Bestätigungsmail.':'Der E-Mail-Versand ist noch nicht freigegeben.'). ' <a href="?consent=revoke">Einwilligung widerrufen</a>.</p>'.V::form('public_subscribe',$contact.'<label class="check"><input type="checkbox" name="consent" value="1" required> Ich möchte Terminankündigungen per E-Mail erhalten.</label>','Einwilligung anfragen',['type'=>$pageId,'offer_type'=>$type]));

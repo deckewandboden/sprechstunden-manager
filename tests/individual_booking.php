@@ -9,7 +9,7 @@ if(($argv[1]??'')==='--reserve'){
     $public=new PortalStore($db,(int)$argv[2],null,null,$argv[3]);
     echo "ready\n";fflush(STDOUT);
     if(trim((string)fgets(STDIN))!=='start')exit(2);
-    (new IndividualBooking($public))->request((int)$argv[4],(int)$argv[5],(int)$argv[6],'person@example.invalid','Person');
+    (new IndividualBooking($public))->request((int)$argv[4],(int)$argv[5],(int)$argv[6],'person@example.invalid','Person',$argv[7]);
     exit(0);
 }
 function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
@@ -116,11 +116,21 @@ try {
  deny(fn()=>(new IndividualBooking($noMail))->request($page,$type,$first,'person@example.invalid','Person'),'direct request denied without mail configuration');
  deny(fn()=>$manager->request(999999,$type,$first,'person@example.invalid','Person'),'wrong page rejected');
  $email='person@example.invalid';
+ $offerFor=static function(string $html,int $slot):string{
+    if(!preg_match('/name="offer_revision_'.$slot.'" value="([a-f0-9]{64})"/',$html,$m))throw new RuntimeException('Missing public offer revision');
+    return $m[1];
+ };
+ deny(fn()=>$manager->request($page,$type,$first,$email,'Person',$offerFor($html,$second)),'another slot revision cannot reserve the chosen appointment');
+ $s->reschedule($unused,$date.'T16:15');
+ deny(fn()=>$manager->request($page,$type,$unused,$email,'Person',$offerFor($html,$unused)),'obsolete booking form cannot silently reserve a moved appointment');
+ ck(!$s->one('SELECT id FROM booking_requests WHERE organization_id=?',[$org]),'no pending request after stale offer');
+ $s->reschedule($unused,$date.'T16:00');
+ $offer=$offerFor((new PortalController($guest))->publicPage($page),$first);
  // Two independent PHP processes and database connections start together.
  $workers=[];
  try{
      for($i=0;$i<2;$i++){
-         $proc=proc_open([PHP_BINARY,__FILE__,'--reserve',(string)$org,$path,(string)$page,(string)$type,(string)$first],
+         $proc=proc_open([PHP_BINARY,__FILE__,'--reserve',(string)$org,$path,(string)$page,(string)$type,(string)$first,$offer],
              [0=>['pipe','r'],1=>['pipe','w'],2=>STDERR],$pipes);
          if(!is_resource($proc))throw new RuntimeException('Cannot start parallel reservation');
          $workers[]=[$proc,$pipes];stream_set_timeout($pipes[1],15);
@@ -204,6 +214,8 @@ try {
  $manager->request($page,$type,$first,$email,'Person');
  $s->saveLanding($type,['title'=>'Independent booking landing','intro'=>'CI','privacy'=>'https://example.invalid/Privacy','imprint'=>'https://example.invalid/imprint','sections'=>['bookings']],true,$page);
  ck(in_array($first,array_map('intval',array_column($guest->publicSlots($type),'id')),true),'a changed published notice releases the former pending slot');
+ deny(fn()=>$manager->request($page,$type,$first,$email,'Person',$offer),'previously displayed privacy URL cannot authorize a new hold after publication');
+ ck(in_array($first,array_map('intval',array_column($guest->publicSlots($type),'id')),true),'stale privacy submission keeps slot available');
  ck($manager->manage($manage)['status']==='cancelled','publishing keeps verified booking history');
  $other=new PortalStore($db,$org+10000,null,null,$path);deny(fn()=>(new IndividualBooking($other))->manage($manage),'tenant scope prevents cross-organization token access');
  echo "Individual booking suite PASS\n";

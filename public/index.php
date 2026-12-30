@@ -230,7 +230,10 @@ try {
         $pageId=PortalStore::positive($input($_POST,'type'));$public=new PortalStore($db,$org,null,$graph,$configPath);$public->publicPageId=$pageId;$type=$public->landingType($pageId,true);
         $submitted=$input($_POST,'offer_type');$default=(int)$public->landingRecord($pageId)['published_type_id'];
         if(!$type||($submitted!==''?PortalStore::positive($submitted)!==$type:$default!==$type))throw new PortalDenied('Der zugeordnete Termin hat sich geändert. Bitte die Landingpage neu laden.');
-        if($action==='public_book')(new IndividualBooking($public))->request($pageId,$type,PortalStore::positive($input($_POST,'slot')),$input($_POST,'email'),$input($_POST,'name'));
+        if($action==='public_book'){
+            $slot=PortalStore::positive($input($_POST,'slot'));
+            (new IndividualBooking($public))->request($pageId,$type,$slot,$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'offer_revision_'.$slot));
+        }
         elseif($action==='public_question'){
             $name=$input($_POST,'name');$body=$input($_POST,'body');$company=$first=$last='';
             if(isset($_POST['first_name'])||isset($_POST['last_name'])){
