@@ -409,6 +409,13 @@ function reviewPublicTiles(label,reference,actual){
          const pair=await Promise.all([measureEditor(refContent.locator('.dn-theme-layout').first()),measureEditor(actualContent.locator('.theme-studio').first())]);
          console.log('DESIGNER GRID RAIL '+JSON.stringify({w,pair}));
          if(pair[0].controls.length!==2||pair[0].controls.some((button,i)=>button.text!==pair[1].controls[i]?.text))structuralGeometry.failures.push({route:r,width:w,component:'designer-action-labels',pair});
+         for(const [idx,control] of pair[0].controls.entries()){
+           for(const [key,value] of Object.entries(control)){
+             const observed=pair[1].controls[idx]?.[key];
+             if(typeof value==='number'?typeof observed!=='number'||Math.abs(value-observed)>0.5:value!==observed)
+               structuralGeometry.failures.push({route:r,width:w,component:'designer-action',idx,key,value,observed});
+           }
+         }
          if(['editor','rail','railY'].some(key=>Math.abs(pair[0][key]-pair[1][key])>1))structuralGeometry.failures.push({route:r,width:w,component:'designer-save-actions',pair});
          if(w===1920&&['panel','themeGrid'].some(key=>Math.abs(m[key].height-n[key].height)>1))structuralGeometry.failures.push({route:r,width:w,component:'designer-height',pair});
        }

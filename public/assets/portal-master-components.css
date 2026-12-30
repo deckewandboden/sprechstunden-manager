@@ -2685,12 +2685,21 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
  html[data-portal-palette] .app-shell .workspace .panel>.designer-context{padding:12px 13px}
 }
 
+/* R08.61 page design editor. Keep natural label widths and wrap the
+   action row when the available width is smaller than both controls. */
+html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-actions>:is(button,a.button){
+ display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+ flex:0 0 auto;width:auto;min-width:0;max-width:100%;height:auto;min-height:36px;
+ margin:0;padding:7px 14px;border-radius:8px;font-size:13px;line-height:1.15;
+ white-space:normal;overflow-wrap:anywhere;
+}
+html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-actions>button.save{
+ background:var(--ref-primary);color:var(--ref-primary-text);border:0 solid var(--ref-primary);border-style:none;
+}
+html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-actions>button.save:hover{background:var(--tp-button-primary-hover,var(--ref-primary));filter:brightness(.94)}
 @media(max-width:900px){
- html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-actions>:is(button,a.button){
-  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
-  width:auto;min-width:0;max-width:100%;height:auto;min-height:42px;padding:0 16px;
-  margin:0;border-radius:9px;font-size:13px;line-height:1.15;white-space:normal;
- }
+ html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-actions>:is(button,a.button){padding:0 16px;border-radius:9px;line-height:normal}
+ html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-actions>button.save{min-height:42px;padding:0 17px}
 }
 
 @media(min-width:901px){
