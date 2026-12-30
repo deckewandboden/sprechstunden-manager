@@ -1623,6 +1623,13 @@ html[data-portal-palette][data-personal-colors="monochrome"] .app-shell .workspa
   grid-row:auto;
   position:static;
  }
+ /* Stacked preview uses the scaled document height. Clip the unscaled iframe
+    overflow so the page has only one vertical scroll area. */
+ html[data-portal-palette] .app-shell .workspace .theme-studio.dn-theme-layout .theme-preview.frame-preview{
+  max-height:none;
+  overflow:clip;
+  scroll-margin-top:82px;
+ }
 }
 
 /* R08.74jd: headings of actual table panels use the original native line

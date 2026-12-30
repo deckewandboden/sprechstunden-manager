@@ -801,6 +801,7 @@ function reviewPublicTiles(label,reference,actual){
        }
      }
      if(!comparedSections||!comparedAccordions)problems.push({reason:'no shared designer groups measured'});
+     if(production.columns===1&&Math.abs(source.preview.h-production.preview.h)>1)problems.push({reason:'Stacked preview height differs from R08.61',source:source.preview.h,target:production.preview.h});
      console.log('DESIGNER ACCORDIONS '+JSON.stringify({route,width:w,comparedSections,comparedAccordions,source:sourceSections[0],target:targetSections[0],problems}));
      structuralGeometry.cases.push({route,width:w,source,production,problems,sourceSections,targetSections});
      if(problems.length)structuralGeometry.failures.push({route,width:w,problems});

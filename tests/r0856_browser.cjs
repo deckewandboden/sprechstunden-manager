@@ -2836,6 +2836,15 @@ await check('Extended original R02 layout, patterns, gradients and components',a
  await page.goto(base+'?page=theme&theme_type='+f.published);
  await page.frameLocator('#theme-preview-frame').locator('.landing-hero').waitFor();
  await page.waitForFunction(()=>document.querySelector('#theme-preview-frame')?.contentDocument?.querySelector('.portrait-image')?.naturalWidth>0);
+ for(const width of [1200,1300]){
+   await page.setViewportSize({width,height:720});
+   await page.waitForFunction(()=>{const frame=document.querySelector('#theme-preview-frame'),box=document.querySelector('#theme-preview');return Math.abs(frame.getBoundingClientRect().height-box.clientHeight)<=2&&Math.abs(frame.getBoundingClientRect().width-box.clientWidth)<=2;});
+   await page.locator('#theme-preview-footer').click();
+   assert(await page.locator('#theme-preview-frame').evaluate(el=>{const b=el.getBoundingClientRect().bottom;return b>82&&b<=innerHeight+2;}),'scaled footer visible');
+   await page.locator('#theme-preview-header').click();
+   assert(await page.locator('#theme-preview-frame').evaluate(el=>{const t=el.getBoundingClientRect().top;return t>=80&&t<innerHeight;}),'scaled header visible');
+ }
+ await page.setViewportSize({width:1920,height:1080});
  const evaluate=expr=>page.evaluate(expr),sleep=ms=>page.waitForTimeout(ms);
  const shot=name=>page.screenshot({path:'/tmp/sm-r0856-browser/'+name+'.png',fullPage:true});
  let detailedChecks=0; const detailCheck=(ok,label)=>{assert(ok,label);console.log('PASS R02 '+(++detailedChecks)+' '+label)};

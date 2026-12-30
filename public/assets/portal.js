@@ -50,11 +50,23 @@ if(editor&&preview){
   const box=dialog.getBoundingClientRect(),outer=preview.getBoundingClientRect(),inner=frame.getBoundingClientRect();
   const scale=inner.width/frame.offsetWidth;
   const center=inner.top-outer.top-preview.clientTop+preview.scrollTop+(box.top+box.height/2)*scale;
-  preview.scrollTop=Math.max(0,center-preview.clientHeight/2);
-  if(outer.top<0||outer.bottom>window.innerHeight)preview.scrollIntoView({block:'center',behavior:'instant'});
+  if(getComputedStyle(preview).overflowY==='clip'){
+    window.scrollBy({top:outer.top+center-(window.innerHeight+82)/2,behavior:'instant'});
+  }else{
+    preview.scrollTop=Math.max(0,center-preview.clientHeight/2);
+    if(outer.top<0||outer.bottom>window.innerHeight)preview.scrollIntoView({block:'center',behavior:'instant'});
+  }
 }}});
   for(const [id,edge] of [['theme-preview-header','top'],['theme-preview-footer','bottom']]){
-    document.getElementById(id)?.addEventListener('click',()=>preview.scrollTo({top:edge==='top'?0:preview.scrollHeight,behavior:'auto'}));
+    document.getElementById(id)?.addEventListener('click',()=>{
+      const top=edge==='top';
+      if(getComputedStyle(preview).overflowY==='clip'){
+        preview.scrollIntoView({block:top?'start':'end',inline:'nearest',behavior:'instant'});
+      }else{
+        // scrollHeight includes the unscaled iframe, even when its footer is much higher.
+        preview.scrollTo({top:top?0:Math.max(0,frame.getBoundingClientRect().height-preview.clientHeight),behavior:'instant'});
+      }
+    });
   }
   const fonts={system:'Inter, Segoe UI, Arial, sans-serif',humanist:'"Segoe UI", Aptos, Arial, sans-serif',geometric:'Arial, Helvetica, sans-serif',serif:'Georgia, Times New Roman, serif',corporate:'SMCorporate, Inter, Segoe UI, Arial, sans-serif'};
   const get=key=>editor.elements.namedItem(key)?.value||'';
