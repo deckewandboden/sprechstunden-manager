@@ -400,10 +400,15 @@ function reviewPublicTiles(label,reference,actual){
          const measureEditor=root=>root.evaluate(e=>{
            const box=e.getBoundingClientRect(),editor=e.querySelector('form'),actions=editor.querySelector('.unified-theme-actions,.dn-approval-actions:last-child');
            const rail=editor.querySelector(':scope > .dn-approval-actions,:scope > .unified-theme-actions')||actions;
-           return {editor:editor.getBoundingClientRect().height,rail:rail.getBoundingClientRect().height,railY:rail.getBoundingClientRect().y-box.y,preview:e.querySelector('aside,.dn-theme-preview').getBoundingClientRect().height};
+           const controls=[...rail.querySelectorAll('button,a')].map(node=>{
+             const css=getComputedStyle(node),r=node.getBoundingClientRect(),parent=rail.getBoundingClientRect();
+             return {text:node.textContent.trim(),right:parent.right-r.right,top:r.top-parent.top,width:r.width,height:r.height,font:css.fontSize,weight:css.fontWeight,padding:css.padding,border:css.border,radius:css.borderRadius,background:css.backgroundColor,color:css.color,line:css.lineHeight,flex:css.flex};
+           });
+           return {controls,editor:editor.getBoundingClientRect().height,rail:rail.getBoundingClientRect().height,railY:rail.getBoundingClientRect().y-box.y,preview:e.querySelector('aside,.dn-theme-preview').getBoundingClientRect().height};
          });
          const pair=await Promise.all([measureEditor(refContent.locator('.dn-theme-layout').first()),measureEditor(actualContent.locator('.theme-studio').first())]);
          console.log('DESIGNER GRID RAIL '+JSON.stringify({w,pair}));
+         if(pair[0].controls.length!==2||pair[0].controls.some((button,i)=>button.text!==pair[1].controls[i]?.text))structuralGeometry.failures.push({route:r,width:w,component:'designer-action-labels',pair});
          if(['editor','rail','railY'].some(key=>Math.abs(pair[0][key]-pair[1][key])>1))structuralGeometry.failures.push({route:r,width:w,component:'designer-save-actions',pair});
          if(w===1920&&['panel','themeGrid'].some(key=>Math.abs(m[key].height-n[key].height)>1))structuralGeometry.failures.push({route:r,width:w,component:'designer-height',pair});
        }
