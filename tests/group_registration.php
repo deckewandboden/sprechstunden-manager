@@ -50,7 +50,16 @@ try {
  deny(fn()=>$groups->request($page,$oid,'blocked@example.invalid','Blocked'),'legacy conflict rejects new group registrations');
  ck(!$s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND email='blocked@example.invalid'",[$oid]),'blocked registration leaves no phantom seat');
  $s->run('DELETE FROM calendar_blocks WHERE id=? AND organization_id=?',[$block,$org]);
- $groups->request($page,$oid,'a@example.invalid','A');$groups->request($page,$oid,'a@example.invalid','A');$groups->request($page,$oid,'b@example.invalid','B');
+ $offerRevision=static function(string $html,string $name):string{
+     if(!preg_match('/name="'.preg_quote($name,'/').'" value="([a-f0-9]{64})"/',$html,$m))throw new RuntimeException('Missing group revision '.$name);
+     return $m[1];
+ };
+ $seen=$offerRevision($html,'group_revision');
+ $s->run('UPDATE open_session_occurrences SET ends_at=DATE_ADD(ends_at,INTERVAL 1 MINUTE) WHERE id=?',[$oid]);
+ deny(fn()=>$groups->request($page,$oid,'a@example.invalid','A',$seen),'stale group form rejected after duration change');
+ ck(!$groups->occupied($oid),'stale form reserves no seat');
+ $s->run('UPDATE open_session_occurrences SET ends_at=DATE_SUB(ends_at,INTERVAL 1 MINUTE) WHERE id=?',[$oid]);
+ $groups->request($page,$oid,'a@example.invalid','A',$seen);$groups->request($page,$oid,'a@example.invalid','A');$groups->request($page,$oid,'b@example.invalid','B');
  ck($groups->occupied($oid)===1,'one temporary seat only');ck(!$s->one('SELECT id FROM contacts WHERE organization_id=?',[$org]),'unverified identities not in contact directory');
  $channels=[];$connector=function()use(&$channels){$ch=new GroupFixtureChannel();$channels[]=$ch;return $ch;};
  $s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) SELECT ?,?,starts_at,ends_at,'absence','CI imported queued conflict' FROM open_session_occurrences WHERE id=?",[$org,$admin,$oid]);$block=$s->id();
@@ -157,7 +166,12 @@ try {
  deny(fn()=>$groups->move($mr,$oid2),'cancelled target rejected without releasing source');
  deny(fn()=>$groups->move($mr,$oid3),'same target rejected');
  ck($groups->manage($mr)['status']==='confirmed','source still confirmed after invalid move');
- $new=$groups->move($mr,$oid4);
+ $seenTarget=$offerRevision($groups->screen('manage',$mr),'group_target_'.$oid4);
+ $s->run('UPDATE open_session_occurrences SET starts_at=DATE_ADD(starts_at,INTERVAL 1 MINUTE) WHERE id=?',[$oid4]);
+ deny(fn()=>$groups->move($mr,$oid4,$seenTarget),'stale group destination rejected after time change');
+ ck($groups->manage($mr)['status']==='confirmed'&&!$groups->occupied($oid4),'stale move preserves confirmed seat and leaves target free');
+ $s->run('UPDATE open_session_occurrences SET starts_at=DATE_SUB(starts_at,INTERVAL 1 MINUTE) WHERE id=?',[$oid4]);
+ $new=$groups->move($mr,$oid4,$seenTarget);
  ck($s->one('SELECT status FROM group_registrations WHERE id=?',[$attempt])['status']==='expired','move releases expired target attempt without a prior sweep');
  $s->run("DELETE FROM group_registrations WHERE id=? AND status='expired'",[$attempt]);
  ck($new!==$mr&&$groups->manage($new)['status']==='confirmed'&&(int)$groups->manage($new)['occurrence_id']===$oid4,'new distinct verified confirmed registration');

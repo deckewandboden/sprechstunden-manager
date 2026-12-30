@@ -202,13 +202,13 @@ try {
         if(!PortalAuth::rate($db,'group:'.($_SERVER['REMOTE_ADDR']??''),30,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
         if($action==='group_request'){
             if($input($_POST,'privacy')!=='1')throw new \InvalidArgumentException('Bitte Datenschutzhinweise bestätigen.');
-            $page=PortalStore::positive($input($_POST,'type'));$groups->request($page,PortalStore::positive($input($_POST,'occurrence')),$input($_POST,'email'),$input($_POST,'name'));
+            $page=PortalStore::positive($input($_POST,'type'));$groups->request($page,PortalStore::positive($input($_POST,'occurrence')),$input($_POST,'email'),$input($_POST,'name'),$input($_POST,'group_revision'));
             $_SESSION['public_notice']='Wenn eine neue Anmeldung möglich ist, erhalten Sie einen Bestätigungslink per E-Mail.';$redirect('?public='.$page);
         }
         $token=$input($_POST,'token');
         if($action==='group_confirm'){$manage=$groups->confirm($token);echo $groups->screen('manage',$manage,'E-Mail-Adresse bestätigt.');}
         elseif($action==='group_cancel'){$groups->cancel($token);echo $groups->screen('manage',$token,'Anmeldung abgesagt.');}
-        elseif($action==='group_move'){try{$manage=$groups->move($token,PortalStore::positive($input($_POST,'occurrence')));echo $groups->screen('manage',$manage,'Umbuchung bestätigt.');}catch(PortalDenied|\InvalidArgumentException $e){http_response_code(422);echo $groups->screen('manage',$token,$e->getMessage(),true);}}
+        elseif($action==='group_move'){try{$target=PortalStore::positive($input($_POST,'occurrence'));$manage=$groups->move($token,$target,$input($_POST,'group_target_'.$target));echo $groups->screen('manage',$manage,'Umbuchung bestätigt.');}catch(PortalDenied|\InvalidArgumentException $e){http_response_code(422);echo $groups->screen('manage',$token,$e->getMessage(),true);}}
         else echo $groups->screen('manage',$token);
         exit;
     }
