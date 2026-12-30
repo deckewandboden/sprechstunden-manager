@@ -2789,15 +2789,15 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolb
 
 /* R08.61 portal shadows belong to the whole working area, independent
    of whether the personal appearance page is currently open. */
-html[data-portal-palette] .app-shell .workspace #main>.panel{
+html[data-portal-palette] .app-shell .workspace #main :is(#main>.panel,.panel:has(.dn-data-table):not(dialog *)){
  box-shadow:0 8px 26px rgba(18,35,61,.08);
 }
-html[data-portal-palette][data-theme=dark] .app-shell .workspace #main>.panel{
+html[data-portal-palette][data-theme=dark] .app-shell .workspace #main :is(#main>.panel,.panel:has(.dn-data-table):not(dialog *)){
  box-shadow:0 10px 30px rgba(0,0,0,.28);
 }
 @media(prefers-color-scheme:dark){
- html[data-portal-palette][data-theme=system] .app-shell .workspace #main>.panel{
+ html[data-portal-palette][data-theme=system] .app-shell .workspace #main :is(#main>.panel,.panel:has(.dn-data-table):not(dialog *)){
   box-shadow:0 10px 30px rgba(0,0,0,.28);
  }
 }
-html[data-portal-palette]:is([data-personal-colors=contrast],[data-personal-colors=monochrome]) .app-shell .workspace #main>.panel{box-shadow:none}
+html[data-portal-palette]:is([data-personal-colors=contrast],[data-personal-colors=monochrome]) .app-shell .workspace #main :is(#main>.panel,.panel:has(.dn-data-table):not(dialog *)){box-shadow:none}
