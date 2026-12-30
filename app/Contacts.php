@@ -14,6 +14,11 @@ final class Contacts {
   $q=$db->prepare('INSERT INTO contacts (organization_id,email,display_name,company,source,owner_user_id,first_name,last_name) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)');
   $q->execute([$org,$email,$name,$company,$source,$owner,$first,$last]); return (int)$db->lastInsertId();
  }
+ public static function revision(int $org,int $id,array $c):string {
+  $fields=[$org,$id];
+  foreach(['display_name','first_name','last_name','company','email','source','owner_user_id','notes','archived_at'] as $key)$fields[]=$c[$key]??null;
+  return hash('sha256',json_encode($fields,JSON_THROW_ON_ERROR));
+ }
  public static function find(\PDO $db,int $org,int $id): ?array {
   $q=$db->prepare('SELECT id,email,display_name,company,first_name,last_name,source,owner_user_id,notes FROM contacts WHERE organization_id=? AND id=?');
   $q->execute([$org,$id]); return $q->fetch()?:null;

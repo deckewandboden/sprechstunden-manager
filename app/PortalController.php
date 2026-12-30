@@ -1182,6 +1182,8 @@ final class PortalController {
             $r=$new?['first_name'=>'','last_name'=>'','display_name'=>'','company'=>'','email'=>'','source'=>'manual','owner_user_id'=>$s->actor(),'notes'=>'']:Contacts::find($s->db,$s->org,$id);
             if(!$r||(!$new&&(PrivacyRetention::placeholder($s,$id)||$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))))throw new \InvalidArgumentException('Aktiver Kontakt fehlt.');
             $draft=is_array($filters['contact_draft']??null)?$filters['contact_draft']:[];
+            $revision=$new?'':Contacts::revision($s->org,$id,$r);
+            if(!$new&&($draft['contact_revision']??'')!==$revision)$draft=[];
             $value=static fn(string $key):string=>is_string($draft[$key]??null)?$draft[$key]:(string)($r[$key]??'');
             $owners=[0=>'Nicht zugewiesen']+V::options($s->rows("SELECT u.id,COALESCE(NULLIF(p.public_name,''),u.email) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? ORDER BY name,u.id",[$s->org]));
             $legacy=!$new&&$r['first_name']===''&&$r['last_name']==='';
@@ -1194,7 +1196,7 @@ final class PortalController {
                 .str_replace(['<label>','rows="4"'],['<label class="form-field-full">','rows="3"'],V::area('notes','Notizen',$value('notes'),false));
             if(!$new)$fields.='<p class="record-context form-field-full" id="contact-email-note">E-Mail-Änderungen sind nach Identitätsprüfung in der <a href="?page=contacts&amp;contact='.$id.'">Kontaktakte</a> möglich.</p>';
             $title=$new?'Kontakt anlegen':'Kontakt bearbeiten';
-            $form=V::dialogForm('contacts',$new?'contact_create':'contact_rename',$fields,'Speichern',$new?[]:['id'=>$id]);
+            $form=V::dialogForm('contacts',$new?'contact_create':'contact_rename',$fields,'Speichern',$new?[]:['id'=>$id,'contact_revision'=>$revision]);
             return $this->contacts([]).'<dialog class="r52-row-dialog session-plan-dialog contact-editor-dialog" id="contact-editor-dialog" aria-labelledby="contact-editor-title" data-return="?page=contacts"><header><h2 id="contact-editor-title">'.V::e($title).'</h2><a class="button cancel" href="?page=contacts" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$form.'</div></dialog>';
         }
         // A top-bar search spans both lists; each table can filter and page
@@ -1258,9 +1260,9 @@ final class PortalController {
     private function contactHistory(int $id,array $draft=[]):string {
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('contacts');
         if(PrivacyRetention::placeholder($s,$id))throw new PortalDenied('Anonymisierte Statistikdaten.');
-        $c=$s->one('SELECT c.display_name,c.company,c.email,c.source,c.notes,a.archived_at,COALESCE(NULLIF(p.public_name,\'\'),u.email,\'Nicht zugewiesen\') owner_label FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id LEFT JOIN users u ON u.id=c.owner_user_id AND u.organization_id=c.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE c.organization_id=? AND c.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');
+        $c=$s->one('SELECT c.display_name,c.first_name,c.last_name,c.owner_user_id,c.company,c.email,c.source,c.notes,a.archived_at,COALESCE(NULLIF(p.public_name,\'\'),u.email,\'Nicht zugewiesen\') owner_label FROM contacts c LEFT JOIN contact_archives a ON a.contact_id=c.id LEFT JOIN users u ON u.id=c.owner_user_id AND u.organization_id=c.organization_id LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE c.organization_id=? AND c.id=?',[$s->org,$id])??throw new \InvalidArgumentException('Kontakt nicht gefunden.');
         $h=V::panel('Kontaktakte','<p><strong>'.V::e($c['display_name']).'</strong></p>'.($c['company']!==''?'<p>'.V::e($c['company']).'</p>':'').'<p>'.V::e($c['email']).' · '.V::badge($c['archived_at']?'Archiviert':'active').'</p><p>Quelle: '.V::e(Contacts::SOURCES[$c['source']]??Contacts::SOURCES['unknown']).' · Zuständig: '.V::e($c['owner_label']).'</p>'.(!empty($c['notes'])?'<p class="prewrap">'.V::e($c['notes']).'</p>':''));
-        $revision=PrivacyRetention::identityRevision($s->org,$id,$c);
+        $revision=Contacts::revision($s->org,$id,$c);
         $back=['id'=>$id,'return_contact'=>1];$hold=$back+['kind'=>'contact'];
         $back['contact_revision']=$revision;
         // A rejected stale form must not repopulate old data under a fresh revision.
@@ -1670,7 +1672,10 @@ final class PortalController {
                 $s->audit('contact.saved','contact',$id);
             });break;
             case 'contact_rename':$s->transaction(function()use($s,$org,$i,$str,$f){
-                $id=$i('id');if(PrivacyRetention::placeholder($s,$id)||!Contacts::find($s->db,$org,$id)||$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Aktiver Kontakt fehlt.');
+                $id=$i('id');$current=Contacts::find($s->db,$org,$id);
+                if(PrivacyRetention::placeholder($s,$id)||!$current||$s->one('SELECT contact_id FROM contact_archives WHERE contact_id=?',[$id]))throw new \InvalidArgumentException('Aktiver Kontakt fehlt.');
+                PrivacyRetention::requireNoHold($s,'contact',$id);
+                if(!hash_equals(Contacts::revision($org,$id,$current),$str('contact_revision')))throw new \InvalidArgumentException('Kontakt wurde geändert. Bitte die aktuellen Daten prüfen.');
                 if(array_key_exists('first_name',$f)||array_key_exists('last_name',$f)){
                     $owner=$str('owner_user_id')==='0'?null:PortalStore::positive($str('owner_user_id'));
                     Contacts::details($s->db,$org,$id,$str('first_name'),$str('last_name'),$str('company'),$str('source'),$owner,$str('notes'));

@@ -1435,6 +1435,7 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
   assert(!metrics.overflow&&!metrics.clipped,w+' '+JSON.stringify(metrics));
  }
  await page.setViewportSize({width:1366,height:900});
+ const oldContactEditor=await edit.evaluate(el=>Object.fromEntries(new FormData(el)));
  await edit.locator('input[name=company]').fill('CI Firmenname B');
  await edit.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=contacts$/);assert.match(await row.innerText(),/CI Firmenname B/);
@@ -1480,6 +1481,8 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
  await hold.getByRole('button',{name:'Löschsperre setzen',exact:true}).click();
  await hold.getByRole('button',{name:'Löschsperre aufheben',exact:true}).waitFor();
  assert.equal(page.url(),contactUrl,'contact hold returns to its contact');
+ const heldEditor=await page.request.post(contactUrl,{form:{...oldContactEditor,contact_revision:beforeCorrection,company:'Blocked editor change'}});
+ assert.equal(heldEditor.status(),422);assert.match(await heldEditor.text(),/Löschsperre/);
  await correct.locator('input[name=company]').fill('CI Firmenname C');
  await correct.locator('input[name=verified]').check();
  await correct.getByRole('button',{name:'Daten berichtigen',exact:true}).click();
@@ -1517,6 +1520,10 @@ await check('Contact company: create, edit, filter, sort, search, CSV and respon
      assert.match(markup,/CI Firmenname C/);
    }
  }
+ const oldEditResponse=await page.request.post(contactUrl,{form:{...oldContactEditor,company:'Obsolete company'}});
+ assert.equal(oldEditResponse.status(),422);
+ const oldEditHtml=await oldEditResponse.text();
+ assert.match(oldEditHtml,/Kontakt wurde geändert/);assert.doesNotMatch(oldEditHtml,/Obsolete company/);assert.match(oldEditHtml,/CI Firmenname C/);
  console.log('CONTACT STALE CORRECTION AND EXPORT PASS');
  const bad=await page.request.post(contactUrl,{form:{csrf,action:'privacy_export_contact',id:contactId,return_contact:1,verified:0}});
  assert.equal(bad.status(),422);assert.match(await bad.text(),/Identität der betroffenen Person bestätigen/);

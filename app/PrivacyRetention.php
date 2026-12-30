@@ -266,11 +266,8 @@ final class PrivacyRetention {
         $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Aufbewahrungsdienst.');
         return $s->transaction(fn()=>$this->policy()['automatic']?$this->execute($this->collect()):[]);
     }
-    public static function identityRevision(int $org,int $id,array $c):string {
-        return hash('sha256',json_encode([$org,$id,$c['display_name'],$c['company'],$c['email'],$c['archived_at']??null],JSON_THROW_ON_ERROR));
-    }
     private function checkIdentity(int $id,array $c,?string $revision):void {
-        if($revision!==null&&!hash_equals(self::identityRevision($this->s->org,$id,$c),$revision))
+        if($revision!==null&&!hash_equals(Contacts::revision($this->s->org,$id,$c),$revision))
             throw new \InvalidArgumentException('Die Kontaktakte wurde geändert. Bitte die aktuellen Angaben und die Identität erneut prüfen.');
     }
     public function correct(int $id,string $name,string $email,bool $verified,?string $company=null,?string $revision=null):void {
