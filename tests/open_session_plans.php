@@ -121,6 +121,11 @@ $calendarStamp=static function()use($guest,$type,$page):string {
 $firstStamp=$calendarStamp();
 $sequence=static fn()=>$guest->publicLanding($type)['open']['calendar_sequence'];
 ck($sequence()===0,'initial calendar sequence');
+// A rejected transfer must exercise the session conflict, not missing working hours.
+$transferHours=$s->addHours($a,1,'10:00','17:00');
+ck($s->withinWorkingHours($a,$s->local($date.'T11:10'),$s->local($date.'T11:40'))&&
+   $s->availability($a,$s->local($date.'T12:00'),$s->local($date.'T12:30')),
+   'target works through the session and is free at its exact end');
 $transferSlot=SprechstundenManager\Slots::create($db,$org,$type,$b,$s->local($date.'T11:10'),$s->local($date.'T11:40'));
 deny(fn()=>$s->transfer($transferSlot,$a),'advisor transfer into open consultation denied');
 ck((int)$s->one('SELECT advisor_id FROM consultation_slots WHERE id=?',[$transferSlot])['advisor_id']===$b,'rejected transfer preserves advisor');
@@ -128,6 +133,32 @@ $s->run('DELETE FROM consultation_slots WHERE id=?',[$transferSlot]);
 // An imported open slot may overlap a planned session even though new slots cannot.
 $s->run("INSERT INTO contacts(organization_id,email,display_name) VALUES(?,?,'Import CI')",[$org,'import-ci@example.invalid']);
 $importContact=$s->id();
+// Edit a confirmed booking with a 15 minute buffer and a reminder. Both
+// the preview and the final write must exclude even buffer-only conflicts.
+$s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",
+    [$org,$type,$a,PortalStore::utc($s->local($date.'T14:00')),PortalStore::utc($s->local($date.'T14:30'))]);
+$moveSlot=$s->id();
+$s->run('INSERT INTO slot_buffers(slot_id,minutes) VALUES(?,15)',[$moveSlot]);
+$s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$moveSlot,$importContact]);
+$moveBooking=$s->id();
+$s->run('INSERT INTO booking_details(booking_id,reminder_minutes,advisor_reminder) VALUES(?,30,1)',[$moveBooking]);
+$snapshotMove=fn()=>$s->one('SELECT sl.*,d.reminder_minutes,d.advisor_reminder,(SELECT COUNT(*) FROM slot_revisions WHERE slot_id=sl.id) revisions FROM consultation_slots sl JOIN bookings b ON b.slot_id=sl.id JOIN booking_details d ON d.booking_id=b.id WHERE sl.id=?',[$moveSlot]);
+$beforeMove=$snapshotMove();
+$available=$s->bookingAvailability($type,$a,$date,null,$importContact,$moveSlot);
+ck($available['available']&&$available['duration']===30&&$available['buffer']===15&&
+   in_array('10:15',$available['times'],true)&&in_array('12:00',$available['times'],true)&&in_array('14:00',$available['times'],true),
+   'preview allows both exact boundaries and excludes the booking itself from occupancy');
+foreach(['10:30','10:45','11:00','11:15','11:45'] as $blockedTime){
+    ck(!in_array($blockedTime,$available['times'],true),'preview excludes conflict '.$blockedTime);
+    deny(fn()=>$s->updateBooking($moveSlot,$a,$date.'T'.$blockedTime,60),'edit rejects conflicting appointment '.$blockedTime);
+    deny(fn()=>$s->reschedule($moveSlot,$date.'T'.$blockedTime),'calendar rejects conflicting appointment '.$blockedTime);
+    ck(!$db->inTransaction()&&$beforeMove===$snapshotMove(),'rejection rolls back revision, time, advisor and reminder '.$blockedTime);
+}
+$s->run('DELETE FROM booking_details WHERE booking_id=?',[$moveBooking]);
+$s->run('DELETE FROM bookings WHERE id=?',[$moveBooking]);
+$s->run('DELETE FROM slot_buffers WHERE slot_id=?',[$moveSlot]);
+$s->run('DELETE FROM consultation_slots WHERE id=?',[$moveSlot]);
+$s->removeHours($transferHours);
 $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at) VALUES(?,?,?,?,?)",[$org,$type,$a,PortalStore::utc($s->local($date.'T11:10')),PortalStore::utc($s->local($date.'T11:40'))]);
 $importSlot=$s->id();
 $blockedImport=false;
