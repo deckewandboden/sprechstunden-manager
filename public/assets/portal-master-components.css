@@ -1804,6 +1804,9 @@ html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-l
    spacing rules; use the original title/description margins together. */
 html[data-portal-palette] .app-shell .workspace .page-heading{line-height:normal}
 html[data-portal-palette] .app-shell .workspace .page-heading>.page-heading-actions{margin-left:auto}
+@media(max-width:620px){
+ html[data-portal-palette] .app-shell .workspace .page-heading>.page-heading-actions{width:100%;min-width:0}
+}
 html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child:has(>p)>h1{margin-bottom:4px}
 html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child:has(>p)>p{margin-top:5px}
 
