@@ -942,7 +942,7 @@ final class PortalStore {
     public function assertContactAvailable(int $contact,\DateTimeImmutable $start,\DateTimeImmutable $end,int $except=0):void {
         if($this->one("SELECT b.id FROM bookings b JOIN consultation_slots x ON x.id=b.slot_id WHERE x.organization_id=? AND b.contact_id=? AND x.status='booked' AND x.id<>? AND x.starts_at<? AND x.ends_at>? LIMIT 1",[$this->org,$contact,$except,self::utc($end),self::utc($start)]))throw new \InvalidArgumentException('Der Kontakt hat bereits einen zeitgleichen Beratungstermin.');
     }
-    private function moveLocked(array $r,int $target,\DateTimeImmutable $start,\DateTimeImmutable $end,string $kind):void {
+    private function moveLocked(array $r,int $target,\DateTimeImmutable $start,\DateTimeImmutable $end,string $kind,bool $reminderChanged=false):void {
         $this->advisor($target);
         if($r['status']==='open'&&$this->one('SELECT id FROM booking_requests WHERE organization_id=? AND slot_id=? AND verify_until>UTC_TIMESTAMP() LIMIT 1',[$this->org,$r['id']]))
             throw new \InvalidArgumentException('Dieser Termin ist bis zur Bestätigung vorübergehend reserviert. Bitte warten Sie mit Änderungen bis zum Ablauf der Reservierung.');
@@ -957,7 +957,7 @@ final class PortalStore {
         if($r['status']==='booked'){
             $b=$this->one('SELECT id FROM bookings WHERE slot_id=?',[$r['id']])??throw new \RuntimeException('Buchung fehlt.');
             BookingGraphSync::moved($this,(int)$b['id']);
-            DeliveryQueue::changed($this,(int)$b['id'],self::utc($start));
+            DeliveryQueue::changed($this,(int)$b['id'],self::utc($start),$reminderChanged);
         }
         $this->audit('slot.'.$kind,'slot',(int)$r['id']);
     }
@@ -985,8 +985,8 @@ final class PortalStore {
                 $this->run('INSERT INTO booking_details(booking_id,reminder_minutes,advisor_reminder) VALUES(?,?,1) ON DUPLICATE KEY UPDATE reminder_minutes=VALUES(reminder_minutes),advisor_reminder=1',[$r['booking_id'],$reminder]);
                 $this->audit('booking.reminder_changed','booking',(int)$r['booking_id']);
             }
-            if($moved)$this->moveLocked($r,$advisor,$start,$start->setTimestamp($start->getTimestamp()+$seconds),$advisor!==(int)$r['advisor_id']?'transferred':'rescheduled');
-            elseif($old!==$reminder)DeliveryQueue::scheduleReminders($this,(int)$r['booking_id'],(new BookingPolicy($this))->get((int)$r['type_id']),$start->getTimestamp(),['reminder_minutes'=>$reminder,'advisor_reminder'=>1]);
+            if($moved)$this->moveLocked($r,$advisor,$start,$start->setTimestamp($start->getTimestamp()+$seconds),$advisor!==(int)$r['advisor_id']?'transferred':'rescheduled',$old!==$reminder);
+            elseif($old!==$reminder)DeliveryQueue::scheduleReminders($this,(int)$r['booking_id'],(new BookingPolicy($this))->get((int)$r['type_id']),$start->getTimestamp(),['reminder_minutes'=>$reminder,'advisor_reminder'=>1],explicitChange:true);
         });
     }
     public function transfer(int $slot,int $target,?string $expected=null):void {
