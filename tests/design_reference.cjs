@@ -2048,6 +2048,8 @@ function reviewPublicTiles(label,reference,actual){
            return {tableWidth:table.getBoundingClientRect().width,wrapperWidth:wrap.clientWidth,scrollWidth:wrap.scrollWidth,scrolled,lastActionReachable:!last||last.right<=edge+2,buttonHeights:actions.map(a=>a.getBoundingClientRect().height)};
          });
          const referenceWidth=sourceStyles.table.w;
+         if(key==='dated'&&targetStyles.td?.padding!==sourceStyles.td.padding)
+           structuralGeometry.failures.push({route:title,width:w,component:'date-cell-padding',reference:sourceStyles.td.padding,production:targetStyles.td?.padding});
          structuralGeometry.cases.push({route:title,width:w,referenceWidth,production:mobile});
          if(mobile.tableWidth>referenceWidth+75||!mobile.lastActionReachable||mobile.buttonHeights.some(h=>h<31))structuralGeometry.failures.push({route:title,width:w,referenceWidth,production:mobile});
          console.log('NARROW TABLE '+JSON.stringify({route:title,referenceWidth,production:mobile}));
