@@ -2038,6 +2038,12 @@ await check('Every management entry is a table, dedicated editors and actual typ
    assert.equal(await plan.locator('[name=open_host]').inputValue(),String(f.admin));
    assert.equal(await plan.locator('[name=open_start]').inputValue(),'11:30');assert.equal(await plan.locator('[name=open_end]').inputValue(),'12:15');
    const starting=await plan.locator('[name=open_first]').inputValue();assert.equal(new Date(starting+'T00:00:00Z').getUTCDay(),1);
+   const typedFirst=plan.locator('label:has(input[name=open_first]) .r52-date-display');
+   await typedFirst.fill('31.02.2027');
+   await type.selectOption(String(f.type));await type.selectOption(value);
+   assert.equal(await typedFirst.inputValue(),'31.02.2027');
+   assert.equal(await typedFirst.evaluate(el=>el.validity.valid),false);
+   await typedFirst.fill(starting.split('-').reverse().join('.'));
    await plan.locator('[name=open_start]').fill('11:45');await type.selectOption(String(f.type));await type.selectOption(value);assert.equal(await plan.locator('[name=open_start]').inputValue(),'11:45');
    await page.goto(base+'?page=types');await row.waitFor();
   }
@@ -2460,6 +2466,14 @@ await check('Independent session planning: conflict, input retention, single occ
  const date=f.date.split('-').reverse().join('.');
  await form.locator('label:has(input[name=open_first]) .r52-date-display').fill(date);
  await form.locator('input[name=open_start]').fill('11:00');await form.locator('input[name=open_end]').fill('12:00');
+ await form.locator('.session-plan-preview[data-preflight=complete]').getByText(/Berater belegt · Sprechstunde/).waitFor();
+ const adjustStart=async time=>form.locator('input[name=open_start]').evaluate((el,time)=>{el.value=time;el.dispatchEvent(new Event('input',{bubbles:true}));},time);
+ await adjustStart('12:00');
+ assert.equal(await form.locator('.session-plan-preview[data-preflight=complete]').count(),0);
+ assert.match(await form.locator('.session-plan-preview').innerText(),/Ende muss nach dem Beginn/);
+ await adjustStart('');
+ assert.match(await form.locator('.session-plan-preview').innerText(),/vollständig eingeben/);
+ await adjustStart('11:00');
  await form.locator('.session-plan-preview[data-preflight=complete]').getByText(/Berater belegt · Sprechstunde/).waitFor();
  await form.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.getByText(/bereits für eine andere Sprechstunde eingeplant/).waitFor();

@@ -794,7 +794,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   const query=new URLSearchParams({action:'session_plan_preview'});
   for(const key of keys)query.set(key,form.elements[key]?.value||'');
   if(!['type','landing_id','open_host'].every(k=>/^[1-9]\d*$/.test(query.get(k))))return;
-  if(!['open_start','open_end'].every(k=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(query.get(k)))||query.get('open_start')>=query.get('open_end'))return;
+  const validTimes=['open_start','open_end'].every(k=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(query.get(k)));
+  if(!validTimes||query.get('open_start')>=query.get('open_end')){
+   const warning=document.createElement('p');warning.className='plan-conflict';
+   warning.textContent=validTimes?'Das Ende muss nach dem Beginn liegen.':'Bitte Beginn und Ende vollständig eingeben.';
+   preview.hidden=false;preview.prepend(warning);
+   return;
+  }
   const showError=()=>{
    if(seq!==previewSequence)return;
    preview.dataset.preflight='error';
@@ -869,6 +875,8 @@ document.addEventListener('DOMContentLoaded',()=>{
  if(Object.keys(standards).length){
   const tracked=['open_host','open_first','open_start','open_end'],initial=Object.fromEntries(tracked.map(n=>[n,form.elements[n].value]));
   const touched=new Set();
+  // A partially typed local date does not yet update the hidden ISO field.
+  first.r52Display?.addEventListener('input',()=>touched.add('open_first'));
   for(const n of tracked){const el=form.elements[n];el.addEventListener('input',()=>touched.add(n));el.addEventListener('change',()=>touched.add(n));}
   form.elements.type.addEventListener('change',()=>{
    const d=standards[form.elements.type.value]||{},values={open_host:d.host==null?initial.open_host:String(d.host),open_start:d.start??initial.open_start,open_end:d.end??initial.open_end,open_first:initial.open_first};
@@ -878,7 +886,10 @@ document.addEventListener('DOMContentLoaded',()=>{
    sync();
   });
  }
- last.addEventListener('change',sync);repeat.addEventListener('change',sync);format.addEventListener('change',sync);meetingMode?.addEventListener('change',sync);for(const n of ['type','open_host','landing_id','open_start','open_end'])form.elements[n]?.addEventListener('change',sync);sync();
+ last.addEventListener('change',sync);repeat.addEventListener('change',sync);format.addEventListener('change',sync);meetingMode?.addEventListener('change',sync);for(const n of ['type','open_host','landing_id','open_start','open_end'])form.elements[n]?.addEventListener('change',sync);
+ // Invalidate the previous response immediately, even before the time field loses focus.
+ for(const n of ['open_start','open_end'])form.elements[n]?.addEventListener('input',sync);
+ sync();
 });
 document.addEventListener('DOMContentLoaded',()=>{
  const form=document.querySelector('.report-filter');if(!form)return;const year=form.elements.year,from=form.elements.from,until=form.elements.until;
