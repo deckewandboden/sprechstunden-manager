@@ -24,7 +24,11 @@ final class DeliveryQueue {
     public static function scheduleReminders(PortalStore $s,int $booking,array $policy,int $start,?array $details):void {
         $minutes=$details['reminder_minutes']??null;
         $due=$minutes===null?BookingPolicy::reminderDue($policy,$start,time()):((int)$minutes===0?null:gmdate('Y-m-d H:i:s',max(time(),$start-(int)$minutes*60)));
+        // Editing the reminder during a module pause must invalidate the old
+        // schedule. Only refresh already pending recipients while disabled.
+        $paused=!$s->enabled('reminders');
         foreach(['reminder','advisor_reminder'] as $kind){
+            if($paused&&!$s->one("SELECT id FROM delivery_jobs WHERE organization_id=? AND booking_id=? AND kind=? AND state='pending'",[$s->org,$booking,$kind]))continue;
             if($due!==null&&($kind==='reminder'||!empty($details['advisor_reminder'])))self::enqueue($s,$booking,$kind,$due);
             else $s->run("UPDATE delivery_jobs SET state='cancelled' WHERE organization_id=? AND booking_id=? AND kind=? AND state='pending'",[$s->org,$booking,$kind]);
         }

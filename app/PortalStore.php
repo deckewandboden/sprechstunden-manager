@@ -986,7 +986,7 @@ final class PortalStore {
                 $this->audit('booking.reminder_changed','booking',(int)$r['booking_id']);
             }
             if($moved)$this->moveLocked($r,$advisor,$start,$start->setTimestamp($start->getTimestamp()+$seconds),$advisor!==(int)$r['advisor_id']?'transferred':'rescheduled');
-            elseif($old!==$reminder&&$this->enabled('reminders'))DeliveryQueue::scheduleReminders($this,(int)$r['booking_id'],(new BookingPolicy($this))->get((int)$r['type_id']),$start->getTimestamp(),['reminder_minutes'=>$reminder,'advisor_reminder'=>1]);
+            elseif($old!==$reminder)DeliveryQueue::scheduleReminders($this,(int)$r['booking_id'],(new BookingPolicy($this))->get((int)$r['type_id']),$start->getTimestamp(),['reminder_minutes'=>$reminder,'advisor_reminder'=>1]);
         });
     }
     public function transfer(int $slot,int $target,?string $expected=null):void {

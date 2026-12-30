@@ -180,6 +180,29 @@ ck(array_column($jobs,'kind')===['advisor_reminder','reminder']&&array_column($j
 $s->updateBooking($moveSlot,$a,$date.'T14:00',60);
 deny(fn()=>$s->reschedule($moveSlot,$date.'T14:00'),'calendar rejects an unchanged displayed minute');
 ck($reminderJobs()===$jobs&&$snapshotMove()===$exactAfter,'repeated save schedules no extra deliveries or revisions');
+// A module pause must never resurrect superseded reminders. Keep other
+// transactional mail independent and avoid creating jobs for new recipients.
+$s->transaction(fn()=>\SprechstundenManager\DeliveryQueue::enqueue($s,$moveBooking,'confirmation',gmdate('Y-m-d H:i:s')));
+$pendingKinds=fn()=>array_column($s->rows("SELECT kind,due_at FROM delivery_jobs WHERE organization_id=? AND booking_id=? AND state='pending' ORDER BY CAST(kind AS CHAR)",[$org,$moveBooking]),'due_at','kind');
+$confirmationDue=$pendingKinds()['confirmation'];
+$s->setModule('reminders',false);
+$s->updateBooking($moveSlot,$a,$date.'T14:00',15);
+$updatedDue=PortalStore::utc(PortalStore::fromUtc($exactBefore['starts_at'])->modify('-15 minutes'));
+ck(!$s->enabled('reminders')&&$pendingKinds()===['advisor_reminder'=>$updatedDue,'confirmation'=>$confirmationDue,'reminder'=>$updatedDue],'paused module updates existing reminder schedules only');
+$s->setModule('reminders',true);
+ck($pendingKinds()['reminder']===$updatedDue,'resume cannot restore previous reminder time');
+$s->setModule('reminders',false);
+$s->updateBooking($moveSlot,$a,$date.'T14:00',0);
+$s->setModule('reminders',true);
+ck($pendingKinds()===['confirmation'=>$confirmationDue],'reminders disabled during pause remain cancelled on resume');
+$s->setModule('reminders',false);
+$s->updateBooking($moveSlot,$a,$date.'T14:00',20);
+ck($pendingKinds()===['confirmation'=>$confirmationDue],'paused module cannot create new reminder deliveries');
+$s->setModule('reminders',true);
+$s->updateBooking($moveSlot,$a,$date.'T14:00',25);
+ck(count($pendingKinds())===3,'active reminder change restores both jobs');
+$s->transaction(fn()=>\SprechstundenManager\DeliveryQueue::cancelled($s,$moveBooking));
+ck(array_keys($pendingKinds())===['cancellation'],'cancellation suppresses confirmation and both reminder recipients');
 $s->run('DELETE FROM delivery_jobs WHERE organization_id=? AND booking_id=?',[$org,$moveBooking]);
 $s->run('DELETE FROM booking_details WHERE booking_id=?',[$moveBooking]);
 $s->run('DELETE FROM bookings WHERE id=?',[$moveBooking]);
