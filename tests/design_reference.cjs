@@ -2271,6 +2271,19 @@ function reviewPublicTiles(label,reference,actual){
          structuralGeometry.cases.push({route:name+'-monochrome-contract',width:w,problems});
          if(problems.length)structuralGeometry.failures.push({route:name+'-monochrome-contract',width:w,problems});
        }
+       {
+         const problems=[];
+         for(const i of [1,2,3]){
+           for(const key of ['font','weight','color','line']){
+             const source=sourceDetail.legends[i][key],target=targetDetail.legends[i]?.[key];
+             if(source!==target)problems.push({part:'legend-'+i,key,source,target});
+           }
+         }
+         if(sourceDetail.save.line!==targetDetail.save.line)problems.push({part:'save-line',source:sourceDetail.save.line,target:targetDetail.save.line});
+         const check={route:name+'-typography',width:w,problems};
+         structuralGeometry.cases.push(check);
+         if(problems.length)structuralGeometry.failures.push(check);
+       }
        console.log('PERSONAL STATE DETAILS '+JSON.stringify({route:name,source:sourceDetail,target:targetDetail}));
        // Preserve the full raw raster result: matching tokens or dimensions are
        // supporting evidence, not a visual acceptance substitute.
