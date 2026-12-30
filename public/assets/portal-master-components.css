@@ -1145,9 +1145,9 @@ html[data-portal-palette][data-personal-colors=organization] .app-shell .workspa
    screens. Keep the real table in its keyboard-scrollable wrapper and
    reserve a readable column width instead of breaking every few letters. */
 @media(max-width:850px){
- html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell:not(:has(>.badge)):is([data-label="Landingpage"],[data-label="Überschrift"],[data-label="Standardtyp (Formulare)"],[data-label="Angebot"],[data-label="Titel"],[data-label="Beratungsthema"],[data-label="Bezeichnung"]){min-width:112px!important;word-break:normal!important;overflow-wrap:break-word!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell:not(:has(>.badge)):is([data-label="Landingpage"],[data-label="Überschrift"],[data-label="Standardtyp (Formulare)"],[data-label="Angebot"],[data-label="Titel"],[data-label="Beratungsthema"]){min-width:112px!important;word-break:normal!important;overflow-wrap:break-word!important}
  /* Let the sortable heading determine the minimum width, as in R08.61. */
- html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell:not(:has(>.badge)):is([data-label="Thema"],[data-label="Sprechstundentyp"]){min-width:0!important;word-break:normal!important;overflow-wrap:anywhere!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell:not(:has(>.badge)):is([data-label="Thema"],[data-label="Sprechstundentyp"],[data-label="Bezeichnung"]){min-width:0!important;word-break:normal!important;overflow-wrap:anywhere!important}
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell:not(:has(>.badge)):is([data-label="Beschreibung"],[data-label="Nachricht"],[data-label="Frage"],[data-label="Betreff"]){min-width:152px!important;word-break:normal!important;overflow-wrap:break-word!important}
 }
 

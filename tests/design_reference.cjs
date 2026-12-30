@@ -1594,6 +1594,18 @@ function reviewPublicTiles(label,reference,actual){
            if(issues.length)structuralGeometry.failures.push(entry);
          }
        }
+       if(w===390&&key==='organization-calendar'){
+         const issues=[];
+         if(source.length!==target.length||!source.some(c=>c.label.startsWith('Bezeichnung'))||!source.some(c=>c.label==='Bearbeiten'))issues.push('missing holiday cells or actions');
+         for(const [index,cell] of source.entries()){
+           const actualCell=target[index];
+           if(!actualCell||Math.abs(cell.x-actualCell.x)>0.1||Math.abs(cell.w-actualCell.w)>0.1)
+             issues.push({index,expected:[cell.x,cell.w],actual:[actualCell?.x,actualCell?.w]});
+         }
+         const entry={route:name,component:'mobile-holiday-columns-and-actions',issues};
+         structuralGeometry.cases.push(entry);
+         if(issues.length)structuralGeometry.failures.push(entry);
+       }
        // Compare the actual trailing table edge even on read-only lists.
        // The original helper applies this rule to every final column,
        // not merely to an action column.
