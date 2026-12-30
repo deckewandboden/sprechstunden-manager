@@ -9,7 +9,7 @@ final class AccountSecurityView {
         return '<label>'.V::e($label).'<input name="'.V::e($name).'" type="password" autocomplete="current-password" maxlength="72" required></label>';
     }
     public static function newPassword(string $name,string $label):string {
-        return '<label>'.V::e($label).'<input name="'.V::e($name).'" type="password" autocomplete="new-password" minlength="14" maxlength="72" required></label>';
+        return '<label>'.V::e($label).'<input name="'.V::e($name).'" type="password" autocomplete="new-password" required></label>';
     }
     public static function enrollment(PortalStore $s):?array {
         $p=$_SESSION['mfa_enroll']??null;
@@ -21,7 +21,7 @@ final class AccountSecurityView {
     }
     public static function account(PortalStore $s):string {
         $id=$s->actor();$enabled=AccountSecurity::enabled($s->db,$id);
-        $password=V::panel('Passwort ändern',V::form('password',self::password('old','Bisheriges Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').($enabled?self::second():''),'Passwort ändern'));
+        $password=V::panel('Passwort ändern',V::form('password',self::password('old','Bisheriges Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>'.($enabled?self::second():''),'Passwort ändern'));
         $h='';
         if($enabled){
             $remaining=AccountSecurity::remaining($s->db,$id);
@@ -49,7 +49,7 @@ final class AccountSecurityView {
     }
     public static function recover(?PortalStore $s,string $message=''):string {
         $email=$s&&(new MessageOutbox($s))->configured()?V::authForm('password_request','<label>E-Mail<input type="email" name="email" autocomplete="email" required></label>','Link anfordern').'<hr>':'';
-        return V::auth('Passwort wiederherstellen',$email.V::authForm('password_recover','<label>Wiederherstellungscode<input name="reset_token" type="password" autocomplete="off" maxlength="64" required></label>'.self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen'),'Passwort setzen').'<p><a href="./">Zur Anmeldung</a></p>',$s,$message,'Fordern Sie einen Wiederherstellungscode an oder wenden Sie sich an Ihre Administration. Er ist 30 Minuten gültig.');
+        return V::auth('Passwort wiederherstellen',$email.V::authForm('password_recover','<label>Wiederherstellungscode<input name="reset_token" type="password" autocomplete="off" maxlength="64" required></label>'.self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>','Passwort setzen').'<p><a href="./">Zur Anmeldung</a></p>',$s,$message,'Fordern Sie einen Wiederherstellungscode an oder wenden Sie sich an Ihre Administration. Er ist 30 Minuten gültig.');
     }
     public static function issuePage(PortalStore $s,int $id):string {
         $s->requireRole('administrator');

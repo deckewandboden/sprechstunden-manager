@@ -512,8 +512,11 @@ document.querySelectorAll('.r52-row-dialog').forEach(dialog=>{
  dialog.querySelector('.r52-close-dialog')?.addEventListener('click',()=>{dialog.querySelector('form')?.reset();dialog.close();});
  dialog.querySelectorAll('form').forEach(form=>form.addEventListener('reset',()=>{if(dialog.open)dialog.close();}));
 });
-document.querySelectorAll('form:has(input[name="action"][value="advisor_create"]),form:has(input[name="action"][value="user_create"])').forEach(form=>{
- const pw=form.elements.password,confirm=form.elements.confirm_password,error=form.querySelector('[data-password-error]');
+document.querySelectorAll('form:has([data-password-error])').forEach(form=>{
+ const pw=form.elements.namedItem('new')||form.elements.namedItem('password');
+ const confirm=form.elements.namedItem('confirm')||form.elements.namedItem('confirm_password');
+ const error=form.querySelector('[data-password-error]');
+ if(!pw||!confirm)return;
  const validate=()=>{const n=new TextEncoder().encode(pw.value).length,pm=n<14||n>72||pw.value.includes(String.fromCharCode(0))?'Das Passwort muss 14–72 UTF-8-Bytes umfassen.':'',cm=pw.value!==confirm.value?'Die Passwörter stimmen nicht überein.':'';pw.setCustomValidity(pm);confirm.setCustomValidity(cm);pw.setAttribute('aria-invalid',String(!!pm));confirm.setAttribute('aria-invalid',String(!!cm));error.textContent=pm||cm;error.hidden=!error.textContent;return !pm&&!cm;};
  for(const field of [pw,confirm]){
   field.addEventListener('input',validate);

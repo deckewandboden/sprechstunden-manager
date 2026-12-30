@@ -45,8 +45,23 @@ const initial=await page.locator('html').getAttribute('data-theme');await page.l
 // Authentication views are separate from the portal shell, and the approved
 // system-views mock is not the requested split-screen login itself. Exercise
 // both real views, both appearances and every supported viewport independently.
+async function checkPasswordBytes(form){
+ const pw=form.locator('input[name=new]'),confirm=form.locator('input[name=confirm]');
+ for(const [value,valid] of [['a'.repeat(13),false],['ä'.repeat(7),true],['a'.repeat(72),true],['ä'.repeat(36)+'x',false],['b'.repeat(73),false]]){
+   await pw.fill(value);await confirm.fill(value);
+   assert.equal(await pw.inputValue(),value,'no silent truncation');
+   assert.equal(await pw.evaluate(e=>e.validity.valid),valid,'UTF-8 password length');
+   assert.equal(await form.locator('[data-password-error]').isVisible(),!valid);
+ }
+ await pw.fill('ä'.repeat(7));await confirm.fill('ä'.repeat(6)+'x');
+ assert.equal(await confirm.evaluate(e=>e.validity.valid),false);
+ assert.match(await form.locator('[data-password-error]').innerText(),/stimmen nicht/);
+ await form.evaluate(f=>f.reset());
+ assert(await form.locator('[data-password-error]').isHidden());
+}
 for(const authView of ['login','recovery']){
  await page.goto(base+(authView==='recovery'?'?recover=1':''));
+ if(authView==='recovery')await checkPasswordBytes(page.locator('form:has(input[name=action][value=password_recover])'));
  for(const mode of ['light','dark']){
   // A configured system appearance first toggles to its opposite; at most
   // two clicks select either explicit appearance without changing the tenant.
@@ -3390,6 +3405,7 @@ await check('MFA browser lifecycle: setup, challenge, single-use recovery, renew
   await guest.getByRole('alert').filter({hasText:'Code ungültig oder bereits verwendet.'}).waitFor();
   await submitSecond('mfa_login',original[0]);await guest.waitForURL(/page=dashboard/);await profile();
   assert.equal(await form('password').locator('input[name=second]').count(),1);
+  await checkPasswordBytes(form('password'));
   await form('mfa_regenerate').waitFor();
   await geometry(guest.locator('.panel').filter({has:form('password')}),'password with second factor');
   await submitSecond('mfa_regenerate',original[1]);
