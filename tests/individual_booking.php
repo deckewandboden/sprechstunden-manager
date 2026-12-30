@@ -5,6 +5,13 @@ require dirname(__DIR__).'/app/PortalController.php';
 use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalController,IndividualBooking,MessageOutbox,SmtpChannel,SmtpFailure,Config,PortalDenied,DeliveryQueue};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
+if(($argv[1]??'')==='--reserve'){
+    $public=new PortalStore($db,(int)$argv[2],null,null,$argv[3]);
+    echo "ready\n";fflush(STDOUT);
+    if(trim((string)fgets(STDIN))!=='start')exit(2);
+    (new IndividualBooking($public))->request((int)$argv[4],(int)$argv[5],(int)$argv[6],'person@example.invalid','Person');
+    exit(0);
+}
 function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
 function deny(callable $f,string $msg){try{$f();}catch(InvalidArgumentException|PortalDenied){ck(true,$msg);return;}throw new RuntimeException('FAIL accepted '.$msg);}
 final class IndividualFixtureChannel implements SmtpChannel{
@@ -108,7 +115,24 @@ try {
  $noMail=new PortalStore($db,$org);ck(!str_contains((new PortalController($noMail))->publicPage($page),'value="public_book"'),'public form closed without verified mail configuration');
  deny(fn()=>(new IndividualBooking($noMail))->request($page,$type,$first,'person@example.invalid','Person'),'direct request denied without mail configuration');
  deny(fn()=>$manager->request(999999,$type,$first,'person@example.invalid','Person'),'wrong page rejected');
- $email='person@example.invalid';$manager->request($page,$type,$first,$email,'Person');$manager->request($page,$type,$first,'other@example.invalid','Other');
+ $email='person@example.invalid';
+ // Two independent PHP processes and database connections start together.
+ $workers=[];
+ try{
+     for($i=0;$i<2;$i++){
+         $proc=proc_open([PHP_BINARY,__FILE__,'--reserve',(string)$org,$path,(string)$page,(string)$type,(string)$first],
+             [0=>['pipe','r'],1=>['pipe','w'],2=>STDERR],$pipes);
+         if(!is_resource($proc))throw new RuntimeException('Cannot start parallel reservation');
+         $workers[]=[$proc,$pipes];stream_set_timeout($pipes[1],15);
+         if(trim((string)fgets($pipes[1]))!=='ready')throw new RuntimeException('Reservation worker not ready');
+     }
+     foreach($workers as [$proc,$pipes]){fwrite($pipes[0],"start\n");fclose($pipes[0]);}
+     foreach($workers as [$proc,$pipes]){fclose($pipes[1]);ck(proc_close($proc)===0,'parallel reservation handled');}
+ }finally{
+     foreach($workers as [$proc,$pipes])if(is_resource($proc)){proc_terminate($proc);proc_close($proc);}
+ }
+ ck((int)$s->one("SELECT COUNT(*) n FROM message_outbox WHERE organization_id=? AND kind='booking_verify'",[$org])['n']===1,'parallel requests generate only one verification message');
+ $manager->request($page,$type,$first,'other@example.invalid','Other');
  ck((int)$s->one('SELECT COUNT(*) n FROM booking_requests WHERE organization_id=?',[$org])['n']===1,'only one active hold');
  ck(!$s->one('SELECT id FROM contacts WHERE organization_id=?',[$org]),'no contact before verification');
  ck(!in_array($first,array_map('intval',array_column($guest->publicSlots($type),'id')),true),'hold hidden from public availability');
@@ -143,7 +167,21 @@ try {
  deny(fn()=>$manager->move($manage,$second),'personal rebooking rejects same conflict on submit');
  $s->cancelSlot($parallel,'CI release');
  ck(str_contains($manager->screen('manage',$manage),$option),'cancelled contact conflict restores choice');
- $manager->move($manage,$second);$r=$manager->manage($manage);
+ $beforeMove=$manager->screen('manage',$manage);
+ $revision=static function(string $html,string $name):string{
+     if(!preg_match('/name="'.preg_quote($name,'/').'" value="([a-f0-9]{64})"/',$html,$m))throw new RuntimeException('Missing revision '.$name);
+     return $m[1];
+ };
+ $expected=$revision($beforeMove,'booking_revision');
+ $destination=$revision($beforeMove,'destination_'.$second);
+ $s->reschedule($second,$date.'T11:15');
+ deny(fn()=>$manager->move($manage,$second,$expected,$destination),'rebooking rejects destination moved after rendering');
+ ck((int)$manager->manage($manage)['slot_id']===$first,'stale destination leaves original booking intact');
+ $s->reschedule($second,$date.'T11:00');
+ $manager->move($manage,$second,$expected,$destination);$r=$manager->manage($manage);
+ deny(fn()=>$manager->cancel($manage,$expected),'old browser tab cannot cancel the rescheduled appointment');
+ deny(fn()=>$manager->move($manage,$first,$expected),'old browser tab cannot move booking back');
+ ck((int)$manager->manage($manage)['slot_id']===$second,'stale personal actions leave new appointment intact');
  ck((int)$r['booking_id']===$id&&(int)$r['slot_id']===$second&&DeliveryQueue::identity($s,$id)===$uid,'stable booking and calendar identity after move');
  ck($s->one('SELECT status FROM consultation_slots WHERE id=?',[$first])['status']==='open','previous slot released');
  deny(fn()=>$owner->deleteSlot($first),'released slot referenced by booking move protected');

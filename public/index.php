@@ -191,8 +191,8 @@ try {
         if(!PortalAuth::rate($db,'booking-link:'.($_SERVER['REMOTE_ADDR']??''),30,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
         $token=$input($_POST,'token');
         if($action==='booking_confirm'){$token=$manager->confirm($token);echo $manager->screen('manage',$token,'Ihr Beratungstermin wurde gebucht.');}
-        elseif($action==='booking_cancel'){$manager->cancel($token);echo $manager->screen('manage',$token,'Ihr Termin wurde abgesagt.');}
-        elseif($action==='booking_move'){$manager->move($token,PortalStore::positive($input($_POST,'slot')));echo $manager->screen('manage',$token,'Ihr Termin wurde umgebucht.');}
+        elseif($action==='booking_cancel'){$manager->cancel($token,$input($_POST,'booking_revision'));echo $manager->screen('manage',$token,'Ihr Termin wurde abgesagt.');}
+        elseif($action==='booking_move'){$target=PortalStore::positive($input($_POST,'slot'));$manager->move($token,$target,$input($_POST,'booking_revision'),$input($_POST,'destination_'.$target));echo $manager->screen('manage',$token,'Ihr Termin wurde umgebucht.');}
         else echo $manager->screen('manage',$token);
         exit;
     }

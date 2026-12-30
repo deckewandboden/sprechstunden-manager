@@ -57,7 +57,7 @@ final class IndividualBooking {
     }
     public function manage(string $token):array {
         $s=$this->s;
-        return $s->one("SELECT a.*,b.contact_id,sl.id slot_id,sl.type_id,sl.advisor_id,sl.status,sl.starts_at,sl.ends_at,t.name FROM booking_access a JOIN bookings b ON b.id=a.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id AND sl.organization_id=a.organization_id JOIN contacts c ON c.id=b.contact_id AND c.organization_id=a.organization_id AND c.email=a.email JOIN consultation_types t ON t.id=sl.type_id WHERE a.organization_id=? AND a.token_hash=? AND sl.ends_at>DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)",[$s->org,$this->hash($token)])??throw new PortalDenied('Link ungültig oder abgelaufen.');
+        return $s->one("SELECT a.*,b.contact_id,(SELECT COUNT(*) FROM booking_self_changes sc WHERE sc.organization_id=a.organization_id AND sc.booking_id=b.id) self_count,sl.id slot_id,sl.type_id,sl.advisor_id,sl.status,sl.starts_at,sl.ends_at,t.name FROM booking_access a JOIN bookings b ON b.id=a.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id AND sl.organization_id=a.organization_id JOIN contacts c ON c.id=b.contact_id AND c.organization_id=a.organization_id AND c.email=a.email JOIN consultation_types t ON t.id=sl.type_id WHERE a.organization_id=? AND a.token_hash=? AND sl.ends_at>DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)",[$s->org,$this->hash($token)])??throw new PortalDenied('Link ungültig oder abgelaufen.');
     }
     private function future(array $r):void {
         if($r['status']!=='booked'||$r['starts_at']<=gmdate('Y-m-d H:i:s'))throw new PortalDenied('Termin kann nicht mehr geändert werden.');
@@ -71,11 +71,19 @@ final class IndividualBooking {
         if($this->s->enabled('reminders'))return;
         (new MessageOutbox($this->s))->queue($kind,(int)$r['booking_id'],$r['email'],$kind==='booking_cancelled'?'Beratungstermin abgesagt':'Beratungstermin geändert',$kind==='booking_cancelled'?'Ihr Beratungstermin wurde abgesagt.':('Neuer Termin: '.$this->s->display($date)), $r['token_hash'],$change,$date);
     }
-    public function cancel(string $token):void {
+    private static function revision(array $row):string {
+        return hash('sha256',implode('|',[$row['slot_id']??$row['id'],$row['advisor_id'],$row['starts_at'],$row['ends_at'],$row['self_count']??'']));
+    }
+    private static function ensureCurrent(array $row,?string $expected):void {
+        if($expected!==null&&!hash_equals(self::revision($row),$expected))
+            throw new \InvalidArgumentException('Der Termin wurde zwischenzeitlich geändert. Bitte öffnen Sie den persönlichen Terminlink erneut und prüfen Sie die Zeiten.');
+    }
+    public function cancel(string $token,?string $expected=null):void {
         $s=$this->s;
-        $s->transaction(function()use($s,$token){
+        $s->transaction(function()use($s,$token,$expected){
             $r=$this->manage($token);
             if($r['status']==='cancelled')return;
+            self::ensureCurrent($r,$expected);
             $this->future($r);
             $s->run('INSERT INTO booking_cancellations(booking_id,organization_id,reason) VALUES(?,?,?)',[$r['booking_id'],$s->org,'Absage durch verifizierten Teilnehmer']);
             $s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$r['slot_id']]);
@@ -84,12 +92,13 @@ final class IndividualBooking {
             $s->audit('booking.self_cancelled','booking',(int)$r['booking_id']);
         });
     }
-    public function move(string $token,int $target):void {
+    public function move(string $token,int $target,?string $expected=null,?string $destination=null):void {
         $s=$this->s;
-        $s->transaction(function()use($s,$token,$target){
-            $r=$this->manage($token);$this->future($r);$this->emailAllowed($r['email']);
+        $s->transaction(function()use($s,$token,$target,$expected,$destination){
+            $r=$this->manage($token);self::ensureCurrent($r,$expected);$this->future($r);$this->emailAllowed($r['email']);
             $this->page((int)$r['page_id'],(int)$r['type_id']);
             [$slot,,$start,$end]=$s->bookingSlotLocked((int)$r['type_id'],$target);
+            self::ensureCurrent($slot,$destination);
             $s->assertContactAvailable((int)$r['contact_id'],$start,$end,(int)$r['slot_id']);
             $revisions=(int)$s->one('SELECT COUNT(*) n FROM slot_revisions WHERE slot_id=?',[$r['slot_id']])['n'];
             $s->run('UPDATE bookings SET slot_id=? WHERE id=?',[$target,$r['booking_id']]);
@@ -137,10 +146,13 @@ final class IndividualBooking {
                 $link=BookingGraphSync::link($s,(int)$r['booking_id']);if($link!=='')$h.='<p><a class="button primary-action" href="'.V::e(OpenConsultation::url($link)).'" target="_blank" rel="noopener noreferrer">Teams-Besprechung öffnen</a></p>';
             }
             if($r['status']==='booked'&&$r['starts_at']>gmdate('Y-m-d H:i:s')){
-                $options=[];
-                try{$this->page((int)$r['page_id'],(int)$r['type_id']);if($this->base())foreach($s->publicSlots((int)$r['type_id'],(int)$r['contact_id'],(int)$r['slot_id']) as $sl)$options[$sl['id']]=$s->display($sl['starts_at']).' – '.$sl['advisor'];}catch(\Throwable){}
-                if($options)$h.=V::form('booking_move',V::select('slot','Neuer Termin',$options),'Termin umbuchen',['token'=>$token],true,'Möchten Sie den bisherigen Termin freigeben und den neuen Termin buchen?');
-                $h.=V::form('booking_cancel','','Termin absagen',['token'=>$token],true,'Möchten Sie Ihren Beratungstermin verbindlich absagen?');
+                $options=[];$hidden=['token'=>$token,'booking_revision'=>self::revision($r)];$targets=[];
+                try{$this->page((int)$r['page_id'],(int)$r['type_id']);if($this->base())foreach($s->publicSlots((int)$r['type_id'],(int)$r['contact_id'],(int)$r['slot_id']) as $sl){
+                    $options[$sl['id']]=$s->display($sl['starts_at']).' – '.$sl['advisor'];
+                    $targets['destination_'.$sl['id']]=self::revision($sl);
+                }}catch(\Throwable){}
+                if($options)$h.=V::form('booking_move',V::select('slot','Neuer Termin',$options),'Termin umbuchen',$hidden+$targets,true,'Möchten Sie den bisherigen Termin freigeben und den neuen Termin buchen?');
+                $h.=V::form('booking_cancel','','Termin absagen',$hidden,true,'Möchten Sie Ihren Beratungstermin verbindlich absagen?');
             }
         }
         return V::shell($title,V::panel($title,$h),$this->s);
