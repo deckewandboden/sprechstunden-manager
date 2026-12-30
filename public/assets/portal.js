@@ -545,6 +545,7 @@ document.querySelectorAll('.portal-profile-form').forEach(form=>{
  const field=(m,k)=>form.elements.namedItem('portal_'+m+'_'+k);
  const get=(m,k)=>field(m,k).value;
  const presets=[...form.querySelectorAll('[data-profile-preset]')];
+ let preferred=presets.find(b=>b.dataset.profileName&&b.dataset.profileName===form.elements.namedItem('selected_profile')?.value);
  const custom=form.querySelector('[data-profile-custom]');
  const preview=form.querySelector('.branding-live-preview');
  const pairs=[['text','surface_card'],['heading','surface_card'],['text_secondary','surface_card'],['link','surface_card'],['nav_text','nav_bg'],['nav_active_text','nav_active_bg'],['button_primary_text','button_primary_bg'],['button_secondary_text','button_secondary_bg']];
@@ -556,8 +557,13 @@ document.querySelectorAll('.portal-profile-form').forEach(form=>{
   form.querySelectorAll('[data-advanced-color]').forEach(p=>p.hidden=!advanced);
   form.querySelector('[data-palette-advanced]').setAttribute('aria-expanded',String(advanced));
   colors.forEach(i=>{i.closest('label').querySelector('output').textContent=i.value.toUpperCase();const trigger=i.nextElementSibling;if(trigger?.classList.contains('sm-color-trigger')){trigger.firstChild.style.background=i.value;trigger.lastChild.textContent=i.value.toUpperCase();}});
-  let matched=false;
-  presets.forEach(b=>{const values=JSON.parse(b.dataset.profilePreset);swatches(b,['nav_bg','primary','accent','surface_page'].map(k=>values['portal_light_'+k]));const yes=!individual&&Object.entries(values).every(([k,v])=>k==='portal_palette'||form.elements.namedItem(k)?.value.toLowerCase()===v.toLowerCase());b.setAttribute('aria-pressed',String(yes));matched||=yes;});
+  const matches=presets.filter(b=>{
+   const values=JSON.parse(b.dataset.profilePreset);
+   swatches(b,['nav_bg','primary','accent','surface_page'].map(k=>values['portal_light_'+k]));
+   return !individual&&Object.entries(values).every(([k,v])=>k==='portal_palette'||form.elements.namedItem(k)?.value.toLowerCase()===String(v).toLowerCase());
+  });
+  const matched=matches.includes(preferred)?preferred:matches[0];
+  presets.forEach(b=>b.setAttribute('aria-pressed',String(b===matched)));
   swatches(custom,['nav_bg','primary','accent','surface_page'].map(k=>get(mode,k)));custom.setAttribute('aria-pressed',String(!matched));
   for(const [to,from] of Object.entries({'page':'surface_page','card':'surface_card','raised':'surface_raised','border':'border','nav':'nav_bg','nav-text':'nav_text','nav-active':'nav_active_bg','nav-active-text':'nav_active_text','text':'text','heading':'heading','link':'link','primary':'button_primary_bg','primary-text':'button_primary_text','secondary':'button_secondary_bg','secondary-text':'button_secondary_text','secondary-border':'button_secondary_border'}))preview.style.setProperty('--pv-'+to,get(previewMode,from));
   const fonts={system:'Inter, Segoe UI, Arial, sans-serif',humanist:'"Segoe UI", Aptos, Arial, sans-serif',geometric:'Arial, Helvetica, sans-serif',serif:'Georgia, Times New Roman, serif',corporate:'SMCorporate, Inter, Segoe UI, Arial, sans-serif'};
@@ -569,14 +575,14 @@ document.querySelectorAll('.portal-profile-form').forEach(form=>{
   form.querySelector('.r52-contrast-result').textContent=failed.length?failed.length+' von '+pairs.length+' Kontrastpaaren unter 4,5:1.':'Alle '+pairs.length+' Kontrastpaare mindestens 4,5:1.';
  };
  const enableCustom=()=>{form.elements.portal_palette.value='custom';individual=true;};
- presets.forEach(b=>b.addEventListener('click',()=>{for(const [k,v] of Object.entries(JSON.parse(b.dataset.profilePreset)))if(form.elements.namedItem(k))form.elements.namedItem(k).value=v;individual=false;refresh();}));
+ presets.forEach(b=>b.addEventListener('click',()=>{for(const [k,v] of Object.entries(JSON.parse(b.dataset.profilePreset)))if(form.elements.namedItem(k))form.elements.namedItem(k).value=v;preferred=b;individual=false;refresh();}));
  custom.addEventListener('click',()=>{enableCustom();refresh();});
  colors.forEach(i=>i.addEventListener('input',()=>{enableCustom();refresh();}));
  form.querySelectorAll('[data-palette-mode]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.paletteMode;refresh();}));
  form.querySelectorAll('[data-preview-mode]').forEach(b=>b.addEventListener('click',()=>{previewMode=b.dataset.previewMode;refresh();}));
  form.querySelector('[data-palette-advanced]').addEventListener('click',()=>{advanced=!advanced;refresh();});
  form.querySelector('[data-palette-contrast]').addEventListener('click',()=>{enableCustom();for(const m of ['light','dark'])for(const [a,b] of pairs)field(m,a).value=readable(get(m,b),get(m,a));refresh();});
- ['portal_font_family','portal_font_size','portal_heading_size','density'].forEach(k=>{form.elements.namedItem(k).addEventListener('input',refresh);form.elements.namedItem(k).addEventListener('change',refresh);});
+ ['portal_font_family','portal_font_size','portal_heading_size','density','theme'].forEach(k=>{form.elements.namedItem(k).addEventListener('input',refresh);form.elements.namedItem(k).addEventListener('change',refresh);});
  const result=form.querySelector('[data-profile-result]');
  const settings=['portal_font_family','portal_font_size','portal_heading_size','theme','density','portal_palette'];
  const values=()=>Object.fromEntries([...settings,...colors.map(i=>i.name)].map(k=>[k,form.elements.namedItem(k).value]));

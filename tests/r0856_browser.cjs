@@ -1739,6 +1739,24 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  await form.getByRole('button',{name:'Farbprofil speichern',exact:true}).click();
  const row=page.locator('tbody tr').filter({hasText:'CI Browser Palette'});
  await row.getByRole('link',{name:'Bearbeiten'}).click();
+ {
+   const chosen=form.locator('[data-profile-name="CI Browser Palette"]');
+   const pressed=form.locator('.dn-palette[aria-pressed=true]');
+   await chosen.waitFor();
+   assert.equal(await pressed.count(),1);
+   assert.equal(await chosen.getAttribute('aria-pressed'),'true');
+   const settings=await chosen.evaluate(b=>JSON.parse(b.dataset.profilePreset));
+   for(const key of ['theme','density','portal_font_family','portal_font_size','portal_heading_size']){
+     const control=form.locator('[name='+key+']');
+     if(await control.evaluate(n=>n.tagName==='SELECT'))await control.selectOption(await control.evaluate(n=>[...n.options].find(o=>o.value!==n.value).value));
+     else await control.fill(await control.evaluate(n=>n.value===n.min?n.max:n.min));
+     assert.equal(await chosen.getAttribute('aria-pressed'),'false');
+     await chosen.click();
+     assert.equal(await control.inputValue(),String(settings[key]));
+     assert.equal(await pressed.count(),1);
+     assert.equal(await chosen.getAttribute('aria-pressed'),'true');
+   }
+ }
  await form.locator('input[name=portal_light_primary]+button.sm-color-trigger').click();
  await page.locator('.sm-picker .cp-palette button[aria-label="#9254d4"]').click();
  await page.locator('.sm-picker').getByRole('button',{name:'Farbe übernehmen'}).click();
