@@ -78,7 +78,7 @@ final class PrivacyRetention {
             'questions'=>$s->rows('SELECT id,status,created_at FROM questions WHERE organization_id=? AND contact_id=? ORDER BY id',[$org,$id]),
             'groups'=>$s->rows('SELECT g.id,g.status,g.updated_at,g.occurrence_id,g.verified_at,o.ends_at FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND (g.contact_id=? OR g.email=?) ORDER BY g.id',[$org,$id,$email]),
             'consents'=>$s->rows('SELECT r.id,r.status,r.consent_at FROM reminder_subscriptions r JOIN consultation_types t ON t.id=r.type_id WHERE t.organization_id=? AND r.contact_id=? ORDER BY r.id',[$org,$id]),
-            'attendance'=>$s->rows('SELECT DISTINCT a.occurrence_id,o.ends_at,r.received_at FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN open_session_reports r ON r.occurrence_id=o.id WHERE p.organization_id=? AND a.email=? ORDER BY a.occurrence_id',[$org,$email]),
+            'attendance'=>$s->rows('SELECT a.*,o.ends_at,r.received_at,r.report_key FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN open_session_reports r ON r.occurrence_id=o.id WHERE p.organization_id=? AND a.email=? ORDER BY a.occurrence_id,a.record_key',[$org,$email]),
             'messages'=>$s->rows("SELECT id,kind,state,updated_at,occurrence_id FROM message_outbox WHERE organization_id=? AND recipient=? AND kind<>'password_reset' ORDER BY id",[$org,$email]),
             'pending'=>$s->rows('SELECT id,verify_until FROM booking_requests WHERE organization_id=? AND email=? ORDER BY id',[$org,$email]),
         ];
@@ -233,7 +233,7 @@ final class PrivacyRetention {
             else $this->eraseRegistration((int)$g['id']);
         }
         foreach($d['consents'] as $r)$this->eraseConsent((int)$r['id']);
-        foreach($d['attendance'] as $a)$this->maskAttendance((int)$a['occurrence_id'],$c['email']);
+        foreach(array_unique(array_column($d['attendance'],'occurrence_id')) as $occurrence)$this->maskAttendance((int)$occurrence,$c['email']);
         foreach($d['messages'] as $m)$this->maskMail((int)$m['id']);
         foreach($d['pending'] as $b)$s->run('DELETE FROM booking_requests WHERE id=? AND organization_id=?',[$b['id'],$s->org]);
         $s->run('DELETE FROM contact_archives WHERE contact_id=?',[$id]);$s->run('DELETE FROM contacts WHERE id=? AND organization_id=?',[$id,$s->org]);$s->audit('privacy.contact_erased','contact',$id);

@@ -78,6 +78,19 @@ $p->hold('attendance',$oid,false);
 $plan=$p->preview();ck(isset($plan['plan']['contacts'][$contact])&&!isset($plan['plan']['contacts'][$held])&&!isset($plan['plan']['contacts'][$recent]),'retention respects ages and contact hold');
 deny(fn()=>$p->apply($first['digest'],true),'obsolete preview rejected');
 deny(fn()=>$p->apply($plan['digest'],false),'explicit confirmation required');
+// A held co-attendee blocks bulk redaction, but the contact remains eligible.
+// Changes to any of its attendance records must invalidate approval as well.
+$coKey=hash('sha256','held-co-attendee');
+$s->run("INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,?,'Held person','privacy-hold@example.invalid',30)",[$oid,$coKey,hash('sha256','privacy-hold@example.invalid')]);
+$partial=$p->preview();
+ck(isset($partial['plan']['contacts'][$contact])&&!isset($partial['plan']['attendance'][$oid]),'only individual attendance redaction eligible');
+$secondKey=hash('sha256','record-2');
+$s->run('UPDATE open_session_attendees SET seconds_attended=121 WHERE occurrence_id=? AND record_key=?',[$oid,$secondKey]);
+deny(fn()=>$p->apply($partial['digest'],true),'changed individual attendance requires fresh approval');
+ck((int)$s->one('SELECT seconds_attended FROM open_session_attendees WHERE occurrence_id=? AND record_key=?',[$oid,$secondKey])['seconds_attended']===121,'stale approval retains corrected attendance');
+$s->run('UPDATE open_session_attendees SET seconds_attended=120 WHERE occurrence_id=? AND record_key=?',[$oid,$secondKey]);
+$s->run('DELETE FROM open_session_attendees WHERE occurrence_id=? AND record_key=?',[$oid,$coKey]);
+ck($p->preview()['digest']===$plan['digest'],'original preview restored after fixture cleanup');
 deny(fn()=>$p->exportContact($contact,false),'identity confirmation required for export');
 $export=$p->exportContact($contact,true);
 // Exercise the guard with a valid booking belonging to another contact.
