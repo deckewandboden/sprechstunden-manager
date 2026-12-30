@@ -166,6 +166,21 @@ ck($precise['duration_label']==='30 Min. 1 Sek.'&&!in_array('10:15',$precise['ti
 $beforeMove=$snapshotMove();
 deny(fn()=>$s->updateBooking($moveSlot,$a,$date.'T10:15',60),'save rejects one second overlap');
 ck($snapshotMove()===$beforeMove,'rejected one second overlap leaves imported duration and reminder intact');
+// The minute-only editor must not move imported records on a reminder edit.
+$s->run('UPDATE consultation_slots SET starts_at=DATE_ADD(starts_at,INTERVAL 37 SECOND),ends_at=DATE_ADD(ends_at,INTERVAL 37 SECOND) WHERE id=?',[$moveSlot]);
+$exactBefore=$snapshotMove();
+$reminderJobs=fn()=>$s->rows("SELECT kind,due_at,generation FROM delivery_jobs WHERE organization_id=? AND booking_id=? ORDER BY CAST(kind AS CHAR)",[$org,$moveBooking]);
+$s->updateBooking($moveSlot,$a,$date.'T14:00',60);
+$exactAfter=$snapshotMove();
+ck($exactAfter['starts_at']===$exactBefore['starts_at']&&$exactAfter['ends_at']===$exactBefore['ends_at']&&
+   $exactAfter['revisions']===$exactBefore['revisions']&&(int)$exactAfter['reminder_minutes']===60,'minute-only reminder edit preserves exact start, end and revision history');
+$jobs=$reminderJobs();
+$due=PortalStore::utc(PortalStore::fromUtc($exactBefore['starts_at'])->modify('-60 minutes'));
+ck(array_column($jobs,'kind')===['advisor_reminder','reminder']&&array_column($jobs,'due_at')===[$due,$due],'both reminders follow the exact start without reschedule mail');
+$s->updateBooking($moveSlot,$a,$date.'T14:00',60);
+deny(fn()=>$s->reschedule($moveSlot,$date.'T14:00'),'calendar rejects an unchanged displayed minute');
+ck($reminderJobs()===$jobs&&$snapshotMove()===$exactAfter,'repeated save schedules no extra deliveries or revisions');
+$s->run('DELETE FROM delivery_jobs WHERE organization_id=? AND booking_id=?',[$org,$moveBooking]);
 $s->run('DELETE FROM booking_details WHERE booking_id=?',[$moveBooking]);
 $s->run('DELETE FROM bookings WHERE id=?',[$moveBooking]);
 $s->run('DELETE FROM slot_buffers WHERE slot_id=?',[$moveSlot]);

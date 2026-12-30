@@ -728,6 +728,12 @@ final class PortalStore {
         $minutes=intdiv($seconds,60);$rest=$seconds%60;
         return $minutes.' Min.'.($rest?' '.$rest.' Sek.':'');
     }
+    /** The edit controls only expose minutes. A reminder or advisor change
+     * must preserve imported seconds and the original UTC offset on a DST fold. */
+    private function slotEditStart(array $row,string $requested):\DateTimeImmutable {
+        $original=self::fromUtc($row['starts_at'])->setTimezone(CalendarRules::timezone($this->organization()['timezone']));
+        return $original->format('Y-m-d\TH:i')===$requested?$original:$this->local($requested);
+    }
     /** Read-only selectable 15-minute starts. Saving always checks again under the organization lock. */
     public function bookingAvailability(int $type,int $advisor,string $date,?int $topic=null,int $contact=0,int $slot=0):array {
         $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
@@ -743,11 +749,13 @@ final class PortalStore {
         $day=$this->local($date.'T00:00');$next=$day->modify('+1 day');
         if($next->getTimestamp()<=time()||$day->getTimestamp()>time()+366*86400)throw new \InvalidArgumentException('Datum liegt außerhalb des Planungszeitraums.');
         $policy=new BookingPolicy($this);$buffer=$slot?$policy->minutes($slot):$policy->get($type)['buffer_minutes'];
-        $enumerate=function()use($date,$seconds,$policy,$advisor,$buffer,$slot,$contact){
+        $original=$slot?self::fromUtc($row['starts_at'])->setTimezone($day->getTimezone()):null;
+        $originalMinute=$original?->format('Y-m-d\TH:i');
+        $enumerate=function()use($original,$originalMinute,$date,$seconds,$policy,$advisor,$buffer,$slot,$contact){
             $times=[];
             for($minute=0;$minute<1440;$minute+=15){
                 $time=sprintf('%02d:%02d',intdiv($minute,60),$minute%60);
-                try{$a=$this->local($date.'T'.$time);}catch(\InvalidArgumentException){continue;}
+                try{$requested=$date.'T'.$time;$a=$requested===$originalMinute?$original:$this->local($requested);}catch(\InvalidArgumentException){continue;}
                 if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400)continue;
                 $b=$a->setTimestamp($a->getTimestamp()+$seconds);
                 if(!$policy->available($advisor,$a,$b,$buffer,$slot))continue;
@@ -969,7 +977,7 @@ final class PortalStore {
             $this->verifySlotRevision($id,$expected);
             $r=$this->editableBooking($id,true);
             $this->advisorScope($advisor);
-            $start=$this->local($newStart);$seconds=self::slotSeconds($r);
+            $start=$this->slotEditStart($r,$newStart);$seconds=self::slotSeconds($r);
             $moved=self::utc($start)!==$r['starts_at']||$advisor!==(int)$r['advisor_id'];
             $old=$r['reminder_minutes']===null?null:(int)$r['reminder_minutes'];
             if($old!==$reminder){
@@ -998,7 +1006,7 @@ final class PortalStore {
             $this->requireModule('appointments');$this->requireModule('calendar');
             $r=$this->one("SELECT * FROM consultation_slots WHERE organization_id=? AND id=? AND status<>'cancelled' AND starts_at>UTC_TIMESTAMP() FOR UPDATE",[$this->org,$id])??throw new \InvalidArgumentException('Termin nicht verfügbar.');
             $advisor=(int)$r['advisor_id'];$this->advisorScope($advisor);
-            $start=$this->local($newStart);$seconds=self::slotSeconds($r);
+            $start=$this->slotEditStart($r,$newStart);$seconds=self::slotSeconds($r);
             if(self::utc($start)===$r['starts_at'])throw new \InvalidArgumentException('Termin unverändert.');
             $this->moveLocked($r,$advisor,$start,$start->setTimestamp($start->getTimestamp()+$seconds),'rescheduled');
         });
