@@ -2613,6 +2613,21 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
  }
 }
 
+/* Fill the mobile panel width for a single action. Booking tabs and
+   create links keep separate, wrapping rows so each label stays readable. */
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>a.secondary-button:only-child),
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]){
+   width:100%;min-width:0;box-sizing:border-box;
+ }
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions>a.secondary-button:only-child{
+   flex:1 1 100%;
+ }
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]) a.secondary-button{
+   flex:1 1 12rem;min-width:0;
+ }
+}
+
 /* Keep the primary topic search at full width and place archive status
    with the other column filters. Use the actual table container width. */
 @container(min-width:761px){

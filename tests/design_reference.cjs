@@ -1658,7 +1658,25 @@ function reviewPublicTiles(label,reference,actual){
              };
              const boxes={key,w,reference:await refMain.evaluate(measureActions),actual:await liveMain.evaluate(measureActions)};
              console.log('PANEL ACTION BOXES '+JSON.stringify(boxes));
-             if(w===1920){
+             if(w===390&&key==='bookings'){
+               const failures=await liveMain.evaluate(main=>{
+                 const panel=main.querySelector('.dn-data-table').closest('.panel').querySelector('.panel-header');
+                 const bounds=panel.getBoundingClientRect();
+                 const controls=[...panel.querySelectorAll('a,button')].filter(node=>node.getClientRects().length);
+                 return controls.filter((node,i)=>{
+                   const a=node.getBoundingClientRect();
+                   return a.left<bounds.left-1||a.right>bounds.right+1||a.top<bounds.top-1||a.bottom>bounds.bottom+1||
+                     node.scrollWidth>node.clientWidth+1||node.scrollHeight>node.clientHeight+1||
+                     controls.slice(i+1).some(other=>{
+                       const b=other.getBoundingClientRect();
+                       return Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
+                     });
+                 }).map(node=>node.textContent.trim());
+               });
+               if(failures.length||boxes.actual.length!==boxes.reference.length)
+                 structuralGeometry.failures.push({route:composition,component:'mobile-booking-actions',failures,...boxes});
+             }
+             if(w===1920||key==='profiles'){
                const problems=boxes.reference.filter((r,i)=>{
                  const a=boxes.actual[i];
                  return !a||r.some((v,j)=>typeof v==='number'?Math.abs(v-a[j])>1:v!==a[j]);
