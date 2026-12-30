@@ -2657,6 +2657,13 @@ function reviewPublicTiles(label,reference,actual){
      const toolbarIssues=[];
      const referencePadding=await ref.locator('#calendar-person').evaluate(el=>getComputedStyle(el).padding);
      assert.equal(toolbar.advisor.padding,referencePadding,'Calendar host field padding');
+     const hostBox=await ref.locator('#calendar-person').evaluate(el=>{
+       const box=el.getBoundingClientRect();
+       return {width:box.width,height:box.height};
+     });
+     console.log('CALENDAR HOST FIELD '+JSON.stringify({w,reference:hostBox,actual:toolbar.advisor}));
+     for(const dimension of ['width','height'])
+       assert.ok(Math.abs(toolbar.advisor[dimension]-hostBox[dimension])<=1,'Calendar host field '+dimension+' at '+w);
      const gridBox=loc=>loc.evaluate(el=>{
        const r=el.getBoundingClientRect(),s=getComputedStyle(el),panel=el.closest('.panel')?.getBoundingClientRect();
        return {top:r.y+scrollY,left:r.x,height:r.height,border:s.borderColor,inset:panel?r.x-panel.x:null};

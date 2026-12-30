@@ -683,7 +683,7 @@ html[data-portal-palette] .workspace .plan-topic-picker .plan-topic-list input[t
 /* R08.61 common month grid, linked to live records instead of duplicate tables. */
 html[data-portal-palette] .app-shell .workspace .unified-month-toolbar{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:4px 0 16px}
 html[data-portal-palette] .app-shell .workspace .unified-month-toolbar h3{margin:0 0 5px;font-size:17px}
-html[data-portal-palette] .app-shell .workspace .unified-month-filter{display:grid;grid-template-columns:minmax(135px,160px) minmax(190px,240px) auto;align-items:end;gap:8px;margin:0;width:auto}
+html[data-portal-palette] .app-shell .workspace .unified-month-filter{display:grid;grid-template-columns:minmax(135px,160px) minmax(190px,236px) auto;align-items:end;gap:8px;margin:0;width:auto}
 html[data-portal-palette] .app-shell .workspace .unified-month-filter>label{margin:0;min-width:0}
 html[data-portal-palette] .app-shell .workspace .unified-month-filter>button{width:auto;grid-column:auto;justify-self:end;min-height:40px}
 html[data-portal-palette] .app-shell .workspace .unified-month-filter :is(input[type=month],select){min-height:40px;height:40px;width:100%}

@@ -2729,3 +2729,12 @@ html[data-portal-palette] .app-shell .workspace .panel>.designer-context{
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell.dn-chronology-cell.dn-date-only:first-child{padding-right:7px!important}
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell.dn-chronology-cell.dn-time-range{padding-right:9px!important}
 }
+
+/* R08.61 fades adjacent months as a group. Apply this to grid lines only
+   so interactive appointments and dates retain their readable contrast. */
+html[data-portal-palette] .app-shell .workspace .month-body .unified-month-grid>.unified-month-cell.other-month{
+ border-color:color-mix(in srgb,var(--ref-line) 55%,transparent);
+}
+@media (forced-colors:active){
+ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-grid>.unified-month-cell.other-month{border-color:CanvasText}
+}
