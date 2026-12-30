@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/profile_revision_fixture.php';
 // Only for the disposable integrated browser database; no external transport.
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
@@ -12,7 +13,7 @@ if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_web_test')throw new Runt
 $org=(int)$db->query('SELECT id FROM organizations')->fetchColumn();$f=json_decode(file_get_contents('/tmp/sm-r0856-fixture.json'),true,512,JSON_THROW_ON_ERROR);
 $admin=(int)$f['admin'];$s=new PortalStore($db,$org,['id'=>$admin,'organization_id'=>$org,'email'=>'webadmin@example.invalid','roles'=>PortalAuth::roles($db,$admin)],null,$path);
 $advisor=Users::create($db,$org,'group-host-browser@example.invalid','CI-group-browser-123!','advisor');
-(new PortalController($s))->act('profile',['id'=>(string)$advisor,'name'=>'Gruppenberatung Test','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
+(new PortalController($s))->act('profile',['profile_revision'=>renderedProfileRevision($s,$advisor),'id'=>(string)$advisor,'name'=>'Gruppenberatung Test','email'=>'','phone'=>'','bio'=>'','published'=>'1']);
 $type=ConsultationTypes::create($db,$org,'Gruppenumbuchung Browser',60);
 $landing=$s->saveLanding(0,['title'=>'Gruppenumbuchung Browser','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment']],true,0);
 $start=(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->modify('+70 days');$next=$start->modify('+7 days');
