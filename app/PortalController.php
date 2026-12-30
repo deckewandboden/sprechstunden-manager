@@ -467,7 +467,9 @@ final class PortalController {
             }
             return V::panel('Landingpages',V::table(['Landingpage','Überschrift','Standardtyp (Formulare)','Planungen','Status','Aktionen'],$rows));
         }
-        $id=$edit==='new'?0:PortalStore::positive($edit);$r=$id?$s->landingRecord($id):null;
+        $id=$edit==='new'?0:PortalStore::positive($edit);
+        try{$r=$id?$s->landingRecord($id):null;}
+        catch(\InvalidArgumentException){return '<p class="notice error" role="alert">Diese Landingpage ist nicht mehr verfügbar.</p>'.$this->landing();}
         $type=$r?(int)$r['type_id']:(!empty($filters['type'])&&$filters['type']!=='0'?PortalStore::positive($filters['type']):0);
         $types=[0=>'Nicht zugeordnet']+$this->types();
         if($r&&!isset($types[$type]))$types[$type]=$r['type_name'].' (inaktiv)';
@@ -482,15 +484,30 @@ final class PortalController {
             $address=implode(' · ',array_filter([$s->organization()['name'],trim(($company['company_street']??'').' '.($company['company_house_number']??'')),trim(($company['company_postal_code']??'').' '.($company['company_city']??''))]));
             $d=['lead'=>'','claim'=>'','join_label'=>'Zur Sprechstunde','header_phone'=>$company['company_phone']??'','header_email'=>$company['company_email']??'','header_site'=>$company['company_website']??'','footer_address'=>$address,'privacy'=>$company['company_privacy']??'','imprint'=>$company['company_imprint']??''];
         }
+        $revision=$r?PortalStore::landingRevision($r):'';
         $submitted=$filters['landing_draft']??null;
+        $recovery='';
+        if($r&&is_array($submitted)&&($submitted['landing_revision']??null)!==$revision){
+            // Never give rejected content a new revision. Preserve differences as
+            // escaped, read-only text outside all forms for manual reconciliation.
+            $labels=['internal_name'=>'Interner Name','title'=>'Öffentliche Überschrift','lead'=>'Unterüberschrift','intro'=>'Einleitung','claim'=>'Abschließender Leitsatz','privacy'=>'Datenschutz','imprint'=>'Impressum']+LandingReference::FIELDS;
+            $changes='';
+            foreach($labels as $key=>$label){
+                $value=$submitted[$key]??null;
+                if(!is_string($value)||$value===($d[$key]??''))continue;
+                $changes.='<dt>'.V::e($label).'</dt><dd class="prewrap">'.($value===''?'<em>Leer</em>':V::e($value)).'</dd>';
+            }
+            if($changes!=='')$recovery='<details class="landing-history"><summary>Abweichende Texte aus dem älteren Formular</summary><div class="dn-pad"><p>Das Formular unten zeigt den aktuellen Stand. Übernehmen Sie nur die gewünschten Änderungen.</p><dl>'.$changes.'</dl></div></details>';
+            $submitted=null;
+        }
         if(is_array($submitted)){
             foreach(['internal_name','title','lead','intro','claim','privacy','imprint',...array_keys(LandingReference::FIELDS)] as $key)if(isset($submitted[$key])&&is_string($submitted[$key]))$d[$key]=$submitted[$key];
-            $postedSections=[];for($j=0;$j<count(LandingSections::LABELS);$j++)if(is_string($submitted['section_'.$j]??null)&&isset(LandingSections::LABELS[$submitted['section_'.$j]]))$postedSections[]=$submitted['section_'.$j];
+            $postedSections=[];for($j=0;$j<count(LandingSections::LABELS);$j++)if(is_string($submitted['section_'.$j]??null)&&isset(LandingSections::LABELS[$submitted['section_'.$j]]))$postedSections[$j]=$submitted['section_'.$j];
             $d['sections']=$postedSections;
             if(isset($types[(int)($submitted['type']??0)]))$type=(int)$submitted['type'];
         }
-        $h='';
-        $links='';$history='';$revision=$r?PortalStore::landingRevision($r):'';
+        $h=$recovery;
+        $links='';$history='';
         if($r){
             $live=!empty($r['published_json']);
             $status=self::landingStatus($r);

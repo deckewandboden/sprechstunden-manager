@@ -419,7 +419,9 @@ try {
     }
     if(isset($_GET['preview'])){echo $controller->publicPage(PortalStore::positive($input($_GET,'preview')),true);exit;}
     $page=$input($_GET,'page')?:'dashboard';$message=$_SESSION['notice']??'';unset($_SESSION['notice']);
-    echo $controller->page($page,$message,false,$_GET);
+    $filters=$_GET;
+    unset($filters['landing_draft']);
+    echo $controller->page($page,$message,false,$filters);
 }catch(PortalDenied $e){http_response_code(403);echo $failure('Zugriff nicht möglich',$e->getMessage());}
 catch(\InvalidArgumentException $e){http_response_code(422);if(!$s&&!is_file($configPath)&&is_file($private.'/setup.key')&&($_POST['action']??null)==='install')echo WebInstall::form($e->getMessage());elseif($s&&($action??'')==='password_recover')echo AccountSecurityView::recover($s,$e->getMessage());elseif($s&&$s->actor()&&in_array($action??'',['mfa_begin','mfa_enable','mfa_cancel','mfa_regenerate','mfa_disable'],true))echo $controller->page('account',$e->getMessage(),true,['section'=>'profile']);else echo $failure('Eingaben prüfen',$e->getMessage());}
 catch(\Throwable $e){
