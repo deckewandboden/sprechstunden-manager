@@ -268,7 +268,15 @@ check(!$imgService::exists($a,'public_avatar',$advisor),'public avatar removed')
 check(!is_file(dirname(__DIR__).'/private/'.$avatarFile),'deleted avatar file removed from disk');
 check($imgService::exists($a,'internal_avatar',$advisor),'internal avatar unaffected');
 $consent=new \SprechstundenManager\ReminderConsent($p);
-$token=$consent->request($type,'consent-ci@example.invalid','Separate consent');
+$noticeUrl=$p->publicSection($type,'reminders')['privacy'];
+$revision=PortalStore::noticeRevision($p->publicPageId,$type,'reminders',$noticeUrl);
+foreach(['',PortalStore::noticeRevision($p->publicPageId,$type,'questions',$noticeUrl),
+    PortalStore::noticeRevision($p->publicPageId+1,$type,'reminders',$noticeUrl),
+    PortalStore::noticeRevision($p->publicPageId,$type,'reminders','https://example.invalid/outdated')] as $obsolete){
+    rejects(fn()=>$consent->request($type,'obsolete-ci@example.invalid','Stale notice',$obsolete),'missing, unrelated or outdated reminder consent rejected');
+}
+check(!$s->one("SELECT id FROM contacts WHERE organization_id=? AND email='obsolete-ci@example.invalid'",[$org]),'rejected forms create no contact');
+$token=$consent->request($type,'consent-ci@example.invalid','Separate consent',$revision);
 check(is_string($token)&&strlen($token)===64,'subscription token generated');
 $sub=$s->one("SELECT r.id,r.status,r.token_hash FROM reminder_subscriptions r JOIN contacts c ON c.id=r.contact_id WHERE c.email='consent-ci@example.invalid'");
 check($sub['status']==='pending'&&$sub['token_hash']!==$token,'consent pending, only token hash stored');
