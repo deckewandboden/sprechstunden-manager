@@ -2710,6 +2710,33 @@ await check('Table search, clear, date validation, calendar picker and sort',asy
  assert.equal(await from.inputValue(),'02.01.2027');
  await tools.locator('.table-reset').click();
  assert.equal(await from.inputValue(),'');
+ // Berlin 00:30 on 1 April, still 31 March in UTC. Scope the clock to the synchronous open.
+ const dateToggle=tools.locator('.r52-date-toggle').first();
+ const picker=page.locator('.r52-date-picker[open]');
+ await dateToggle.evaluate(button=>{
+   const RealDate=window.Date;
+   try{
+     window.Date=class extends RealDate{
+       constructor(...args){super(...(args.length?args:['2027-03-31T22:30:00Z']));}
+       getFullYear(){return 2027;}getMonth(){return 3;}getDate(){return 1;}
+     };
+     button.click();
+   }finally{window.Date=RealDate;}
+ });
+ assert.equal(await picker.locator('[data-cal=month]').inputValue(),'3');
+ await picker.locator('[data-cal=close]').first().click();
+ const dateInput=tools.locator('.table-date-from');
+ const oldMin=await dateInput.evaluate(el=>{const old=el.min;el.min='2199-12-04';return old;});
+ await dateToggle.click();
+ assert(await picker.locator('[data-cal=today]').isDisabled());
+ assert(await picker.locator('[data-cal=next]').isDisabled());
+ assert(await picker.locator('[data-date="2199-12-03"]').isDisabled());
+ assert(await picker.locator('[data-date="2199-12-04"]').isEnabled());
+ await picker.locator('[data-cal=year]').fill('');
+ await picker.locator('[data-cal=year]').press('Tab');
+ assert.equal(await picker.locator('[data-cal=year]').inputValue(),'2199');
+ await picker.locator('[data-cal=close]').first().click();
+ await dateInput.evaluate((el,old)=>{el.min=old;},oldMin);
  await table.locator('th').nth(1).locator('button').click();
  assert.equal(await table.locator('th').nth(1).getAttribute('aria-sort'),'ascending');
  await page.setViewportSize({width:390,height:844});await tools.locator('.table-search').fill('zz_no_mobile_match');
