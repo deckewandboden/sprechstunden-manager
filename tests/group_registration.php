@@ -171,7 +171,12 @@ try {
  deny(fn()=>$groups->move($mr,$oid4,$seenTarget),'stale group destination rejected after time change');
  ck($groups->manage($mr)['status']==='confirmed'&&!$groups->occupied($oid4),'stale move preserves confirmed seat and leaves target free');
  $s->run('UPDATE open_session_occurrences SET starts_at=DATE_SUB(starts_at,INTERVAL 1 MINUTE) WHERE id=?',[$oid4]);
- $new=$groups->move($mr,$oid4,$seenTarget);
+ $waitingSource=$offerRevision($groups->screen('manage',$mw),'group_source');
+ $seenSource=$offerRevision($groups->screen('manage',$mr),'group_source');
+ deny(fn()=>$groups->move($mr,$oid4,$seenTarget,''),'missing source revision rejected for public move');
+ $new=$groups->move($mr,$oid4,$seenTarget,$seenSource);
+ deny(fn()=>$groups->cancel($mw,$waitingSource),'old waitlist tab cannot cancel a newly promoted place');
+ ck($groups->manage($mw)['status']==='confirmed','promoted seat preserved');
  ck($s->one('SELECT status FROM group_registrations WHERE id=?',[$attempt])['status']==='expired','move releases expired target attempt without a prior sweep');
  $s->run("DELETE FROM group_registrations WHERE id=? AND status='expired'",[$attempt]);
  ck($new!==$mr&&$groups->manage($new)['status']==='confirmed'&&(int)$groups->manage($new)['occurrence_id']===$oid4,'new distinct verified confirmed registration');

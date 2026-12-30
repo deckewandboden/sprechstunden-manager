@@ -207,8 +207,8 @@ try {
         }
         $token=$input($_POST,'token');
         if($action==='group_confirm'){$manage=$groups->confirm($token);echo $groups->screen('manage',$manage,'E-Mail-Adresse bestätigt.');}
-        elseif($action==='group_cancel'){$groups->cancel($token);echo $groups->screen('manage',$token,'Anmeldung abgesagt.');}
-        elseif($action==='group_move'){try{$target=PortalStore::positive($input($_POST,'occurrence'));$manage=$groups->move($token,$target,$input($_POST,'group_target_'.$target));echo $groups->screen('manage',$manage,'Umbuchung bestätigt.');}catch(PortalDenied|\InvalidArgumentException $e){http_response_code(422);echo $groups->screen('manage',$token,$e->getMessage(),true);}}
+        elseif($action==='group_cancel'){try{$groups->cancel($token,$input($_POST,'group_source'));echo $groups->screen('manage',$token,'Anmeldung abgesagt.');}catch(\InvalidArgumentException $e){http_response_code(422);echo $groups->screen('manage',$token,$e->getMessage(),true);}}
+        elseif($action==='group_move'){try{$target=PortalStore::positive($input($_POST,'occurrence'));$manage=$groups->move($token,$target,$input($_POST,'group_target_'.$target),$input($_POST,'group_source'));echo $groups->screen('manage',$manage,'Umbuchung bestätigt.');}catch(PortalDenied|\InvalidArgumentException $e){http_response_code(422);echo $groups->screen('manage',$token,$e->getMessage(),true);}}
         else echo $groups->screen('manage',$token);
         exit;
     }
