@@ -1912,6 +1912,30 @@ function reviewPublicTiles(label,reference,actual){
        const sourceData=await original.evaluate(read),targetData=await production.evaluate(read);
        assert.deepEqual(sourceData,targetData,'identical visible component data (including empty-state/action text)');
        const title='same-data-table-'+w+'-'+key;
+       // A prior interaction can leave the cursor on just one of the filters.
+       // Compare default and hover separately on the same visible fixture.
+       const clearPointer=async()=>{await Promise.all([ref.mouse.move(1,1),actual.mouse.move(1,1)]);};
+       await clearPointer();
+       if(key==='records'){
+         const sampleFilter=async root=>{
+           const button=root.locator('.enterprise-filter-button').first();
+           const sample=()=>button.evaluate(el=>{
+             const s=getComputedStyle(el),b=el.getBoundingClientRect();
+             return {hover:el.matches(':hover'),width:b.width,height:b.height,bg:s.backgroundColor,fg:s.color,filter:s.filter,configured:s.getPropertyValue('--tp-button-primary-hover').trim()};
+           });
+           const idle=await sample();
+           await button.hover({timeout:5000});
+           await button.evaluate(el=>Promise.all(el.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
+           const hover=await sample();
+           return {idle,hover};
+         };
+         const source=await sampleFilter(original),target=await sampleFilter(production);
+         console.log('TABLE FILTER STATES '+JSON.stringify({w,source,target}));
+         if([source,target].some(({idle,hover})=>idle.hover||!hover.hover||idle.width!==hover.width||idle.height!==hover.height||idle.bg===hover.bg&&idle.filter===hover.filter))
+           structuralGeometry.failures.push({route:title,component:'filter-hover',source,target});
+         await clearPointer();
+         await Promise.all([original,production].map(root=>root.locator('.enterprise-filter-button').first().evaluate(el=>Promise.all(el.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))))));
+       }
        const contrastResults=await production.evaluate(root=>{
          const ratio=el=>{
            let bg=el;

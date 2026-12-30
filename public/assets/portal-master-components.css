@@ -2740,3 +2740,12 @@ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-grid>
 @media (forced-colors:active){
  html[data-portal-palette] .app-shell .workspace .month-body .unified-month-grid>.unified-month-cell.other-month{border-color:CanvasText}
 }
+
+/* Keep the count aligned by its grid track, including Firefox mobile. */
+@media(max-width:520px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolbar>.dn-table-count{margin-left:0}
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-aligned-toolbar>button.enterprise-filter-button.primary-button:hover:not(:disabled){
+ background:var(--tp-button-primary-hover,var(--ref-primary))!important;
+ color:var(--ref-primary-text)!important;
+}
