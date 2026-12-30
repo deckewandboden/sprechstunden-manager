@@ -34,7 +34,7 @@ final class AccountSecurityView {
         if(empty($s->user['mfa_setup_required'])){
             $hasPublicProfile=$s->role('administrator','advisor');
             $identity=V::panel('Mein Profil','<div class="master-profile-grid">'.PortalImages::form($s,'internal_avatar',$id,'Profilbild','account').'<div class="master-profile-identity">'.PersonalPortal::identity($s).'</div></div>'
-                .($hasPublicProfile?'<div class="account-public-fields" id="account-public-fields">'.PortalController::profileFields($s,$id,'account').'</div>':''),'','Persönliche Kontaktdaten und Profilbild.');
+                .($hasPublicProfile?'<div class="account-public-fields" id="account-public-fields">'.PortalController::profileFields($s,$id,'account').'</div>':''),'','Die E-Mail-Adresse dient zur Anmeldung.');
             $profile='';
             if($hasPublicProfile){
                 $profile=V::panel('Landingpage-Darstellung','<div class="master-profile-grid">'.PortalImages::form($s,'public_avatar',$id,'Landingpage-Avatar','account').'<div class="master-profile-identity" id="profile-design">'.LandingLayout::forms($s,$id,'account').'</div></div>','','Öffentliches Bild und persönliche Gestaltung der Landingpages.');

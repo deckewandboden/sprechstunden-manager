@@ -1411,11 +1411,12 @@ html[data-portal-palette][data-personal-colors="contrast"] .app-shell .workspace
 /* Own profile: align the two shared fields to the original's stack, not
    to the administrative record editor defaults. Keep login email read-only
    and its extra explicit persisted save action. */
+html[data-portal-palette] .app-shell .workspace .master-profile-identity:has(>form.form>input[name=action][value=personal_name]){font-size:13px}
 html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form:has(>input[name=action][value=personal_name]){
   margin:0;padding:0;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start;
 }
 html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form:has(>input[name=action][value=personal_name])>label{
-  display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0;gap:6px;font-size:13px;line-height:15px;
+  display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0;gap:6px;font-size:13px;line-height:15.2px;
 }
 html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form:has(>input[name=action][value=personal_name])>label>input{
   margin:0;width:100%;min-width:0;height:36px;min-height:36px;font-size:13px;border-radius:8px;box-sizing:border-box;
@@ -1442,7 +1443,7 @@ html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-up
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel:has(>.master-profile-grid){padding-inline:12px;}
  html[data-portal-palette] .app-shell .workspace .panel:has(>.master-profile-grid)>.panel-header{margin-inline:-12px;padding-inline:12px;}
- html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form:has(>input[name=action][value=personal_name])>label{line-height:16px;}
+ html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form:has(>input[name=action][value=personal_name])>label{line-height:16.2px;}
  html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form:has(>input[name=action][value=personal_name])>label>input{height:44px;min-height:44px;}
  html[data-portal-palette] .app-shell .workspace .master-profile-identity>form.form:has(>input[name=action][value=personal_name])>.actions>button, 
  html[data-portal-palette] .app-shell .workspace .account-profile-photo>.image-upload-form>.actions>button{min-height:42px;}

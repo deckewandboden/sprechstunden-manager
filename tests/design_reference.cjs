@@ -2457,13 +2457,15 @@ function reviewPublicTiles(label,reference,actual){
      const source=await measure(original),target=await measure(production);
      assert.equal(target.fields.length,2,'two visible account identity fields');
      assert.equal(target.fields[1].type,'email','account email field');
+     assert.deepEqual(target.fields.map(a=>a.label),source.fields.map(a=>a.label),'Identity labels follow R08.61');
+     assert.equal(target.children[1].font,source.children[1].font,'Identity column typography');
      const issues=[];
      // Position common identity fields relative to the identity column, not
      // the independently persisted image card whose visible actions differ.
      for(let i=0;i<source.fields.length;i++){
        const a=source.fields[i],b=target.fields[i];
        const shared={x:Math.abs((a.x-source.children[1].x)-(b.x-target.children[1].x)),y:Math.abs((a.y-source.children[1].y)-(b.y-target.children[1].y)),w:Math.abs(a.w-b.w),h:Math.abs(a.h-b.h)};
-       if(Object.values(shared).some(n=>n>1))issues.push({field:i,shared});
+       if(Object.values(shared).some(n=>n>0.1))issues.push({field:i,shared});
      }
      const photo=production.locator('.account-profile-photo');
      assert(await photo.locator('button.save').isHidden(),'no empty image submission action');
