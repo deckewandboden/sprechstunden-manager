@@ -979,8 +979,20 @@ document.addEventListener('DOMContentLoaded',()=>{
       alignContact();
       viewport.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
     }});
-    document.getElementById('landing-preview-header').addEventListener('click',()=>viewport.scrollTop=0);
-    document.getElementById('landing-preview-footer').addEventListener('click',()=>viewport.scrollTop=viewport.scrollHeight);
+    const revealEdge=top=>{
+      viewport.scrollTop=top?0:viewport.scrollHeight;
+      // The saved preview can start below the fold, especially with wrapped mobile controls.
+      const bounds=viewport.getBoundingClientRect();
+      const bar=document.querySelector('.workspace .topbar');
+      const inset=bar&&['fixed','sticky'].includes(getComputedStyle(bar).position)?Math.max(0,bar.getBoundingClientRect().bottom):0;
+      if(bounds.top<inset||bounds.bottom>window.innerHeight){
+        const free=Math.max(0,window.innerHeight-inset-bounds.height);
+        const offset=top?bounds.top-inset-free/2:bounds.bottom-window.innerHeight+free/2;
+        window.scrollBy({top:offset,behavior:'instant'});
+      }
+    };
+    document.getElementById('landing-preview-header').addEventListener('click',()=>revealEdge(true));
+    document.getElementById('landing-preview-footer').addEventListener('click',()=>revealEdge(false));
     window.addEventListener('resize',layout);
   }
 }

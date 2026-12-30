@@ -2692,6 +2692,20 @@ await check('Landingpage preview navigation, saved snapshots, responsive viewpor
  assert(await preview.locator('#landing-preview-viewport').evaluate(e=>Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<=2));
  await preview.locator('#landing-preview-header').click();
  assert.equal(await preview.locator('#landing-preview-viewport').evaluate(e=>e.scrollTop),0);
+ await preview.setViewportSize({width:390,height:580});
+ for(const edge of ['footer','header']){
+   const control=preview.locator('#landing-preview-'+edge);
+   await control.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+   await control.click();
+   const visible=await preview.locator('#landing-preview-viewport').evaluate((viewport,edge)=>{
+     const box=viewport.getBoundingClientRect(),bar=document.querySelector('.workspace .topbar');
+     const inset=bar&&['fixed','sticky'].includes(getComputedStyle(bar).position)?bar.getBoundingClientRect().bottom:0;
+     return {inside:edge==='header'?viewport.scrollTop===0:Math.abs(viewport.scrollHeight-viewport.clientHeight-viewport.scrollTop)<=2,
+       screen:box.top>=inset-1&&box.bottom<=innerHeight+1};
+   },edge);
+   assert.deepEqual(visible,{inside:true,screen:true},'saved landing preview '+edge+' visible on mobile');
+ }
+ await preview.setViewportSize({width:1920,height:1080});
  await preview.getByRole('link',{name:'Zur Bearbeitung',exact:true}).click();
  await preview.locator('.record-tabs').waitFor();
  } finally {await preview.close();}
