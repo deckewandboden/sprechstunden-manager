@@ -2975,7 +2975,19 @@ await check('Management table pagination, filtering, sorting and responsive cont
   await pager.locator('.table-next').click();
   assert(await pager.locator('.table-next').isDisabled());
   assert(await rows.filter({hasText:prefix+'055'}).isVisible());
-  await list.locator('.table-search').fill(prefix+'055');
+  const choice=list.locator('.table-column'),contains=list.locator('.table-column-value');
+  await contains.fill('  '+prefix+'055  ');
+  assert.equal(await visibleRows.count(),0);
+  assert.match(await list.locator('tr[data-empty]').innerText(),/eine Spalte aus/);
+  assert.equal(await choice.getAttribute('aria-invalid'),'true');
+  await choice.selectOption('0');
+  assert.equal(await visibleRows.count(),1);
+  assert.equal(await choice.evaluate(el=>el.validity.valid),true);
+  await choice.selectOption('');
+  await list.locator('.table-reset').click();
+  assert.equal(await choice.evaluate(el=>el.validity.valid),true);
+  assert.equal(await visibleRows.count(),50);
+  await list.locator('.table-search').fill('  '+prefix+'055  ');
   assert.equal(await visibleRows.count(),1);
   assert(await rows.filter({hasText:prefix+'055'}).isVisible());
   assert(!(await pager.isVisible()));
@@ -3004,6 +3016,12 @@ await check('Management table pagination, filtering, sorting and responsive cont
   await testPage.setViewportSize({width:1366,height:900});
   await testPage.goto(base+'?page=audit&scope=mine');
   const audit=testPage.locator('.dn-data-table').first(),auditForm=audit.locator('form[data-server-table]'),auditPager=audit.locator('.server-pagination');
+  await testPage.goto(base+'?page=audit&scope=mine&column=9999&contains=topic.created');
+  assert.equal(await audit.locator('tbody tr:not([data-empty])').count(),0);
+  assert.match(await testPage.locator('main .notice.error').first().innerText(),/eine Spalte aus/);
+  await auditForm.locator('.table-reset').click();
+  await testPage.waitForLoadState('domcontentloaded');
+  assert.equal(await auditForm.locator('input[name=contains]').inputValue(),'');
   await auditForm.locator('input[name=q]').fill('topic.created');await auditForm.getByRole('button',{name:'Filtern',exact:true}).click();
   await testPage.waitForURL(/q=topic.created/);await testPage.waitForLoadState('domcontentloaded');
   // Report the actual page and response if a server-side filter fails.

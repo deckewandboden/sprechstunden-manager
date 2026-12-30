@@ -164,6 +164,22 @@ document.addEventListener('submit',e=>{
 document.querySelectorAll('.table-tools').forEach(tools=>{
   // Server-paginated tables submit the same toolbar to the server: search,
   // dates and sorting always cover the complete authorized result set.
+  const columnChoice=tools.querySelector('.table-column'),containsInput=tools.querySelector('.table-column-value');
+  const missingColumn='Bitte wählen Sie für „Enthält“ eine Spalte aus.';
+  const validateColumn=()=>{
+    const missing=!!(containsInput?.value.trim()&&columnChoice&&!columnChoice.value);
+    if(columnChoice){
+      columnChoice.setCustomValidity(missing?missingColumn:'');
+      if(missing)columnChoice.setAttribute('aria-invalid','true');
+      else columnChoice.removeAttribute('aria-invalid');
+    }
+    return !missing;
+  };
+  for(const field of [columnChoice,containsInput])if(field){
+    field.addEventListener('input',validateColumn);
+    field.addEventListener('change',validateColumn);
+  }
+  validateColumn();
   if(tools.hasAttribute?.('data-server-table'))return;
   const table=tools.nextElementSibling.querySelector('table'),search=tools.querySelector('.table-search'),col=tools.querySelector('.table-column'),value=tools.querySelector('.table-column-value'),counter=tools.querySelector('.table-counter');
   if(!table||!search)return;
@@ -193,19 +209,20 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
   const filter=()=>{
     const invalid=[from,to].some(n=>n?.r52Display&&!n.r52Display.validity.valid&&!n.r52Display.dataset.rangeError);
     const reversed=!invalid&&from?.value&&to?.value&&from.value>to.value;
-    const message=invalid?'Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.':reversed?'Das Bis-Datum darf nicht vor dem Von-Datum liegen.':'';
+    const dateMessage=invalid?'Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.':reversed?'Das Bis-Datum darf nicht vor dem Von-Datum liegen.':'';
+    const message=validateColumn()?dateMessage:missingColumn;
     if(to){
-      to.setCustomValidity(reversed?message:'');
+      to.setCustomValidity(reversed?dateMessage:'');
       const display=to.r52Display;
       if(display&&(reversed||display.dataset.rangeError)){
-        display.setCustomValidity(reversed?message:'');
+        display.setCustomValidity(reversed?dateMessage:'');
         display.dataset.rangeError=reversed?'1':'';
         display.setAttribute('aria-invalid',String(!!reversed));
       }
     }
-    let n=0;matchedRows=[];pageIndex=0;const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty')),term=lower(search.value),advanced=lower(value?.value||'');
+    let n=0;matchedRows=[];pageIndex=0;const rows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty')),term=lower(search.value.trim()),advanced=lower(value?.value.trim()||'');
     for(const row of rows){
-      const cell=col?.value!==''?row.cells[Number(col.value)]?.textContent||'':'';
+      const cell=col?.value?row.cells[Number(col.value)]?.textContent||'':'';
       const quickMismatch=quick.some(field=>field.value&&field.value!==(row.cells[Number(field.dataset.column)]?.textContent.trim()||''));
       const date=dateRow?dateKey(row.cells[Number(dateRow.dataset.dateColumn)]?.textContent||''):'';
       row.hidden=!!message||!lower([...row.cells].filter(c=>!c.classList.contains('action-cell')).map(c=>c.textContent).join(' ')).includes(term)
@@ -230,7 +247,7 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
   table.addEventListener('table-sorted',filter);
   renderPage();
   for(const field of [search,value,col,...quick,from,to])if(field){field.addEventListener('input',filter);field.addEventListener('change',filter);}
-  tools.querySelectorAll('.table-apply').forEach(b=>b.addEventListener('click',()=>{for(const n of [from,to])if(n?.r52Display&&!n.r52Display.reportValidity())return;filter();if(to?.r52Display)to.r52Display.reportValidity();}));
+  tools.querySelectorAll('.table-apply').forEach(b=>b.addEventListener('click',()=>{if(!validateColumn()){columnChoice.reportValidity();return;}for(const n of [from,to])if(n?.r52Display&&!n.r52Display.reportValidity())return;filter();if(to?.r52Display)to.r52Display.reportValidity();}));
   tools.querySelector('.table-reset')?.addEventListener('click',()=>{for(const field of [search,col,value,...quick,from,to])if(field){field.value='';field.r52Sync?.(true);}originalRows.forEach(row=>table.tBodies[0].append(row));for(const th of table.querySelectorAll('th')){if(th.querySelector('.sort'))th.setAttribute('aria-sort','none');const arrow=th.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}filter();});
 });
 // The portal displays local dates as DD.MM.YYYY; lexical/numeric collation is not chronological.

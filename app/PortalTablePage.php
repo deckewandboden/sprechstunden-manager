@@ -73,6 +73,10 @@ final class PortalTablePage {
         // Historical UTC tables keep UTC; locally displayed appointments use the organization zone.
         $from=$dateColumn?self::date($get('from')):'';$to=$dateColumn?self::date($get('to')):'';
         $error='';
+        if($contains!==''&&$column===''){
+            $error='Bitte wählen Sie für „Enthält“ eine Spalte aus.';
+            $where.=' AND 1=0';
+        }
         if($dateColumn&&(($get('from')!==''&&$from==='')||($get('to')!==''&&$to==='')||($from!==''&&$to!==''&&$from>$to))){
             $error='Bitte einen gültigen Zeitraum eingeben. Das Bis-Datum darf nicht vor dem Von-Datum liegen.';
             // Never replace an invalid range with an unbounded result. Keep valid values for correction.
