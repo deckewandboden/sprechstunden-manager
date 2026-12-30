@@ -1851,9 +1851,20 @@ function reviewPublicTiles(label,reference,actual){
        }else if(source.boxes.length!==6)issues.push({reason:'Original report filter fields not measured',source});
 
        if([...target.boxes,...target.actions].some(e=>e.x<0||e.x+e.w>target.root.w+1||e.w<50||e.h<32))issues.push({reason:'Report filter bounds',target});
-       if(target.actions.length===2&&Math.abs(target.actions[0].y-target.actions[1].y)>1)issues.push({reason:'Report filter footer actions not aligned',target});
-       if(source.actions.length===2&&target.actions.length===2){
-         if(target.actions.some((e,i)=>e.radius!==source.actions[i].radius||Math.abs(e.w-source.actions[i].w)>1||e.h!==(w<=650?42:36)))issues.push({reason:'Report filter action metrics',source:source.actions,target:target.actions});
+       // R08.61 centers the 42px primary and 36px secondary action on mobile.
+       // Validate both original boxes in full, allowing only subpixel float noise.
+       if(source.actions.length!==2||target.actions.length!==2){
+         issues.push({reason:'Report filter actions missing',source:source.actions,target:target.actions});
+       }else{
+         const center=e=>e.y+e.h/2;
+         if(Math.abs(center(target.actions[0])-center(target.actions[1]))>0.001)issues.push({reason:'Report filter footer actions not centered',target});
+         for(const [i,e] of target.actions.entries()){
+           const ref=source.actions[i];
+           if(['x','y','w','h'].some(k=>!Number.isFinite(e[k])||!Number.isFinite(ref[k])||Math.abs(e[k]-ref[k])>0.001)||
+              ['label','radius','borderWidth','padding','font','color','background'].some(k=>e[k]!==ref[k])||e.overflow){
+             issues.push({reason:'Report filter action metrics',source:ref,target:e});
+           }
+         }
        }
 
      }else{
