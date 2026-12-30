@@ -884,14 +884,23 @@ document.addEventListener('DOMContentLoaded',()=>{
   const checkOccurrence=()=>{
    clearTimeout(previewTimer);previewRequest?.abort();previewRequest=null;previewSequence++;
    preview.hidden=true;preview.replaceChildren();delete preview.dataset.preflight;
-   const date=form.elements.namedItem('date').value;
-   if(date)preflight([date],new Map(),true);
+   const dayField=form.elements.namedItem('date');
+   // The localized editor retains its last valid ISO value while typing.
+   // Invalidate even a pending request before consulting that value.
+   if(!dayField.value||!(dayField.r52Display||dayField).validity.valid){
+    preview.hidden=false;
+    preview.textContent='Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.';
+    return;
+   }
+   preflight([dayField.value],new Map(),true);
   };
   for(const name of ['type','landing_id','open_host','date','start','end']){
    const input=form.elements.namedItem(name);
    input.addEventListener('change',checkOccurrence);
    input.addEventListener('input',checkOccurrence);
   }
+  const display=form.elements.namedItem('date').r52Display;
+  display?.addEventListener('input',()=>{if(!display.validity.valid)checkOccurrence();});
   checkOccurrence();return;
  }
  const sync=()=>{
