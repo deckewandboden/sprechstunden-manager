@@ -2563,6 +2563,21 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert.equal(await name.evaluate(e=>getComputedStyle(e).color),'rgb(0, 185, 232)');
  await group.locator('[data-element-reset]').click();
  assert.equal(await group.locator('[name=nameplate_bg]').inputValue(),JSON.parse(await studio.getAttribute('data-initial')).nameplate_bg);
+ {
+   const warning=page.locator('#theme-contrast-note');
+   await page.locator('#theme-preview-mode').selectOption('light');
+   const textField=studio.locator('[name=light_text]');
+   const initialInk=await textField.inputValue();
+   const setInk=value=>textField.evaluate((el,color)=>{el.value=color;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
+   assert(await warning.isHidden());
+   await setInk(await studio.locator('[name=light_background]').inputValue());
+   assert(await warning.isVisible());
+   assert.match(await warning.textContent(),/zu wenig Kontrast/);
+   await setInk(initialInk);
+   assert(await warning.isHidden());
+   assert.equal(await warning.textContent(),'');
+   console.log('DESIGNER CONTRAST WARNING RECOVERY PASS');
+ }
  await page.locator('#theme-preview-width').selectOption('mobile');
  assert.equal(await page.locator('#theme-preview-frame').evaluate(e=>e.style.width),'390px');
  await page.locator('#theme-preview-mode').selectOption('dark');

@@ -107,7 +107,11 @@ if(editor&&preview){
     // The master preview viewport is a white neutral canvas. The actual
     // landingpage background is applied to the iframe document above.
     preview.style.removeProperty('background-color');layout();
-    document.getElementById('theme-contrast-note').textContent=((contrast(bg,text)<4.5||contrast(panel,text)<4.5)?'Grundtext: zu wenig Kontrast, lesbare Grundtextfarbe wird eingesetzt.':'Grundtextkontrast im gewählten Modus ausreichend.')+' Individuell gewählte Bausteinfarben bleiben exakt erhalten.';
+    const contrastNote=document.getElementById('theme-contrast-note');
+    const lowContrast=contrast(bg,text)<4.5||contrast(panel,text)<4.5;
+    contrastNote.hidden=!lowContrast;
+    const warning=lowContrast?'Der Grundtext hat zu wenig Kontrast. Die Vorschau verwendet eine lesbare Textfarbe. Individuelle Bausteinfarben bleiben erhalten.':'';
+    if(contrastNote.textContent!==warning)contrastNote.textContent=warning;
   };
   const selectMode=()=>{mode.value=get('theme')==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):get('theme');};
   selectMode();editor.addEventListener('input',e=>{if(e.target.name==='theme')selectMode();render();});editor.addEventListener('change',render);
