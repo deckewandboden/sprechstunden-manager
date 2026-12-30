@@ -117,6 +117,20 @@ try {
  ck($groups->manage($mb)['attendance']==='present'&&$groups->manage($mb)['join']==='','manual attendance stored after event, link expired');
  ck(str_contains((new GroupRegistration($s))->adminTable($oid),'Teilgenommen'),'attendance rendered for administrator');
  $report=new SprechstundenManager\Reporting($s);$reportData=$report->data(['year'=>'all'])['sessions'];
+ foreach(['overview','sessions','participants'] as $tab){
+     $html=$report->render(['report_tab'=>$tab,'year'=>'all','type_filter'=>(string)$type]);
+     $prefix='?page=sessions&amp;edit='.$plan.'&amp;occurrence='.$oid.'&amp;from_report=1&amp;report_list='.$tab.'&amp;';
+     ck(str_contains($html,$prefix),'group link retains source report tab '.$tab);
+     $url=html_entity_decode($prefix.explode('"',explode($prefix,$html,2)[1],2)[0]);
+     parse_str(parse_url($url,PHP_URL_QUERY),$query);
+     $query['redirect']='https://example.invalid/';
+     parse_str(ltrim($report::originSuffix($query),'&'),$afterSave);
+     ck(!isset($afterSave['redirect'])&&!isset($afterSave['edit']),'only report filters cross redirect');
+     $return=$report->occurrenceReturn($oid,$afterSave);
+     ck(str_starts_with($return,'?page=reports&report_tab='.$tab.'&from=')&&str_contains($return,'type_filter='.$type.'&')&&str_ends_with($return,'year=all'),'filtered group return after save '.$tab);
+     $dialog=$c->page('sessions','',false,$query);
+     ck(str_contains($dialog,'href="'.htmlspecialchars($return,ENT_QUOTES,'UTF-8').'"'),'close dialog restores group report '.$tab);
+ }
  ck($reportData['registration_meetings'][0]['present']===1&&$reportData['total']['participations']===0,'manual attendance reported separately without duplicate Teams counts');
  ck(str_contains($report->csv('groups',['year'=>'all']),$reportData['registration_meetings'][0]['starts_at']),'manual attendance export retains planned start');
  ck(str_contains($report->csv('groups',['year'=>'all']),'b@example.invalid'),'group participant CSV with attendance');
