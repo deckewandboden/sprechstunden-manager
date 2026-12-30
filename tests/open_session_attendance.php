@@ -53,6 +53,16 @@ try{
     ck(!$r->data(['from'=>'2020-01-31','until'=>'2020-01-31'])['sessions']['meetings'],'no duplicate in previous reporting month');
 }finally{$db->rollBack();}
 ck(array_column($missingRows,'page_name')===['Attendance page two','Attendance page'],'each report resolves its actual independently assigned landingpage');
+$db->beginTransaction();
+try{
+    $s->run("UPDATE landing_page_records SET draft_json=JSON_SET(draft_json,'$.title',?) WHERE organization_id=? AND id=?",['Unpublished rename',$org,$page2]);
+    $reportTitles=fn()=>array_column($r->data($f)['sessions']['meetings'],'page_name');
+    ck($reportTitles()===['Attendance page two','Attendance page'],'unpublished landing title never replaces the public page in the attendance history');
+    $s->run('UPDATE landing_page_records SET published_json=draft_json WHERE organization_id=? AND id=?',[$org,$page2]);
+    ck($reportTitles()===['Unpublished rename','Attendance page'],'publication updates only the assigned landing title');
+    $s->run('UPDATE landing_page_records SET published_json=NULL,published_at=NULL,published_type_id=NULL WHERE organization_id=? AND id=?',[$org,$page2]);
+    ck($reportTitles()===['Landingpage #'.$page2,'Attendance page'],'withdrawn landing page uses a stable identifier');
+}finally{$db->rollBack();}
 ck(array_column($missingRows,'report_status')===['Fehlt','Fehlt'],'missing attendance reports have separate report status');
 $missingHtml=$r->render($f+['report_tab'=>'sessions']);
 ck(str_contains($missingHtml,'Berichtsstatus')&&substr_count($missingHtml,'data-status="bericht fehlt"')===2&&!str_contains($missingHtml,'data-status="importiert"'),'sessions list has independent missing report badges');
