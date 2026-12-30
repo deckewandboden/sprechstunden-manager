@@ -1408,6 +1408,24 @@ await check('Mail templates and contact history: edit, save, reset, modal, retur
  assert(await contactTable.locator('tbody tr:not([data-empty])').evaluateAll((rows,values)=>rows.every(r=>r.querySelector('td[data-label=Quelle]').textContent.trim()===values[0]&&r.querySelector('td[data-label=Zuständig]').textContent.trim()===values[1]),[sourceValue,ownerValue]));
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),contactTable.getByRole('button',{name:'Zurücksetzen',exact:true}).click()]);
  assert.equal(await sourceQuick.inputValue(),'');assert.equal(await ownerQuick.inputValue(),'');
+ for(const [scope,param,value,warning] of [
+   ['active','quick[3]','Obsolete source','Dieser Schnellfilter'],
+   ['active','quick[4]','Obsolete owner','Dieser Schnellfilter'],
+   ['active','quick[4][]','Obsolete owner','Dieser Schnellfilter'],
+   ['active','contains','CI Kontakt','Bitte wählen Sie'],
+   ['archived','quick[4]','Obsolete owner','Dieser Schnellfilter']
+ ]){
+   const query=new URLSearchParams({page:'contacts',scope,[param]:value});
+   await page.goto(base+'?'+query);
+   const affected=page.locator('.panel:has(#server-table-contacts-'+scope+')');
+   await affected.locator('.notice.error[role=alert]').filter({hasText:warning}).waitFor();
+   assert.equal(await affected.locator('tbody tr:not([data-empty])').count(),0);
+   if(scope==='archived')assert(await contactRow.isVisible());
+   await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),affected.getByRole('button',{name:'Zurücksetzen',exact:true}).click()]);
+   assert.equal(await affected.locator('.notice.error').count(),0);
+   assert(await contactRow.isVisible());
+ }
+ console.log('CONTACT STALE QUICK FILTER AND SCOPED RESET PASS');
 
 });
 await check('Contact company: create, edit, filter, sort, search, CSV and responsive form',async()=>{

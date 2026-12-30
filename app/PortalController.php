@@ -1227,15 +1227,22 @@ final class PortalController {
             // The common Schnellfilter used to be rendered without a form
             // name and its client-side handler is skipped for remote tables.
             // Enumerate both labels over the full, tenant-isolated scope.
-            $quickOptions=[];$quickSelected=[];
-            $requested=(!$reset&&$inScope&&is_array($filters['quick']??null))?$filters['quick']:[];
+            $quickOptions=[];$quickSelected=[];$filterError='';
+            if($contains!==''&&$column==='')$filterError='Bitte wählen Sie für „Enthält“ eine Spalte aus.';
+            $requested=(!$reset&&$inScope)?($filters['quick']??[]):[];
+            $invalidQuick='Dieser Schnellfilter ist nicht mehr verfügbar. Bitte neu auswählen oder die Filter zurücksetzen.';
+            if(!is_array($requested)||array_diff_key($requested,[3=>true,4=>true])){
+                $filterError=$invalidQuick;$requested=[];
+            }
             foreach([3,4] as $idx){
                 $quickOptions[$idx]=array_map('strval',array_column($s->rows('SELECT DISTINCT '.$columns[$idx].' AS label'.$route,[$s->org]),'label'));
                 $option=is_string($requested[$idx]??null)?$requested[$idx]:'';
                 if($option!==''&&in_array($option,$quickOptions[$idx],true)){
                     $quickSelected[$idx]=$option;$where.=' AND '.$normalized[$idx].'='.$needle;$args[]=$option;
-                }
+                }elseif($option!==''||!is_string($requested[$idx]??''))$filterError=$invalidQuick;
             }
+            // A stale bookmark or submitted value must never broaden this scope.
+            if($filterError!=='')$where.=' AND 1=0';
             $matched=(int)$s->one('SELECT COUNT(*) n'.$route.$where,$args)['n'];
             $totalMatched+=$matched;
             $sort=$inScope?$get('sort'):'';
@@ -1254,7 +1261,8 @@ final class PortalController {
             }
             $headers=['Name','Firma','E-Mail','Quelle','Zuständig','Buchungen','Fragen'];if($archived)$headers[]='Archiviert (UTC)';$headers[]='Aktionen';
             $server=['id'=>'contacts-'.$key,'query'=>['page'=>'contacts','scope'=>$key,'q'=>$query,'column'=>$column,'contains'=>$contains,'quick'=>$quickSelected,'sort'=>$sort,'direction'=>$direction],'quick'=>$quickOptions,'total'=>$total,'matched'=>$matched,'size'=>$size,'page'=>$current];
-            $panels.=V::panel($caption,V::table($headers,$view,$server));
+            $notice=$filterError!==''?'<p role="alert" class="notice error">'.V::e($filterError).'</p>':'';
+            $panels.=V::panel($caption,$notice.V::table($headers,$view,$server));
         }
         return ($scope===''&&$q!==''?V::panel('Suchergebnisse','<p>Suche: '.V::e($q).' · '.$totalMatched.' Treffer · <a href="?page=contacts">Suche zurücksetzen</a></p>'):'').$panels;
     }
