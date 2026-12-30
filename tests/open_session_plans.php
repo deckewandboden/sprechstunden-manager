@@ -100,6 +100,10 @@ foreach([['occurrence'=>(string)$adminOccurrence],[]] as $selection){
     ck(str_contains($dialog,'href="?page=my_sessions" aria-label="Schließen"')&&str_contains($dialog,'href="?page=my_sessions">Abbrechen</a>'),'personal list return for both close and cancel');
     ck(str_contains($dialog,'<h2>Meine Sprechstunden</h2>'),'personal dialog keeps own list behind it');
 }
+ck(SessionWorkspace::personalSaveReturn(['from_view'=>'my_sessions'],$a,$a)==='?page=my_sessions'&&
+   SessionWorkspace::personalSaveReturn(['from_view'=>'my_sessions'],$a,$b)==='?page=sessions'&&
+   SessionWorkspace::personalSaveReturn(['from_view'=>'my_sessions','from_calendar'=>$ownMonth],$a,$a)===null&&
+   SessionWorkspace::personalSaveReturn([],$a,$a)===null,'personal save shows reassigned host in full list and respects calendar origin');
 ck(SessionWorkspace::calendarReturn(['from_view'=>'my_sessions&edit=9'])===null,'list origin rejects appended parameters');
 $preview=fn($id,$host,$landing,$from,$until,$repeat,$start,$end)=>$plans->previewConflicts($id,$type,$landing,$host,$from,$until,$repeat,$start,$end);
 $attemptsBefore=(int)$s->one('SELECT COUNT(*) n FROM open_session_plans WHERE organization_id=?',[$org])['n'];

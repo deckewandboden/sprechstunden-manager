@@ -81,6 +81,11 @@ final class SessionWorkspace {
         return '<p class="form-field-full plan-meeting-hint" data-graph-module="'.($module?'1':'0').'" data-graph-hosts="'.V::e(json_encode($mapped,JSON_THROW_ON_ERROR)).'" role="status">'.V::e($hint).'</p>';
     }
     /** Only rebuild known internal destinations. Never redirect to a submitted URL. */
+    /** A newly assigned host may no longer be visible in the personal list. */
+    public static function personalSaveReturn(array $filters,int $actor,int $host):?string {
+        if(self::calendarReturn($filters)!=='?page=my_sessions')return null;
+        return $actor===$host?'?page=my_sessions':'?page=sessions';
+    }
     public static function calendarReturn(array $filters):?string {
         if(!isset($filters['from_calendar'])&&($filters['from_view']??'')==='my_sessions')return '?page=my_sessions';
         $period=$filters['from_calendar']??null;
