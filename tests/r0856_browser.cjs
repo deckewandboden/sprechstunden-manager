@@ -2526,6 +2526,14 @@ await check('Independent session planning: conflict, input retention, single occ
  assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),endDate.toISOString().slice(0,10));
  await form.locator('select[name=open_repeat]').selectOption('once');
  assert.match(await form.locator('.plan-meeting-hint').innerText(),/nur für diesen Termin/);
+ assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),'');
+ assert.equal(await form.locator('input[name=open_last]').inputValue(),f.date);
+ await form.locator('select[name=open_repeat]').selectOption('biweekly');
+ assert.equal(await seriesEnd.inputValue(),endDate.toISOString().slice(0,10).split('-').reverse().join('.'));
+ assert.equal(await form.locator('[data-plan-date]').count(),3);
+ assert.equal(await form.locator('[data-plan-date]').last().isChecked(),false);
+ assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),endDate.toISOString().slice(0,10));
+ await form.locator('select[name=open_repeat]').selectOption('once');
  await form.locator('select[name=open_meeting_mode]').selectOption('manual');
  assert.equal(await form.locator('input[name=open_exceptions]').inputValue(),'');
 

@@ -903,10 +903,20 @@ document.addEventListener('DOMContentLoaded',()=>{
   display?.addEventListener('input',()=>{if(!display.validity.valid)checkOccurrence();});
   checkOccurrence();return;
  }
+ // Switching to a single appointment must submit only its own day.
+ // Keep the series draft in this dialog until it is closed or saved.
+ let savedSeriesEnd=null,previousRepeat=repeat.value;
  const sync=()=>{
   clearTimeout(previewTimer);previewRequest?.abort();previewRequest=null;previewSequence++;
   const single=repeat.value==='once';
-  if(single){last.value=first.value;last.r52Sync?.(true);excluded.clear();}
+  if(single){
+   if(previousRepeat!=='once')savedSeriesEnd=(last.r52Display||last).validity.valid?last.value:null;
+   last.value=first.value;last.r52Sync?.(true);
+  }else if(previousRepeat==='once'&&savedSeriesEnd!==null){
+   last.value=savedSeriesEnd<first.value?first.value:savedSeriesEnd;
+   last.r52Sync?.(true);
+  }
+  previousRepeat=repeat.value;
   const endLabel=last.closest('label');if(endLabel){endLabel.hidden=single;endLabel.style.display=single?'none':'';}
   if(last.r52Display){last.r52Display.required=!single;last.r52Display.disabled=single;}
   else last.required=!single;
