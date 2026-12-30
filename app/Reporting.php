@@ -106,11 +106,14 @@ final class Reporting {
         if($f['type']){$where.=' AND p.type_id=?';$args[]=$f['type'];}
         if($f['advisor']){$where.=' AND p.advisor_id=?';$args[]=$f['advisor'];}
         if($f['topic']){$where.=' AND EXISTS(SELECT 1 FROM open_session_topics ot WHERE ot.plan_id=p.id AND ot.topic_id=?)';$args[]=$f['topic'];}
-        $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.local_date,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,p.page_id,l.draft_json landing_draft_json,r.received_at,ars.state AS archive_state FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id AND ap.published=1 LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state ars ON ars.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
+        $rows=$s->rows("SELECT o.id occurrence_id,p.id plan_id,p.type_id,t.name type_name,p.advisor_id,COALESCE(NULLIF(ap.public_name,''),CONCAT('Berater #',p.advisor_id)) advisor_name,o.starts_at,o.ends_at,o.cancelled,p.status,p.config_json,p.page_id,l.draft_json landing_draft_json,r.received_at,ars.state AS archive_state FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id AND ap.published=1 LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state ars ON ars.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
         $tot=['planned'=>0,'draft'=>0,'cancelled'=>0,'past'=>0,'reports'=>0,'missing'=>0,'deleted'=>0,'not_applicable'=>0,'participations'=>0,'identified'=>0,'topics'=>0,'repeat'=>0,'unknown'=>0,'redacted'=>0];$meetings=[];$topics=[];$persons=[];$known=[];$registrationMeetings=[];$registrationPeople=[];$registrationTotals=['sessions'=>0,'confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'past_confirmed'=>0,'present'=>0,'absent'=>0,'unknown'=>0];$groups=['month'=>[],'type'=>[],'topic'=>[],'advisor'=>[]];
         $now=time();$zone=new \DateTimeZone($f['zone']);
         foreach($this->sessionRows($rows) as [$r,$planTopics,$signups,$records]){
             $localStart=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);
+            // Keep month, history and CSV in the same zone as the filters and visible timestamp.
+            // The original local date identifies a series occurrence in the scheduling zone.
+            $reportDay=$localStart->format('Y-m-d');
             $localEnd=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $stamp=['starts_at'=>$r['starts_at'],'ends_at'=>$r['ends_at'],'scheduled'=>$localStart->format('d.m.Y H:i').' – '.$localEnd->format($localStart->format('Y-m-d')===$localEnd->format('Y-m-d')?'H:i':'d.m.Y H:i')];
             $id=(int)$r['occurrence_id'];$status=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':($r['status']==='draft'?'Entwurf':(strtotime($r['ends_at'].' UTC')<=$now?'Abgelaufen':(strtotime($r['starts_at'].' UTC')<=$now?'Läuft gerade':'Geplant')));
@@ -124,9 +127,9 @@ final class Reporting {
                     $state=$reg['status']==='pending'&&$reg['verify_until']<=gmdate('Y-m-d H:i:s')?'expired':$reg['status'];
                     $registered[$state]++;
                     if($status==='Abgelaufen'&&$state==='confirmed')$registered[$reg['attendance']]++;
-                    if($s->role('administrator')&&$reg['verified_at']&&!str_ends_with($reg['email'],'@privacy.invalid'))$registrationPeople[]=[...$stamp,'date'=>$r['local_date'],'plan'=>(int)$r['plan_id'],'id'=>$id,'type'=>$r['type_name'],'name'=>$reg['display_name'],'email'=>$reg['email'],'status'=>GroupRegistration::label($state),'attendance'=>$reg['attendance'],'contact'=>(int)$reg['contact_id']];
+                    if($s->role('administrator')&&$reg['verified_at']&&!str_ends_with($reg['email'],'@privacy.invalid'))$registrationPeople[]=[...$stamp,'date'=>$reportDay,'plan'=>(int)$r['plan_id'],'id'=>$id,'type'=>$r['type_name'],'name'=>$reg['display_name'],'email'=>$reg['email'],'status'=>GroupRegistration::label($state),'attendance'=>$reg['attendance'],'contact'=>(int)$reg['contact_id']];
                 }
-                $registrationMeetings[]=[...$stamp,'date'=>$r['local_date'],'plan'=>(int)$r['plan_id'],'id'=>$id,'type'=>$r['type_name'],'capacity'=>$capacity]+$registered;
+                $registrationMeetings[]=[...$stamp,'date'=>$reportDay,'plan'=>(int)$r['plan_id'],'id'=>$id,'type'=>$r['type_name'],'capacity'=>$capacity]+$registered;
                 $registrationTotals['sessions']++;
                 foreach(array_keys($registered) as $k)$registrationTotals[$k]+=$registered[$k];
                 if($status==='Abgelaufen')$registrationTotals['past_confirmed']+=$registered['confirmed'];
@@ -153,14 +156,14 @@ final class Reporting {
                             // in this period, while each visit retains its own reported name.
                             $persons[$identity]['name']=$at['display_name'];
                             $persons[$identity]['email']=$at['email'];
-                            $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['duration_lower_bound']=$persons[$identity]['duration_lower_bound']||$at['duration_lower_bound'];$persons[$identity]['events'][]=$r['local_date'].' · '.$r['type_name'];$persons[$identity]['history'][]=[...$stamp,'name'=>$at['display_name'],'email'=>$at['email'],'date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'duration_lower_bound'=>$at['duration_lower_bound'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];
+                            $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['duration_lower_bound']=$persons[$identity]['duration_lower_bound']||$at['duration_lower_bound'];$persons[$identity]['events'][]=$reportDay.' · '.$r['type_name'];$persons[$identity]['history'][]=[...$stamp,'name'=>$at['display_name'],'email'=>$at['email'],'date'=>$reportDay,'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'duration_lower_bound'=>$at['duration_lower_bound'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];
                         }
                     }
                     $count=count($keys);$tot['participations']+=$count;
                 }
             }
             if($status==='Abgelaufen'){
-                foreach(['month'=>[substr($r['local_date'],0,7)=>substr($r['local_date'],0,7)],'type'=>[$r['type_id']=>$r['type_name']],'topic'=>$topicGroups?:[0=>'Ohne Themenzuordnung'],'advisor'=>[$r['advisor_id']=>$r['advisor_name']]] as $group=>$names)foreach($names as $key=>$name){
+                foreach(['month'=>[substr($reportDay,0,7)=>substr($reportDay,0,7)],'type'=>[$r['type_id']=>$r['type_name']],'topic'=>$topicGroups?:[0=>'Ohne Themenzuordnung'],'advisor'=>[$r['advisor_id']=>$r['advisor_name']]] as $group=>$names)foreach($names as $key=>$name){
                     $groups[$group][$key]??=['name'=>$name,'sessions'=>0,'reports'=>0,'missing'=>0,'participations'=>0,'identified_keys'=>[]];
                     $groups[$group][$key]['sessions']++;if($count!==null){$groups[$group][$key]['reports']++;$groups[$group][$key]['participations']+=$count;$groups[$group][$key]['identified_keys']+=$identifiedKeys;}elseif(!$deleted&&OpenSessionAttendance::expected($cfg))$groups[$group][$key]['missing']++;
                 }
@@ -168,7 +171,7 @@ final class Reporting {
             $page=json_decode((string)($r['landing_draft_json']??''),true);
             $pageName=is_array($page)&&is_string($page['title']??null)&&trim($page['title'])!==''?$page['title']:'Landingpage #'.(int)$r['page_id'];
             $reportStatus=$deleted?'Gelöscht':($r['received_at']!==null?'Importiert':(in_array($status,['Abgesagt','Entwurf'],true)||!OpenSessionAttendance::expected($cfg)?'Nicht vorgesehen':($status==='Abgelaufen'?'Fehlt':'Ausstehend')));
-            $meetings[]=[...$stamp,'id'=>$id,'plan'=>(int)$r['plan_id'],'date'=>$r['local_date'],'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'page_name'=>$pageName,'report_status'=>$reportStatus,'redacted'=>$redacted,'status'=>$status,'count'=>$count,'report'=>$r['received_at']!==null];
+            $meetings[]=[...$stamp,'id'=>$id,'plan'=>(int)$r['plan_id'],'date'=>$reportDay,'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'page_name'=>$pageName,'report_status'=>$reportStatus,'redacted'=>$redacted,'status'=>$status,'count'=>$count,'report'=>$r['received_at']!==null];
         }
         foreach($groups as &$group)foreach($group as &$entry){$entry['identified']=count($entry['identified_keys']);unset($entry['identified_keys']);}unset($group,$entry);
         $tot['identified']=count($known);$tot['topics']=count($topics);$tot['repeat']=count(array_filter($known,fn($n)=>$n>1));ksort($groups['month']);

@@ -41,6 +41,17 @@ $s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$reque
 $r=new Reporting($s);$f=['from'=>$next,'until'=>$date];
 ck($r->data($f)['sessions']['total']['missing']===2,'missing reports not zero attendees');
 $missingRows=$r->data($f)['sessions']['meetings'];
+$db->beginTransaction();
+try{
+    // A session planned in UTC, now reported in Europe/Berlin, spans a reporting month boundary.
+    $s->run("UPDATE open_session_occurrences SET local_date='2020-01-31',starts_at='2020-01-31 23:30:00',ends_at='2020-02-01 00:30:00' WHERE id=?",[$ids[0]['id']]);
+    $boundary=['from'=>'2020-02-01','until'=>'2020-02-01'];
+    $shifted=$r->data($boundary)['sessions'];
+    ck(array_column($shifted['meetings'],'date')===['2020-02-01']&&str_starts_with($shifted['meetings'][0]['scheduled'],'01.02.2020 00:30'),'filter and displayed date agree after timezone change');
+    ck(array_keys($shifted['groups']['month'])===['2020-02'],'monthly statistics use the displayed date');
+    ck(str_contains($r->csv('sessions',$boundary),"\n2020-02-01;"),'session export uses the same calendar day as the report');
+    ck(!$r->data(['from'=>'2020-01-31','until'=>'2020-01-31'])['sessions']['meetings'],'no duplicate in previous reporting month');
+}finally{$db->rollBack();}
 ck(array_column($missingRows,'page_name')===['Attendance page two','Attendance page'],'each report resolves its actual independently assigned landingpage');
 ck(array_column($missingRows,'report_status')===['Fehlt','Fehlt'],'missing attendance reports have separate report status');
 $missingHtml=$r->render($f+['report_tab'=>'sessions']);
