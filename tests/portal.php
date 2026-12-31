@@ -84,7 +84,7 @@ check(str_contains($ac->page('my_hours'),'name="return_calendar" value="my_hours
 check(!str_contains($c->page('calendar'),'Arbeitszeitfenster'),'calendar is not a combined settings screen');
 $cal=new \SprechstundenManager\CalendarWorkspace($s);
 $crossYear=$cal->render('2027-01-01',$advisor);
-check(str_contains($crossYear,'?page=calendar&amp;month=2027-01&amp;advisor_filter='.$advisor.'"')&&str_contains($crossYear,'name="week" type="date" value="2027-01-01"'),'week retains selected month and advisor across year boundary');
+check(str_contains($crossYear,'?page=calendar&amp;month=2027-01&amp;advisor_filter='.$advisor.'&amp;focus_day=2027-01-01"')&&str_contains($crossYear,'name="week" type="date" value="2027-01-01"'),'week retains selected month and advisor across year boundary');
 $firstWeek=$cal->render('2000-01-01');
 check(!str_contains($firstWeek,'Vorwoche')&&!str_contains($firstWeek,'month=1999')&&str_contains($cal->render('2000-01-03'),'week=2000-01-01'),'first partial week navigable without invalid year');
 check(!str_contains($cal->render('2100-12-31'),'Folgewoche'),'no next week outside supported years');
