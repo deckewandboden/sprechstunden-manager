@@ -2883,13 +2883,6 @@ html[data-portal-palette][data-theme=dark] .app-shell .workspace #main :is(#main
 }
 html[data-portal-palette]:is([data-personal-colors=contrast],[data-personal-colors=monochrome]) .app-shell .workspace #main :is(#main>.panel,.panel:has(.dn-data-table):not(dialog *)){box-shadow:none}
 
-/* Desktop booking header reserves the full 36px navigation row plus
-   two 18px insets and the separator, even with a short description. */
-@media(min-width:901px){
- html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-list-heading-actions>.record-tabs[aria-label="Terminverwaltung"]){min-height:73px}
- html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]){align-self:flex-start;min-height:36px}
-}
-
 /* The calendar's three add actions use the master primary button,
    independent of the surrounding record table's secondary controls. */
 html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions>a.primary-action[href^="?page=organization_calendar"]{
@@ -2900,4 +2893,8 @@ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-h
  html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions>a.primary-action[href^="?page=organization_calendar"]{
   font-size:16px;padding:9px 14px;min-height:40px;border-radius:9px;white-space:normal;max-width:100%;
  }
+}
+
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions>a.primary-action[href^="?page=organization_calendar"]:only-child{width:100%;flex:1 1 100%}
 }
