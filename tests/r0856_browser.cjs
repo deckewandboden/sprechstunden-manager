@@ -1478,13 +1478,25 @@ await check('Personal settings reference layout and persisted choices, separate 
  const savedName=await identity.inputValue();
  await identity.fill('Ungespeicherte Änderung');
  await appearance.locator('input[name=motion]').check();
- await appearance.locator('.personal-save button').click();
- await page.goto(base+'?page=account&section=profile');
+ await Promise.all([page.waitForNavigation({waitUntil:'load'}),appearance.locator('.personal-save button').click()]);
+ assert.equal(new URL(page.url()).searchParams.get('section'),'profile');
+ assert.equal(new URL(page.url()).hash,'#account-display');
+ await page.waitForFunction(()=>{
+   const title=document.querySelector('#account-display .panel-header h2')?.getBoundingClientRect();
+   const bar=document.querySelector('.topbar')?.getBoundingClientRect();
+   return title&&bar&&title.top>=bar.bottom-1&&title.bottom<=innerHeight;
+ },null,{timeout:5000});
  assert.equal(await identity.inputValue(),savedName);
  assert(await appearance.locator('input[name=motion]').isChecked());
  await appearance.locator('input[name=motion]').uncheck();
- await appearance.locator('.personal-save button').click();
- await page.goto(base+'?page=account&section=profile');
+ await Promise.all([page.waitForNavigation({waitUntil:'load'}),appearance.locator('.personal-save button').click()]);
+ assert.equal(new URL(page.url()).searchParams.get('section'),'profile');
+ assert.equal(new URL(page.url()).hash,'#account-display');
+ await page.waitForFunction(()=>{
+   const title=document.querySelector('#account-display .panel-header h2')?.getBoundingClientRect();
+   const bar=document.querySelector('.topbar')?.getBoundingClientRect();
+   return title&&bar&&title.top>=bar.bottom-1&&title.bottom<=innerHeight;
+ },null,{timeout:5000});
  assert.equal(await identity.inputValue(),savedName);
  assert.equal(await appearance.locator('input[name=motion]').isChecked(),false);
 });

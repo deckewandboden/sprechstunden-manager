@@ -3000,3 +3000,6 @@ html[data-portal-palette][data-theme="dark"][data-personal-colors="monochrome"] 
 html[data-portal-palette][data-theme="system"][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked){box-shadow:inset 0 0 0 1px #9ac8ff}
 html[data-portal-palette][data-theme="system"][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-form .personal-save>button:not(:disabled){color:#080808!important}
 }
+
+/* Leave the heading visible below the fixed portal toolbar on save. */
+#account-display{scroll-margin-top:88px}
