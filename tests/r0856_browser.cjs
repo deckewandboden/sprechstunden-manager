@@ -42,6 +42,13 @@ for(const [w,h] of sizes){
 }
 await page.setViewportSize({width:1920,height:1080});
 const initial=await page.locator('html').getAttribute('data-theme');await page.locator('.auth-theme-toggle').click();assert.notEqual(await page.locator('html').getAttribute('data-theme'),initial);
+const guestChoice=await page.locator('html').getAttribute('data-theme');
+for(const suffix of ['?recover=1','']){
+ await page.goto(base+suffix);
+ await page.waitForSelector('.auth-theme-toggle[aria-pressed]');
+ assert.equal(await page.locator('html').getAttribute('data-theme'),guestChoice);
+ assert.equal(await page.locator('.auth-theme-toggle').getAttribute('aria-pressed'),String(guestChoice==='dark'));
+}
 // Authentication views are separate from the portal shell, and the approved
 // system-views mock is not the requested split-screen login itself. Exercise
 // both real views, both appearances and every supported viewport independently.

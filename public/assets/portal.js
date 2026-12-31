@@ -708,12 +708,31 @@ document.querySelectorAll('.dn-tree-toggle').forEach(button=>button.addEventList
   tree.hidden=!tree.hidden;button.setAttribute('aria-expanded',String(!tree.hidden));button.textContent=tree.hidden?'⌄':'⌃';
 }));
 
-// Authentication appearance is a local preview; it does not change company or account settings.
-document.querySelector?.('.auth-theme-toggle')?.addEventListener('click',()=>{
- const root=document.documentElement;
- const dark=root.dataset.theme==='dark'||(root.dataset.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
- root.dataset.theme=dark?'light':'dark';
-});
+// Keep an explicit guest choice across login, MFA and password recovery in this tab.
+{
+ const toggle=document.querySelector?.('.auth-theme-toggle');
+ if(toggle){
+  const root=document.documentElement, key='sm.auth.appearance';
+  const scheme=window.matchMedia('(prefers-color-scheme: dark)');
+  try{
+   const saved=sessionStorage.getItem(key);
+   if(saved==='dark'||saved==='light')root.dataset.theme=saved;
+  }catch{} // Private browsing may block storage.
+  const isDark=()=>root.dataset.theme==='dark'||(root.dataset.theme==='system'&&scheme.matches);
+  function syncToggle(){
+   toggle.setAttribute('aria-label','Dunkle Darstellung');
+   toggle.setAttribute('aria-pressed',String(isDark()));
+   toggle.title=isDark()?'Helle Darstellung aktivieren':'Dunkle Darstellung aktivieren';
+  }
+  syncToggle();
+  scheme.addEventListener?.('change',syncToggle);
+  toggle.addEventListener('click',()=>{
+   root.dataset.theme=isDark()?'light':'dark';
+   syncToggle();
+   try{sessionStorage.setItem(key,root.dataset.theme)}catch{}
+  });
+ }
+}
 
 // Existing appointments open in the same modal shell, including from the calendar.
 document.addEventListener('DOMContentLoaded',()=>{
