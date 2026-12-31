@@ -46,7 +46,14 @@ final class OpenSessionPlans {
     public function legacy(int $type,int $page,?array $cfg,bool $publish):void{
         $s=$this->s;$kind=$publish?'published':'draft';
         $old=$s->one('SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? AND legacy_kind=?',[$s->org,$page,$kind]);
-        if($old)$this->assertNoQuestionLinks((int)$old['id']);
+        // Legacy imports replace and sometimes drop whole occurrences. Apply
+        // the same dependency rules as the interactive series editor before
+        // changing either the published plan or its superseded draft.
+        if($old)$this->assertNoRegistrations((int)$old['id']);
+        if($publish){
+            $priorDraft=$s->one("SELECT id FROM open_session_plans WHERE organization_id=? AND page_id=? AND legacy_kind='draft'",[$s->org,$page]);
+            if($priorDraft)$this->assertNoRegistrations((int)$priorDraft['id']);
+        }
         if($cfg){
             if(!$type)throw new \InvalidArgumentException('Sprechstundentyp fehlt.');
             OpenConsultation::assertUnoccupied($s,$cfg,0,$page);
@@ -161,9 +168,6 @@ final class OpenSessionPlans {
             FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND o.plan_id=? AND (?=0 OR o.id=?)) dependencies',[$this->s->org,$plan,$oid,$oid]);
         if($questionsOnly)unset($row['linked_registrations']);
         return self::changeBlock($row);
-    }
-    private function assertNoQuestionLinks(int $plan,int $oid=0):void {
-        if(($reason=$this->planBlock($plan,$oid,true))!=='')throw new \InvalidArgumentException($reason);
     }
     private function assertNoRegistrations(int $plan,int $oid=0):void {
         if(($reason=$this->planBlock($plan,$oid))!=='')throw new \InvalidArgumentException($reason);

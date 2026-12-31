@@ -98,6 +98,21 @@ try {
  $ma=$groups->confirm($a);
  $removeFixture($conflictSlot);
  ck($groups->manage($ma)['status']==='confirmed'&&$groups->manage($mb)['status']==='waiting','reserved seat and waitlist even on reversed confirmation order');
+ // A pre-migration page can still reach the legacy plan importer. An
+ // attempted replacement must roll back both the document and its schedule.
+ $s->run("UPDATE open_session_plans SET legacy_kind='published' WHERE id=? AND organization_id=?",[$plan,$org]);
+ $originalLanding=PortalStore::landingRevision($s->landingRecord($page));
+ $originalTimes=$s->one('SELECT starts_at,ends_at,calendar_sequence FROM open_session_occurrences WHERE id=?',[$oid]);
+ foreach([['enabled'=>'1','start'=>'13:00','end'=>'14:00']+$fields,['enabled'=>'0']] as $legacySettings){
+     try{
+         $s->saveLanding($type,['title'=>'Legacy reschedule','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint','sections'=>['appointment'],'open_settings'=>$legacySettings],true,$page);
+         throw new RuntimeException('Legacy import changed an occupied plan');
+     }catch(InvalidArgumentException $blocked){
+         ck(str_contains($blocked->getMessage(),'Anmeldungen vorhanden'),'legacy import blocked by registrations');
+     }
+     ck($originalLanding===PortalStore::landingRevision($s->landingRecord($page))&&$originalTimes===$s->one('SELECT starts_at,ends_at,calendar_sequence FROM open_session_occurrences WHERE id=?',[$oid]),'rejected import preserves page revision, time and calendar sequence');
+ }
+ $s->run("UPDATE open_session_plans SET legacy_kind=NULL WHERE id=? AND organization_id=?",[$plan,$org]);
  deny(fn()=>$groups->confirm($a),'confirmation token single use');
  deny(fn()=>$groups->manage(str_repeat('a',64)),'invalid management token');
  ck($groups->manage($ma)['join']==='','no link before start');

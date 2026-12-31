@@ -681,8 +681,20 @@ function reviewPublicTiles(label,reference,actual){
            await refContent.evaluate(data=>{
              const source=document.querySelector('.page-heading');
              const controls=data.actions.map((a,i)=>a.tag==='A'?'<a class="'+(a.primary?'primary-button':'secondary-button')+(a.danger?' dn-danger':'')+'" href="#dashboard">'+e(a.label)+'</a>':button(a.label,a.danger?'delete-header-fixture':'header-fixture',i,a.primary,a.disabled)).join('');
-             source.outerHTML=head(data.title,data.description,controls);
-           },data);
+             // Keep the original route-specific layout when applying live labels.
+             // Only the supplementary image is rendered with matching controls.
+             if(data.route==='settings'){
+               if(!source.closest('#settings')||source.children.length!==1||data.actions.length)throw Error('Unexpected R08.61 settings header');
+               source.querySelector('h1').textContent=data.title;
+               source.querySelector('p').textContent=data.description;
+             }else if(data.route==='activities'){
+               const group=source.querySelector('.dashboard-page-heading-actions .dn-actions');
+               if(!group||group.children.length!==data.actions.length)throw Error('Unexpected R08.61 activity scope');
+               source.querySelector('h1').textContent=data.title;
+               source.querySelector('p').textContent=data.description;
+               group.innerHTML=controls;
+             }else source.outerHTML=head(data.title,data.description,controls);
+           },{...data,route:r});
            const original=refContent.locator('.page-heading').first();
            const inspect=el=>{const root=el.getBoundingClientRect();return [el,...el.querySelectorAll('h1,p,.page-heading-actions,.dashboard-page-heading-actions,button,a')].map(n=>{const r=n.getBoundingClientRect(),css=getComputedStyle(n);return{tag:n.tagName,label:n.textContent.trim().replace(/\\s+/g,' '),x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,font:css.fontSize,weight:css.fontWeight,padding:css.padding,radius:css.borderRadius,color:css.color,bg:css.backgroundColor};});};
            const [source,target]=await Promise.all([original.evaluate(inspect),live.evaluate(inspect)]);
@@ -763,7 +775,10 @@ function reviewPublicTiles(label,reference,actual){
 
            }
            headerComponents.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
-         }catch(e){headerComponents.push({route,width:w,status:'NOT_COMPARABLE',error:e.message});}
+         }catch(e){
+           headerComponents.push({route,width:w,status:'NOT_COMPARABLE',error:e.message});
+           if(['settings','activities'].includes(r))structuralGeometry.failures.push({route,width:w,component:'route-specific-header',error:e.message});
+         }
        }
      }catch(e){results.push({route:r,actual:a,width:w,status:'NOT_COMPARABLE',error:e.message});}
    }

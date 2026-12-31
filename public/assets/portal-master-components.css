@@ -2848,7 +2848,7 @@ html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-act
  html[data-portal-palette] .app-shell .workspace .page-heading-actions{font-size:16px}
  html[data-portal-palette] .app-shell .workspace .page-heading{row-gap:12px}
  /* The master emits an empty action track on read-only pages. */
- html[data-portal-palette] .app-shell .workspace .page-heading:not(:has(>.page-heading-actions))::after{content:"";height:0;flex:none}
+ html[data-portal-palette] .app-shell .workspace .page-heading:not(:has(>.page-heading-actions)):not(:has(+.panel .master-profile-grid))::after{content:"";height:0;flex:none}
  html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child{
   flex:0 1 auto;align-self:stretch;width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere
  }
