@@ -3428,6 +3428,25 @@ await check('Public published page and private draft',async()=>{
  await questions.getByText('Aktiv',{exact:true}).waitFor();
  await guest.reload();assert(await guest.locator('#reference-question-form').isVisible());
  const ask=guest.locator('#reference-question-form');
+ // Exercise the public contact listeners without sending any requests.
+ for(const kind of ['public_book','public_subscribe','group_request']){
+   const validation=await guest.evaluate(kind=>{
+     const form=document.createElement('form');
+     form.innerHTML='<input type="hidden" name="action"><input name="name" required><input name="email" type="email" required>';
+     form.elements.namedItem('action').value=kind;
+     document.body.append(form);
+     const [name,email]=['name','email'].map(n=>form.elements.namedItem(n));
+     const change=(field,value)=>{field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));return field.validity.valid;};
+     try{
+       const results=[change(name,'   '),change(name,'A'.repeat(191)),change(name,'Anna Test'),change(email,'anna@firma'),change(email,'anna@example.invalid')];
+       email.value='anna@privacy.invalid';
+       results.push(form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+       form.reset();results.push(!email.validity.customError);
+       return results;
+     }finally{form.remove();}
+   },kind);
+   assert.deepEqual(validation,[false,false,true,false,true,false,true],kind+' contact validation');
+ }
  const questionText=ask.locator('[name=body]');
  await questionText.fill('   ');
  await ask.locator('.step-next').click();

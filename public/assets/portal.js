@@ -395,22 +395,50 @@ document.querySelectorAll('form:not(#reference-question-form):has(input[name="ac
 document.querySelectorAll('.row-actions form').forEach(form=>form.addEventListener('reset',()=>{form.closest('.row-actions').open=false;}));
 
 // Verified R02 landing: question first, contact modal second; the server remains the source of truth.
-const questionForm=document.getElementById('reference-question-form');
-if(questionForm){
   // HTML email inputs accept a single-label host and consecutive local
   // dots. Reject those before navigation, just as ContactInput::email does.
-  const address=questionForm.querySelector('input[type=email][name=email]');
-  const checkAddress=()=>{
+function checkPublicAddress(address){
     if(!address)return;
     address.setCustomValidity('');
     if(!address.value||address.validity.typeMismatch)return;
     const [local,host]=address.value.split('@');
-    if(!host||!host.includes('.')||host.toLowerCase()==='privacy.invalid'||
+    if(address.value.length>254||!host||!host.includes('.')||host.toLowerCase()==='privacy.invalid'||
        local.length>64||local.startsWith('.')||local.endsWith('.')||local.includes('..')||
        /^\d+$/.test(host.split('.').pop())){
       address.setCustomValidity('Bitte geben Sie eine gültige E-Mail-Adresse ein, zum Beispiel name@firma.de.');
     }
-  };
+  }
+function publicContactFields(form){
+  if(!form||!['public_book','public_subscribe','group_request'].includes(form.elements?.namedItem('action')?.value))return null;
+  return [form.elements.namedItem('name'),form.elements.namedItem('email')];
+}
+function checkPublicContact(field){
+  if(field.name==='email')checkPublicAddress(field);
+  else if(field.name==='name'){
+    const value=field.value.trim();
+    field.setCustomValidity(field.value&&!value?'Bitte geben Sie Ihren Namen ein.':
+      Array.from(value).length>190?'Der Name darf höchstens 190 Zeichen enthalten.':'');
+  }
+}
+for(const kind of ['input','change'])document.addEventListener(kind,event=>{
+  if(publicContactFields(event.target.form)?.includes(event.target))checkPublicContact(event.target);
+});
+document.addEventListener('reset',event=>{
+  publicContactFields(event.target)?.forEach(el=>el?.setCustomValidity(''));
+});
+document.addEventListener('submit',event=>{
+  const fields=publicContactFields(event.target);
+  if(!fields)return;
+  for(const field of fields){
+    if(!field)continue;
+    checkPublicContact(field);
+    if(!field.reportValidity()){event.preventDefault();event.stopImmediatePropagation();return;}
+  }
+},true);
+const questionForm=document.getElementById('reference-question-form');
+if(questionForm){
+  const address=questionForm.querySelector('input[type=email][name=email]');
+  const checkAddress=()=>checkPublicAddress(address);
   address?.addEventListener('input',checkAddress);
   address?.addEventListener('change',checkAddress);
   questionForm.addEventListener('reset',()=>address?.setCustomValidity(''));

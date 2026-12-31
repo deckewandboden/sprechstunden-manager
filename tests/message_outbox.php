@@ -43,7 +43,15 @@ $ann->save($copy,'Only copy','Copy text','09:00');ck($ann->get($type)['subject']
 OfferDemo::delete($s,$copy);ck(!$s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$org,'announcement_type_'.$copy]),'deleted type removes reminder configuration');
 $ann->reset($type);ck(!$ann->get($type)['custom'],'individual reset restores legacy delivery');
 $page=$s->saveLanding($type,['title'=>'Mail CI','intro'=>'CI','privacy'=>'https://example.invalid/privacy','imprint'=>'https://example.invalid/imprint'],true);
-$consent=new ReminderConsent($public);$token=$consent->request($type,$email,'CI recipient');
+$consent=new ReminderConsent($public);
+$contactState=static fn()=>$s->one('SELECT (SELECT COUNT(*) FROM contacts WHERE organization_id=?) contacts,(SELECT COUNT(*) FROM reminder_subscriptions WHERE type_id=?) subscriptions,(SELECT COUNT(*) FROM message_outbox WHERE organization_id=?) messages',[$org,$type,$org]);
+$beforeInvalid=$contactState();
+foreach(['anna@firma','a..b@example.invalid','anna@privacy.invalid',str_repeat('a',65).'@example.invalid','anna@example.123'] as $invalid){
+    try{$consent->request($type,$invalid,'Invalid address');throw new RuntimeException('Invalid address accepted');}
+    catch(InvalidArgumentException $error){ck($error->getMessage()==='Invalid email','consent rejects invalid email');}
+    ck($contactState()===$beforeInvalid,'no contact, subscription or message queued on rejected consent');
+}
+$token=$consent->request($type,$email,'CI recipient');
 $r=$s->one("SELECT * FROM message_outbox WHERE organization_id=? AND kind='consent_confirm'",[$org]);
 ck($r&&$r['state']==='queued'&&!str_contains($r['sealed_body'],$token),'confirmation queued encrypted');
 $ch=new NotificationChannel($reply);ck($out->dispatch($cfg,fn()=>$ch)===1,'confirmation SMTP accepted');
