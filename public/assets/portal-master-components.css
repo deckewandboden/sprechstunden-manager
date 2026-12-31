@@ -372,7 +372,9 @@ html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-zone{
 html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-zone strong{font-size:13px;font-weight:650}
 html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-zone :is(small,.image-upload-status){font-size:11px;color:var(--ref-muted)}
 html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-native-image-field{width:100%;min-width:0}
-html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-enhanced-upload .dn-native-image-field{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0}
+/* Only the working JS picker replaces the native control. Keep the
+   original input in the form for validation, upload and no-script use. */
+html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-enhanced-upload .dn-native-image-field{display:none}
 html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-pick{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;width:100%}
 html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-upload-pick button{width:auto;min-width:0;max-width:100%;white-space:normal;height:auto;min-height:36px;padding:8px 12px}
 html[data-portal-palette] .app-shell .workspace .dn-upload-card .dn-image-browse[hidden]{display:none!important}

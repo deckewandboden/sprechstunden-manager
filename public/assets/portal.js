@@ -1267,19 +1267,22 @@ document.querySelectorAll('.plan-topic-picker').forEach(picker=>{
 
 // Real image selection and local preview. The server remains authoritative
 // for MIME, byte/dimension limits, re-encoding, ownership and CSRF.
-document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach(card=>{
+document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach((card,index)=>{
  const form=card.querySelector('.image-upload-form,.dn-create-image-fields'),input=form?.querySelector('input[type=file]'),stage=card.querySelector('.dn-editor-image'),canvas=stage?.querySelector('canvas'),status=form?.querySelector('.image-upload-status');
  if(!form||!input||!stage||!canvas||!status)return;
  const browse=form.querySelector('.dn-image-browse'),remove=form.querySelector('.dn-image-clear');
  if(browse){
   browse.hidden=false;input.tabIndex=-1;
-  form.classList.add('dn-enhanced-upload');
   browse.addEventListener('click',()=>input.click());
   input.addEventListener('invalid',event=>{
    event.preventDefault();
    status.hidden=false;status.textContent=input.validationMessage||'Bitte eine Bilddatei auswählen.';
    browse.focus();
   });
+  const hints=[form.querySelector('[data-image-limit-label]'),status].filter(Boolean);
+  hints.forEach((hint,n)=>{if(!hint.id)hint.id='image-picker-'+index+'-hint-'+n;});
+  browse.setAttribute('aria-describedby',hints.map(hint=>hint.id).join(' '));
+  form.classList.add('dn-enhanced-upload');
  }
  const existing=[...stage.children].filter(e=>e!==canvas);
  const uploadBudget=Number(card.dataset.imageUploadLimit);

@@ -1907,7 +1907,11 @@ await check('User management: own and other accounts, identity, roles, images, p
  await pic.locator('input[type=file]').setInputFiles({name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
  assert.equal(await pic.locator('input[type=file]').evaluate(e=>e.validity.valid),false);
  assert.match(await pic.locator('.image-upload-status').innerText(),/PNG, JPEG oder WebP/);
- const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:15000}),pic.getByRole('button',{name:'Datei auswählen',exact:true}).click()]);
+ const picker=pic.getByRole('button',{name:'Datei auswählen',exact:true});
+ assert(await pic.locator('input[type=file]').isHidden(),'no duplicate native upload control after enhancement');
+ assert(await picker.evaluate(el=>el.getAttribute('aria-describedby').split(' ').every(id=>el.closest('form').contains(document.getElementById(id)))),'upload hints belong to the selected image');
+ await picker.focus();
+ const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:15000}),picker.press('Enter')]);
  await chooser.setFiles({name:'portrait.webp',mimeType:'image/webp',buffer:bytes});
  await imageCard.locator('canvas.local-image-preview').waitFor({state:'visible'});
  assert.match(await pic.locator('.image-upload-status').innerText(),/portrait.webp/);
