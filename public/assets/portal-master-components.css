@@ -2669,7 +2669,8 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
 /* Pair the additional production filters on phones wide enough for a
    complete German date and its calendar button. Smaller panels retain
    the single-column fallback, including dialogs. */
-@container(min-width:360px) and (max-width:440px){
+html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table{container-name:record-list;container-type:inline-size}
+@container record-list (min-width:360px) and (max-width:440px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields,
  html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields,
  html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table.q2 .dn-data-toolbar:has(select.table-quick[aria-label="Rollen"]) .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields{

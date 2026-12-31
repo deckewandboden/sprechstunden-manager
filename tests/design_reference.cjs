@@ -1740,7 +1740,7 @@ function reviewPublicTiles(label,reference,actual){
                  ctx.font=css.fontWeight+' '+css.fontSize+' '+css.fontFamily;
                  return {available:n.clientWidth,required:Math.ceil(ctx.measureText('28.12.2027').width)};
                });
-               return {overlap,dates,fields:fields.length,width:rect(root).width};
+               return {overlap,dates,fields:fields.length,width:rect(root).width,table:root.parentNode.className,tableWidth:rect(root.parentNode).width,container:getComputedStyle(root.parentNode).container,grid:[...root.querySelectorAll('.dn-toolbar-fields')].map(n=>getComputedStyle(n).gridTemplateColumns),id:root.id};
              });
              const refH=refRegions.toolbar.h,liveH=liveRegions.toolbar.h;
              console.log('MOBILE EXTRA FILTERS '+JSON.stringify({key,refH,liveH,...geometry}));
