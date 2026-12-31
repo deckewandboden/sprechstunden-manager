@@ -261,6 +261,17 @@ final class OpenSessionPlans {
             $s->audit('open_session.occurrence_edited','open_session_occurrence',$occurrence);return $new;
         });
     }
+    /** Claim exactly the selected reservations before cancelling seats or queuing messages.
+     * A start boundary crossed since selection invalidates the whole transaction. */
+    private function cancelFuture(int $plan,array $ids):void{
+        if(!$ids)return;
+        $s=$this->s;
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        $changed=$s->run("UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE plan_id=? AND id IN ($marks) AND starts_at>UTC_TIMESTAMP() AND cancelled=0",[$plan,...$ids]);
+        if($changed!==count($ids))throw new \InvalidArgumentException('Nur einen zukünftigen, nicht abgesagten Termin auswählen.');
+        $registrations=new GroupRegistration($s);
+        foreach($ids as $oid)$registrations->cancelEvent((int)$oid);
+    }
     private function closeCancelledSeries(int $id):void{
         // Keep a series with past or remaining live occurrences intact for reporting.
         $s=$this->s;
@@ -286,8 +297,8 @@ final class OpenSessionPlans {
                 if($s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at<=UTC_TIMESTAMP() LIMIT 1',[$id]))throw new \InvalidArgumentException('Vergangene Termine müssen für die Historie erhalten bleiben.');
                 $s->run('DELETE FROM open_session_plans WHERE id=?',[$id]);
             }elseif($action==='cancel'){
-                foreach($s->rows('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0',[$id]) as $o)(new GroupRegistration($s))->cancelEvent((int)$o['id']);
-                $s->run('UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE plan_id=? AND starts_at>UTC_TIMESTAMP()',[$id]);
+                $ids=array_column($s->rows('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0 ORDER BY id FOR UPDATE',[$id]),'id');
+                $this->cancelFuture($id,$ids);
             }elseif($action==='delete_occurrence'){
                 $this->assertNoRegistrations($id,$occurrence);
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id=? AND starts_at>UTC_TIMESTAMP()',[$id,$occurrence]))throw new \InvalidArgumentException('Nur einen zukünftigen Einzeltermin löschen.');
@@ -295,9 +306,7 @@ final class OpenSessionPlans {
                 if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? LIMIT 1',[$id]))$s->run('DELETE FROM open_session_plans WHERE id=?',[$id]);
                 else{$cfg=self::config($r);$cfg['locked']=true;$s->run('UPDATE open_session_plans SET config_json=? WHERE id=?',[json_encode($cfg,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$id]);}
             }elseif($action==='cancel_occurrence'){
-                if(!$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0',[$id,$occurrence]))throw new \InvalidArgumentException('Nur einen zukünftigen, nicht abgesagten Termin auswählen.');
-                (new GroupRegistration($s))->cancelEvent($occurrence);
-                $s->run('UPDATE open_session_occurrences SET cancelled=1,individually_edited=1 WHERE id=?',[$occurrence]);
+                $this->cancelFuture($id,[$occurrence]);
             }else throw new \InvalidArgumentException('Unbekannte Aktion.');
             if($action!=='delete')$this->closeCancelledSeries($id);
             $s->audit('open_session.'.$action,'open_session',$id);

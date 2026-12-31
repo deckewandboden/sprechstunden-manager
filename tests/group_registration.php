@@ -260,4 +260,10 @@ try {
 
 
 
+ // A series cancellation must update the exact calendar rows whose guests are notified.
+ $plans->remove($plan3,'cancel');
+ ck((int)$s->one('SELECT cancelled FROM open_session_occurrences WHERE id=?',[$oid3])['cancelled']===1&&$groups->manage($nextToken)['status']==='event_cancelled','series cancellation releases the same event and confirmed guest');
+ ck((int)$s->one('SELECT cancelled FROM open_session_occurrences WHERE id=?',[$oid4])['cancelled']===0,'other plan remains open');
+ deny(fn()=>$plans->remove($plan3,'cancel_occurrence',$oid3),'duplicate cancellation cannot enqueue another notification');
+ deny(fn()=>$plans->remove($plan3,'cancel_occurrence',$oid4),'cannot cancel an occurrence of another series');
 } finally {@unlink($dir.'/mfa.key');@unlink($path);@rmdir($dir);}
