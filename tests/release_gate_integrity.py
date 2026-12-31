@@ -23,13 +23,19 @@ assert len(gate.MASTER_SHA256)==64 and hashlib.sha256(original).hexdigest()==gat
 print('PASS: pinned approved-master SHA256 verified against reconstructed original R08.61')
 
 commit='1'*40
-case={'status':'COMPONENT_MATCH','pixels':{'status':'IDENTICAL'}}
+case={'status':'COMPONENT_MATCH','pixels':{'status':'IDENTICAL','pixels':1,'changed':0}}
+def cases(key):
+    out=[]
+    for name in gate.REQUIRED[key]:
+        route,_,width=name.partition('@')
+        out.append(dict(case,route=route,width=int(width) if width else 1920))
+    return out
 sample={'sourceSHA256':gate.MASTER_SHA256,'commit':commit,'browser':'chromium',
-        'results':[case],'dialogs':[case],'componentResults':[case],
+        'results':cases('results'),'dialogs':cases('dialogs'),'componentResults':cases('componentResults'),
         'structuralGeometry':{'failures':[]},'recordGeometry':{'failures':[]},
         'sharedGeometry':{'failures':[]},'exactPixelEquivalence':'CERTIFIED',
         'unmappedReference':[],'unmappedDialogs':[],'newActual':[]}
-evidence={k:{'status':'PASS','evidence_reference':'SYNTHETIC UNIT TEST ONLY'} for k in (
+evidence={k:{'commit':commit,'status':'PASS','evidence_reference':'SYNTHETIC UNIT TEST ONLY'} for k in (
     'historical_requirements','all_dialogs_and_routes','cross_module_workflows',
     'privacy_retention_and_anonymization','real_graph_teams_outlook','real_smtp',
     'target_webspace_upgrade_and_restore','release_asset_integrity')}
@@ -43,6 +49,12 @@ with TemporaryDirectory() as tmp:
         if expected is None: assert not result,result
         else: assert any(expected in x for x in result),result
     check()
+    check({'results':[case],'dialogs':[case],'componentResults':[case]},'incomplete coverage')
+    check({'dialogs':sample['dialogs'][:-1]+sample['dialogs'][:1]},'duplicate or unnamed')
+    check({'results':[dict(sample['results'][0],pixels={'status':'IDENTICAL'})]+sample['results'][1:]},'pixel mismatches')
+    evidence['real_smtp']['commit']='0'*40
+    check({},'stale acceptance commit: real_smtp')
+    evidence['real_smtp']['commit']=commit
     check({'browser':'chromium'},'duplicate browser')
     check({'sourceSHA256':'0'*64},'approved-master SHA256')
     check({'commit':'2'*40},'different commit')
