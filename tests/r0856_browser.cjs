@@ -3362,11 +3362,15 @@ await check('Verified group reschedule through actual public form, confirmation 
     const context='&from_calendar='+period+'&advisor_filter='+g.advisor;
     await page.goto(base+'?page=sessions&edit='+g.pastPlan+'&occurrence='+g.pastId+context);
     const attendance=page.locator('#session-plan-dialog form:has(input[name=action][value=group_attendance])');
+    const openAttendance=page.locator('#session-plan-dialog tr').filter({hasText:'Anwesenheit Browser'}).getByRole('button',{name:'Bearbeiten',exact:true});
+    await openAttendance.click();
     await attendance.locator('select[name=attendance]').selectOption(state);
-    await attendance.locator('button.save').click();
+    await Promise.all([page.waitForEvent('framenavigated',frame=>frame===page.mainFrame()),attendance.locator('button.save').click()]);
     await page.waitForLoadState('domcontentloaded');
     assert.equal(new URL(page.url()).searchParams.get('from_calendar'),period);
+    await openAttendance.click();
     assert.equal(await attendance.locator('select[name=attendance]').inputValue(),state);
+    await page.locator('#session-plan-dialog dialog[open] .r52-close-dialog').click();
     await page.locator('#session-plan-dialog header a[aria-label="Schließen"]').first().click();
     const back=new URL(page.url()).searchParams;
     assert.equal(back.get('page'),'calendar');
