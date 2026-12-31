@@ -38,10 +38,10 @@ final class OpenSessionGraphSync {
         $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Graph-Dienst.');
         if($limit<1||$limit>100)throw new \InvalidArgumentException('Ungültige Batchgröße.');
         if(!$s->enabled('integrations')||!$s->enabled('consultations'))return ['synced'=>0,'deleted'=>0,'failed'=>0];
-        $s->transaction(function()use($s){$s->run("UPDATE open_session_graph_events SET state='unknown',error_code='write_unconfirmed',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND state IN ('creating','updating','deleting') AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]);});
+        $expired=$s->transaction(function()use($s){return $s->run("UPDATE open_session_graph_events SET state='unknown',error_code='write_unconfirmed',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND state IN ('creating','updating','deleting') AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]);});
         // Include cancelled/deleted future entries; leave completed meeting identities for attendance history.
         $ids=$s->rows("SELECT o.id FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_graph_events g ON g.occurrence_id=o.id WHERE p.organization_id=? AND (o.ends_at>UTC_TIMESTAMP() OR (g.occurrence_id IS NOT NULL AND (o.cancelled=1 OR p.status<>'planned'))) AND (g.occurrence_id IS NOT NULL OR p.config_json LIKE '%\"meeting_mode\":\"graph\"%') UNION SELECT g.occurrence_id FROM open_session_graph_events g LEFT JOIN open_session_occurrences o ON o.id=g.occurrence_id WHERE g.organization_id=? AND o.id IS NULL AND g.state<>'deleted' ORDER BY id",[$s->org,$s->org]);
-        $counts=['synced'=>0,'deleted'=>0,'failed'=>0];$processed=0;
+        $counts=['synced'=>0,'deleted'=>0,'failed'=>$expired];$processed=0;
         foreach($ids as $item){if($processed>=$limit)break;$id=(int)$item['id'];
             $claim=$s->transaction(function()use($s,$id){
                 $s->requireModule('integrations');$s->requireModule('consultations');if(!$this->writer->stillApproved($s->privateConfig()))throw new GraphConnectionError('Graph-Konfiguration geändert.');$d=$this->desired($id);$row=$this->row($id);

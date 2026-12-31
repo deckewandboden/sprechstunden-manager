@@ -1711,8 +1711,11 @@ function reviewPublicTiles(label,reference,actual){
            await ref.evaluate(content=>{
              const controls=items=>items.map((a,i)=>a.tag==='A'?'<a class="'+(a.primary?'primary-button':'secondary-button')+(a.danger?' dn-danger':'')+'" href="#dashboard">'+e(a.label)+'</a>':button(a.label,a.danger?'delete-composition-fixture':'composition-fixture',i,a.primary,a.disabled)).join('');
              const root=document.getElementById('page'),originalTable=root.querySelector('.dn-data-table');
-             root.innerHTML=head(content.heading.title,content.heading.description,controls(content.heading.actions))+panel(content.panel.title,originalTable.outerHTML,controls(content.panel.actions),content.panel.description);
-           },content);
+             const headingControls=controls(content.heading.actions);
+             // As in the original activity page, scope actions form a single group.
+             const heading=head(content.heading.title,content.heading.description,content.route==='activities'?actions(headingControls):headingControls);
+             root.innerHTML=heading+panel(content.panel.title,originalTable.outerHTML,controls(content.panel.actions),content.panel.description);
+           },{...content,route:key});
            const regions=main=>{
              const origin=main.getBoundingClientRect(),measure=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,background:s.backgroundColor,radius:s.borderRadius,fontSize:s.fontSize,fontWeight:s.fontWeight,lineHeight:s.lineHeight};};
              const parts={heading:'.page-heading',headingTitle:'.page-heading h1',headingActions:'.page-heading-actions,.dashboard-page-heading-actions',panel:'.panel',panelHeader:'.panel-header',panelTitle:'.panel-header h2',toolbar:'.dn-data-toolbar,.table-tools',table:'.dn-data-table table',columns:'.dn-data-table thead',firstRow:'.dn-data-table tbody tr'};
@@ -1770,6 +1773,13 @@ function reviewPublicTiles(label,reference,actual){
              }
            }
            const issues=[];
+           if(w===1920&&key==='activities'){
+             for(const region of ['headingTitle','headingActions']){
+               const a=refRegions[region],b=liveRegions[region];
+               if(!a||!b||['x','y','w','h'].some(k=>a[k]!==b[k]))
+                 issues.push({reason:'Activity scope group geometry',region,reference:a,actual:b});
+             }
+           }
            // Booking-specific layout is asserted against the original route.
            // Generic list construction has a different header in R08.61.
            if(w===1920&&key==='bookings')console.log('GENERIC BOOKING OFFSETS '+JSON.stringify(

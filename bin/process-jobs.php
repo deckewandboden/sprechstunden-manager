@@ -20,7 +20,8 @@ try {
     try{
         if(GraphCalendarWriter::bookingEnabled($cfg)){
             $b=(new BookingGraphSync($store,new GraphCalendarWriter($cfg)))->run();
-            echo 'Booking Graph: '.$b['synced'].' synchronized, '.$b['deleted'].' removed, '.$b['failed']." unconfirmed\n";
+            echo 'Booking Graph: '.$b['synced'].' synchronized, '.$b['deleted'].' removed, '.$b['failed']." failed or unconfirmed\n";
+            if($b['failed']>0)$failed=true;
         }
     }catch(Throwable $e){fwrite(STDERR,"Booking Graph synchronization failed\n");$failed=true;}
     try{
@@ -34,7 +35,8 @@ try {
     try{
         if(GraphCalendarWriter::enabled($cfg)){
             $graphResult=(new OpenSessionGraphSync($store,new GraphCalendarWriter($cfg)))->run();
-            echo 'Graph: '.$graphResult['synced'].' synchronized, '.$graphResult['deleted'].' removed, '.$graphResult['failed']." unconfirmed\n";
+            echo 'Graph: '.$graphResult['synced'].' synchronized, '.$graphResult['deleted'].' removed, '.$graphResult['failed']." failed or unconfirmed\n";
+            if($graphResult['failed']>0)$failed=true;
         }
     }catch(Throwable $e){fwrite(STDERR,"Graph synchronization failed\n");$failed=true;}
     try{

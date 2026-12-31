@@ -90,3 +90,17 @@ $unlinked=$controller->page('bookings','',false,['scope'=>'list','quick'=>[6=>'N
 $detail=$controller->page('bookings','',false,['edit'=>(string)$sid3,'record'=>'details']);
 ck(str_contains($unlinked,'id="slot-'.$sid3.'"')&&str_contains($detail,'Nicht freigegeben')&&!str_contains($detail,'booking-ci'),'organizer transfer clears stale synchronization state across screens');
 ck($s->one('SELECT status FROM consultation_slots WHERE id=?',[$sid3])['status']==='booked','removing old invitation keeps local booking');
+
+[$sid4,$bid4]=$slot('16:00',$email);
+ck($sync->run()['synced']===1,'create isolated invitation for mapping change');
+$changed=$cfg;$changed['graph']=$swap;
+$changedWorker=new BookingGraphSync($worker,new GraphCalendarWriter($changed,$transport));
+$before=count($calls);
+ck($changedWorker->run()['failed']===1&&count($calls)===$before,'mailbox mismatch counted without touching either organizer');
+ck($s->one('SELECT error_code FROM booking_graph_events WHERE booking_id=?',[$bid4])['error_code']==='mapping_changed','original organizer mismatch recorded');
+[$sid5,$bid5]=$slot('17:00',$email);
+ck($sync->run()['synced']===1,'isolate interrupted invitation');
+$s->run("UPDATE booking_graph_events SET state='creating',updated_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 11 MINUTE) WHERE booking_id=?",[$bid5]);
+$before=count($calls);
+ck($sync->run()['failed']===1&&$sync->run()['failed']===0&&count($calls)===$before,'expired Graph claim reported once and never retried automatically');
+ck($s->one('SELECT state FROM booking_graph_events WHERE booking_id=?',[$bid5])['state']==='unknown','unconfirmed invitation remains quarantined');

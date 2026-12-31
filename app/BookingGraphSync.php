@@ -62,10 +62,10 @@ final class BookingGraphSync {
         $s=$this->s;if(PHP_SAPI!=='cli'||$s->user!==null)throw new PortalDenied('Nur interner Graph-Dienst.');
         if($limit<1||$limit>100)throw new \InvalidArgumentException('Ungültige Batchgröße.');
         if(!$s->enabled('integrations')||!$s->enabled('appointments'))return ['synced'=>0,'deleted'=>0,'failed'=>0];
-        $s->transaction(function()use($s){$s->run("UPDATE booking_graph_events SET state='unknown',error_code='write_unconfirmed',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND state IN ('creating','updating','deleting') AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]);});
+        $expired=$s->transaction(function()use($s){return $s->run("UPDATE booking_graph_events SET state='unknown',error_code='write_unconfirmed',updated_at=UTC_TIMESTAMP() WHERE organization_id=? AND state IN ('creating','updating','deleting') AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)",[$s->org]);});
         // Include cancelled/deleted future entries; leave completed meeting identities for attendance history.
         $ids=$s->rows("SELECT b.id FROM bookings b JOIN consultation_slots sl ON sl.id=b.slot_id LEFT JOIN booking_graph_events g ON g.booking_id=b.id WHERE sl.organization_id=? AND (sl.ends_at>UTC_TIMESTAMP() OR (g.booking_id IS NOT NULL AND sl.status='cancelled')) AND (sl.status='booked' OR g.booking_id IS NOT NULL) ORDER BY sl.starts_at,b.id",[$s->org]);
-        $counts=['synced'=>0,'deleted'=>0,'failed'=>0];$processed=0;
+        $counts=['synced'=>0,'deleted'=>0,'failed'=>$expired];$processed=0;
         foreach($ids as $item){if($processed>=$limit)break;$id=(int)$item['id'];
             $claim=$s->transaction(function()use($s,$id){
                 $s->requireModule('integrations');$s->requireModule('appointments');if(!$this->writer->stillApproved($s->privateConfig()))throw new GraphConnectionError('Graph-Konfiguration geändert.');$d=$this->desired($id);$row=$this->row($id);
@@ -80,8 +80,8 @@ final class BookingGraphSync {
                      (int)$current['advisor_id']===(int)$row['advisor_id']))return null;
                 if($d&&$row&&$row['state']==='synced'&&$row['payload_hash']===$d['hash']&&$row['mapping_key']===$d['mapping']&&(int)$row['advisor_id']===$d['advisor'])return null;
                 if($row&&$row['state']==='synced'){
-                    if(!$current||!$this->writer->bookingAllowed((int)$row['advisor_id'],$current['email'])){$this->setState($id,'failed','recipient_not_approved');return null;}
-                    if($row['mapping_key']!==$this->writer->identity((int)$row['advisor_id'])){$this->setState($id,'failed','mapping_changed');return null;}
+                    if(!$current||!$this->writer->bookingAllowed((int)$row['advisor_id'],$current['email'])){$this->setState($id,'failed','recipient_not_approved');return ['rejected'];}
+                    if($row['mapping_key']!==$this->writer->identity((int)$row['advisor_id'])){$this->setState($id,'failed','mapping_changed');return ['rejected'];}
                     // If organizer or online/offline mode changes, remove the old object before creating its successor.
                     $replace=$d&&((int)$row['advisor_id']!==$d['advisor']||$row['mapping_key']!==$d['mapping']||((''!==($row['join_url']??''))!==$d['body']['isOnlineMeeting']));
                     $operation=(!$d||$replace)?'deleting':'updating';$this->setState($id,$operation);return [$operation,$d,$row,$current];
@@ -92,6 +92,7 @@ final class BookingGraphSync {
                 return ['creating',$d,$this->row($id),$current];
             });
             if(!$claim)continue;$processed++;
+            if($claim[0]==='rejected'){$counts['failed']++;continue;}
             [$operation,$desired,$row,$snapshot]=$claim;
             $out=$s->transaction(function()use($s,$id,$operation,$desired,$row,$snapshot){
                 // Recheck the exact claim and the destination while holding the
