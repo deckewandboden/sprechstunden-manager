@@ -2793,6 +2793,14 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  await page.waitForFunction(()=>document.querySelector('input[name=nameplate_bg]+button.sm-color-trigger').disabled);
  await sourceColor.evaluate(e=>e.disabled=false);
  await swatch.click();
+ const pressedChip=picker.locator('.cp-palette button[aria-pressed="true"]');
+ await picker.locator('.cp-palette button[aria-label="#9254d4"]').click();
+ assert.equal(await pressedChip.getAttribute('title'),'#9254d4');
+ await picker.locator('.cp-code').fill('#00328C');
+ assert.equal(await pressedChip.getAttribute('title'),'#00328c');
+ await picker.locator('.cp-code').fill('#12345680');
+ await picker.locator('.cp-code').press('Enter');
+ assert(await picker.isVisible());assert.equal(await sourceColor.inputValue(),original);
  await picker.locator('.cp-code').fill('#12345680');
  assert.equal(await picker.locator('.cp-code').inputValue(),'#12345680');
  await picker.getByRole('button',{name:'Farbe übernehmen'}).click();
@@ -2808,6 +2816,7 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert(await picker.isVisible());
  await picker.locator('.cp-rgb input').first().fill('255');
  assert.equal(await picker.locator('.cp-code').inputValue(),'#FF23AB');
+ assert.equal(await pressedChip.count(),0);
  await page.keyboard.press('Escape');
  assert.equal(await sourceColor.inputValue(),original);
  assert(await swatch.evaluate(e=>document.activeElement===e));
@@ -2820,6 +2829,12 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  await sourceColor.evaluate(e=>e.disabled=false);
  await group.locator('input[name=nameplate_bg]+button.sm-color-trigger').click();
  await page.locator('.sm-picker .cp-palette button[aria-label="#9254d4"]').click();
+ await picker.locator('.cp-rgb input').last().press('Enter');
+ assert.equal(await picker.count(),0);
+ assert.equal(await sourceColor.inputValue(),'#9254d4');
+ assert(await swatch.evaluate(e=>document.activeElement===e));
+ await swatch.click();
+ assert.equal(await pressedChip.getAttribute('title'),'#9254d4');
  await page.locator('.sm-picker').getByRole('button',{name:'Farbe übernehmen'}).click();
  await group.locator('input[name=nameplate_ink]+button.sm-color-trigger').click();
  await page.locator('.sm-picker .cp-palette button[aria-label="#00b9e8"]').click();
