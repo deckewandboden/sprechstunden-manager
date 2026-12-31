@@ -77,6 +77,16 @@ final class GraphSetup {
         $s->transaction(function()use($s,$raw,$advisor){$this->guard();$s->advisor($advisor);if((Config::load($this->path)['graph']??null)!==$raw)throw new StaleGraphConfiguration('Zuordnung inzwischen geändert.');$s->audit('graph.directory_verified','user',$advisor);});
         return 'Entra-Benutzer und primäre SMTP-Adresse bestätigt. Objekt-ID: '.$result['id'].' · UPN: '.$result['upn'].'. Kalender- und Teams-Berechtigungen separat prüfen.';
     }
+    // A missing control (e.g. PHP max_input_vars) is not an explicit blank value.
+    private function requireMappingFields(array $fields,array $old,?int $only=null):void {
+        $boxes=$fields['mailboxes']??null;$users=$fields['mailbox_users']??null;
+        foreach($this->advisors() as $id){
+            if(($only!==null&&$id!==$only)||!isset($old['mailboxes'][$id]))continue;
+            if(!is_array($boxes)||!array_key_exists($id,$boxes)||
+                (isset($old['mailbox_users'][$id])&&(!is_array($users)||!array_key_exists($id,$users))))
+                throw new \InvalidArgumentException('Postfachdaten unvollständig übertragen. Bitte Seite neu laden und Zuordnungen prüfen.');
+        }
+    }
     public function process(string $action,array $fields):string {
         if($action==='graph_test_directory')return $this->verifyDirectory($fields);
         if(array_key_exists('connection_id',$fields))return $this->processConnection($action,$fields);
@@ -97,6 +107,7 @@ final class GraphSetup {
         }else{
             if($action==='graph_save'){
                 if(self::string($fields,'confirm')!=='1')throw new \InvalidArgumentException('Zugriff auf freigegebene Postfächer bestätigen.');
+                $this->requireMappingFields($fields,is_array($raw)?$raw:[]);
                 $next=self::candidate($fields,$raw,$this->advisors());
             }else{
                 $stored=is_array($raw)?$raw:[];
@@ -156,12 +167,13 @@ final class GraphSetup {
                 if(isset($fields['return_advisor'])){
                     $advisor=PortalStore::positive($fields['return_advisor']);PortalController::profilePermit($s,$advisor);
                     if(!in_array($advisor,$this->advisors(),true))throw new \InvalidArgumentException('Bitte dem Profil zuerst die Beraterrolle zuweisen.');
+                    $this->requireMappingFields($fields,$old,$advisor);
                     $posted=$fields['mailboxes']??[];$postedUsers=$fields['mailbox_users']??[];
                     if(!is_array($posted)||!is_array($postedUsers)||!array_key_exists($advisor,$posted))throw new \InvalidArgumentException('Postfach dieses Beraters fehlt.');
                     if(!is_string($posted[$advisor])||trim($posted[$advisor])==='')throw new \InvalidArgumentException('Bitte die primäre SMTP-Adresse dieses Beraters eingeben. Zum Entfernen der Zuordnung die separate Aktion verwenden.');
                     $fields['mailboxes']=($old['mailboxes']??[]);$fields['mailboxes'][$advisor]=$posted[$advisor];
                     $fields['mailbox_users']=($old['mailbox_users']??[]);$fields['mailbox_users'][$advisor]=$postedUsers[$advisor]??'';
-                }
+                }else $this->requireMappingFields($fields,$old);
                 $next=self::candidate($fields,$old,$this->advisors(),true);
             }else{
                 if(($old['readonly_enabled']??false)!==true)throw new \InvalidArgumentException('Verbindung zuerst aktivieren.');

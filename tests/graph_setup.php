@@ -117,10 +117,16 @@ try{
         $multi->process('graph_save',$fieldsB);
         $raw=Config::load($multiPath)['graph'];$idB=array_key_last($raw['connections']);
         ck(count($raw['connections'])===2&&$raw['connections'][$idB]['mailboxes']===[$b=>'calendar2@example.invalid'],'second advisor separate tenant saved');
-        $editA=array_replace($fieldsA,['connection_id'=>$idA,'revision'=>$raw['revision'],'client_secret'=>'','mailboxes'=>[$a=>'modified@example.invalid'],'mailbox_users'=>[]]);
+        $editA=array_replace($fieldsA,['connection_id'=>$idA,'revision'=>$raw['revision'],'client_secret'=>'','mailboxes'=>[$a=>'modified@example.invalid'],'mailbox_users'=>[$a=>'']]);
+        $partial=$editA;unset($partial['mailbox_users']);
+        $requestCount=count($requests);
+        denied(fn()=>$multi->process('graph_save',$partial),'missing personal principal cannot silently erase UPN','unvollständig');
+        unset($partial['return_advisor'],$partial['mailboxes']);
+        denied(fn()=>$multi->process('graph_save',$partial),'truncated central save cannot drop mappings','unvollständig');
+        ck(count($requests)===$requestCount&&Config::load($multiPath)['graph']===$raw,'incomplete submissions neither probe nor modify either tenant');
         $beforeB=$raw['connections'][$idB];
         $multi->process('graph_save',$editA);
-        $raw=Config::load($multiPath)['graph'];ck($raw['connections'][$idA]['mailboxes']===[$a=>'modified@example.invalid']&&$raw['connections'][$idB]===$beforeB,'profile edit cannot change other tenant');
+        $raw=Config::load($multiPath)['graph'];ck($raw['connections'][$idA]['mailboxes']===[$a=>'modified@example.invalid']&&empty($raw['connections'][$idA]['mailbox_users'])&&$raw['connections'][$idB]===$beforeB,'profile edit cannot change other tenant');
         $profileA=$multi->render([],$idA,$a,true);
         ck(!str_contains($profileA,'name="tenant_id"')&&!str_contains($profileA,'name="client_secret"'),'existing personal assignment cannot edit shared credentials');
         ck(!str_contains($multi->render([],'',$a,true),'name="connection_name"')&&str_contains($multi->render([],'',$a,true),'Zuordnung entfernen'),'assigned profile shows explicit actions');
