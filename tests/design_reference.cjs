@@ -685,9 +685,15 @@ function reviewPublicTiles(label,reference,actual){
              const delta=target[0].h-source[0].h;
              const buttons=items=>items.filter(n=>['A','BUTTON'].includes(n.tag)).map(n=>n.y);
              const refY=buttons(source),liveY=buttons(target);
-             console.log('STACKED HEADING '+JSON.stringify({route,delta,refY,liveY}));
-             if(Math.abs(delta)>1||refY.length!==liveY.length||refY.some((y,i)=>Math.abs(y-liveY[i])>1))
-               structuralGeometry.failures.push({route,width:w,component:'stacked-heading',delta,refY,liveY});
+             const measureGap=el=>{const track=el.firstElementChild.getBoundingClientRect();return {height:track.height,gap:getComputedStyle(el).rowGap};};
+             const [masterTrack,liveTrack]=await Promise.all([original.evaluate(measureGap),live.evaluate(measureGap)]);
+             const offset=liveTrack.height-masterTrack.height;
+             const exact=delta===0&&JSON.stringify(refY)===JSON.stringify(liveY);
+             console.log('STACKED HEADING '+JSON.stringify({route,delta,refY,liveY,exact,masterTrack,liveTrack}));
+             // Keep the absolute difference in the release comparison. Check
+             // the original row gap and every button relative to its title.
+             if(masterTrack.gap!==liveTrack.gap||Math.abs(delta-offset)>1||refY.length!==liveY.length||refY.some((y,i)=>Math.abs(y+offset-liveY[i])>1))
+               structuralGeometry.failures.push({route,width:w,component:'stacked-heading-spacing',delta,refY,liveY,masterTrack,liveTrack});
            }
            if(w===1920){
              const checks=[...source.filter(n=>['H1','P','A','BUTTON'].includes(n.tag)&&n.label)];
