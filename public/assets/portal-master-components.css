@@ -3005,3 +3005,20 @@ html[data-portal-palette][data-theme="system"][data-personal-colors="monochrome"
 
 /* Leave the heading visible below the fixed portal toolbar on save. */
 #account-display{scroll-margin-top:88px}
+
+/* Keep the refresh action next to the availability message on phones.
+   Reserve space for a two-line status so picking a time keeps the grid still. */
+@media(max-width:520px){
+ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-availability-title{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;
+ }
+ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-availability-title>strong{
+  grid-column:1;grid-row:1;align-self:end;overflow-wrap:anywhere;line-height:16px;
+ }
+ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-availability-title>.booking-time-feedback{
+  grid-column:1;grid-row:2;align-self:start;margin:0;line-height:15px;min-height:30px;
+ }
+ html[data-portal-palette] .app-shell .workspace .booking-plan-dialog .booking-availability-title>[data-refresh-availability]{
+  grid-column:2;grid-row:1/3;padding:7px 12px;min-width:0;width:auto;min-height:36px;
+ }
+}

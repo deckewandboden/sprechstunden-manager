@@ -946,6 +946,26 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  console.log("STAGE booking: responsive time choices");
  for(const width of [1920,1366,1024,768,390,320]){
   await page.setViewportSize({width,height:900});
+  if(width<=520){
+   const header=await d.locator('.booking-availability-title').evaluate(row=>{
+     const message=row.querySelector('[role=status]'),previous=message.textContent;
+     const button=row.querySelector('button'),grid=row.nextElementSibling;
+     const measure=()=>{
+       const b=button.getBoundingClientRect(),r=row.getBoundingClientRect(),m=message.getBoundingClientRect(),h=row.querySelector('strong').getBoundingClientRect();
+       const first=grid.getBoundingClientRect().top;
+       return {top:first,ok:b.left>=Math.max(m.right,h.right)+7&&b.right<=r.right+1&&b.bottom<first&&m.bottom<first&&m.top>=h.bottom&&button.scrollWidth<=button.clientWidth+1&&row.scrollWidth<=row.clientWidth+1};
+     };
+     const before=measure();
+     message.textContent='Bitte ein verfügbares Zeitfenster auswählen.';
+     const pending=measure();
+     message.textContent='Verfügbarkeit konnte nicht sicher geprüft werden.';
+     const unavailable=measure();
+     message.textContent=previous;
+     return {before,pending,unavailable};
+   });
+   assert(Object.values(header).every(item=>item.ok),'Refresh and feedback fit at '+width+': '+JSON.stringify(header));
+   if(width>=390)assert(Math.abs(header.before.top-header.pending.top)<1,'Stable time grid when choosing a slot');
+  }
   const geometry=await d.locator('.booking-time-grid').evaluate(e=>{
    const r=e.getBoundingClientRect();
    return [...e.querySelectorAll('button')].map(b=>{const q=b.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(b);const t=range.getBoundingClientRect();return {time:b.textContent.trim(),valid:q.height>=35&&q.left>=r.left-1&&q.right<=r.right+1&&t.left>=q.left-1&&t.right<=q.right+1&&t.top>=q.top-1&&t.bottom<=q.bottom+1};});
