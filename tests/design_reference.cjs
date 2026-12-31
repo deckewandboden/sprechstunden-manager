@@ -1701,6 +1701,12 @@ function reviewPublicTiles(label,reference,actual){
                      });
                  }).map(node=>node.textContent.trim());
                });
+               const [list,series,history,free,repeat,grid]=boxes.actual;
+               if(!grid||boxes.actual.some(a=>Math.abs(a[4]-40)>0.5)||
+                  Math.abs(list[2]-series[2])>.5||Math.abs(repeat[2]-grid[2])>.5||
+                  Math.abs(history[3]-free[3])>.5||Math.abs(free[3]-repeat[3]-grid[3]-8)>.5||
+                  [history[2]-list[2],free[2]-history[2],repeat[2]-free[2]].some(step=>Math.abs(step-48)>.5))
+                 failures.push('Mobile booking navigation and actions require four aligned 40px rows');
                if(failures.length||boxes.actual.length!==boxes.reference.length)
                  structuralGeometry.failures.push({route:composition,component:'mobile-booking-actions',failures,...boxes});
              }

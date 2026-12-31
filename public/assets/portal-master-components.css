@@ -2671,6 +2671,22 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
  }
 }
 
+/* Keep the longest booking action on its own line. The two shorter
+   creation actions share the next row, in keyboard and document order. */
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"])>a.secondary-button[href$="edit=new"]{
+   flex-basis:100%;
+ }
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"])>a.secondary-button:not([href$="edit=new"]){
+   flex-basis:150px;
+ }
+}
+@media(max-width:379px){
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]) .record-tabs>a.secondary-button{
+   flex-basis:100%;
+ }
+}
+
 /* Pair the additional production filters on phones wide enough for a
    complete German date and its calendar button. Smaller panels retain
    the single-column fallback, including dialogs. */

@@ -918,6 +918,23 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.goto(base+'?page=bookings');
  const bookingNav=page.locator('.panel-header .record-tabs[aria-label="Terminverwaltung"]');
  assert.equal(await bookingNav.locator('a').count(),3);
+ const savedBookingViewport=page.viewportSize();
+ for(const width of [320,360,375,390,412,480,650]){
+   await page.setViewportSize({width,height:844});
+   const issues=await bookingNav.evaluate(nav=>{
+     const root=nav.parentElement,area=root.getBoundingClientRect();
+     const links=[...root.querySelectorAll('a')];
+     const boxes=links.map(a=>a.getBoundingClientRect());
+     return links.filter((link,i)=>{
+       const r=boxes[i],range=document.createRange();range.selectNodeContents(link);
+       return r.left<area.left-1||r.right>area.right+1||r.width<40||r.height<39||
+         [...range.getClientRects()].some(t=>t.left<r.left-1||t.right>r.right+1||t.top<r.top-1||t.bottom>r.bottom+1)||
+         boxes.slice(i+1).some(b=>Math.min(r.right,b.right)>Math.max(r.left,b.left)+1&&Math.min(r.bottom,b.bottom)>Math.max(r.top,b.top)+1);
+     }).map(a=>a.textContent);
+   });
+   assert.deepEqual(issues,[],'Booking actions at '+width+'px');
+ }
+ await page.setViewportSize(savedBookingViewport);
  const bookingHeaderInsets=await bookingNav.evaluate(nav=>{
    const header=nav.closest('.panel-header'),style=getComputedStyle(header);
    return [style.paddingTop,style.paddingBottom,style.paddingLeft,style.paddingRight];
