@@ -203,7 +203,10 @@ final class CalendarWorkspace {
         $keepOutlook=$outlook&&$selected?'<input type="hidden" name="keep_outlook_for" value="'.$selected.'">':'';
         $actions=($m->format('Y-m')>'2000-01'?'<a class="button" aria-label="Vorheriger Monat" href="'.$monthLink($m->modify('-1 month')).'">‹</a>':'').'<a class="button" href="'.$monthLink($today).'&amp;focus_day='.$todayStr.'">Heute</a>'.($m->format('Y-m')<'2100-12'?'<a class="button" aria-label="Nächster Monat" href="'.$monthLink($m->modify('+1 month')).'">›</a>':'');
         [$info,$external,$unavailable]=$this->availability($w,$outlook);
-        $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3>'.($unavailable?'':'<span class="muted">'.V::e($info).'</span>').'</div><form method="get" class="unified-month-filter"><input type="hidden" name="page" value="calendar">'.$keepOutlook.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
+        // Explicit day survives a filter submit. focusDay() discards it
+        // when the requested month changes or the date is invalid.
+        $keepDay=$focusDay!==''?'<input type="hidden" name="focus_day" value="'.V::e($focusDay).'">':'';
+        $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3>'.($unavailable?'':'<span class="muted">'.V::e($info).'</span>').'</div><form method="get" class="unified-month-filter"><input type="hidden" name="page" value="calendar">'.$keepOutlook.$keepDay.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
         if($unavailable)$h.=self::outlookWarning($info);
         $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions">';
         if($s->enabled('calendar')){

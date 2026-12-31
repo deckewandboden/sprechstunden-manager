@@ -682,6 +682,9 @@ final class PortalController {
         $weekly=$date!=='';
         if($advisor>0&&($filters['keep_outlook_for']??null)===(string)$advisor)$filters['outlook']='1';
         $view=$weekly?$workspace->render($date,$advisor,($filters['outlook']??'')==='1'):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1',$resolvedMonth,is_string($filters['focus_day']??null)?$filters['focus_day']:'');
+        // Dialog return links must use the displayed period even when
+        // the calendar picked the next active month automatically.
+        $month=$weekly?'':$resolvedMonth;
         $focus=$weekly?'':SessionWorkspace::focusDay($resolvedMonth,$filters['focus_day']??null);
         $focusQuery=$focus!==''?'&focus_day='.$focus:'';
         $planContext=V::e('&'.http_build_query(['from_calendar'=>$weekly?$date:$resolvedMonth,'advisor_filter'=>$advisor]+($focus!==''?['focus_day'=>$focus]:[])+(($filters['outlook']??'')==='1'?['outlook'=>1]:[])));
