@@ -2905,7 +2905,7 @@ html[data-portal-palette] .app-shell .workspace .topbar form.global-search{
  border-radius:10px;
 }
 html[data-portal-palette] .app-shell .workspace .topbar form.global-search input[type=search]{
- height:32px;min-height:32px;padding:0 4px;border-radius:0;background:var(--ref-surface);
+ height:32px!important;min-height:32px!important;max-height:32px!important;padding:0 4px!important;border-radius:0;background:var(--ref-surface);
 }
 html[data-portal-palette] .app-shell .workspace .topbar form.global-search button{border:0}
 html[data-portal-palette] .app-shell .workspace .topbar form.global-search button kbd{
