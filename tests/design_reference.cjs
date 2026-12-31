@@ -2378,6 +2378,8 @@ function reviewPublicTiles(label,reference,actual){
          const key=title+'-'+a;
          const pixels=pixelDifference(await centeredCardShot(rc,out+'/'+key+'-reference.png'),await centeredCardShot(ac,out+'/'+key+'-actual.png'));
          const problems=[];
+         const label=await rc.locator('strong').innerText(),liveLabel=await ac.locator('strong').innerText();
+         if(label!==liveLabel)problems.push({part:'visible choice label',reference:label,actual:liveLabel});
          for(const n of ['radio','preview','label'])for(const k of ['x','y','h'])if(Math.abs(referenceLayout[n][k]-actualLayout[n][k])>1)problems.push({part:n,attribute:k,ref:referenceLayout[n][k],actual:actualLayout[n][k]});
          if(Math.abs(referenceLayout.card.w-actualLayout.card.w)>2||Math.abs(referenceLayout.card.h-actualLayout.card.h)>2)problems.push({part:'card',reference:referenceLayout.card,actual:actualLayout.card});
          if(problems.length)structuralGeometry.failures.push({route:key,width:w,problems});

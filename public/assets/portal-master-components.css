@@ -440,6 +440,11 @@ html[data-portal-palette] .app-shell .workspace .organization-hours-table .organ
 html[data-portal-palette] .app-shell .workspace fieldset.organization-hours-grid .organization-hours-table .organization-hours-row input:not([type=checkbox]){
  padding:0 12px!important;
 }
+/* Leave room for native 12-hour fields, including AM/PM and the clock.
+   The original 12px inset stays intact for columns at least 124px wide. */
+html[data-portal-palette] .app-shell .workspace fieldset.organization-hours-grid .organization-hours-table .organization-hours-row input[type=time]{
+ padding-inline:clamp(3px, 50% - 50px, 12px)!important;
+}
 @media(min-width:651px){
  html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.booking-plan-dialog)>header{min-height:73px}
  html[data-portal-palette] .workspace :is(.topic-editor-dialog,.absence-editor-dialog,.booking-plan-dialog) .session-plan-body>.form>label{
