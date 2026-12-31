@@ -2568,6 +2568,24 @@ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form
  html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid>label:not(.check){line-height:16.2px}
 }
 
+/* Account title and profile use the full reference width. Keep the
+   settings link in the profile header with its own wrapping action area. */
+@media(min-width:1100px){
+ html[data-portal-palette] .app-shell .workspace #main>.page-heading:not(:has(>.page-heading-actions)):has(+.panel .master-profile-grid)>div:first-child{max-width:100%;width:100%}
+}
+@media(min-width:1280px){
+ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid{
+   grid-template-columns:repeat(4,minmax(0,1fr));align-items:end
+ }
+ html[data-portal-palette] .app-shell .workspace #account-public-fields .theme-field-grid>label:has(>input:is([name=phone],[name=email],[name=website],[name=function])){grid-column:span 2}
+ /* The public label is explicit on the contact fields. Keep the group
+    name for screen readers without a redundant heading row. */
+ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form>fieldset.profile-section>legend{
+   position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;margin:0
+ }
+ html[data-portal-palette] .app-shell .workspace #account-public-fields{padding-top:6px}
+}
+
 /* R08.61 configuration toolbar. Keep the import restriction outside the action row. */
 html[data-portal-palette] .app-shell .workspace .panel:has(>.config-transfer){padding:0;line-height:normal}
 html[data-portal-palette] .app-shell .workspace .panel:has(>.config-transfer)>.panel-header{margin:0;gap:12px}

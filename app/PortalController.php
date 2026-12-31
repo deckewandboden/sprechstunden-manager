@@ -148,7 +148,7 @@ final class PortalController {
         if(in_array($p,['hours','my_hours'],true)&&is_string($filters['edit']??null)&&str_starts_with($filters['edit'],'profile-'))$headingActions=$createAction($p,'Arbeitszeitprofil','profile-new');
         if($p==='topics'&&!empty($filters['edit'])&&$filters['edit']!=='assign')$headingActions=$createAction('topics','Thema anlegen');
         if($p==='modules'&&empty($filters['edit']))$headingActions=$createAction('modules','Modul hinzufügen');
-        if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'<a class="button secondary-button" href="?page=account">‹ Meine Einstellungen</a>':'<a class="button secondary-button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button secondary-button" href="?page=dashboard">‹ Zurück</a>';
+        if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'':'<a class="button secondary-button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button secondary-button" href="?page=dashboard">‹ Zurück</a>';
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
         if($p==='landing'&&!empty($filters['edit']))$title=$filters['edit']==='new'?'Landingpage anlegen':'Landingpage bearbeiten';
         if($p==='theme'&&!empty($filters['theme_type']))$title='Landingpage bearbeiten';
@@ -604,9 +604,9 @@ final class PortalController {
         $nameField=($return!=='profiles'?V::field('name','Öffentlicher Name',$p['public_name']??''):'');
         $companyField=V::field('company','Unternehmen / Partner',$p['public_company']??'','text',false);
         $jobField=V::field('function','Funktion / Titel',$p['job_title']??'','text',false);
-        $phoneField=V::field('phone','Telefon',$p['public_phone']??'','tel',false);
+        $phoneField=V::field('phone',$return==='account'?'Öffentliche Telefonnummer':'Telefon',$p['public_phone']??'','tel',false);
         $emailField=V::field('email','Öffentliche E-Mail',$p['public_email']??'','email',false);
-        $websiteField=V::field('website','Website',$p['public_website']??'','url',false);
+        $websiteField=V::field('website',$return==='account'?'Öffentliche Website':'Website',$p['public_website']??'','url',false);
         $contacts=$return==='account'
             ?$phoneField.$emailField.$websiteField.$jobField.$nameField.$companyField
             :$nameField.$companyField.$jobField.$phoneField.$emailField.$websiteField;

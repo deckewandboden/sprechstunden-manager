@@ -1835,6 +1835,8 @@ await check('User management: own and other accounts, identity, roles, images, p
        assert.deepEqual(inputs,['0px 12px','0px 12px'],'R08.61 identity padding');
        const profileBox=await identityPanel.locator('.master-profile-grid').boundingBox();
        assert(Math.abs(profileBox.y-headerBox.y-headerBox.height-16)<1,'R08.61 profile header gap');
+       const row=await identityPanel.locator('.account-public-fields :is(input[name=name],input[name=company],select[name=show_contact],select[name=published])').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().bottom));
+       assert(row.length===4&&Math.max(...row)-Math.min(...row)<1,'Public identity and publication controls share one baseline');
      }
      assert.equal(headerBox.x,panelBox.x+1,'profile header left edge '+width);
      assert.equal(headerBox.width,panelBox.width-2,'profile header right edge '+width);
