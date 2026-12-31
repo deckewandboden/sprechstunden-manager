@@ -771,14 +771,17 @@ final class PortalController {
             if(str_starts_with($edit,'windows-')){
                 $id=PortalStore::positive(substr($edit,8));if(!isset($hosts[$id]))throw new \InvalidArgumentException('Arbeitszeitprofil fehlt.');
                 $s->hoursProfileScope($id);
-                return V::panel('Zeitfenster · '.$hosts[$id],V::table(['Tag','Beginn','Ende','Aktionen'],array_map(fn($r)=>[$days[$r['weekday']],V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5)),V::form('hours_remove','','Löschen',$return+['id'=>$r['id'],'return_hours_advisor'=>$id],true,'Dieses Zeitfenster wirklich löschen?',confirmationRecord:$hosts[$id].' · '.$days[$r['weekday']].' · '.substr($r['start_time'],0,5).' – '.substr($r['end_time'],0,5).' Uhr').'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'&amp;hours_advisor='.$id.'">Bearbeiten</a>'],$grouped[$id]??[])),'<a class="button primary-action" href="?page='.$page.'&amp;edit=new&amp;hours_advisor='.$id.'">+ Zeitfenster</a>');
+                $revision=PortalStore::windowRevision($id,$grouped[$id]??[]);
+                return V::panel('Zeitfenster · '.$hosts[$id],V::table(['Tag','Beginn','Ende','Aktionen'],array_map(fn($r)=>[$days[$r['weekday']],V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5)),V::form('hours_remove','','Löschen',$return+['id'=>$r['id'],'return_hours_advisor'=>$id,'window_revision'=>$revision],true,'Dieses Zeitfenster wirklich löschen?',confirmationRecord:$hosts[$id].' · '.$days[$r['weekday']].' · '.substr($r['start_time'],0,5).' – '.substr($r['end_time'],0,5).' Uhr').'<a class="button" href="?page='.$page.'&amp;edit='.$r['id'].'&amp;hours_advisor='.$id.'">Bearbeiten</a>'],$grouped[$id]??[])),'<a class="button primary-action" href="?page='.$page.'&amp;edit=new&amp;hours_advisor='.$id.'">+ Zeitfenster</a>');
             }
             if($edit!==''){
                 $r=$edit==='new'?null:($rows[array_search(PortalStore::positive($edit),array_map('intval',array_column($rows,'id')),true)]??null);
                 if($edit!=='new'&&(!$r||(int)$r['id']!==PortalStore::positive($edit)))throw new \InvalidArgumentException('Arbeitszeit fehlt.');
                 $windowAdvisor=isset($filters['hours_advisor'])?PortalStore::positive($filters['hours_advisor']):0;
                 if($windowAdvisor){if(!isset($hosts[$windowAdvisor])||($r&&(int)$r['advisor_id']!==$windowAdvisor))throw new \InvalidArgumentException('Arbeitszeitprofil fehlt.');$return['return_hours_advisor']=$windowAdvisor;}
-                return V::panel($r?'Arbeitszeit bearbeiten':'Arbeitszeit anlegen',V::editorForm($page,'hours_add',V::select('advisor','Berater',$r?[(int)$r['advisor_id']=>$r['name']]:($windowAdvisor?[$windowAdvisor=>$hosts[$windowAdvisor]]:$hosts),$r['advisor_id']??$windowAdvisor).V::select('weekday','Wochentag',$days,$r['weekday']??1).V::field('start','Beginn',substr($r['start_time']??'09:00',0,5),'time').V::field('end','Ende',substr($r['end_time']??'17:00',0,5),'time'),'Speichern',$return+['id'=>$r['id']??0]));
+                $scopeAdvisor=(int)($r['advisor_id']??$windowAdvisor);
+                $revision=$scopeAdvisor?PortalStore::windowRevision($scopeAdvisor,$grouped[$scopeAdvisor]??[]):'';
+                return V::panel($r?'Arbeitszeit bearbeiten':'Arbeitszeit anlegen',V::editorForm($page,'hours_add',V::select('advisor','Berater',$r?[(int)$r['advisor_id']=>$r['name']]:($windowAdvisor?[$windowAdvisor=>$hosts[$windowAdvisor]]:$hosts),$r['advisor_id']??$windowAdvisor).V::select('weekday','Wochentag',$days,$r['weekday']??1).V::field('start','Beginn',substr($r['start_time']??'09:00',0,5),'time').V::field('end','Ende',substr($r['end_time']??'17:00',0,5),'time'),'Speichern',$return+['id'=>$r['id']??0,'window_revision'=>$revision]));
             }
             $standard=$s->organizationHours();$standardPanel='';
             if(!$personal){
@@ -1683,8 +1686,11 @@ final class PortalController {
                 $extras=$f['extra']??[];if(!is_array($extras)||($str('mode')==='individual'&&(!ctype_digit($str('extra_count'))||(int)$str('extra_count')!==count($extras))))throw new \InvalidArgumentException('Ungültige oder unvollständige Zeitfenster.');
                 $s->saveHoursProfile($i('advisor'),$str('mode'),$days,$extras,$str('expected'));break;
             case 'hours_profile_delete':$s->saveHoursProfile($i('advisor'),'standard',[],[],$str('expected'));break;
-            case 'hours_add':$s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'),$str('id')===''||$str('id')==='0'?0:$i('id'));break;
-            case 'hours_remove':$s->removeHours($i('id'));break;
+            case 'hours_add':
+                $windowId=in_array($str('id'),['','0'],true)?0:$i('id');
+                $expected=$windowId||$str('return_hours_advisor')!==''?$str('window_revision'):null;
+                $s->addHours($i('advisor'),$i('weekday'),$str('start'),$str('end'),$windowId,$expected);break;
+            case 'hours_remove':$s->removeHours($i('id'),$str('window_revision'));break;
             case 'block_add':
                 $advisor=$str('advisor')==='0'?null:$i('advisor');$id=$str('id')===''||$str('id')==='0'?0:$i('id');
                 if(array_key_exists('absence_mode',$f))$s->saveAbsence($advisor,$str('kind'),$str('absence_mode'),$str('start_day'),$str('end_day'),$str('start_time'),$str('end_time'),$str('label'),$id,in_array($str('replacement'),['','0'],true)?null:$i('replacement'),$str('block_revision'));

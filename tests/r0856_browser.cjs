@@ -574,6 +574,26 @@ await check('Personal working hours profile CRUD, weekly editor, security confir
  await page.locator('form:has(input[name=action][value=hours_add]) button.save').click();
  await page.waitForURL(new RegExp('page=my_hours&edit=windows-'+f.admin+'$'));
  assert.equal(await page.locator('main tbody tr').count(),8);
+ const windowRow=page.locator('main tbody tr').filter({hasText:'07:10'});
+ const oldWindowDelete=await windowRow.getByRole('button',{name:'Löschen'}).evaluate(btn=>Object.fromEntries(new FormData(btn.form)));
+ await windowRow.getByRole('link',{name:'Bearbeiten'}).click();
+ const windowForm=page.locator('form:has(input[name=action][value=hours_add])');
+ const oldWindowEdit=await windowForm.evaluate(el=>Object.fromEntries(new FormData(el)));
+ assert.match(oldWindowEdit.window_revision,/^[a-f0-9]{64}$/);
+ assert.equal(oldWindowDelete.window_revision,oldWindowEdit.window_revision);
+ await windowForm.locator('[name=start]').fill('07:11');
+ await windowForm.locator('button.save').click();
+ await page.waitForURL(new RegExp('page=my_hours&edit=windows-'+f.admin+'$'));
+ for(const stale of [oldWindowEdit,oldWindowDelete]){
+   const response=await page.request.post(base+'?page=my_hours',{form:stale});
+   assert.equal(response.status(),409);
+   assert.match(await response.text(),/Arbeitszeitprofil wurde inzwischen geändert/);
+ }
+ await page.reload();
+ await page.locator('main tbody tr').filter({hasText:'07:11'}).getByRole('link',{name:'Bearbeiten'}).click();
+ await windowForm.locator('[name=start]').fill('07:10');
+ await windowForm.locator('button.save').click();
+ await windowRow.waitFor();
  await page.goto(base+'?page=my_hours');await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
  assert.equal(await form.locator('[name="extra[0][start_time]"]').inputValue(),'07:10');
  await form.locator('button.save').click();await page.waitForURL(/page=my_hours$/);assert.match(await row.innerText(),/07:10/);

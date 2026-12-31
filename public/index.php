@@ -398,7 +398,13 @@ try {
         }
         header('Cache-Control: no-store');header('Content-Type: application/json; charset=UTF-8');header('Content-Disposition: attachment; filename="kontakt-datenauszug.json"');echo json_encode($data,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE);exit;
     }
-    if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');try{$page=$controller->act($action,$_POST,$action==='advisor_create'?$_FILES:[]);}catch(\InvalidArgumentException $e){if($e instanceof \SprechstundenManager\StaleBlock){
+    if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');try{$page=$controller->act($action,$_POST,$action==='advisor_create'?$_FILES:[]);}catch(\InvalidArgumentException $e){if($e instanceof \SprechstundenManager\StaleHoursWindow){
+        $page=$controller->calendarReturnPage($action,$_POST);
+        if(!in_array($page,['hours','my_hours'],true))$page=$s->role('administrator')?'hours':'my_hours';
+        $controller->guard($page);
+        http_response_code(409);
+        echo $controller->page($page,$e->getMessage(),true);exit;
+    }if($e instanceof \SprechstundenManager\StaleBlock){
         $page=$controller->calendarReturnPage($action,$_POST);
         if(!in_array($page,['absences','my_absences','organization_calendar'],true))$page=$s->role('administrator')?'absences':'my_absences';
         $controller->guard($page);

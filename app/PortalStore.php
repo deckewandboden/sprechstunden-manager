@@ -20,6 +20,7 @@ require_once __DIR__.'/PrivacyRetention.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
 
 final class StaleCalendarPeriod extends \InvalidArgumentException {}
+final class StaleHoursWindow extends \InvalidArgumentException {}
 final class StaleBlock extends \InvalidArgumentException {}
 final class StaleHoliday extends \InvalidArgumentException {}
 final class StaleTopic extends \InvalidArgumentException {}
@@ -547,11 +548,24 @@ final class PortalStore {
         return CalendarRules::local(substr($s,0,10),substr($s,11),$this->organization()['timezone']);
     }
     public function display(string $s):string {return self::fromUtc($s)->setTimezone(CalendarRules::timezone($this->organization()['timezone']))->format('d.m.Y H:i');}
-    public function addHours(int $advisor,int $weekday,string $start,string $end,int $edit=0):int {
+    public static function windowRevision(int $advisor,array $rows):string {
+        // List rows include presentation data. Only the complete underlying
+        // weekly schedule is relevant, including the other half of a break.
+        $windows=[];
+        foreach($rows as $row)$windows[(int)$row['id']]=[(int)$row['weekday'],$row['start_time'],$row['end_time']];
+        ksort($windows,SORT_NUMERIC);
+        return self::hoursProfileDigest([$advisor,$windows]);
+    }
+    private function checkWindowRevision(int $advisor,?string $revision):void {
+        if($revision!==null&&!hash_equals(self::windowRevision($advisor,$this->hoursProfile($advisor)),$revision))
+            throw new StaleHoursWindow('Das Arbeitszeitprofil wurde inzwischen geändert. Bitte prüfen Sie die aktuellen Zeitfenster.');
+    }
+    public function addHours(int $advisor,int $weekday,string $start,string $end,int $edit=0,?string $revision=null):int {
         $this->requireModule('calendar');$this->hoursProfileScope($advisor);
         if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$start)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$end)||$start>=$end)throw new \InvalidArgumentException('Ungültiges Arbeitszeitfenster.');
-        return $this->transaction(function()use($advisor,$weekday,$start,$end,$edit){
+        return $this->transaction(function()use($advisor,$weekday,$start,$end,$edit,$revision){
             $this->requireModule('calendar');$this->hoursProfileScope($advisor);
+            $this->checkWindowRevision($advisor,$revision);
             $old=$edit?($this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=? AND advisor_id=?',[$this->org,$edit,$advisor])??throw new \InvalidArgumentException('Arbeitszeit fehlt oder falscher Berater.')):null;
             if($this->one('SELECT id FROM working_hours WHERE advisor_id=? AND weekday=? AND start_time<? AND end_time>? AND id<>?',[$advisor,$weekday,$end,$start,$edit]))throw new \InvalidArgumentException('Arbeitszeiten überlappen.');
             if($old){
@@ -566,12 +580,13 @@ final class PortalStore {
             $id=$this->id();if($firstWindow)$this->validateEffectiveHours($advisor);$this->audit('hours.created','working_hours',$id);return $id;
         });
     }
-    public function removeHours(int $id):void {
+    public function removeHours(int $id,?string $revision=null):void {
         $this->requireModule('calendar');
-        $this->transaction(function()use($id){
+        $this->transaction(function()use($id,$revision){
             $this->requireModule('calendar');
-            $r=$this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Arbeitszeit fehlt.');
+            $r=$this->one('SELECT * FROM working_hours WHERE organization_id=? AND id=? FOR UPDATE',[$this->org,$id])??throw new StaleHoursWindow('Arbeitszeit fehlt.');
             $this->hoursProfileScope((int)$r['advisor_id']);
+            $this->checkWindowRevision((int)$r['advisor_id'],$revision);
             $this->run('DELETE FROM working_hours WHERE id=?',[$id]);
             $this->validateEffectiveHours((int)$r['advisor_id']);
             $this->pruneBreaks((int)$r['advisor_id']);
