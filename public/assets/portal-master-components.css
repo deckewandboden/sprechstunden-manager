@@ -2660,6 +2660,7 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
 /* Fill the mobile panel width for a single action. Booking tabs and
    create links keep separate, wrapping rows so each label stays readable. */
 @media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>a.primary-action[href^="?page=organization_calendar"]:only-child),
  html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>a.secondary-button:only-child),
  html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]){
    width:100%;min-width:0;box-sizing:border-box;
