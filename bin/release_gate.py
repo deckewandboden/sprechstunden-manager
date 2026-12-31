@@ -7,12 +7,39 @@ from pathlib import Path
 MASTER_SHA256='8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a'
 EXPECTED_BROWSERS={'chromium','firefox'}
 
+# Fixed minimum coverage of the approved R08.61 comparisons. A shorter
+# browser run must never become its own definition of complete coverage.
+REQUIRED=json.loads((Path(__file__).resolve().parent.parent/'tests'/'r0861_coverage.json').read_text())
+
+def coverage_errors(data):
+    errors=[]
+    for key,required in REQUIRED.items():
+        seen=set()
+        for case in data.get(key,[]):
+            name=case.get('route','')
+            if key!='componentResults':
+                name=f"{name}@{case.get('width')}"
+            if not name or name in seen:
+                errors.append(f'{key} duplicate or unnamed comparison: {name}')
+            seen.add(name)
+        missing=set(required)-seen
+        if missing:
+            errors.append(f'{key} incomplete coverage: '+', '.join(sorted(missing)))
+    return errors
+
+def exact_image(case):
+    p=case.get('pixels')
+    return (isinstance(p,dict) and p.get('status')=='IDENTICAL'
+            and type(p.get('pixels')) is int and p['pixels']>0
+            and type(p.get('changed')) is int and p['changed']==0)
+
 def evaluate(reports,evidence=None,expected_commit=None):
     problems=[]
     seen_browsers=set()
     seen_commits=set()
     for path in reports:
         data=json.loads(Path(path).read_text())
+        problems.extend(f'{path}: {msg}' for msg in coverage_errors(data))
         if data.get('sourceSHA256')!=MASTER_SHA256:
             problems.append(f'{path}: wrong or missing approved-master SHA256')
         browser=data.get('browser')
@@ -34,7 +61,7 @@ def evaluate(reports,evidence=None,expected_commit=None):
             if not cases: problems.append(f'{path}: {key} missing')
             unmatched=[case for case in cases if case.get('status')!='COMPONENT_MATCH']
             if unmatched: problems.append(f'{path}: {len(unmatched)}/{len(cases)} {key} not matched')
-            pixel_unmatched=[case for case in cases if case.get('pixels',{}).get('status')!='IDENTICAL']
+            pixel_unmatched=[case for case in cases if not exact_image(case)]
             if pixel_unmatched: problems.append(f'{path}: {len(pixel_unmatched)}/{len(cases)} {key} pixel mismatches or missing pixel evidence')
         for key in ('structuralGeometry','recordGeometry','sharedGeometry'):
             section=data.get(key)
@@ -46,7 +73,10 @@ def evaluate(reports,evidence=None,expected_commit=None):
                 routes=sorted({str(f.get('route','unknown'))+'@'+str(f.get('width','?')) for f in failures})
                 problems.append(f'{path}: {len(failures)} {key} failures: '+', '.join(routes))
         for key in ('unmappedReference','unmappedDialogs','newActual'):
-            if data.get(key): problems.append(f'{path}: {key}: '+', '.join(data[key]))
+            if not isinstance(data.get(key),list):
+                problems.append(f'{path}: missing coverage statement: {key}')
+            elif data[key]:
+                problems.append(f'{path}: {key}: '+', '.join(data[key]))
         if data.get('exactPixelEquivalence')!='CERTIFIED':
             problems.append(f'{path}: exact visual equivalence not proven')
     if seen_browsers!=EXPECTED_BROWSERS: problems.append('Both Chromium and Firefox required')
@@ -56,8 +86,10 @@ def evaluate(reports,evidence=None,expected_commit=None):
             'target_webspace_upgrade_and_restore','release_asset_integrity')
     for key in checks:
         item=(evidence or {}).get(key,{})
-        if item.get('status')!='PASS' or not item.get('evidence_reference'):
+        if not isinstance(item,dict) or item.get('status')!='PASS' or not isinstance(item.get('evidence_reference'),str) or not item['evidence_reference'].strip():
             problems.append('Missing acceptance evidence: '+key)
+        elif len(seen_commits)!=1 or item.get('commit')!=next(iter(seen_commits)):
+            problems.append('Missing or stale acceptance commit: '+key)
     return problems
 
 if __name__=='__main__':

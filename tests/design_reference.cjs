@@ -3398,6 +3398,7 @@ function reviewPublicTiles(label,reference,actual){
  const completedVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=completedVisualCases.length>0&&completedVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));
+ require('node:child_process').execFileSync('python3',['-B','tests/check_release_coverage.py',out+'/comparison.json'],{stdio:'inherit'});
  // Aggregate genuine per-route computed-style deltas so remote CI logs remain actionable.
  const routeDeltas=new Map();
  for(const result of results)for(const d of result.differences??[]){
