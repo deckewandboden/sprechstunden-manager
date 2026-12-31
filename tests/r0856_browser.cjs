@@ -3597,6 +3597,24 @@ await check('Management table pagination, filtering, sorting and responsive cont
   assert(await pager.locator('.table-prev').isDisabled());
   await pager.locator('.table-next').click();
   assert(await pager.locator('.table-next').isDisabled());
+  const verifyTableStart=async()=>{
+   await testPage.waitForFunction(()=>{
+    const head=document.querySelector('.dn-data-table thead');
+    const top=document.querySelector('.topbar').getBoundingClientRect().bottom;
+    const first=head.closest('table').querySelector('tbody tr:not([hidden])');
+    return document.activeElement===head && head.getBoundingClientRect().top>=top-1 &&
+      first.getBoundingClientRect().top<innerHeight;
+   },null,{timeout:3500});
+  };
+  await verifyTableStart();
+  const originalSize=testPage.viewportSize();
+  await testPage.setViewportSize({width:390,height:844});
+  await pager.locator('.table-prev').click();
+  await verifyTableStart();
+  assert.equal(await visibleRows.count(),50);
+  await pager.locator('.table-next').click();
+  await verifyTableStart();
+  await testPage.setViewportSize(originalSize);
   assert(await rows.filter({hasText:prefix+'055'}).isVisible());
   const choice=list.locator('.table-column'),contains=list.locator('.table-column-value');
   await contains.fill('  '+prefix+'055  ');

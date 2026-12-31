@@ -260,8 +260,26 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
     prev.disabled=pageIndex===0;next.disabled=pageIndex===pages-1;
     range.textContent=(matchedRows.length?start+1:0)+'–'+end+' von '+matchedRows.length+' Einträgen · Seite '+(pageIndex+1)+' / '+pages;
   };
-  prev?.addEventListener('click',()=>{pageIndex--;renderPage();if(prev.disabled&&!next.disabled)next.focus();});
-  next?.addEventListener('click',()=>{pageIndex++;renderPage();if(next.disabled&&!prev.disabled)prev.focus();});
+  const changePage=step=>{
+    pageIndex+=step;
+    renderPage();
+    // Move focus and the viewport together. Returning from a short last page
+    // can otherwise leave the user tens of rows into the preceding page.
+    const header=table.tHead;
+    if(header?.scrollIntoView){
+      const scrollBox=table.closest('.table-scroll');
+      if(scrollBox)scrollBox.scrollLeft=0;
+      const top=table.closest('.workspace')?.querySelector('.topbar');
+      const inset=top&&['fixed','sticky'].includes(getComputedStyle(top).position)?Math.max(0,top.getBoundingClientRect().bottom):0;
+      header.style.scrollMarginTop=Math.ceil(inset+8)+'px';
+      header.tabIndex=-1;
+      header.focus({preventScroll:true});
+      header.scrollIntoView({block:'start',inline:'nearest',behavior:'instant'});
+    }else if(step>0&&next.disabled&&!prev.disabled)prev.focus();
+    else if(step<0&&prev.disabled&&!next.disabled)next.focus();
+  };
+  prev?.addEventListener('click',()=>changePage(-1));
+  next?.addEventListener('click',()=>changePage(1));
   const lower=x=>String(x).toLocaleLowerCase('de');
   const quick=[...tools.querySelectorAll('.table-quick')],dateRow=tools.querySelector('.table-filter-dates'),from=tools.querySelector('.table-date-from'),to=tools.querySelector('.table-date-to');
   const dateKey=text=>{
