@@ -509,7 +509,11 @@ if(location.hash.startsWith('#slot-')){
 document.querySelectorAll('.r52-open-dialog').forEach(button=>button.addEventListener('click',()=>{const dialog=document.getElementById(button.dataset.dialog);if(dialog&&!dialog.open)dialog.showModal();}));
 document.querySelectorAll('.r52-row-dialog').forEach(dialog=>{
  if(dialog.dataset.reopen){dialog.close();dialog.showModal();}
- dialog.querySelector('.r52-close-dialog')?.addEventListener('click',()=>{dialog.querySelector('form')?.reset();dialog.close();});
+ dialog.querySelector(':scope > header > .r52-close-dialog')?.addEventListener('click',()=>{
+  const ownForm=[...dialog.querySelectorAll('form')].find(form=>form.closest('dialog')===dialog);
+  ownForm?.reset();
+  if(dialog.open)dialog.close();
+ });
  // A nested editor owns its reset. Keep the underlying planning dialog open.
  dialog.querySelectorAll('form').forEach(form=>{
   if(form.closest('dialog')===dialog)form.addEventListener('reset',()=>{if(dialog.open)dialog.close();});
