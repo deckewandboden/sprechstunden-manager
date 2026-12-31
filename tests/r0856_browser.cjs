@@ -516,6 +516,12 @@ await check('One organization logo workspace, independent dark logo and immutabl
  assert.equal(await dark.locator('img.preview-image').getAttribute('src'),standardURL,'fallback displays existing standard logo');
  const standardBytes=await (await page.request.get(new URL(standardURL,base).href)).body();
  assert.equal(await page.locator('form:has(input[name=action][value=branding])').count(),0,'no duplicate legacy color editor');
+ await page.getByRole('link',{name:'Landingpage-Standarddesign',exact:true}).click();
+ await page.locator('#theme-editor input[name=theme_type][value="0"]').waitFor({state:'attached'});
+ assert.equal(await page.locator('h2').filter({hasText:/^Designvorlagen$/}).count(),1);
+ await page.getByRole('link',{name:/Zurück zu den Unternehmensdaten/}).click();
+ await page.waitForURL(/page=organization$/);
+ assert.equal(await cards.count(),2);
  await page.getByRole('link',{name:'Portal-Design & Farbprofile',exact:true}).last().click();
  await page.locator('.dn-data-table').first().waitFor();assert.match(page.url(),/page=portal_design/);
  await page.goto(base+'?page=organization&section=design');assert.equal(await cards.count(),2,'legacy route resolves to same company workspace');

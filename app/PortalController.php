@@ -185,6 +185,7 @@ final class PortalController {
         if($p==='theme'&&!array_key_exists('theme_type',$filters))$description='Systemstandard, Landingpage und Gastgeber.';
         if($p==='theme'&&array_key_exists('theme_type',$filters)&&empty($filters['theme_type'])){
             $title='Organisationsdesign bearbeiten';
+            $headingActions='<a class="button secondary-button record-back" href="?page=organization">‹ Zurück zu den Unternehmensdaten</a>';
             $description='Standard für Landingpages, die das Organisationsdesign übernehmen.';
         }
         if($p==='theme'&&!empty($filters['theme_type'])){
@@ -196,7 +197,7 @@ final class PortalController {
         }
         if($p==='organization_calendar'&&empty($filters['edit']))$description='Zentraler Arbeitskalender · '.$this->calendarRegionLabel();
         if($reporter&&$reporter->detailTitle!==null){$title=$reporter->detailTitle;$description=$reporter->detailDescription;$headingActions=$reporter->detailActions;}
-        return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$description);
+        return V::shell($title,$h,$s,$this->nav(),$p,$message,$error,headingActions:$headingActions,description:$description,navActive:($p==='theme'&&($filters['theme_type']??null)==='0')?'organization':null);
     }
     private function auditPage(array $filters):string {
         $s=$this->s;$mine=($filters['scope']??'')==='mine';
@@ -323,7 +324,7 @@ final class PortalController {
         // One company record, one logo editor, one canonical color profile manager.
         // Old ?section=design deep links remain usable and render the same workspace.
         $logos='<div id="firm-logos" class="organization-logo-grid">'.PortalImages::form($s,'organization_logo',$s->org,'Standardlogo').PortalImages::form($s,'organization_logo_dark',$s->org,'Dark-Mode-Logo').'</div>';
-        return V::panel('Unternehmensdaten',V::form('organization','<fieldset class="r52-section"><legend>Unternehmen</legend><div class="structured-form-grid theme-field-grid">'.$company.'</div></fieldset><fieldset class="r52-section"><legend>Kontakt &amp; System</legend><div class="structured-form-grid theme-field-grid">'.$contact.'</div></fieldset>','Unternehmensdaten speichern'),'<a class="button" href="?page=portal_design">Portal-Design &amp; Farbprofile</a>').V::panel('Firmenlogos',$logos);
+        return V::panel('Unternehmensdaten',V::form('organization','<fieldset class="r52-section"><legend>Unternehmen</legend><div class="structured-form-grid theme-field-grid">'.$company.'</div></fieldset><fieldset class="r52-section"><legend>Kontakt &amp; System</legend><div class="structured-form-grid theme-field-grid">'.$contact.'</div></fieldset>','Unternehmensdaten speichern'),'<a class="button" href="?page=portal_design">Portal-Design &amp; Farbprofile</a>'.($this->allowed('theme')?'<a class="button secondary-button" href="?page=theme&amp;theme_type=0">Landingpage-Standarddesign</a>':'')).V::panel('Firmenlogos',$logos);
     }
     private function modules(array $filters=[]):string{
         $s=$this->s;$values=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');
