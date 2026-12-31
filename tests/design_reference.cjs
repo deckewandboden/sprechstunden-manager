@@ -639,6 +639,15 @@ function reviewPublicTiles(label,reference,actual){
        }
        if(edges.length)console.log('ROUTE ONE PIXEL '+JSON.stringify({route:r,w,edges}));
        results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,logicalViewports,logoPixels,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
+       // Measure the common shell separately without touching either rendering.
+       if(r==='dashboard'){
+         const controls=page=>page.evaluate(()=>[...document.querySelectorAll('.topbar *')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().width).slice(0,32).map(e=>{
+           const r=e.getBoundingClientRect(),c=getComputedStyle(e);
+           return {tag:e.tagName,cls:e.getAttribute('class'),box:[r.x,r.y,r.width,r.height],font:[c.fontSize,c.fontWeight,c.lineHeight],padding:c.padding,gap:c.gap,color:c.color,bg:c.backgroundColor,border:c.borderTop,radius:c.borderRadius};
+         }));
+         const [source,target]=await Promise.all([controls(ref),controls(actual)]);
+         console.log('TOPBAR ELEMENTS '+JSON.stringify({w,source,target}));
+       }
        // Expose important live viewport pairs while they are still available
        // early in the remote log. These are the same unmodified buffers that
        // are also saved as the primary full-resolution pixel evidence.
@@ -1774,6 +1783,14 @@ function reviewPublicTiles(label,reference,actual){
              issues.push({reason:'Original title margin',reference:refRegions.headingTitle.margin,actual:liveRegions.headingTitle.margin});
            if(w===1920&&key==='integrations'&&Math.abs(refRegions.panel.y-liveRegions.panel.y)>1)
              issues.push({reason:'Original Graph overview heading-to-panel spacing',reference:refRegions.panel.y,actual:liveRegions.panel.y});
+           // Native column sizing depends on content. Compare every heading
+           // after loading the same records, in addition to the raw route.
+           const columnMetrics=main=>[...main.querySelectorAll('.dn-data-table thead tr:first-child>th')].slice(0,24).map(cell=>{
+             const rect=cell.getBoundingClientRect(),css=getComputedStyle(cell);
+             return {w:rect.width,h:rect.height,min:css.minWidth,padding:css.padding,whiteSpace:css.whiteSpace};
+           });
+           const [sourceColumns,targetColumns]=await Promise.all([refMain.evaluate(columnMetrics),liveMain.evaluate(columnMetrics)]);
+           console.log('SAME DATA COLUMNS '+JSON.stringify({route:composition,source:sourceColumns,target:targetColumns}));
            // Preserve exact cell metrics for empty-state comparison, including
            // line-height and box sizing; the original row itself is unmodified.
            if(content.visiblePanels&&['absences','my-absences'].includes(key)){
