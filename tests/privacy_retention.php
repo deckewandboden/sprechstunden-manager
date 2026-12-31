@@ -133,6 +133,28 @@ $personFilter=$yearFilter+['report_person'=>$oldPerson];
 foreach(['attendance'=>$attendanceFilter,'person'=>$personFilter,'participants'=>$yearFilter,'groups'=>$yearFilter] as $kind=>$filters){
     ck(str_contains($exporter->csv($kind,$filters),'privacy-subject@example.invalid'),'before cleanup export includes verified participant '.$kind);
 }
+// Mixed report: two connections by one erased person, plus a held attendee.
+// Use the same archived records as the subsequent full cleanup, and roll
+// back the entire mixed case before applying the approved retention plan.
+$db->beginTransaction();
+try {
+    $s->run("INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,?,'Held person','privacy-hold@example.invalid',30)",[$oid,$coKey,hash('sha256','privacy-hold@example.invalid')]);
+    $maskOne=Closure::bind(function(int $id,string $email){$this->maskAttendance($id,$email);},$p,PrivacyRetention::class);
+    $maskOne($oid,'privacy-subject@example.invalid');
+    $mixed=$exporter->data($yearFilter)['sessions'];
+    $meeting=array_values(array_filter($mixed['meetings'],fn($row)=>$row['id']===$oid))[0];
+    ck($meeting['count']===2&&$meeting['redacted']===1,'partial retention counts two visitors, not three connections');
+    ck(count($mixed['participants'])===1&&$mixed['participants'][0]['email']==='privacy-hold@example.invalid'&&$mixed['participants'][0]['seconds']===30,'held attendee remains intact');
+    $keptId=$mixed['participants'][0]['id'];
+    $mixedHtml=$exporter->render($yearFilter+['report_tab'=>'sessions','report_session'=>(string)$oid,'via_person'=>$oldPerson]);
+    ck(str_contains($mixedHtml,'Anonymisierte Teilnahmen: 1.')&&str_contains($mixedHtml,'personenbezogenen CSV')&&str_contains($exporter->detailActions,'report_attendance'),'mixed report explains export count and keeps the available download');
+    ck(!str_contains($exporter->detailActions,$oldPerson),'no return link to erased person');
+    foreach([$mixedHtml,$exporter->csv('attendance',$attendanceFilter),$exporter->csv('participants',$yearFilter),$exporter->csv('person',$yearFilter+['report_person'=>$keptId])] as $view){
+        ck(str_contains($view,'privacy-hold@example.invalid')&&!str_contains($view,'privacy-subject@example.invalid')&&!str_contains($view,'Sensitive name')&&!str_contains($view,$oldPerson),'only retained identity visible in mixed report and exports');
+    }
+    deny(fn()=>$exporter->csv('person',$personFilter),'mixed report blocks stale person download');
+    deny(fn()=>$exporter->render($personFilter+['report_tab'=>'participants']),'mixed report blocks stale participant page');
+}finally{$db->rollBack();}
 $counts=$p->apply($plan['digest'],true);
 ck($counts['contacts']===1&&$counts['attendance']===1,'approved case and report retention executed');
 ck(!Contacts::find($db,$org,$contact)&&Contacts::find($db,$org,$held)&&Contacts::find($db,$org,$recent),'only eligible contact removed');

@@ -121,7 +121,7 @@ final class OpenSessionAttendance {
             &&(int)$row['seconds_attended']===0&&$row['first_join_at']===null&&$row['last_leave_at']===null&&$row['intervals_json']===null;
     }
     public static function redactionNote(int $count):string{
-        return $count>0?'<p class="muted">Anonymisierte Teilnahmen: '.$count.'. In der Gesamtzahl enthalten. Namen und Anwesenheitszeiten wurden entfernt.</p>':'';
+        return $count>0?'<p class="muted">Anonymisierte Teilnahmen: '.$count.'. In der Gesamtzahl enthalten. Namen und Anwesenheitszeiten wurden entfernt. In personenbezogenen CSV-Exporten fehlen diese Teilnahmen.</p>':'';
     }
     public static function minutes(int $seconds,bool $lowerBound=false):string{
         return ($lowerBound?'≥ ':'').(string)($lowerBound?intdiv($seconds,6)/10:round($seconds/60,1));
