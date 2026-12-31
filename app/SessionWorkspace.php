@@ -202,7 +202,7 @@ final class SessionWorkspace {
             if($conflict!==null)$fields='<p class="form-field-full notice error" role="alert">'.V::e($conflict).'. Bitte Termin oder Berater korrigieren. Die öffentliche Teilnahme ist bis dahin gesperrt.</p>'.$fields;
             $reportBack=isset($filters['from_report'])?(new Reporting($s))->occurrenceReturn($oid,$filters):null;
             $back=$calendar??$reportBack??'?page=sessions';
-            $editor=$editable?V::dialogForm(substr($back,strlen('?page=')),'session_edit_occurrence',$fields,'Einzeltermin speichern',['id'=>$id,'occurrence'=>$oid,'plan_revision'=>$revision]):'';
+            $editor=$editable?V::dialogForm(substr($back,strlen('?page=')),'session_edit_occurrence',$fields,'Speichern',['id'=>$id,'occurrence'=>$oid,'plan_revision'=>$revision],'Einzeltermin speichern'):'';
             $summary='<p>'.V::e($types[$type]??'Sprechstunde').' · '.V::e($pages[$page]??'Landingpage').' · '.V::e($a->format('d.m.Y H:i').' – '.$b->format('H:i')).' Uhr</p>';
             if($editable)$summary.='<p>Änderungen betreffen nur diesen Einzeltermin, nicht die gesamte Serie.</p>';
             elseif($o['cancelled']||$r['status']==='cancelled')$summary.=V::badge('Abgesagt');

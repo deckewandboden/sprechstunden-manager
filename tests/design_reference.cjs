@@ -3219,6 +3219,14 @@ function reviewPublicTiles(label,reference,actual){
      const issues=['x','y','w','h'].filter(k=>!Number.isFinite(expected?.[k])||!Number.isFinite(actualClose?.[k])||Math.abs(expected[k]-actualClose[k])>0.1);
      if(issues.length)structuralGeometry.failures.push({route:d.route,width:d.width,component:'mobile-close-action',issues,expected,actualClose});
    }
+   if(d.route==='plan-existing'||d.route==='plan-new'){
+     for(const label of ['Abbrechen','Speichern']){
+       const expected=d.referenceLayout.buttons.find(b=>b.label===label);
+       const current=d.actualLayout.buttons.find(b=>b.label===label);
+       const issues=['x','y','w','h'].filter(k=>!Number.isFinite(expected?.[k])||!Number.isFinite(current?.[k])||Math.abs(expected[k]-current[k])>0.1);
+       if(issues.length)structuralGeometry.failures.push({route:d.route,width:d.width,component:'planning-footer',label,issues,expected,current});
+     }
+   }
    console.log('DIALOG FIELD LAYOUT '+JSON.stringify({route:d.route,width:d.width,reference:compact(d.referenceLayout),actual:compact(d.actualLayout)}));
  }
  for(const c of componentResults.filter(c=>/^worktime-|^personal-appearance-|^same-data-palette-/.test(c.route)))console.log('COMPONENT GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,source:c.source,target:c.target}));
