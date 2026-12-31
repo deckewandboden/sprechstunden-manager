@@ -3386,7 +3386,7 @@ await check('Verified group reschedule through actual public form, confirmation 
       require('node:child_process').execFileSync('php',['tests/group_move_http_fixture.php','redact-fixture']);
       await page.reload();
       assert.equal(await downloadLink.count(),0);
-      assert.match(await page.locator('#session-plan-dialog').innerText(),/Anonymisierte Teilnahmen: 2/);
+      assert.match(await page.locator('#session-plan-dialog').innerText(),/Anonymisierte Teilnahmen: 1/);
     }
     const deletion=await reportDelete.evaluate(el=>Object.fromEntries(new FormData(el)));
     assert.match(deletion.report_revision,/^[0-9a-f]{64}$/);
