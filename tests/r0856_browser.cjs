@@ -1243,6 +1243,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  manualWeek.searchParams.set('week','2027-01-27');
  await page.goto(manualWeek.href);
  await page.getByRole('link',{name:'Monatskalender',exact:true}).click();
+ assert.equal(new URL(page.url()).searchParams.get('outlook'),'1');
  const monthBar=page.locator('.unified-month-filter');
  await monthBar.getByRole('button',{name:'Zeigen',exact:true}).click();
  await page.waitForURL(u=>u.searchParams.get('month')==='2027-01'&&u.searchParams.has('keep_outlook_for'));
@@ -1255,7 +1256,8 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.match(new URL(await page.getByRole('link',{name:'Wochenansicht',exact:true}).getAttribute('href'),base).searchParams.get('week'),/^2027-02-/);
  await page.goto(returnMonth);
  await page.locator('.unified-month-filter').waitFor();
- assert.equal(new URL(page.url()).searchParams.get('outlook'),'1');
+ assert.equal(new URL(page.url()).searchParams.get('keep_outlook_for'),String(f.admin));
+ assert.equal(new URL(await page.getByRole('link',{name:'Wochenansicht',exact:true}).getAttribute('href'),base).searchParams.get('outlook'),'1');
  await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
  assert.equal(new URL(page.url()).searchParams.get('week'),'2027-01-27','calendar round trip retains a manually selected week');
  await page.locator('.calendar-week-filter select').selectOption('0');
