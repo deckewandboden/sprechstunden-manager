@@ -861,6 +861,26 @@ function reviewPublicTiles(label,reference,actual){
          }
          console.log('LANDING EDITOR PATH '+JSON.stringify({route,differences,pixels}));
          headerComponents.push({route,width:w,status:pixels.status==='IDENTICAL'&&!differences.length?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,differences});
+         // Additional diagnostic only. Keep the unaltered screenshots and
+         // all differences above. Use the existing banner policy and the
+         // approved 12px mobile title flow for this separate measurement.
+         await ref.evaluate(()=>document.querySelectorAll('.dn-demo').forEach(e=>e.style.display='none'));
+         const noBanner=await measurements(ref,0);
+         const adjustment=w===390?await ref.addStyleTag({content:'.page-heading > :first-child {flex-basis:auto!important}'}):null;
+         try{
+           const adjusted=await measurements(ref,0),remaining=[];
+           for(const name of ['themeGrid','themeSection','accordion','previewToolbar']){
+             for(const [key,value] of Object.entries(adjusted[name])){
+               if(target[name][key]!==value)remaining.push([name,key,value,target[name][key]]);
+             }
+           }
+           const detail={route,width:w,rawTop:source.themeGrid.top,bannerRemovedTop:noBanner.themeGrid.top,approvedTop:adjusted.themeGrid.top,actualTop:target.themeGrid.top,remaining};
+           console.log('EDITOR GEOMETRY BREAKDOWN '+JSON.stringify(detail));
+           structuralGeometry.cases.push(detail);
+           if(remaining.length)structuralGeometry.failures.push(detail);
+         }finally{if(adjustment)await adjustment.evaluate(e=>e.remove());}
+         const unsaved=actual.locator('#design-template-name');
+         await unsaved.fill('Entwurf vor Vorschau');
          const previewLink=actual.getByRole('link',{name:'Gespeicherten Entwurf ansehen',exact:true});
          assert.equal(await previewLink.getAttribute('target'),'_blank');
          assert.equal(await previewLink.getAttribute('rel'),'noopener');
@@ -870,6 +890,7 @@ function reviewPublicTiles(label,reference,actual){
            const query=new URL(preview.url()).searchParams;
            assert.equal(query.get('id'),String(f.published));assert.equal(query.get('variant'),'draft');
            assert.equal(await actual.locator('#theme-editor input[name=theme_type]').inputValue(),String(f.published));
+           assert.equal(await unsaved.inputValue(),'Entwurf vor Vorschau');
          }finally{await preview.close();}
          await actual.locator('.record-tabs a[href="?page=landing&edit='+f.published+'"]').click();
          await actual.locator('.record-tabs a[aria-current=page]').waitFor({state:'visible'});
