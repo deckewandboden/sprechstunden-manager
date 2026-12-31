@@ -3140,7 +3140,8 @@ function reviewPublicTiles(label,reference,actual){
    const original=systemSource.get(kind+'-'+w);if(!original)return;
    const panel=p.locator('.auth-card'),actualLayout=await panel.evaluate(measureSystemPanel),route='system-'+kind+'-'+w;
    const fields=Object.entries(systemFieldMap[kind]).map(([sourceName,name])=>({reference:original.source.fields.find(e=>e.name===sourceName),actual:actualLayout.fields.find(e=>e.name===name)}));
-   const problems=fields.filter(({reference,actual})=>!actual||actual.type!==reference.type||actual.clipped||!actual.required);
+   const problems=fields.filter(({reference,actual})=>!actual||actual.type!==reference.type||actual.clipped||!actual.required||
+     ['font','padding','radius','weight','h'].some(key=>actual[key]!==reference[key]));
    if(problems.length)structuralGeometry.failures.push({route,width:w,problems});
    const pixels=pixelDifference(original.raw,await panel.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'}));
    const sourceNames=new Set(Object.values(systemFieldMap[kind]));
