@@ -93,12 +93,26 @@ try {
     if(!$pendingMigrations&&$post&&in_array($action,['image_upload','image_remove'],true)){
         $kind=$input($_POST,'kind');$owner=PortalStore::positive($input($_POST,'owner'));
         PortalImages::permitted($s,$kind,$owner);
+        $expected=$input($_POST,'image_revision');
+        try{
         if($action==='image_upload'){
-            $file=$_FILES['image']??null;
-            if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>PortalImages::uploadLimit()||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültiger Bild-Upload.');
-            $data=file_get_contents($file['tmp_name']);if($data===false)throw new \InvalidArgumentException('Bild nicht lesbar.');
-            PortalImages::save($s,$kind,$owner,$data);
-        }else PortalImages::remove($s,$kind,$owner);
+                $file=$_FILES['image']??null;
+                if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_int($file['size']??null)||$file['size']>PortalImages::uploadLimit()||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Ungültiger Bild-Upload.');
+                $data=file_get_contents($file['tmp_name']);if($data===false)throw new \InvalidArgumentException('Bild nicht lesbar.');
+                PortalImages::save($s,$kind,$owner,$data,$expected);
+            }else PortalImages::remove($s,$kind,$owner,$expected);
+        }catch(\InvalidArgumentException $e){
+            $return=$input($_POST,'return_page');
+            [$page,$filters]=match(true){
+                in_array($kind,['organization_logo','organization_logo_dark'],true)=>['organization',[]],
+                $return==='users'&&$s->role('administrator')=>['users',['edit'=>(string)$owner]],
+                $return==='account'&&$owner===$s->actor()=>['account',['section'=>'profile']],
+                $controller->allowed('profiles')=>['profiles',['advisor'=>(string)$owner]],
+                default=>['account',['section'=>'profile']]
+            };
+            http_response_code($e instanceof \SprechstundenManager\StalePortalImage?409:422);
+            echo $controller->page($page,$e->getMessage(),true,$filters);exit;
+        }
         $_SESSION['notice']='Bild aktualisiert.';$return=$input($_POST,'return_page');
         $redirect(in_array($kind,['organization_logo','organization_logo_dark'],true)?'?page=organization#firm-logos':($return==='users'&&$s->role('administrator')?'?page=users&edit='.$owner.'#user-images':($return==='account'&&$owner===$s->actor()?'?page=account&section=profile':($s->enabled('consultations')?'?page=profiles&advisor='.$owner.'#profile-edit':'?page=account&section=profile'))));
     }

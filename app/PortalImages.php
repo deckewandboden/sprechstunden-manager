@@ -2,7 +2,16 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 require_once __DIR__.'/PortalStore.php';
+final class StalePortalImage extends \InvalidArgumentException {}
 final class PortalImages {
+    private static function revision(PortalStore $s,string $kind,int $owner,?array $row):string {
+        return hash('sha256',json_encode([$s->org,$kind,$owner,$row['file_path']??null],JSON_THROW_ON_ERROR));
+    }
+    private static function checkRevision(PortalStore $s,string $kind,int $owner,?string $expected):void {
+        if($expected===null)return;
+        $row=$s->one('SELECT file_path FROM portal_image_files WHERE organization_id=? AND kind=? AND owner_id=? FOR UPDATE',[$s->org,$kind,$owner]);
+        if(!hash_equals(self::revision($s,$kind,$owner,$row?:null),$expected))throw new StalePortalImage('Das Bild wurde inzwischen geändert. Bitte prüfen Sie das aktuelle Bild vor dem Speichern oder Entfernen.');
+    }
     const MAX_UPLOAD=10*1024*1024;
     const MAX_SOURCE=20*1024*1024; // locally optimized source; unchanged server decode/upload cap
     private static function iniBytes(string $name):int {
@@ -83,13 +92,14 @@ final class PortalImages {
         $s->run("INSERT INTO portal_image_files(organization_id,owner_id,kind,mime,file_path,byte_count,sha256,updated_at) VALUES(?,?,?,?,?,?,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE file_path=VALUES(file_path),mime=VALUES(mime),byte_count=VALUES(byte_count),sha256=VALUES(sha256),updated_at=VALUES(updated_at)",[$s->org,$owner,$kind,$file['mime'],$file['file_path'],$file['byte_count'],$file['sha256']]);
         $s->audit('image.saved',$kind,$owner);
     }
-    public static function save(PortalStore $s,string $kind,int $owner,string $bytes):void {
+    public static function save(PortalStore $s,string $kind,int $owner,string $bytes,?string $expected=null):void {
         self::permitted($s,$kind,$owner);$png=self::normalize($bytes,$kind==='internal_avatar'?768:2048);
-        self::transaction($s,function(array &$files)use($s,$kind,$owner,$png){self::saveLocked($s,$kind,$owner,$png,$files);});
+        self::transaction($s,function(array &$files)use($s,$kind,$owner,$png,$expected){self::checkRevision($s,$kind,$owner,$expected);self::saveLocked($s,$kind,$owner,$png,$files);});
     }
-    public static function remove(PortalStore $s,string $kind,int $owner):void {
-        self::transaction($s,function(array &$files)use($s,$kind,$owner){
+    public static function remove(PortalStore $s,string $kind,int $owner,?string $expected=null):void {
+        self::transaction($s,function(array &$files)use($s,$kind,$owner,$expected){
             self::permitted($s,$kind,$owner);
+            self::checkRevision($s,$kind,$owner,$expected);
             $row=$s->one('SELECT file_path FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?',[$s->org,$owner,$kind]);
             if($row)$files[]=$row['file_path'];
             $s->run('DELETE FROM portal_image_files WHERE organization_id=? AND owner_id=? AND kind=?',[$s->org,$owner,$kind]);$s->audit('image.removed',$kind,$owner);
@@ -162,7 +172,8 @@ final class PortalImages {
     }
     public static function form(PortalStore $s,string $kind,int $owner,string $label,string $return=''):string {
         self::permitted($s,$kind,$owner);
-        $exists=self::exists($s,$kind,$owner);$accountPhoto=$kind==='internal_avatar'&&$return==='account';$isLogo=in_array($kind,['organization_logo','organization_logo_dark'],true);
+        $current=$s->one('SELECT file_path FROM portal_image_files WHERE organization_id=? AND kind=? AND owner_id=?',[$s->org,$kind,$owner]);
+        $exists=(bool)$current;$accountPhoto=$kind==='internal_avatar'&&$return==='account';$isLogo=in_array($kind,['organization_logo','organization_logo_dark'],true);
         $h='<div class="image-control dn-upload-card'.($accountPhoto?' account-profile-photo':'').'" data-image-kind="'.PortalView::e($kind).'" data-image-upload-limit="'.self::uploadLimit().'" data-image-source-limit="'.self::MAX_SOURCE.'">';
         $detail=match($kind){'internal_avatar'=>'Nur im Portal und in der Benutzerverwaltung.','public_avatar'=>'Für die Landingpage. Freigestelltes PNG oder WebP empfohlen.','organization_logo_dark'=>'Optional – ohne eigenes Logo wird das Standardlogo genutzt',default=>'Logo für die Standardoberfläche'};
         $h.=$isLogo?'<div class="logo-variant-head"><strong>'.PortalView::e($label).'</strong><small>'.PortalView::e($detail).'</small></div>':'<h3>'.PortalView::e($label).'</h3><p class="muted">'.PortalView::e($detail).'</p>';
@@ -170,7 +181,7 @@ final class PortalImages {
         $previewKind=$exists?$kind:($kind==='organization_logo_dark'&&self::exists($s,'organization_logo',$owner)?'organization_logo':'');
         $h.=$previewKind!==''?'<img class="preview-image" alt="'.PortalView::e($label).'" src="?image='.PortalView::e($previewKind).'&amp;owner='.$owner.'">':'<span class="muted">Kein Bild hinterlegt</span>';
         $h.='<canvas class="local-image-preview" width="1" height="1" hidden aria-label="Vorschau der ausgewählten Bilddatei"></canvas></div>';
-        $hidden=['kind'=>$kind,'owner'=>$owner,'return_page'=>$return];
+        $hidden=['kind'=>$kind,'owner'=>$owner,'return_page'=>$return,'image_revision'=>self::revision($s,$kind,$owner,$current?:null)];
         if(extension_loaded('gd')){
             $h.='<form class="form image-upload-form" method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'.PortalView::e(Security::csrf()).'"><input type="hidden" name="action" value="image_upload">';
             foreach($hidden as $k=>$v)$h.='<input type="hidden" name="'.$k.'" value="'.PortalView::e($v).'">';

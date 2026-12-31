@@ -456,11 +456,25 @@ await check('One organization logo workspace, independent dark logo and immutabl
  await page.locator('.dn-data-table').first().waitFor();assert.match(page.url(),/page=portal_design/);
  await page.goto(base+'?page=organization&section=design');assert.equal(await cards.count(),2,'legacy route resolves to same company workspace');
  const bytes=Buffer.from((await fs.readFile('tests/reference_logo.webp.b64','utf8')).trim(),'base64');
+ const beforeImage=await dark.locator('form.image-upload-form').evaluate(el=>Object.fromEntries([...new FormData(el)].filter(([k])=>k!=='image')));
+ assert.match(beforeImage.image_revision,/^[0-9a-f]{64}$/);
+ const missingImage=await page.request.post(base+'?page=organization',{form:beforeImage});
+ assert.equal(missingImage.status(),422);
+ assert.match(await missingImage.text(),/id="firm-logos"/);
  await dark.locator('input[type=file]').setInputFiles({name:'logo-dark.webp',mimeType:'image/webp',buffer:bytes});
  await dark.locator('canvas:not([hidden])').waitFor();
  await dark.getByRole('button',{name:'Bild speichern',exact:true}).click();
  await page.waitForURL(/page=organization#firm-logos/);
  const darkURL=await dark.locator('img.preview-image').getAttribute('src');assert.match(darkURL,/image=organization_logo_dark/);
+ const savedLogo=await (await page.request.get(new URL(darkURL,base).href)).body();
+ for(const request of [{form:{...beforeImage,action:'image_remove'}},{multipart:{...beforeImage,image:{name:'stale.webp',mimeType:'image/webp',buffer:bytes}}}]){
+   const conflict=await page.request.post(base+'?page=organization',request);
+   assert.equal(conflict.status(),409);
+   const html=await conflict.text();
+   assert.match(html,/Bild wurde inzwischen geändert/);
+   assert.match(html,/id="firm-logos"/);
+   assert.deepEqual(await (await page.request.get(new URL(darkURL,base).href)).body(),savedLogo);
+ }
  assert.deepEqual(await (await page.request.get(new URL(standardURL,base).href)).body(),standardBytes);
  await page.locator('html').evaluate(e=>e.setAttribute('data-theme','dark'));
  assert(await page.locator('.brand-logo-dark').isVisible());assert(!(await page.locator('.brand-logo-standard').isVisible()));
