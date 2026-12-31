@@ -914,7 +914,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  // The localized editor retains its last valid ISO date during partial edits.
  const invalidDay=()=>!(day.r52Display||day).validity.valid||!day.value;
  const dayMessage='Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.';
- let timer,request,revision=0,times=[],checked=false;
+ let timer,request,revision=0,times=[],checked=false,checkedDay='';
  const showSelection=()=>{
   grid.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===form.elements.time.value)));
   if(!checked)return;
@@ -935,12 +935,15 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(!Array.isArray(result.times)||!result.times.every(t=>typeof t==='string'&&/^\d{2}:\d{2}$/.test(t)))throw Error('Ungültige Verfügbarkeitsantwort.');
    detail.textContent='Dauer: '+(result.duration_label||result.duration+' Min.')+' · Terminpuffer: '+result.buffer+' Min. · '+result.graph;
    if(!result.available){feedback.textContent='Verfügbarkeit konnte nicht sicher geprüft werden.';return;}
-   times=result.times;checked=true;
+   times=result.times;checked=true;checkedDay=data.get('date');
    for(const time of times){const b=document.createElement('button');b.type='button';b.className='button';b.value=time;b.textContent=time;b.addEventListener('click',()=>{form.elements.time.value=time;showSelection();});grid.append(b);}
    showSelection();
   }catch(e){if(version===revision&&e.name!=='AbortError')feedback.textContent=e.message||'Verfügbarkeit konnte nicht geprüft werden.';}
  };
- const schedule=()=>{
+ const schedule=event=>{
+  // The localized date emits input and change again on blur. Removing a
+  // validated grid during pointerdown can move the submit button before click.
+  if(event?.target===day&&checked&&!invalidDay()&&day.value===checkedDay)return;
   clearTimeout(timer);request?.abort();revision++;checked=false;times=[];
   grid.replaceChildren();detail.textContent='';
   if(invalidDay()){feedback.textContent=dayMessage;return;}

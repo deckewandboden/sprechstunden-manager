@@ -1006,7 +1006,14 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
   assert.deepEqual(staleRequests,[]);
  }finally{page.off('request',watchSlots);}
  await visibleBookingDate.fill(previousBookingDay);
- await d.locator('.booking-time-grid button[value="15:00"][aria-pressed=true]').waitFor();
+ const selectedAfterCorrection=d.locator('.booking-time-grid button[value="15:00"][aria-pressed=true]');
+ await selectedAfterCorrection.waitFor();
+ // A repeated date change on blur must preserve the actual button node.
+ assert(await selectedAfterCorrection.evaluate(button=>{
+  const field=button.closest('form').querySelector('.r52-date-display');
+  field.dispatchEvent(new Event('change',{bubbles:true}));
+  return button.isConnected;
+ }),'Retain the checked grid through blur before the first save click');
  assert.equal(await d.locator('.booking-time-grid button[value="11:00"]').count(),0);
  console.log("STAGE booking: first persisted appointment");
  await d.getByRole('button',{name:'Speichern',exact:true}).click();
