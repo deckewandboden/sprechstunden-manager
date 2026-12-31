@@ -245,7 +245,10 @@ final class SessionWorkspace {
                     $fmt=fn($v)=>$v===null?'–':PortalStore::fromUtc($v)->setTimezone($zone)->format('d.m.Y H:i:s');
                     $attendees[]=[V::e($at['display_name']),V::e($at['email']??'Nicht identifizierbar'),V::e($fmt($at['first_join_at'])),V::e($fmt($at['last_leave_at'])),V::e(OpenSessionAttendance::minutes($at['seconds_attended'],$at['duration_lower_bound']))];
                 }
-                $detail.=V::panel('Teilnehmer dieser Sprechstunde',OpenSessionAttendance::redactionNote($redacted).V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees),'<a class="button" href="?export=report_attendance&amp;occurrence='.$oid.'&amp;from='.$o['local_date'].'&amp;until='.$o['local_date'].'">CSV exportieren</a>');
+                // The reporting filter uses the organization's current zone, not the original series date.
+                $reportDay=$a->format('Y-m-d');
+                $exportAvailable=Reporting::attendanceExportAvailable(['report'=>true,'count'=>count($attendees)+$redacted,'redacted'=>$redacted]);
+                $detail.=V::panel('Teilnehmer dieser Sprechstunde',OpenSessionAttendance::redactionNote($redacted).V::table(['Name','E-Mail','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)'],$attendees),$exportAvailable?'<a class="button" href="?export=report_attendance&amp;occurrence='.$oid.'&amp;from='.$reportDay.'&amp;until='.$reportDay.'">CSV exportieren</a>':'');
             }
             if(GroupRegistration::capacity($cfg)>0)$detail.=(new GroupRegistration($s))->adminTable($oid);
             return $this->planningDialog('Sprechstunde bearbeiten',$detail.($editable?'':'<div class="actions"><a class="button cancel" href="'.V::e($back).'">Zurück zur Übersicht</a></div>'),$back,$ownList?$this->render(true):null);

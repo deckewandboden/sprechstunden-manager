@@ -3371,6 +3371,23 @@ await check('Verified group reschedule through actual public form, confirmation 
     const context='&from_calendar='+period+'&advisor_filter='+g.advisor;
     await page.goto(base+'?page=sessions&edit='+g.pastPlan+'&occurrence='+g.pastId+context);
     const reportDelete=page.locator('#session-plan-dialog form:has(input[name=action][value=session_attendance_delete])');
+    const downloadLink=page.locator('#session-plan-dialog a[href*="export=report_attendance"]');
+    if(field==='month'){
+      const exportUrl=new URL(await downloadLink.getAttribute('href'),page.url());
+      for(const dateField of ['from','until'])assert.equal(exportUrl.searchParams.get(dateField),g.past);
+      const exported=await page.request.get(exportUrl.href);
+      assert.equal(exported.status(),200);
+      assert.match(exported.headers()['content-type'],/^text\/csv/);
+      const lines=(await exported.text()).trim().split(/\r?\n/);
+      assert.equal(lines.length,2);
+      assert(lines[1].includes('group-move-browser@example.invalid'));
+      assert(lines[1].includes(';900;'));
+    }else{
+      require('node:child_process').execFileSync('php',['tests/group_move_http_fixture.php','redact-fixture']);
+      await page.reload();
+      assert.equal(await downloadLink.count(),0);
+      assert.match(await page.locator('#session-plan-dialog').innerText(),/Anonymisierte Teilnahmen: 2/);
+    }
     const deletion=await reportDelete.evaluate(el=>Object.fromEntries(new FormData(el)));
     assert.match(deletion.report_revision,/^[0-9a-f]{64}$/);
     assert.notEqual(deletion.report_revision,g.oldReport);

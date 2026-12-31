@@ -254,7 +254,7 @@ final class Reporting {
         $summary='<div class="report-detail-shell"><div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Gesamtanwesenheit</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).' Min.</strong></div></div><p class="muted report-history-note">Quelle: Microsoft Teams. Bei unvollständigen Zeitintervallen zeigt ≥ die nachweisbare Mindestdauer an.</p></div>';
         return $tabs.V::panel('Teilnehmerhistorie',$summary).V::panel('Besuchte Sprechstunden',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[self::scheduledDate($e),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;via_person='.V::e($person).'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
     }
-    private static function attendanceExportAvailable(array $meeting):bool {
+    public static function attendanceExportAvailable(array $meeting):bool {
         // A zero-person report is valid. Only suppress personal files emptied by erasure.
         return $meeting['report']&&($meeting['redacted']===0||$meeting['count']>$meeting['redacted']);
     }
