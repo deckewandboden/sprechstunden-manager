@@ -19,6 +19,7 @@ require_once __DIR__.'/ContactLifecycle.php';
 require_once __DIR__.'/PrivacyRetention.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
 
+final class StaleCalendarPeriod extends \InvalidArgumentException {}
 final class StaleHoliday extends \InvalidArgumentException {}
 final class StaleTopic extends \InvalidArgumentException {}
 final class PortalStore {
@@ -485,18 +486,26 @@ final class PortalStore {
             $this->audit('calendar.policy_updated','organization',$this->org);
         });
     }
-    public function saveCalendarPeriod(string $kind,string $label,string $start,string $end,string $region,bool $closed,int $id=0,?string $notes=null):int {
+    public static function periodRevision(array $row):string {
+        return hash('sha256',json_encode([(int)$row['organization_id'],(int)$row['id'],$row['kind'],$row['starts_at'],$row['ends_at'],$row['label'],$row['region'],(int)$row['closed'],$row['notes']],JSON_THROW_ON_ERROR));
+    }
+    private function currentPeriod(int $id,?string $revision):array {
+        $row=$this->one('SELECT * FROM calendar_periods WHERE organization_id=? AND id=? FOR UPDATE',[$this->org,$id]);
+        if(!$row)throw new StaleCalendarPeriod('Der Kalenderzeitraum ist nicht mehr vorhanden.');
+        if($revision!==null&&!hash_equals(self::periodRevision($row),$revision))throw new StaleCalendarPeriod('Der Kalenderzeitraum wurde inzwischen geändert. Bitte prüfen Sie den aktuellen Stand.');
+        return $row;
+    }
+    public function saveCalendarPeriod(string $kind,string $label,string $start,string $end,string $region,bool $closed,int $id=0,?string $notes=null,?string $revision=null):int {
         $this->requireRole('administrator');$this->requireModule('calendar');
         if(!in_array($kind,['school','special','company','bridge'],true)||($kind==='school'&&$closed))throw new \InvalidArgumentException('Ungültiger Zeitraum.');
         $label=self::text($label,190);$region=self::text($region,190,$kind==='school');$notes=$notes===null?null:self::text($notes,1000,false);
-        return $this->transaction(function()use($kind,$label,$region,$closed,$id,$start,$end,$notes){
+        return $this->transaction(function()use($kind,$label,$region,$closed,$id,$start,$end,$notes,$revision){
             $this->requireModule('calendar');
             $a=$this->local($start.'T00:00');$last=$this->local($end.'T00:00');
             if($last<$a||(int)$a->format('Y')<2000||(int)$last->format('Y')>2100)throw new \InvalidArgumentException('Ungültiger Datumsbereich.');
             $b=$this->local($last->modify('+1 day')->format('Y-m-d').'T00:00');
             if($id){
-                $previous=$this->one('SELECT kind,notes FROM calendar_periods WHERE organization_id=? AND id=?',[$this->org,$id]);
-                if(!$previous)throw new \InvalidArgumentException('Zeitraum fehlt.');
+                $previous=$this->currentPeriod($id,$revision);
                 if(($previous['kind']==='school')!==($kind==='school'))throw new \InvalidArgumentException('Schulferien und betriebliche Kalenderzeiträume werden getrennt verwaltet.');
                 $notes??=$previous['notes'];
             }
@@ -507,10 +516,11 @@ final class PortalStore {
             $this->audit('calendar.period_saved','calendar_period',$id);return $id;
         });
     }
-    public function deleteCalendarPeriod(int $id):void {
+    public function deleteCalendarPeriod(int $id,?string $revision=null):void {
         $this->requireRole('administrator');$this->requireModule('calendar');
-        $this->transaction(function()use($id){
+        $this->transaction(function()use($id,$revision){
             $this->requireModule('calendar');
+            $this->currentPeriod($id,$revision);
             if(!$this->run('DELETE FROM calendar_periods WHERE organization_id=? AND id=?',[$this->org,$id]))throw new \InvalidArgumentException('Zeitraum fehlt.');
             $this->audit('calendar.period_deleted','calendar_period',$id);
         });
