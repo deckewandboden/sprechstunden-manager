@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$ZipPath,
-    [Parameter(Mandatory=$true)][string]$Destination
+    [Parameter(Mandatory=$true)][string]$Destination,
+    [switch]$ExistingInstallation
 )
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $ZipPath -PathType Leaf)) { throw "ZIP nicht gefunden." }
@@ -17,6 +18,12 @@ try {
 Expand-Archive -LiteralPath $ZipPath -DestinationPath $Destination
 foreach ($required in @('public\index.php','app\bootstrap.php','database\migrations\001_core.sql','private\.htaccess','bin\update.php')) {
     if (-not (Test-Path -LiteralPath (Join-Path $Destination $required) -PathType Leaf)) { throw "Release unvollstaendig: $required" }
+}
+if ($ExistingInstallation) {
+    Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256 | Format-List
+    Write-Host "Update vorbereitet. Kein setup.key erzeugt. Bestehende private/config.json, mfa.key und uploads nach Sicherung uebernehmen."
+    Write-Host "Anleitung: docs/BESTANDSDATENBANK.md. Kein Serverzugriff und keine Datenbankaenderung."
+    return
 }
 $bytes = New-Object byte[] 32
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()

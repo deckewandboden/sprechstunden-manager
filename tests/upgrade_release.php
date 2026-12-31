@@ -17,6 +17,9 @@ function snapshots(PDO $db):array{
 }
 function auditSnapshot(PDO $db):array{return $db->query('SELECT id,actor_id,event_code,entity_type,entity_id,created_at FROM audit_events ORDER BY id')->fetchAll();}
 if($mode==='seed'){
+    $denied=false;
+    try{Migrator::apply($db,true);}catch(PDOException $ex){$denied=$ex->getCode()==='42S02';}
+    ck($denied&&!$db->query('SHOW TABLES')->fetchAll(),'upgrade path cannot bootstrap an empty database or write a ledger');
     Installer::initialize($db,'CI existing organization','upgrade-admin@example.invalid','CI-upgrade-admin-password-123!');
     Config::create($root.'/private/config.json',$c);
     $org=(int)$db->query('SELECT id FROM organizations')->fetchColumn();$admin=(int)$db->query('SELECT id FROM users')->fetchColumn();
@@ -59,6 +62,30 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
+    $out=[];$code=1;
+    exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg($root.'/bin/update.php').' --check',$out,$code);
+    ck($code===0&&count($out)===28&&str_contains($out[0],'26'),'read-only CLI identifies all pending steps');
+    $db->beginTransaction();
+    try{
+        $db->exec('UPDATE users SET active=0');
+        $denied=false;
+        try{Migrator::apply($db,true);}catch(RuntimeException $ex){$denied=$ex->getMessage()==='Existing active administrator required';}
+        ck($denied&&$db->inTransaction(),'no DDL without active administrator');
+    }finally{if($db->inTransaction())$db->rollBack();}
+    $db->beginTransaction();
+    try{
+        $db->exec("INSERT INTO organizations(name) VALUES('Unexpected second organization')");
+        $denied=false;
+        try{Migrator::apply($db,true);}catch(RuntimeException $ex){$denied=$ex->getMessage()==='Exactly one organization required';}
+        ck($denied&&$db->inTransaction(),'no DDL on ambiguous organization');
+    }finally{if($db->inTransaction())$db->rollBack();}
+    $db->beginTransaction();
+    try{
+        $db->exec('DELETE FROM schema_migrations');
+        $denied=false;
+        try{Migrator::apply($db,true);}catch(RuntimeException $ex){$denied=$ex->getMessage()==='Existing migration history required';}
+        ck($denied&&$db->inTransaction(),'no DDL with erased migration ledger');
+    }finally{if($db->inTransaction())$db->rollBack();}
     ck(count(Migrator::pending($db))===26,'migration gate detects all twenty-six pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
@@ -228,4 +255,12 @@ $db->exec("DELETE FROM schema_migrations WHERE version='045_occurrence_calendar_
 Migrator::apply($db);
 ck(!Migrator::pending($db)&&$afterOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'interrupted calendar revision migration preserves existing revisions');
 ck($beforeArchive===$archiveSnapshot($db),'migration restart retains all archive fields and privacy protections');
+$db->exec("DELETE FROM schema_migrations WHERE version='045_occurrence_calendar_sequence.sql'");
+$db->exec('ALTER TABLE open_session_occurrences MODIFY calendar_sequence INT UNSIGNED NULL DEFAULT 0');
+$denied=false;
+try{Migrator::apply($db,true);}catch(RuntimeException $ex){$denied=$ex->getMessage()==='Unexpected calendar revision column.';}
+ck($denied&&count(Migrator::pending($db))===1,'unexpected calendar revision column cannot be marked migrated');
+$db->exec('ALTER TABLE open_session_occurrences MODIFY calendar_sequence INT UNSIGNED NOT NULL DEFAULT 0');
+Migrator::apply($db,true);
+ck(!Migrator::checkUpgrade($db)&&$afterOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'validated revision repair retains calendar data');
 echo "Upgrade preservation PASS\n";

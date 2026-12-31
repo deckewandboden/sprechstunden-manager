@@ -1,0 +1,12 @@
+# R08.74 mit der bestehenden Datenbank aktualisieren
+
+Dieses Paket dient der isolierten Prüfung. Der erste Probelauf erfolgt mit einer wiederhergestellten Sicherung der Bestandsdatenbank. Nur Testdaten verwenden oder den Zugang absichern. Cron, Mailversand, Graph und öffentliche Buchungen während der Prüfung sperren.
+
+1. Schreibzugriffe unterbrechen. Datenbank vollständig mit Struktur, Daten und schema_migrations exportieren. Alle Programmdateien und privaten Dateien einschließlich versteckter Dateien sichern. Wiederherstellung vor dem Wechsel prüfen.
+2. ZIP in ein neues Verzeichnis entpacken. Keine alten Programmdateien darüberkopieren. Beim optionalen PowerShell-Skript bin/prepare-webspace.ps1 für Updates unbedingt -ExistingInstallation angeben. Ohne diese Option ist das Skript für Neuinstallationen vorgesehen.
+3. Aus dem Altbestand private/config.json, die vorhandene private/mfa.key und den vollständigen Ordner private/uploads sowie weitere verwendete private Datendateien übernehmen. Neue .htaccess beibehalten. Keine setup.key erzeugen. Bei der isolierten Probe nur in der Kopie die Datenbankverbindung auf die wiederhergestellte Sicherung setzen. Keine produktiven Verbindungen aktivieren.
+4. Nur public/ als Dokumentenwurzel verwenden. Optional per SSH im neuen Installationsordner `php bin/update.php --check` ausführen. Die Vorprüfung prüft Migrationshistorie, Prüfsummen angewandter Migrationen, genau eine Organisation und einen aktiven Administrator ohne Schreibvorgang. Sie erkennt keine Verwechslung mit einer anderen gültigen Einzelinstallation. Server und Datenbanknamen in der lokalen Konfiguration selbst abgleichen.
+5. Mit dem vorhandenen Administrator anmelden. Wenn ausstehende Migrationen angezeigt werden, erst nach geprüfter Sicherung das Datenbankupdate bestätigen. Alternativ per SSH `php bin/update.php --backup-confirmed`. Bei fehlender Konfiguration oder Einrichtungsdialog abbrechen. Keine Installation starten, keine Tabellen löschen und keine Prüfsummen ändern.
+6. Konten, Termine, Serien, Landingpages, Medien, Anmeldungen, Historie und Aufbewahrungssperren mit dem gesicherten Stand vergleichen. Bei Fehlern Zugriff gesperrt lassen und Datenbank und Dateien gemeinsam auf den gesicherten Stand zurücksetzen.
+
+Dieses Dokument beschreibt keine Produktivfreigabe. Die Vorprüfung ersetzt weder eine vollständige Sicherung noch einen Wiederherstellungstest.

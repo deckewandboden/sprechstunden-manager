@@ -162,7 +162,7 @@ try {
             if($post){
                 if($action!=='update_database'||$input($_POST,'backup')!=='1')throw new PortalDenied('Vor der Datenbankmigration eine vollständige Sicherung bestätigen.');
                 require_once dirname(__DIR__).'/app/Migrator.php';
-                \SprechstundenManager\Migrator::apply($db);
+                \SprechstundenManager\Migrator::apply($db,true);
                 PortalImages::upgrade($db);
                 $_SESSION['notice']='Datenbankupdate R08.74 abgeschlossen.';$redirect('?page=dashboard');
             }

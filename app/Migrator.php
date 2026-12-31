@@ -92,17 +92,35 @@ final class Migrator {
         return $pending;
     }
 
-    public static function apply(\PDO $db): void {
+    /** Existing installations only. No DDL or data changes, even for an empty database. */
+    public static function checkUpgrade(\PDO $db): array {
+        $versions=$db->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(\PDO::FETCH_COLUMN);
+        if(($versions[0]??null)!=='001_core.sql')throw new \RuntimeException('Existing migration history required');
+        $pending=self::pending($db);
+        if(count($versions)+count($pending)!==45)throw new \RuntimeException('Incomplete migration set for R08.74');
+        $orgs=$db->query('SELECT id FROM organizations LIMIT 2')->fetchAll(\PDO::FETCH_COLUMN);
+        if(count($orgs)!==1)throw new \RuntimeException('Exactly one organization required');
+        $admin=$db->prepare("SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.organization_id=? AND u.active=1 AND r.code='administrator' LIMIT 1");
+        $admin->execute([$orgs[0]]);
+        if(!$admin->fetchColumn())throw new \RuntimeException('Existing active administrator required');
+        return $pending;
+    }
+
+    public static function apply(\PDO $db,bool $existingOnly=false): void {
         if ((int)$db->query("SELECT GET_LOCK('sm_migrate', 10)")->fetchColumn() !== 1) {
             throw new \RuntimeException('Migration lock unavailable');
         }
         try {
+            if($existingOnly){
+                $files=self::checkUpgrade($db);
+            }else{
             $db->exec("CREATE TABLE IF NOT EXISTS schema_migrations (
                 version VARCHAR(190) PRIMARY KEY,
                 checksum CHAR(64) NOT NULL,
                 applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
             $files = self::pending($db);
+            }
             foreach ($files as $file) {
                 $version = basename($file);
                 $sql = file_get_contents($file);
@@ -126,8 +144,9 @@ final class Migrator {
                 if($version==='043_calendar_period_details.sql')self::extendCalendarPeriodDetails($db);
                 if($version==='044_contact_details.sql')self::extendContactDetails($db);
                 if($version==='045_occurrence_calendar_sequence.sql'){
-                    $present=$db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='open_session_occurrences' AND COLUMN_NAME='calendar_sequence'")->fetchColumn();
-                    if(!(int)$present)$db->exec('ALTER TABLE open_session_occurrences ADD COLUMN calendar_sequence INT UNSIGNED NOT NULL DEFAULT 0');
+                    $present=$db->query("SELECT DATA_TYPE,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='open_session_occurrences' AND COLUMN_NAME='calendar_sequence'")->fetch(\PDO::FETCH_ASSOC);
+                    if($present&&($present['DATA_TYPE']!=='int'||!str_contains(strtolower($present['COLUMN_TYPE']),'unsigned')||$present['IS_NULLABLE']!=='NO'||(string)$present['COLUMN_DEFAULT']!=='0'))throw new \RuntimeException('Unexpected calendar revision column.');
+                    if(!$present)$db->exec('ALTER TABLE open_session_occurrences ADD COLUMN calendar_sequence INT UNSIGNED NOT NULL DEFAULT 0');
                 }
                 $db->prepare('INSERT INTO schema_migrations (version,checksum) VALUES (?,?)')
                     ->execute([$version,hash('sha256',$sql)]);
