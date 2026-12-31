@@ -39,6 +39,12 @@ $late=$onlySlot->modify('first day of next month')->modify('+20 days');
 $lateMonth=$late->format('Y-m');
 $weekHref=static fn($day,$host)=>'href="?page=calendar&amp;week='.$day->format('Y-m-d').'&amp;advisor_filter='.$host;
 $s->run("UPDATE consultation_slots SET status='booked',starts_at=?,ends_at=? WHERE id=?",[PortalStore::utc($late),PortalStore::utc($late->modify('+30 minutes')),$singleSlot]);
+$chosen=$late->modify('-14 days');
+ck(str_contains($calendar->render($chosen->format('Y-m-d'),$b,true),'&amp;focus_day='.$chosen->format('Y-m-d').'">Monatskalender'),'month switch remembers selected day');
+$monthWithFocus=fn($day)=>$c->page('calendar','',false,['month'=>$lateMonth,'advisor_filter'=>(string)$b,'focus_day'=>$day]);
+ck(str_contains($monthWithFocus($chosen->format('Y-m-d')),$weekHref($chosen,$b)),'explicit week preserved over automatic appointment selection');
+foreach([$lateMonth.'-32',$chosen->modify('-1 month')->format('Y-m-d'),['invalid']] as $badFocus)
+    ck(str_contains($monthWithFocus($badFocus),$weekHref($late,$b)),'invalid or stale week focus falls back to the next appointment');
 ck(str_contains($calendar->renderMonth('',$b),$weekHref($late,$b)),'automatic month opens week containing next appointment');
 ck(str_contains($calendar->renderMonth($lateMonth,$b,true),$weekHref($late,$b).'&amp;outlook=1"'),'week link keeps month appointment, selected advisor and Outlook');
 ck(!str_contains($calendar->renderMonth($lateMonth,$a),$weekHref($late,$a)),'another advisor does not shift the week link');

@@ -141,7 +141,7 @@ final class CalendarWorkspace {
         $last=new \DateTimeImmutable('2100-12-31',$m->getTimezone());
         $prev=$m>$first?'<a class="button" href="'.$url(max($first,$m->modify('-7 days'))).'">← Vorwoche</a>':'';
         $next=$w['end']<=$last?'<a class="button" href="'.$url($w['end']).'">Folgewoche →</a>':'';
-        $h='<div class="calendar-toolbar"><a class="button" href="?page=calendar&amp;month='.$focus->format('Y-m').'&amp;advisor_filter='.$selected.$flag.'">Monatskalender</a>'.$prev.'<a class="button secondary-button" href="?page=calendar&amp;week='.(new \DateTimeImmutable('today',$m->getTimezone()))->format('Y-m-d').'&amp;advisor_filter='.$selected.$flag.'">Heute</a>'.$next.'<strong>KW '.V::e($m->format('W / o')).' · '.V::e($m->format('d.m.').'–'.$w['end']->modify('-1 day')->format('d.m.Y')).'</strong></div>';
+        $h='<div class="calendar-toolbar"><a class="button" href="?page=calendar&amp;month='.$focus->format('Y-m').'&amp;advisor_filter='.$selected.$flag.'&amp;focus_day='.$focus->format('Y-m-d').'">Monatskalender</a>'.$prev.'<a class="button secondary-button" href="?page=calendar&amp;week='.(new \DateTimeImmutable('today',$m->getTimezone()))->format('Y-m-d').'&amp;advisor_filter='.$selected.$flag.'">Heute</a>'.$next.'<strong>KW '.V::e($m->format('W / o')).' · '.V::e($m->format('d.m.').'–'.$w['end']->modify('-1 day')->format('d.m.Y')).'</strong></div>';
         $h.='<form method="get" class="form calendar-week-filter"><input type="hidden" name="page" value="calendar">'.($outlook?'<input type="hidden" name="keep_outlook_for" value="'.$selected.'">':'').V::field('week','Datum in der Woche',$focus->format('Y-m-d'),'date').V::select('advisor_filter','Berater',$options,$selected).'<button>Zeigen</button></form>';
         if($outlook)$h.='<div class="inline-actions"><a class="button secondary-button" href="'.str_replace('&amp;outlook=1','',$url($focus)).'">Outlook ausblenden</a></div>';
         elseif($selected&&$s->enabled('integrations')&&$s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($selected))$h.='<div class="inline-actions"><a class="button secondary-button" href="'.$url($focus).'&amp;outlook=1">Outlook-Belegung laden</a></div>';
@@ -161,7 +161,7 @@ final class CalendarWorkspace {
         }
         return V::panel('Wochenkalender',$h.'</div>');
     }
-    public function renderMonth(string $month='',int $advisor=0,bool $outlook=false,?string &$resolvedMonth=null):string {
+    public function renderMonth(string $month='',int $advisor=0,bool $outlook=false,?string &$resolvedMonth=null,string $focusDay=''):string {
         $s=$this->s;$w=$this->month($month,$advisor);$m=$w['month'];$selected=$w['advisor'];
         $today=new \DateTimeImmutable('today',$m->getTimezone());$todayStr=$today->format('Y-m-d');
         if($month===''){
@@ -190,13 +190,23 @@ final class CalendarWorkspace {
                 }
             }
         }
+        // Explicit week navigation takes precedence over the next appointment.
+        // A stale day must never move a changed month back to the previous one.
+        $focusQuery='';
+        if(preg_match('/^\d{4}-\d{2}-\d{2}$/D',$focusDay)&&substr($focusDay,0,7)===$resolvedMonth){
+            $requested=\DateTimeImmutable::createFromFormat('!Y-m-d',$focusDay,$m->getTimezone());
+            if($requested&&$requested->format('Y-m-d')===$focusDay){
+                $weekFocus=$requested;
+                $focusQuery='&amp;focus_day='.$focusDay;
+            }
+        }
         $monthNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
         $name=$monthNames[(int)$m->format('n')-1].' '.$m->format('Y');
         $options=$s->role('administrator')?[0=>'Alle Berater']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
         $url=static fn(\DateTimeImmutable $d)=>'?page=calendar&amp;month='.$d->format('Y-m').'&amp;advisor_filter='.$selected;
         $monthLink=static fn(\DateTimeImmutable $day)=>$url($day).($outlook&&$selected?'&amp;outlook=1':'');
         $keepOutlook=$outlook&&$selected?'<input type="hidden" name="keep_outlook_for" value="'.$selected.'">':'';
-        $actions=($m->format('Y-m')>'2000-01'?'<a class="button" aria-label="Vorheriger Monat" href="'.$monthLink($m->modify('-1 month')).'">‹</a>':'').'<a class="button" href="'.$monthLink($today).'">Heute</a>'.($m->format('Y-m')<'2100-12'?'<a class="button" aria-label="Nächster Monat" href="'.$monthLink($m->modify('+1 month')).'">›</a>':'');
+        $actions=($m->format('Y-m')>'2000-01'?'<a class="button" aria-label="Vorheriger Monat" href="'.$monthLink($m->modify('-1 month')).'">‹</a>':'').'<a class="button" href="'.$monthLink($today).'&amp;focus_day='.$todayStr.'">Heute</a>'.($m->format('Y-m')<'2100-12'?'<a class="button" aria-label="Nächster Monat" href="'.$monthLink($m->modify('+1 month')).'">›</a>':'');
         [$info,$external,$unavailable]=$this->availability($w,$outlook);
         $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3>'.($unavailable?'':'<span class="muted">'.V::e($info).'</span>').'</div><form method="get" class="unified-month-filter"><input type="hidden" name="page" value="calendar">'.$keepOutlook.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
         if($unavailable)$h.=self::outlookWarning($info);
@@ -205,8 +215,8 @@ final class CalendarWorkspace {
             $h.='<a class="button secondary-button" href="?page=calendar&amp;week='.$weekFocus->format('Y-m-d').'&amp;advisor_filter='. $selected.($outlook&&$selected?'&amp;outlook=1':'').'">Wochenansicht</a>';
             $h.='<a class="button secondary-button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button secondary-button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
         }
-        if($outlook)$h.='<a class="button secondary-button" href="'.$url($m).'">Outlook ausblenden</a>';
-        elseif($selected&&$s->enabled('integrations')&&$s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($selected))$h.='<a class="button" href="'.$url($m).'&amp;outlook=1">Outlook-Belegung laden</a>';
+        if($outlook)$h.='<a class="button secondary-button" href="'.$url($m).$focusQuery.'">Outlook ausblenden</a>';
+        elseif($selected&&$s->enabled('integrations')&&$s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($selected))$h.='<a class="button" href="'.$url($m).$focusQuery.'&amp;outlook=1">Outlook-Belegung laden</a>';
         $h.='</div></div>';
         if($w['truncated'])$h.='<p class="notice error">Zu viele Einträge. Bitte einen einzelnen Berater auswählen.</p>';
         $h.='<div class="unified-month-scroll"><div class="unified-month-grid">';

@@ -681,7 +681,7 @@ final class PortalController {
         $workspace=new CalendarWorkspace($s);
         $weekly=$date!=='';
         if($advisor>0&&($filters['keep_outlook_for']??null)===(string)$advisor)$filters['outlook']='1';
-        $view=$weekly?$workspace->render($date,$advisor,($filters['outlook']??'')==='1'):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1',$resolvedMonth);
+        $view=$weekly?$workspace->render($date,$advisor,($filters['outlook']??'')==='1'):$workspace->renderMonth($month,$advisor,($filters['outlook']??'')==='1',$resolvedMonth,is_string($filters['focus_day']??null)?$filters['focus_day']:'');
         $planContext=V::e('&'.http_build_query(['from_calendar'=>$weekly?$date:$resolvedMonth,'advisor_filter'=>$advisor]+(($filters['outlook']??'')==='1'?['outlook'=>1]:[])));
         if(isset($filters['block_edit'])){
             if(isset($filters['slot_edit']))throw new \InvalidArgumentException('Bitte nur einen Kalendereintrag bearbeiten.');

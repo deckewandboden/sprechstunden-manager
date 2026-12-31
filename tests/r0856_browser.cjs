@@ -1211,10 +1211,14 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  }
  await page.locator('.calendar-week-filter').getByRole('button',{name:'Zeigen',exact:true}).click();
  await page.waitForURL(u=>u.searchParams.get('keep_outlook_for')===String(f.admin));
+ const manualWeek=new URL(page.url());
+ manualWeek.searchParams.set('week','2027-01-27');
+ await page.goto(manualWeek.href);
  await page.getByRole('link',{name:'Monatskalender',exact:true}).click();
  await page.locator('.unified-month-filter').waitFor();
  assert.equal(new URL(page.url()).searchParams.get('outlook'),'1');
  await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
+ assert.equal(new URL(page.url()).searchParams.get('week'),'2027-01-27','calendar round trip retains a manually selected week');
  await page.locator('.calendar-week-filter select').selectOption('0');
  await page.locator('.calendar-week-filter').getByRole('button',{name:'Zeigen',exact:true}).click();
  await page.waitForURL(u=>u.searchParams.get('advisor_filter')==='0');
