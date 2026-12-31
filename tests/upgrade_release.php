@@ -163,7 +163,7 @@ foreach(array_slice($beforeOccurrences,0,2) as $index=>$event){
 }
 $db->prepare("INSERT INTO open_session_attendance_state(occurrence_id,revision,attempts,state,last_attempt_at) VALUES(?,9,0,'deleted',UTC_TIMESTAMP())")
     ->execute([$beforeOccurrences[2]['id']]);
-$archiveSnapshot=static function()use($db):array{
+$archiveSnapshot=static function(PDO $db):array{
     $snapshot=[];
     foreach(['open_session_reports','open_session_attendees','open_session_attendance_state','privacy_attendance_locked','privacy_holds'] as $table){
         $snapshot[$table]=$db->query("SELECT * FROM ".$table." ORDER BY 1,2")->fetchAll(PDO::FETCH_ASSOC);
@@ -171,14 +171,61 @@ $archiveSnapshot=static function()use($db):array{
     }
     return $snapshot;
 };
-$beforeArchive=$archiveSnapshot();
+$beforeArchive=$archiveSnapshot($db);
+// Repeat the physical backup drill on the populated revision-44 schema.
+// Only the two disposable databases created by upgrade-preservation are used.
+// Never put a dump or any row values in job logs or uploaded artifacts.
+$restoreConfig=$c['database'];
+$restoreConfig['dsn']=str_replace('dbname=sm_upgrade_test;', 'dbname=sm_upgrade_restore;', $restoreConfig['dsn']);
+$restored=SprechstundenManager\database($restoreConfig);
+ck($db->query('SELECT DATABASE()')->fetchColumn()==='sm_upgrade_test' &&
+    $restored->query('SELECT DATABASE()')->fetchColumn()==='sm_upgrade_restore','separate CI source and recovery databases');
+$compareBackup=static function(PDO $source,PDO $copy):void {
+    $tables=static function(PDO $connection):array{
+        $names=$connection->query("SHOW FULL TABLES WHERE Table_type='BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN);
+        sort($names,SORT_STRING);
+        return $names;
+    };
+    $names=$tables($source);
+    ck($names===$tables($copy),'backup restore has the same table set');
+    foreach($names as $name){
+        if(!preg_match('/^[a-zA-Z0-9_]+$/D',$name))throw new RuntimeException('Unexpected fixture table');
+        $fingerprint=static function(PDO $connection)use($name):array{
+            $hashes=[];
+            foreach($connection->query("SELECT * FROM `".$name."`") as $row)$hashes[]=hash('sha256',serialize($row));
+            sort($hashes,SORT_STRING);
+            return $hashes;
+        };
+        if($fingerprint($source)!==$fingerprint($copy))throw new RuntimeException('Restore mismatch in '.$name);
+    }
+    ck(count($names)>0,'full row comparison passed for '.count($names).' restored tables');
+};
+$dump=tmpfile();
+if(!$dump)throw new RuntimeException('Unable to create isolated backup stream');
+try{
+    $client=['--no-defaults','--protocol=tcp','--host=127.0.0.1','--port=3306','--user=sm_upgrade_test','--default-character-set=utf8mb4'];
+    $run=static function(array $args,array $streams)use($restoreConfig):void{
+        $process=proc_open($args,$streams,$pipes,null,['PATH'=>getenv('PATH'),'MYSQL_PWD'=>$restoreConfig['password']]);
+        if(!is_resource($process)||proc_close($process)!==0)throw new RuntimeException('CI backup or restore failed');
+    };
+    $run(['mariadb-dump',...$client,'--single-transaction','--skip-lock-tables','--hex-blob','sm_upgrade_test'],[1=>$dump,2=>STDERR]);
+    if(!rewind($dump))throw new RuntimeException('Cannot read test dump');
+    $run(['mariadb',...$client,'sm_upgrade_restore'],[0=>$dump,1=>STDOUT,2=>STDERR]);
+}finally{fclose($dump);}
+$compareBackup($db,$restored);
+ck($beforeArchive===$archiveSnapshot($restored),'physical restore retains attendance, holds, redactions and deletion revisions');
+ck(Migrator::pending($restored)===Migrator::pending($db),'recovered migration ledger matches source');
+Migrator::apply($restored);
+ck(!Migrator::pending($restored)&&$beforeArchive===$archiveSnapshot($restored),'restored database upgrades with protected archive intact');
+ck($beforeOccurrences===$restored->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'restored calendar retains all occurrence identities and revisions');
+
 Migrator::apply($db);
 ck($beforeOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'44-to-45 upgrade preserves occurrence identities, dates and status');
-ck($beforeArchive===$archiveSnapshot(),'44-to-45 preserves reports, attendance intervals, hold, deleted state and reimport lock');
+ck($beforeArchive===$archiveSnapshot($db),'44-to-45 preserves reports, attendance intervals, hold, deleted state and reimport lock');
 $db->exec('UPDATE open_session_occurrences SET calendar_sequence=7 ORDER BY id LIMIT 1');
 $afterOccurrences=$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll();
 $db->exec("DELETE FROM schema_migrations WHERE version='045_occurrence_calendar_sequence.sql'");
 Migrator::apply($db);
 ck(!Migrator::pending($db)&&$afterOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'interrupted calendar revision migration preserves existing revisions');
-ck($beforeArchive===$archiveSnapshot(),'migration restart retains all archive fields and privacy protections');
+ck($beforeArchive===$archiveSnapshot($db),'migration restart retains all archive fields and privacy protections');
 echo "Upgrade preservation PASS\n";
