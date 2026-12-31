@@ -300,7 +300,11 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
     const d=text.trim().match(/^(\d{2})\.(\d{2})\.(\d{4})/);if(d)return d[3]+'-'+d[2]+'-'+d[1];
     const iso=text.trim().match(/^\d{4}-\d{2}-\d{2}/);return iso?iso[0]:'';
   };
-  const filter=()=>{
+  const filter=event=>{
+    // Filtering returns to page one. Reveal its identifying columns as well,
+    // except when sorting a column that may have keyboard focus further right.
+    const viewport=table.closest?.('.table-scroll');
+    if(viewport&&event?.type!=='table-sorted'&&viewport.scrollLeft)viewport.scrollLeft=0;
     const invalid=[from,to].some(n=>n?.r52Display&&!n.r52Display.validity.valid&&!n.r52Display.dataset.rangeError);
     const reversed=!invalid&&from?.value&&to?.value&&from.value>to.value;
     const dateMessage=invalid?'Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.':reversed?'Das Bis-Datum darf nicht vor dem Von-Datum liegen.':'';
@@ -347,6 +351,16 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
   for(const field of [search,value,col,...quick,from,to])if(field){field.addEventListener('input',filter);field.addEventListener('change',filter);}
   tools.querySelectorAll('.table-apply').forEach(b=>b.addEventListener('click',()=>{if(!validateColumn()){columnChoice.reportValidity();return;}for(const n of [from,to])if(n?.r52Display&&!n.r52Display.reportValidity())return;filter();if(to?.r52Display)to.r52Display.reportValidity();}));
   tools.querySelector('.table-reset')?.addEventListener('click',()=>{for(const field of [search,col,value,...quick,from,to])if(field){field.value='';field.r52Sync?.(true);}originalRows.forEach(row=>table.tBodies[0].append(row));for(const th of table.querySelectorAll('th')){if(th.querySelector('.sort'))th.setAttribute('aria-sort','none');const arrow=th.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}filter();});
+});
+// Only handle keys on the scroll region itself. Inputs, menus, and links
+// retain their normal Home/End behaviour, including modified shortcuts.
+document.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.isComposing||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
+  if(event.key!=='Home'&&event.key!=='End')return;
+  const region=event.target;
+  if(!region.matches?.('.table-scroll')||region.scrollWidth<=region.clientWidth)return;
+  event.preventDefault();
+  region.scrollLeft=event.key==='End'?region.scrollWidth:0;
 });
 // The portal displays local dates as DD.MM.YYYY; lexical/numeric collation is not chronological.
 function cellSortKey(cell){

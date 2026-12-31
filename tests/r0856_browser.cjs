@@ -616,6 +616,22 @@ await check('Reference controls and mobile table actions remain visible and keyb
    return {scrollable:e.scrollWidth>e.clientWidth,focused:document.activeElement===e,reached:!!end&&end.right<=box.right+3,documentOverflow:document.documentElement.scrollWidth>innerWidth+3};
  });
  assert(result.scrollable&&result.focused&&result.reached&&!result.documentOverflow,JSON.stringify(result));
+ const mobileSearch=search.locator('.table-search');
+ await scroll.press('Home');
+ assert.equal(await scroll.evaluate(e=>e.scrollLeft),0);
+ await scroll.press('End');
+ assert(await scroll.evaluate(e=>e.scrollLeft>0&&e.scrollWidth-e.clientWidth-e.scrollLeft<=1));
+ const firstName=await scroll.locator('tbody tr:not([hidden]):not([data-empty]) td').first().innerText();
+ await mobileSearch.fill(firstName.trim().split(/\s+/)[0]);
+ assert.equal(await scroll.evaluate(e=>e.scrollLeft),0,'mobile filter reveals the record identifier');
+ assert(await mobileSearch.evaluate(e=>e===document.activeElement),'filter retains focus');
+ await scroll.press('End');
+ const lastSort=scroll.locator('thead .sort').last();
+ await lastSort.click();
+ assert(await lastSort.evaluate(e=>{const r=e.getBoundingClientRect(),v=e.closest('.table-scroll').getBoundingClientRect();return r.right<=v.right+1&&r.left>=v.left-1;}),'sort stays in view');
+ await scroll.press('End');
+ await page.locator('main .table-tools .table-reset').first().click();
+ assert.equal(await scroll.evaluate(e=>e.scrollLeft),0,'reset returns to first column');
  await page.setViewportSize({width:1920,height:1080});
 });
 await check('Personal working hours profile CRUD, weekly editor, security confirmation and calendar separation',async()=>{
