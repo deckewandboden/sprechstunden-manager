@@ -3443,8 +3443,20 @@ await check('Public published page and private draft',async()=>{
  await ask.locator('[name=first_name]').fill('Anna Maria');
  await ask.locator('[name=last_name]').fill('von Beispiel');
  await ask.locator('[name=company]').fill('CI Frageunternehmen');
- await ask.locator('[name=email]').fill('ci-question-company@example.invalid');
+ const contactAddress=ask.locator('[name=email]');
  await ask.locator('[name=privacy]').check();
+ const questionLocation=guest.url();
+ for(const invalidAddress of ['anna@firma','anna..test@example.invalid','anna@PRIVACY.INVALID','a'.repeat(65)+'@example.invalid','anna@example.123']){
+   await contactAddress.fill(invalidAddress);
+   assert(await contactAddress.evaluate(e=>e.validity.customError),'reject before leaving the dialog: '+invalidAddress);
+   await ask.locator('.contact-dialog button[type=submit]').click();
+   assert.equal(guest.url(),questionLocation);
+   assert(await ask.locator('dialog[open]').isVisible());
+   assert.equal(await questionText.inputValue(),fullQuestion);
+   assert.equal(await ask.locator('[name=company]').inputValue(),'CI Frageunternehmen');
+ }
+ await contactAddress.fill('ci-question-company@example.invalid');
+ assert(await contactAddress.evaluate(e=>e.validity.valid),'corrected address can be submitted');
  const questionPayload=await ask.evaluate(form=>Object.fromEntries(new FormData(form)));
  assert.match(questionPayload.notice_revision,/^[a-f0-9]{64}$/);
  const staleNotice=await guest.request.post(guest.url(),{form:{...questionPayload,notice_revision:'0'.repeat(64)}});

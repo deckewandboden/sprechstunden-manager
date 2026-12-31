@@ -397,6 +397,24 @@ document.querySelectorAll('.row-actions form').forEach(form=>form.addEventListen
 // Verified R02 landing: question first, contact modal second; the server remains the source of truth.
 const questionForm=document.getElementById('reference-question-form');
 if(questionForm){
+  // HTML email inputs accept a single-label host and consecutive local
+  // dots. Reject those before navigation, just as ContactInput::email does.
+  const address=questionForm.querySelector('input[type=email][name=email]');
+  const checkAddress=()=>{
+    if(!address)return;
+    address.setCustomValidity('');
+    if(!address.value||address.validity.typeMismatch)return;
+    const [local,host]=address.value.split('@');
+    if(!host||!host.includes('.')||host.toLowerCase()==='privacy.invalid'||
+       local.length>64||local.startsWith('.')||local.endsWith('.')||local.includes('..')||
+       /^\d+$/.test(host.split('.').pop())){
+      address.setCustomValidity('Bitte geben Sie eine gültige E-Mail-Adresse ein, zum Beispiel name@firma.de.');
+    }
+  };
+  address?.addEventListener('input',checkAddress);
+  address?.addEventListener('change',checkAddress);
+  questionForm.addEventListener('reset',()=>address?.setCustomValidity(''));
+  if(address)checkAddress();
   const first=questionForm.querySelector('[data-step="1"]'),second=questionForm.querySelector('[data-step="2"]'),next=questionForm.querySelector('.step-next'),back=questionForm.querySelector('.step-back');
   if(typeof HTMLDialogElement!=='undefined'&&typeof HTMLDialogElement.prototype.showModal==='function'){
     const dialog=document.createElement('dialog');dialog.className='contact-dialog';dialog.setAttribute('aria-label','Wie können wir Sie erreichen?');second.before(dialog);dialog.append(second);
@@ -405,6 +423,7 @@ if(questionForm){
     const checkText=field=>field.setCustomValidity(field.value&&!field.value.trim()?'Bitte geben Sie mehr als nur Leerzeichen ein.':'');
     for(const field of requiredText)field.addEventListener('input',()=>checkText(field));
     const valid=part=>{
+      if(part===second)checkAddress();
       for(const field of requiredText)if(part.contains(field))checkText(field);
       return [...part.querySelectorAll('input,textarea,select')].every(el=>el.reportValidity());
     };
