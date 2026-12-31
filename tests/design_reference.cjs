@@ -301,6 +301,12 @@ function reviewPublicTiles(label,reference,actual){
          });
          const [referenceTabFlow,actualTabFlow]=await Promise.all([measureTabs(ref),measureTabs(actual)]);
          console.log('REPORT TAB FLOW '+JSON.stringify({route:r,width:w,reference:referenceTabFlow,actual:actualTabFlow}));
+         if(w===390){
+           const spacings=({heading,tabs,panel})=>[tabs.y-heading.y-heading.height,panel.y-tabs.y-tabs.height];
+           const source=spacings(referenceTabFlow),target=spacings(actualTabFlow);
+           if(source.some((v,i)=>!Number.isFinite(target[i])||Math.abs(v-target[i])>0.5))
+             structuralGeometry.failures.push({route:r,width:w,component:'mobile-report-tab-spacing',source,target});
+         }
          if(w===1920&&(!referenceTabFlow.tabs||!actualTabFlow.tabs||['x','y','width','height'].some(k=>Math.abs(referenceTabFlow.tabs[k]-actualTabFlow.tabs[k])>1)))structuralGeometry.failures.push({route:r,width:w,component:'report-tabs',reference:referenceTabFlow,actual:actualTabFlow});
        }
        if(r==='reports'||r.startsWith('reports/')||r==='landingpages/1'||r==='theme-designer/offer/1'){
@@ -672,6 +678,10 @@ function reviewPublicTiles(label,reference,actual){
              }
            }
            if(adjusted.titleHeight>=320||live.titleHeight>=320)issues.push('fixed mobile title track');
+           // Compare the actual start of the first surface after the approved
+           // mobile adjustment, irrespective of how many records it contains.
+           if(['reports','reports/sessions','reports/participants','reports/session/6','reports/person/p1'].includes(r)
+              &&(!sample.panel||!n.panel||Math.abs(sample.panel.top-n.panel.top)>1))issues.push('report panel offset');
            const item={route:r,width:w,component:'approved-mobile-title',before,adjusted,live,issues,residual,pixels:pixelDifference(shot,actualShot)};
            approvedMobileHeadings.push(item);
            if(issues.length)structuralGeometry.failures.push(item);

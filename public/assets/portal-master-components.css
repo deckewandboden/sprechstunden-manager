@@ -3036,3 +3036,13 @@ html[data-portal-palette][data-theme="system"][data-personal-colors="monochrome"
   grid-column:2;grid-row:1/3;padding:7px 12px;min-width:0;width:auto;min-height:36px;
  }
 }
+
+/* Stacked mobile headings. #main contributes 16px already. Restore
+   the 20px section rhythm without changing the 12px title/action gap. */
+@media(max-width:620px){
+ html[data-portal-palette] .app-shell .workspace #main>.page-heading:is(:has(.record-back,.advisor-back),[data-section="calendar"],[data-section="configuration"],[data-section="organization"],[data-section="theme"]:has(~ .theme-studio,~ * .theme-studio)){
+  margin-bottom:4px
+ }
+ html[data-portal-palette] .app-shell .workspace #main>.page-heading:has(.record-back,.advisor-back)>div:first-child:not(:has(p))>h1{margin-bottom:4px}
+ html[data-portal-palette] .app-shell .workspace #main:has(>.report-tabs,>.page-heading[data-section="dashboard"]){row-gap:20px}
+}
