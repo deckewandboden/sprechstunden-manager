@@ -55,6 +55,18 @@ final class PortalImages {
         }
         return $current;
     }
+    /** Check copied files without modifying or migrating legacy images. */
+    public static function checkUpgradeFiles(\PDO $db):void {
+        foreach($db->query('SELECT organization_id,file_path,byte_count,sha256 FROM portal_image_files') as $row){
+            $path=self::path($row['file_path']);
+            clearstatcache(true,$path);
+            if(!str_starts_with($row['file_path'],'uploads/images/'.$row['organization_id'].'/')
+                ||!is_file($path)||!is_readable($path)||filesize($path)!==(int)$row['byte_count']
+                ||!hash_equals($row['sha256'],(string)hash_file('sha256',$path))){
+                throw new \RuntimeException('Stored image missing or different.');
+            }
+        }
+    }
     private static function createFile(int $org,string $bytes,string $mime):array {
         $ext=match($mime){'image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp',default=>throw new \RuntimeException('Invalid image MIME')};
         if($org<1||strlen($bytes)<16||strlen($bytes)>self::MAX_UPLOAD||(@getimagesizefromstring($bytes)['mime']??null)!==$mime)throw new \RuntimeException('Invalid image content');

@@ -25,7 +25,29 @@ final class MessageOutbox {
         return $iv.$tag.$body;
     }
     private function open(string $blob,string $context):string {
-        $body=openssl_decrypt(substr($blob,28),'aes-256-gcm',$this->key(),OPENSSL_RAW_DATA,substr($blob,0,12),substr($blob,12,16),$context);
+        return self::decryptBody($blob,$context,$this->key());
+    }
+    /** Verify key continuity without generating a replacement or dispatching mail. */
+    public static function checkUpgradeKey(\PDO $db,int $org):void {
+        $key=null;
+        $buffered=$db->getAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
+        $db->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY,false);
+        try{
+        foreach(['SELECT dedupe AS context_id,sealed_body AS payload FROM message_outbox WHERE sealed_body IS NOT NULL',
+                 "SELECT CONCAT('subscription:',subscription_id) AS context_id,sealed_token AS payload FROM subscription_mail_tokens"] as $query){
+            $records=$db->query($query);
+            while($row=$records->fetch(\PDO::FETCH_ASSOC)){
+                $key??=hash_hmac('sha256','sm-notification-v1',MfaKey::load(MfaKey::path()),true);
+                self::decryptBody($row['payload'],'sm-message-v1:'.$org.':'.$row['context_id'],$key);
+            }
+        }
+        }finally{
+            if(isset($records))$records->closeCursor();
+            $db->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY,$buffered);
+        }
+    }
+    private static function decryptBody(string $blob,string $context,string $key):string {
+        $body=openssl_decrypt(substr($blob,28),'aes-256-gcm',$key,OPENSSL_RAW_DATA,substr($blob,0,12),substr($blob,12,16),$context);
         if($body===false)throw new \RuntimeException('Nachricht konnte nicht entschlüsselt werden.');
         return $body;
     }

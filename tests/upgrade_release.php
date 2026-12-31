@@ -44,7 +44,11 @@ if($mode==='seed'){
     $s->run('INSERT INTO landing_page_records(organization_id,draft_json) VALUES(?,?)',[$org,json_encode(['title'=>'Independent draft'])]);$draft=$s->id();
     $logo=base64_decode(trim(file_get_contents(__DIR__.'/reference_logo.webp.b64')),true);
     PortalImages::save($s,'organization_logo',$org,$logo);
-    $mfa=random_bytes(32);file_put_contents($root.'/private/mfa.key',$mfa);chmod($root.'/private/mfa.key',0600);
+    require_once $root.'/app/MfaKey.php';
+    require_once $root.'/app/Totp.php';
+    $mfa=\SprechstundenManager\MfaKey::load($root.'/private/mfa.key',true);
+    $secret=\SprechstundenManager\Totp::encode(random_bytes(20));
+    $s->run('INSERT INTO user_mfa(user_id,encrypted_secret,last_counter) VALUES(?,?,0)',[$advisor,\SprechstundenManager\MfaKey::seal($secret,$advisor,$mfa)]);
     $s->run("INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(NULL,'ci.legacy.public','contact',?)",[$contact]);
     $s->run("INSERT INTO audit_events(actor_id,event_code,entity_type,entity_id) VALUES(NULL,'ci.legacy.unmapped','legacy_removed_kind',?)",[999999]);
     $expected=['audit'=>auditSnapshot($db),'snapshot'=>snapshots($db),'page'=>$type,'draft'=>$draft,'doc'=>$doc,'org'=>$org,'admin'=>$admin,'advisor'=>$advisor,'config'=>hash_file('sha256',$root.'/private/config.json'),'mfa'=>hash_file('sha256',$root.'/private/mfa.key'),'logo'=>hash('sha256',PortalImages::read($s,'organization_logo',$org)['bytes'])];
@@ -62,6 +66,28 @@ if($mode==='restore'){
     exit;
 }
 if($mode==='pending'){
+    $keyFile=$root.'/private/mfa.key';
+    $savedKey=file_get_contents($keyFile);
+    $imageFile=$root.'/private/'.$db->query('SELECT file_path FROM portal_image_files LIMIT 1')->fetchColumn();
+    $savedImage=file_get_contents($imageFile);
+    try{
+        unlink($keyFile);
+        $blocked=false;
+        try{Migrator::apply($db,true);}catch(RuntimeException $ex){$blocked=$ex->getMessage()==='MFA key unavailable';}
+        ck($blocked&&!file_exists($keyFile),'missing private key blocks update without regeneration');
+        file_put_contents($keyFile,bin2hex(random_bytes(32)));chmod($keyFile,0600);
+        $blocked=false;
+        try{Migrator::apply($db,true);}catch(RuntimeException $ex){$blocked=$ex->getMessage()==='MFA credential unavailable';}
+        ck($blocked,'unrelated installation key cannot unlock existing MFA credentials');
+        file_put_contents($keyFile,$savedKey);
+        file_put_contents($imageFile,$savedImage^str_repeat("\x01",strlen($savedImage)));
+        $blocked=false;
+        try{Migrator::apply($db,true);}catch(RuntimeException $ex){$blocked=$ex->getMessage()==='Stored image missing or different.';}
+        ck($blocked,'damaged image of identical length blocks upgrade before DDL');
+    }finally{
+        file_put_contents($keyFile,$savedKey);chmod($keyFile,0600);
+        file_put_contents($imageFile,$savedImage);
+    }
     $out=[];$code=1;
     exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg($root.'/bin/update.php').' --check',$out,$code);
     ck($code===0&&count($out)===28&&str_contains($out[0],'26'),'read-only CLI identifies all pending steps');
@@ -263,4 +289,17 @@ ck($denied&&count(Migrator::pending($db))===1,'unexpected calendar revision colu
 $db->exec('ALTER TABLE open_session_occurrences MODIFY calendar_sequence INT UNSIGNED NOT NULL DEFAULT 0');
 Migrator::apply($db,true);
 ck(!Migrator::checkUpgrade($db)&&$afterOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'validated revision repair retains calendar data');
+$db->beginTransaction();
+try{
+    $dedupe=bin2hex(random_bytes(32));
+    $mailKey=hash_hmac('sha256','sm-notification-v1',\SprechstundenManager\MfaKey::load($root.'/private/mfa.key'),true);
+    $iv=random_bytes(12);$tag='';
+    $cipher=openssl_encrypt('test message','aes-256-gcm',$mailKey,OPENSSL_RAW_DATA,$iv,$tag,'sm-message-v1:'.$org.':'.$dedupe,16);
+    $s->run("INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,sealed_body,guard_hash) VALUES(?,'test',1,?,'test@example.invalid','test',?,?)",[$org,$dedupe,$iv.$tag.$cipher,$dedupe]);
+    ck(!Migrator::checkUpgrade($db),'existing encrypted queue verified without dispatch');
+    $s->run('UPDATE message_outbox SET sealed_body=? WHERE dedupe=?',[random_bytes(48),$dedupe]);
+    $blocked=false;
+    try{Migrator::checkUpgrade($db);}catch(RuntimeException $ex){$blocked=$ex->getMessage()==='Nachricht konnte nicht entschlüsselt werden.';}
+    ck($blocked&&$db->inTransaction(),'unreadable queued message blocks upgrade without writing');
+}finally{$db->rollBack();}
 echo "Upgrade preservation PASS\n";

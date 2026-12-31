@@ -103,6 +103,23 @@ final class Migrator {
         $admin=$db->prepare("SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.organization_id=? AND u.active=1 AND r.code='administrator' LIMIT 1");
         $admin->execute([$orgs[0]]);
         if(!$admin->fetchColumn())throw new \RuntimeException('Existing active administrator required');
+        if(in_array('013_account_security.sql',$versions,true)){
+            require_once __DIR__.'/MfaKey.php';
+            require_once __DIR__.'/Totp.php';
+            $key=null;
+            foreach($db->query('SELECT user_id,encrypted_secret FROM user_mfa') as $credential){
+                $key??=MfaKey::load(MfaKey::path());
+                MfaKey::open($credential['encrypted_secret'],(int)$credential['user_id'],$key);
+            }
+        }
+        if(in_array('017_image_files.sql',$versions,true)){
+            require_once __DIR__.'/PortalImages.php';
+            PortalImages::checkUpgradeFiles($db);
+        }
+        if(in_array('025_message_outbox.sql',$versions,true)){
+            require_once __DIR__.'/MessageOutbox.php';
+            MessageOutbox::checkUpgradeKey($db,(int)$orgs[0]);
+        }
         return $pending;
     }
 

@@ -21,4 +21,4 @@ try {
     require_once dirname(__DIR__).'/app/PortalImages.php';
     \SprechstundenManager\PortalImages::upgrade($db);
     echo "Migrations applied\n";
-}catch(Throwable $e){if($check){fwrite(STDERR,"Vorprüfung fehlgeschlagen. Konfiguration, Datenbank, Organisation, Administrator und Migrationshistorie prüfen. Keine Änderungen durchgeführt.\n");exit(1);}fwrite(STDERR,"Migration failed; do not activate release. Restore verified backup if needed.\n");exit(1);}
+}catch(Throwable $e){if($check){fwrite(STDERR,"Vorprüfung fehlgeschlagen. Konfiguration, Datenbank, Organisation, Administrator, Migrationshistorie, private/mfa.key und private/uploads prüfen. Keine Änderungen durchgeführt.\n");exit(1);}fwrite(STDERR,"Migration failed; do not activate release. Restore verified backup if needed.\n");exit(1);}
