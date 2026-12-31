@@ -83,6 +83,7 @@ function reviewPublicTiles(label,reference,actual){
  const actual=await browser.newPage({viewport:{width:1920,height:1080}}),ref=await browser.newPage({viewport:{width:1920,height:1080}});
  const base='http://127.0.0.1:8765/';
  await actual.goto(base);await actual.locator('input[name=email]').fill('webadmin@example.invalid');await actual.locator('input[name=password]').fill('CI-web-only-password-123!');await actual.locator('form:has(input[name=action][value=login]) button.save').click();await actual.locator('.app-shell').waitFor();
+ const approvedMobileHeadings=[];
  const results=[],recordLayouts=[],semanticActions=[],headerComponents=[],structuralGeometry={cases:[],failures:[]};
  const recordLayout=async(page,which)=>page.evaluate(which=>{
    const form=document.querySelector(which===0?'.r53-record-form':'.panel>.form:has(>fieldset.r52-section)');
@@ -645,6 +646,38 @@ function reviewPublicTiles(label,reference,actual){
        }
        if(edges.length)console.log('ROUTE ONE PIXEL '+JSON.stringify({route:r,w,edges}));
        results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,logicalViewports,logoPixels,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
+       // The only approved mobile exception: the stacked title sizes to
+       // its text with 12px row spacing. Preserve the raw master, actual
+       // and every original comparison. No content replacement or masks.
+       if(w===390&&!standalone){
+         const layout=page=>page.locator('.page-heading:visible').first().evaluate(h=>{
+           const title=h.firstElementChild,actions=title.nextElementSibling;
+           const rect=title.getBoundingClientRect();
+           return {titleHeight:rect.height,rowGap:getComputedStyle(h).rowGap,
+             gap:actions?.getClientRects().length?actions.getBoundingClientRect().top-rect.bottom:null};
+         });
+         const before=await layout(refContent),live=await layout(actualContent);
+         const issues=[];
+         if(before.titleHeight!==320||before.rowGap!=='12px'||live.rowGap!=='12px'||(live.gap!==null&&live.gap!==12))issues.push('title spacing');
+         const css=await refContent.addStyleTag({content:'.page-heading > :first-child {flex-basis:auto!important}'});
+         try{
+           const adjusted=await layout(refContent),sample=await measurements(refContent,0);
+           const shot=await ref.screenshot({path:out+'/'+id+'-approved-mobile.png',animations:'disabled'});
+           const residual=[];
+           for(const [name,style] of Object.entries(sample)){
+             if(!n[name]){residual.push([name,'missing']);continue;}
+             for(const [attr,v] of Object.entries(style)){
+               const other=n[name][attr];
+               if(typeof v==='number'?typeof other!=='number'||Math.abs(v-other)>1:v!==other)residual.push([name,attr,v,other]);
+             }
+           }
+           if(adjusted.titleHeight>=320||live.titleHeight>=320)issues.push('fixed mobile title track');
+           const item={route:r,width:w,component:'approved-mobile-title',before,adjusted,live,issues,residual,pixels:pixelDifference(shot,actualShot)};
+           approvedMobileHeadings.push(item);
+           if(issues.length)structuralGeometry.failures.push(item);
+           console.log('APPROVED MOBILE TITLE '+JSON.stringify(item));
+         }finally{await css.evaluate(el=>el.remove());await css.dispose();}
+       }
        // Measure the common shell separately without touching either rendering.
        if(r==='dashboard'){
          const controls=page=>page.evaluate(()=>[...document.querySelectorAll('.topbar *')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().width).slice(0,32).map(e=>{
@@ -3249,7 +3282,8 @@ function reviewPublicTiles(label,reference,actual){
    componentResults.push({route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,fields,source:original.source,actualLayout,additionalActual:actualLayout.fields.filter(e=>!sourceNames.has(e.name)),notes:'Original combined system view and real separate branded authentication panels; no normalization or suppression of pixel differences.'});
    console.log('SYSTEM FIELD COMPARISON '+JSON.stringify({route,width:w,pixels,fields,additionalActual:actualLayout.fields.filter(e=>!sourceNames.has(e.name))}));
  };
- const report={browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
+ if(approvedMobileHeadings.length!==41)structuralGeometry.failures.push({route:'mobile-heading-coverage',width:390,count:approvedMobileHeadings.length});
+ const report={approvedMobileHeadings,browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
