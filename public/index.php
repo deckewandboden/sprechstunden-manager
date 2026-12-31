@@ -300,7 +300,12 @@ try {
         if($advisor){$controller->guard($target);if($target==='account'&&$advisor!==$s->actor())throw new PortalDenied('Nur eigenes Profil.');PortalController::profilePermit($s,$advisor);}
         $targetFilters=match($target){'users'=>['edit'=>(string)$advisor],'account'=>['section'=>'profile'],'profiles'=>['advisor'=>(string)$advisor],default=>[]};
         try{$_SESSION['notice']=(new GraphSetup($s,$configPath))->process($action,$_POST);}
-        catch(\InvalidArgumentException $e){http_response_code(422);echo $controller->page($target,$e->getMessage(),true,$targetFilters+['graph_connection'=>$input($_POST,'connection_id'),'graph_draft'=>array_intersect_key($_POST,array_flip(['connection_name','tenant_id','client_id','mailboxes','mailbox_users']))]);exit;}
+        catch(\InvalidArgumentException $e){
+            $conflict=$e instanceof \SprechstundenManager\StaleGraphConfiguration;
+            http_response_code($conflict?409:422);
+            $draft=$conflict?[]:array_intersect_key($_POST,array_flip(['revision','connection_name','tenant_id','client_id','mailboxes','mailbox_users']));
+            echo $controller->page($target,$e->getMessage(),true,$targetFilters+['graph_connection'=>$input($_POST,'connection_id'),'graph_draft'=>$draft]);exit;
+        }
         $redirect('?'.http_build_query(['page'=>$target]+$targetFilters).($advisor?'#graph-assignment':''));
     }
     if($post&&in_array($action,['theme_font_upload','theme_font_remove'],true)){

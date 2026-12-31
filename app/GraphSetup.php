@@ -69,12 +69,12 @@ final class GraphSetup {
         if(!PortalAuth::rate($s->db,'graph-admin:'.$s->actor(),12,600))throw new PortalDenied('Zu viele Graph-Prüfungen. Bitte später erneut versuchen.');
         $s->transaction(function()use($s,$advisor){$this->guard();$s->advisor($advisor);});
         $raw=Config::load($this->path)['graph']??null;
-        if(self::string($fields,'revision')!==self::revision($raw))throw new \InvalidArgumentException('Graph-Konfiguration zwischenzeitlich geändert. Seite neu laden.');
+        if(self::string($fields,'revision')!==self::revision($raw))throw new StaleGraphConfiguration('Graph-Konfiguration zwischenzeitlich geändert. Seite neu laden.');
         $entry=self::connections($raw)[self::string($fields,'connection_id')]??null;
         if(!$entry||empty($entry['readonly_enabled'])||!isset($entry['mailboxes'][$advisor]))throw new \InvalidArgumentException('Aktive Postfachzuordnung fehlt.');
         try{$result=(new GraphAvailability($entry,$this->transport))->directory($advisor);}
         catch(GraphConnectionError $e){throw new \InvalidArgumentException('Entra-Benutzerprüfung fehlgeschlagen. User.Read.All (Anwendung), Administratorzustimmung und die Postfachzuordnung prüfen.');}
-        $s->transaction(function()use($s,$raw,$advisor){$this->guard();$s->advisor($advisor);if((Config::load($this->path)['graph']??null)!==$raw)throw new \InvalidArgumentException('Zuordnung inzwischen geändert.');$s->audit('graph.directory_verified','user',$advisor);});
+        $s->transaction(function()use($s,$raw,$advisor){$this->guard();$s->advisor($advisor);if((Config::load($this->path)['graph']??null)!==$raw)throw new StaleGraphConfiguration('Zuordnung inzwischen geändert.');$s->audit('graph.directory_verified','user',$advisor);});
         return 'Entra-Benutzer und primäre SMTP-Adresse bestätigt. Objekt-ID: '.$result['id'].' · UPN: '.$result['upn'].'. Kalender- und Teams-Berechtigungen separat prüfen.';
     }
     public function process(string $action,array $fields):string {
@@ -87,7 +87,7 @@ final class GraphSetup {
         $s->transaction(function(){$this->guard();});
         $raw=Config::load($this->path)['graph']??null;
         if(is_array($raw)&&isset($raw['connections']))throw new \InvalidArgumentException('Bitte die neue Mandantenverwaltung verwenden.');
-        if(self::string($fields,'revision')!==self::revision($raw))throw new \InvalidArgumentException('Graph-Konfiguration zwischenzeitlich geändert. Seite neu laden.');
+        if(self::string($fields,'revision')!==self::revision($raw))throw new StaleGraphConfiguration('Graph-Konfiguration zwischenzeitlich geändert. Seite neu laden.');
         if(in_array($action,['graph_disable','graph_remove'],true)){
             if(self::string($fields,'confirm')!=='1')throw new \InvalidArgumentException('Deaktivierung ausdrücklich bestätigen.');
             $next=$action==='graph_remove'?[]:(is_array($raw)?$raw:[]);
@@ -129,7 +129,7 @@ final class GraphSetup {
         if(!PortalAuth::rate($s->db,'graph-admin:'.$s->actor(),12,600))throw new PortalDenied('Zu viele Graph-Prüfungen. Bitte später erneut versuchen.');
         $s->transaction(function(){$this->guard();});
         $raw=Config::load($this->path)['graph']??null;$entries=self::connections($raw);
-        if(self::string($fields,'revision')!==self::revision($raw))throw new \InvalidArgumentException('Graph-Konfiguration zwischenzeitlich geändert. Seite neu laden.');
+        if(self::string($fields,'revision')!==self::revision($raw))throw new StaleGraphConfiguration('Graph-Konfiguration zwischenzeitlich geändert. Seite neu laden.');
         $id=self::string($fields,'connection_id');
         if($id==='new'&&$action==='graph_save'){if(count($entries)>=20)throw new \InvalidArgumentException('Maximal 20 Verbindungen.');$id=bin2hex(random_bytes(12));$old=[];}
         else {$old=$entries[$id]??throw new \InvalidArgumentException('Verbindung nicht vorhanden.');}
@@ -183,6 +183,9 @@ final class GraphSetup {
     }
     public function render(array $draft=[],string $selected='',int $advisor=0,bool $inProfile=false,string $returnPage='profiles'):string {
         $this->guard();$raw=Config::load($this->path)['graph']??null;$entries=self::connections($raw);$revision=self::revision($raw);
+        // A retry is valid only for the same configuration. A second admin
+        // may also have committed between a validation error and rendering.
+        if(($draft['revision']??null)!==$revision)$draft=[];
         $advisors=$this->s->advisors();
         $context=$inProfile?match($returnPage){'users'=>['page'=>'users','edit'=>$advisor],'account'=>['page'=>'account','section'=>'profile'],default=>['page'=>'profiles','advisor'=>$advisor]}:['page'=>'integrations'];
         $url=static fn(array $extra=[],string $anchor='graph-assignment'):string=>V::e('?'.http_build_query($context+$extra).($inProfile||$anchor==='graph-edit'?'#'.$anchor:''));
