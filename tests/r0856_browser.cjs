@@ -1756,6 +1756,15 @@ await check('User management: own and other accounts, identity, roles, images, p
  for(const key of ['phone','email','website','function','bio','show_contact','published']){
    assert(await identityPanel.locator('form:has(input[value=profile_self]) [name='+key+']').isVisible(),key+' in first panel');
  }
+ const accountViewport=page.viewportSize();
+ try{
+   const bio=identityPanel.locator('form:has(input[value=profile_self]) textarea[name=bio]');
+   for(const [width,height] of [[1920,36],[390,63]]){
+     await page.setViewportSize({width,height:900});
+     assert.equal((await bio.boundingBox()).height,height,'R08.61 Kurzprofil '+width);
+     assert(await bio.isEditable());
+   }
+ }finally{await page.setViewportSize(accountViewport);}
  assert.equal(await page.locator('#profile-design').count(),1);
  assert.equal(await page.locator('.master-profile-grid form form').count(),0,'no nested image/identity/profile forms');
  assert.equal(await page.locator('.master-profile-grid').first().locator('input[type=file]').count(),1,'one private image with identity');
