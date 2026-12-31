@@ -192,14 +192,9 @@ final class CalendarWorkspace {
         }
         // Explicit week navigation takes precedence over the next appointment.
         // A stale day must never move a changed month back to the previous one.
-        $focusQuery='';
-        if(preg_match('/^\d{4}-\d{2}-\d{2}$/D',$focusDay)&&substr($focusDay,0,7)===$resolvedMonth){
-            $requested=\DateTimeImmutable::createFromFormat('!Y-m-d',$focusDay,$m->getTimezone());
-            if($requested&&$requested->format('Y-m-d')===$focusDay){
-                $weekFocus=$requested;
-                $focusQuery='&amp;focus_day='.$focusDay;
-            }
-        }
+        $focusDay=SessionWorkspace::focusDay($resolvedMonth,$focusDay);
+        $focusQuery=$focusDay!==''?'&amp;focus_day='.$focusDay:'';
+        if($focusDay!=='')$weekFocus=new \DateTimeImmutable($focusDay,$m->getTimezone());
         $monthNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
         $name=$monthNames[(int)$m->format('n')-1].' '.$m->format('Y');
         $options=$s->role('administrator')?[0=>'Alle Berater']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
@@ -228,15 +223,15 @@ final class CalendarWorkspace {
             $entries=[];
             // Use the compact inline calendar entry from R08.61. Keep the full
             // time, host, subject and status visible without stacking label rows.
-            foreach($day['sessions'] as $e)$entries[]=['time'=>$e['start'],'html'=>'<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'&amp;from_calendar='.$m->format('Y-m').'&amp;advisor_filter='.$selected.($outlook?'&amp;outlook=1':'').'"><strong class="calendar-entry-time">'.V::e($e['start'].'–'.$e['end']).'</strong> '.V::e($e['host'].' · '.$e['name']).' <span class="calendar-entry-status">· '.V::e($e['display_status']).'</span></a>'];
+            foreach($day['sessions'] as $e)$entries[]=['time'=>$e['start'],'html'=>'<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'&amp;from_calendar='.$m->format('Y-m').'&amp;advisor_filter='.$selected.$focusQuery.($outlook?'&amp;outlook=1':'').'"><strong class="calendar-entry-time">'.V::e($e['start'].'–'.$e['end']).'</strong> '.V::e($e['host'].' · '.$e['name']).' <span class="calendar-entry-status">· '.V::e($e['display_status']).'</span></a>'];
             foreach($day['slots'] as $r){
                 $start=$localTime($r['starts_at']);$end=$localTime($r['ends_at']);
                 $link=$s->enabled('appointments');
-                $entries[]=['time'=>$start,'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).($outlook?'&amp;outlook=1':'').'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<strong class="calendar-entry-time">'.V::e($start.'–'.$end).'</strong> '.V::e($r['advisor'].' · '.$r['type_name']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').' <span class="calendar-entry-status" data-status="'.V::e($r['status']).'">· '.V::e(V::statusLabel($r['status'])).'</span>'.($link?'</a>':'</div>')];
+                $entries[]=['time'=>$start,'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).$focusQuery.($outlook?'&amp;outlook=1':'').'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<strong class="calendar-entry-time">'.V::e($start.'–'.$end).'</strong> '.V::e($r['advisor'].' · '.$r['type_name']).((int)$r['buffer']?' · +'.(int)$r['buffer'].' Min. Puffer':'').' <span class="calendar-entry-status" data-status="'.V::e($r['status']).'">· '.V::e(V::statusLabel($r['status'])).'</span>'.($link?'</a>':'</div>')];
             }
             foreach($day['blocks'] as $r){
                 $label=($r['advisor_id']!==null?$r['advisor'].' · ':'').($r['kind']==='external'?'Belegt (manuell)':$r['label']);
-                $entries[]=['time'=>$localTime($r['starts_at']),'html'=>$this->blockElement($r,V::e($label).(!$r['blocking']?' · Hinweis':''),$d,str_replace('&amp;','&',$url($m)).($outlook?'&outlook=1':''))];
+                $entries[]=['time'=>$localTime($r['starts_at']),'html'=>$this->blockElement($r,V::e($label).(!$r['blocking']?' · Hinweis':''),$d,str_replace('&amp;','&',$url($m).$focusQuery).($outlook?'&outlook=1':''))];
             }
             foreach(self::externalEntries($external,$d) as $entry)$entries[]=$entry;
             usort($entries,static fn($a,$b)=>strcmp($a['time'],$b['time']));

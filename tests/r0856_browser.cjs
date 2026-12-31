@@ -3500,7 +3500,7 @@ await check('Verified group reschedule through actual public form, confirmation 
   await fs.writeFile(configPath,JSON.stringify(cfg,null,2));
   const g=JSON.parse(require('node:child_process').execFileSync('php',['tests/group_move_http_fixture.php'],{encoding:'utf8'}));
   for(const [period,field,state] of [[g.past.slice(0,7),'month','present'],[g.past,'week','absent']]){
-    const context='&from_calendar='+period+'&advisor_filter='+g.advisor;
+    const context='&from_calendar='+period+'&advisor_filter='+g.advisor+(field==='month'?'&focus_day='+g.past:'');
     await page.goto(base+'?page=sessions&edit='+g.pastPlan+'&occurrence='+g.pastId+context);
     const reportDelete=page.locator('#session-plan-dialog form:has(input[name=action][value=session_attendance_delete])');
     const downloadLink=page.locator('#session-plan-dialog a[href*="export=report_attendance"]');
@@ -3565,6 +3565,7 @@ await check('Verified group reschedule through actual public form, confirmation 
     const back=new URL(page.url()).searchParams;
     assert.equal(back.get('page'),'calendar');
     assert.equal(back.get(field),period);
+    assert.equal(back.get('focus_day'),field==='month'?g.past:null,'attendance save and close preserve the selected calendar day');
     assert.equal(back.get('advisor_filter'),String(g.advisor));
   }
   await guest.goto(base+'?group=manage');await guest.locator('input[name=token]').fill(g.token);

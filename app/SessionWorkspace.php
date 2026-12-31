@@ -86,6 +86,12 @@ final class SessionWorkspace {
         if(self::calendarReturn($filters)!=='?page=my_sessions')return null;
         return $actor===$host?'?page=my_sessions':'?page=sessions';
     }
+    /** Only keep an explicit focus inside the displayed month. */
+    public static function focusDay(string $month,mixed $value):string {
+        if(!is_string($value)||!preg_match('/^(20\d\d|2100)-(\d\d)-(\d\d)$/D',$value,$parts)
+            ||substr($value,0,7)!==$month||!checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]))return '';
+        return $value;
+    }
     public static function calendarReturn(array $filters):?string {
         if(!isset($filters['from_calendar'])&&($filters['from_view']??'')==='my_sessions')return '?page=my_sessions';
         $period=$filters['from_calendar']??null;
@@ -96,8 +102,9 @@ final class SessionWorkspace {
         $weekly=isset($m[3]);
         $view=$filters['from_view']??'calendar';
         if(!$weekly&&in_array($view,['sessions','my_sessions'],true))return '?page='.$view.'&month='.$period;
+        $focus=self::focusDay($period,$filters['focus_day']??null);
         return '?page=calendar&'.($weekly?'week':'month').'='.$period.'&advisor_filter='.$advisor
-            .(($filters['outlook']??'')==='1'?'&outlook=1':'');
+            .(($filters['outlook']??'')==='1'?'&outlook=1':'').($focus!==''?'&focus_day='.$focus:'');
     }
     /** Keep the originating calendar or report on a POST that reopens the occurrence. */
     public static function occurrenceOrigin(array $filters):string {
@@ -105,6 +112,7 @@ final class SessionWorkspace {
         if($calendar===null)return Reporting::originSuffix($filters);
         if($calendar==='?page=my_sessions')return '&from_view=my_sessions';
         $origin=['from_calendar'=>$filters['from_calendar']];
+        if(str_contains($calendar,'&focus_day='))$origin['focus_day']=$filters['focus_day'];
         if(str_starts_with($calendar,'?page=calendar&')){
             $origin['advisor_filter']=$filters['advisor_filter']??'0';
             if(($filters['outlook']??'')==='1')$origin['outlook']='1';
@@ -139,6 +147,7 @@ final class SessionWorkspace {
         $listBack=$calendar??'?page=sessions';
         if($calendar!==null&&!$ownList){
             $origin=['from_calendar'=>$filters['from_calendar']];
+            if(str_contains($calendar,'&focus_day='))$origin['focus_day']=$filters['focus_day'];
             if(str_starts_with($calendar,'?page=calendar&')){
                 $origin['advisor_filter']=$filters['advisor_filter']??'0';
                 if(($filters['outlook']??'')==='1')$origin['outlook']='1';
