@@ -5,8 +5,8 @@ namespace SprechstundenManager;
 final class StaleAttendanceReport extends \InvalidArgumentException {}
 final class OpenSessionAttendance {
     public function __construct(private PortalStore $s){}
-    public static function clean(array $report):array {
-        $out=[];
+    public static function clean(array $report,?array &$missingNames=null):array {
+        $out=[];$missingNames=[];
         foreach($report['records'] as $r){
             if(!is_string($r['id']??null)||$r['id']===''||!is_int($r['totalAttendanceInSeconds']??null)||$r['totalAttendanceInSeconds']<0||$r['totalAttendanceInSeconds']>604800)throw new \InvalidArgumentException('Microsoft-Anwesenheitsdatensatz unvollständig.');
             $role=$r['role']??'';if(!is_string($role))throw new \InvalidArgumentException('Ungültige Microsoft-Teilnehmerrolle.');
@@ -14,8 +14,12 @@ final class OpenSessionAttendance {
             $email=strtolower(trim($email));if(strlen($email)>254||!filter_var($email,FILTER_VALIDATE_EMAIL))$email='';
             if(strcasecmp($role,'Organizer')===0||($email!==''&&$email===$report['mailbox']))continue;
             $name=$r['identity']['displayName']??'';if(!is_string($name))$name='';
-            $name=mb_substr(trim($name),0,190);if($name==='')$name=$email?:'Nicht identifizierter Gast';
+            $name=mb_substr(trim($name),0,190);
             $key=hash('sha256',$r['id']);
+            if($name===''){
+                $missingNames[$key]=true;
+                $name=$email?:'Nicht identifizierter Gast';
+            }
             $intervals=$r['attendanceIntervals']??[];if(!is_array($intervals)||!array_is_list($intervals)||count($intervals)>10000)throw new \InvalidArgumentException('Ungültige Microsoft-Anwesenheitsintervalle.');
             $first=null;$last=null;$cleanIntervals=[];
             foreach($intervals as $interval){
@@ -246,10 +250,10 @@ final class OpenSessionAttendance {
         [$r,$cfg,$state]=$snapshot;
         try{
             $report=$s->graph->attendance((int)$r['advisor_id'],$cfg['link'],PortalStore::fromUtc($r['starts_at']),PortalStore::fromUtc($r['ends_at']));
-            $rows=self::clean($report);
+            $rows=self::clean($report,$missingNames);
         }catch(GraphConnectionError $e){if(!$auto)throw new \InvalidArgumentException($e->getMessage());$this->retry($id,$snapshot,'graph_unavailable');return null;}
         catch(\InvalidArgumentException $e){if(!$auto)throw $e;$this->retry($id,$snapshot,'invalid_data');return null;}
-        try{return $s->transaction(function()use($id,$s,$r,$cfg,$report,$rows,$snapshot,$auto){
+        try{return $s->transaction(function()use($id,$s,$r,$cfg,$report,$rows,$missingNames,$snapshot,$auto){
             if(!$this->unchanged($id,$snapshot,$auto))throw new \InvalidArgumentException('Termin oder Archivierungsstatus wurde zwischenzeitlich geändert. Bitte erneut abrufen.');
             $a=PortalStore::utc($report['start']);$b=PortalStore::utc($report['end']);
             foreach($s->rows("SELECT o.id occurrence_id,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$b,$a]) as $other)
@@ -269,6 +273,14 @@ final class OpenSessionAttendance {
                 $candidate=$incoming[$prior['record_key']];
                 if($prior['participant_key']!==null&&$candidate['participant']!==$prior['participant_key'])
                     throw new \InvalidArgumentException('Die Zuordnung eines Teams-Teilnehmers fehlt oder hat sich geändert. Der bisherige Bericht bleibt erhalten. Bitte den Originalbericht prüfen.');
+                // A missing Graph display name is normalized to the mailbox or
+                // guest label for a first import. A partial refresh must not
+                // replace an existing name or restart the retention clock.
+                $previousName=$prior['display_name'];
+                if(isset($missingNames[$prior['record_key']])&&is_string($previousName)&&$previousName!==''&&
+                    $previousName!==($prior['email']??'Nicht identifizierter Gast')&&
+                    $previousName!=='Nicht identifizierter Gast')
+                    throw new \InvalidArgumentException('Im neuen Teams-Bericht fehlt ein bisher gespeicherter Anzeigename. Der bisherige Bericht bleibt erhalten.');
                 $old=json_decode($prior['intervals_json']??'[]',true,16);
                 if(!is_array($old)||!array_is_list($old))throw new \InvalidArgumentException('Gespeicherte Anwesenheitszeiten konnten nicht geprüft werden.');
                 $new=$incoming[$prior['record_key']]['intervals'];

@@ -121,6 +121,16 @@ $identitySnapshot=static fn()=>[
     $s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=? ORDER BY record_key',[$retry])
 ];
 $identified=$identitySnapshot();
+foreach([null,[],['displayName'=>'  '],['displayName'=>null]] as $identity){
+    $response=['@odata.count'=>2,'value'=>[['identity'=>$identity]+$known,$guest]];
+    deny(fn()=>$archive->fetch($retry),'a larger partial response cannot erase an archived display name');
+    ck($identitySnapshot()===$identified,'missing name leaves archive, original receipt and retention clock unchanged');
+}
+$response=['@odata.count'=>1,'value'=>[['identity'=>['displayName'=>'Archive History corrected']]+$known]];
+ck($archive->fetch($retry)===1&&$identitySnapshot()[1][0]['display_name']==='Archive History corrected','complete name correction remains possible');
+$response=['@odata.count'=>1,'value'=>[$known]];
+ck($archive->fetch($retry)===1,'restore complete identified fixture');
+$identified=$identitySnapshot();
 foreach(['','invalid','other@example.invalid'] as $mail){
     $response=['@odata.count'=>2,'value'=>[['emailAddress'=>$mail]+$known,$guest]];
     deny(fn()=>$archive->fetch($retry),'stable record ID cannot silently remove or reassign a known participant');
@@ -133,6 +143,16 @@ $interval=static fn(int $offset)=>['joinDateTime'=>$meeting->modify("+$offset mi
 $known['attendanceIntervals']=[$interval(20),$interval(0)];
 $response=['@odata.count'=>3,'value'=>[$known,$guest,['id'=>'guest-2']+$guest]];
 ck($archive->fetch($retry)===3,'different anonymous guest IDs remain separate');
+$originalGuests=$response;
+$response['value'][1]['identity']=['displayName'=>'Gast mit Namen'];
+ck($archive->fetch($retry)===3,'guest name can be added to an unnamed record');
+$namedGuest=$identitySnapshot();
+$response=$originalGuests;
+deny(fn()=>$archive->fetch($retry),'partial refresh cannot erase a guest display name');
+ck($identitySnapshot()===$namedGuest,'guest snapshot intact after name loss');
+$response['value'][1]['identity']=['displayName'=>'Nicht identifizierter Gast'];
+ck($archive->fetch($retry)===3,'explicitly supplied guest label is a valid correction');
+$response=$originalGuests;
 $s->run('UPDATE open_session_reports SET received_at=meeting_end WHERE occurrence_id=?',[$retry]);
 $response['value']=array_reverse($response['value']);
 ck($archive->fetch($retry)===3&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at=meeting_end',[$retry]),'reordered guests preserve receipt date');
