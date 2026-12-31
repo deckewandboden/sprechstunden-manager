@@ -422,6 +422,37 @@ await check('Approved topbar activity shortcut opens the actual admin log',async
   await menuButton.click();await search.locator('input[type=search]').click();
   assert.equal(await menuButton.getAttribute('aria-expanded'),'false');
  }
+ const accountMenu=page.locator('.topbar details.user-menu');
+ const accountTrigger=accountMenu.locator('summary');
+ await accountTrigger.click();
+ assert(await accountMenu.evaluate(e=>e.open));
+ await menuButton.click();
+ assert(!(await accountMenu.evaluate(e=>e.open)));
+ await page.locator('form.global-search input[type=search]').focus();
+ await side.waitFor({state:'hidden'});
+ await menuButton.click();
+ await page.setViewportSize({width:1024,height:844});
+ await page.waitForFunction(()=>document.querySelector('#nav-toggle').getAttribute('aria-expanded')==='false');
+ assert(await side.isVisible());
+ await page.setViewportSize({width:390,height:844});
+ await side.waitFor({state:'hidden'});
+ for(const width of [390,1920]){
+  await page.setViewportSize({width,height:844});
+  await accountTrigger.focus();
+  await page.keyboard.press('Enter');
+  await accountMenu.locator('.user-menu-dropdown a').first().waitFor({state:'visible'});
+  await page.keyboard.press('Tab');
+  assert(await accountMenu.evaluate(e=>e.querySelector('.user-menu-dropdown').contains(document.activeElement)));
+  await page.keyboard.press('Escape');
+  assert(!(await accountMenu.evaluate(e=>e.open)));
+  assert(await accountTrigger.evaluate(e=>e===document.activeElement));
+  await accountTrigger.click();
+  await page.locator('form.global-search input[type=search]').click();
+  assert(!(await accountMenu.evaluate(e=>e.open)));
+  await accountTrigger.click();
+  await page.locator('form.global-search input[type=search]').focus();
+  assert(!(await accountMenu.evaluate(e=>e.open)));
+ }
  await page.setViewportSize({width:1920,height:1080});
 });
 await check('Configuration validation on a populated site never enables an import',async()=>{

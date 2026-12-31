@@ -142,27 +142,39 @@ if(editor&&preview){
 }
 {
  const trigger=document.getElementById('nav-toggle'),sidebar=document.getElementById('sidebar');
+ const account=document.querySelector('.topbar details.user-menu');
  if(trigger&&sidebar){
   const closeMenu=restore=>{
    sidebar.classList.remove('open');
    trigger.setAttribute('aria-expanded','false');
-   if(restore)trigger.focus();
+   if(restore)trigger.focus({preventScroll:true});
+  };
+  const dismissOutside=event=>{
+   if(account?.open&&!account.contains(event.target))account.open=false;
+   if(sidebar.classList.contains('open')&&!sidebar.contains(event.target)&&!trigger.contains(event.target))closeMenu(false);
   };
   trigger.addEventListener('click',()=>{
    if(sidebar.classList.contains('open'))return closeMenu(true);
+   if(account)account.open=false;
    sidebar.classList.add('open');
    trigger.setAttribute('aria-expanded','true');
    sidebar.querySelector('a[href]')?.focus({preventScroll:true});
   });
   document.addEventListener('keydown',event=>{
-   if(event.key==='Escape'&&sidebar.classList.contains('open')&&!event.defaultPrevented){
+   if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||document.querySelector('dialog[open]'))return;
+   if(account?.open){
+    event.preventDefault();
+    account.open=false;
+    account.querySelector('summary')?.focus({preventScroll:true});
+   }else if(sidebar.classList.contains('open')){
     event.preventDefault();closeMenu(true);
    }
   });
-  document.addEventListener('click',event=>{
-   if(sidebar.classList.contains('open')&&!sidebar.contains(event.target)&&!trigger.contains(event.target))closeMenu(false);
+  document.addEventListener('click',dismissOutside);
+  document.addEventListener('focusin',dismissOutside);
+  window.matchMedia('(max-width:850px)').addEventListener?.('change',event=>{
+   closeMenu(event.matches&&sidebar.contains(document.activeElement));
   });
-  window.matchMedia('(max-width:850px)').addEventListener?.('change',()=>closeMenu(false));
  }
 }
 const confirmedForms=new WeakSet();
