@@ -757,7 +757,20 @@ await check('Holiday dialog follows master, whole-day date, duplicate validation
  await page.getByRole('link',{name:'+ Feiertag',exact:true}).click();await d.waitFor();await form.locator('.r52-date-display').fill(date);await form.locator('[name=label]').fill('CI Doppelter Feiertag');await d.getByRole('button',{name:'Speichern',exact:true}).click();
  await d.locator('.notice.error').waitFor();assert.match(await d.locator('.notice.error').innerText(),/bereits ein Feiertag/);assert.equal(await form.locator('[name=label]').inputValue(),'CI Doppelter Feiertag');
  await d.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.waitForURL(/page=organization_calendar&year=2032$/);
- await row.getByRole('link',{name:'Bearbeiten'}).click();await d.waitFor();assert.equal(await form.locator('[name=label]').inputValue(),'CI Feiertag DST');await form.locator('[name=label]').fill('CI Feiertag DST geändert');await d.getByRole('button',{name:'Speichern',exact:true}).click();await row.waitFor();
+ const oldDelete=await row.getByRole('button',{name:'Löschen',exact:true}).evaluate(button=>Object.fromEntries(new FormData(button.form)));
+ await row.getByRole('link',{name:'Bearbeiten'}).click();await d.waitFor();assert.equal(await form.locator('[name=label]').inputValue(),'CI Feiertag DST');
+ const oldEdit=await form.evaluate(el=>Object.fromEntries(new FormData(el)));
+ assert.match(oldEdit.holiday_revision,/^[a-f0-9]{64}$/);
+ assert.equal(oldEdit.holiday_revision,oldDelete.holiday_revision);
+ await form.locator('[name=label]').fill('CI Feiertag DST geändert');await d.getByRole('button',{name:'Speichern',exact:true}).click();await row.waitFor();
+ for(const staleHoliday of [oldEdit,oldDelete]){
+  const rejected=await page.request.post(base+'?page=organization_calendar',{form:staleHoliday});
+  assert.equal(rejected.status(),409);
+  const body=await rejected.text();
+  assert.match(body,/Feiertag wurde inzwischen geändert/);
+  assert.match(body,/CI Feiertag DST geändert/);
+ }
+ await page.reload();await row.waitFor();
  await row.getByRole('button',{name:'Löschen',exact:true}).click();assert.match(await page.locator('.record-confirm-dialog').innerText(),/CI Feiertag DST geändert.*28\.03\.2032/s);await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});
 });
 await check('Direct personal booking, conflict rollback, calendar modal and cancellation',async()=>{

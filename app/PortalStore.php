@@ -19,6 +19,7 @@ require_once __DIR__.'/ContactLifecycle.php';
 require_once __DIR__.'/PrivacyRetention.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
 
+final class StaleHoliday extends \InvalidArgumentException {}
 final class StaleTopic extends \InvalidArgumentException {}
 final class PortalStore {
     private ?string $mutationModule=null;
@@ -624,15 +625,22 @@ final class PortalStore {
         });
     }
     /** A manually maintained public holiday is a whole local calendar day, not a personal absence. */
-    public function saveHoliday(string $date,string $label,int $id=0):int {
+    public static function holidayRevision(array $r):string {
+        return hash('sha256',json_encode([(int)$r['id'],(int)$r['organization_id'],$r['kind'],$r['advisor_id']===null?null:(int)$r['advisor_id'],$r['starts_at'],$r['ends_at'],$r['label']],JSON_THROW_ON_ERROR));
+    }
+    private static function checkHolidayRevision(array $r,?string $revision):void {
+        if($revision!==null&&!hash_equals(self::holidayRevision($r),$revision))throw new StaleHoliday('Der Feiertag wurde inzwischen geändert. Bitte prüfen Sie den aktuellen Stand.');
+    }
+    public function saveHoliday(string $date,string $label,int $id=0,?string $revision=null):int {
         $this->requireRole('administrator');$this->requireModule('calendar');
         $label=self::text($label,190);
-        return $this->transaction(function()use($date,$label,$id){
+        return $this->transaction(function()use($date,$label,$id,$revision){
             $this->requireModule('calendar');
             if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date)||(int)substr($date,0,4)<2000||(int)substr($date,0,4)>2100)throw new \InvalidArgumentException('Ungültiges Feiertagsdatum.');
             try{$a=$this->local($date.'T00:00');$b=$this->local($a->modify('+1 day')->format('Y-m-d').'T00:00');}catch(\InvalidArgumentException){throw new \InvalidArgumentException('Ungültiges Feiertagsdatum.');}
             if($id){
-                $old=$this->one("SELECT * FROM calendar_blocks WHERE organization_id=? AND id=? AND kind='holiday' AND advisor_id IS NULL",[$this->org,$id])??throw new \InvalidArgumentException('Feiertag nicht vorhanden.');
+                $old=$this->one("SELECT * FROM calendar_blocks WHERE organization_id=? AND id=? AND kind='holiday' AND advisor_id IS NULL",[$this->org,$id])??throw new StaleHoliday('Feiertag nicht mehr vorhanden.');
+                self::checkHolidayRevision($old,$revision);
                 $zone=$a->getTimezone();$start=self::fromUtc($old['starts_at'])->setTimezone($zone);$end=self::fromUtc($old['ends_at'])->setTimezone($zone);
                 if($start->format('H:i:s')!=='00:00:00'||$end!=$start->modify('+1 day'))throw new \InvalidArgumentException('Historische abweichende Sperre bitte im erweiterten Editor bearbeiten.');
             }
@@ -643,11 +651,12 @@ final class PortalStore {
             return $id;
         });
     }
-    public function removeBlock(int $id):void {
-        $this->requireModule('calendar');$this->transaction(function()use($id){
+    public function removeBlock(int $id,?string $holidayRevision=null):void {
+        $this->requireModule('calendar');$this->transaction(function()use($id,$holidayRevision){
             $this->requireModule('calendar');
-            $r=$this->one('SELECT advisor_id FROM calendar_blocks WHERE organization_id=? AND id=?',[$this->org,$id])??throw new \InvalidArgumentException('Sperre fehlt.');
+            $r=$this->one('SELECT * FROM calendar_blocks WHERE organization_id=? AND id=? FOR UPDATE',[$this->org,$id])??throw new \InvalidArgumentException('Sperre fehlt.');
             if(!$this->role('administrator')){if($r['advisor_id']===null)$this->requireRole('administrator');else $this->advisorScope((int)$r['advisor_id']);}
+            if($r['kind']==='holiday'||($holidayRevision??'')!=='')self::checkHolidayRevision($r,$holidayRevision);
             $this->run('DELETE FROM calendar_blocks WHERE id=?',[$id]);$this->audit('block.removed','calendar_block',$id);
         });
     }
