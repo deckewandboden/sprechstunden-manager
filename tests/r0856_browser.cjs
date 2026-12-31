@@ -2903,6 +2903,30 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  await page.waitForFunction(()=>document.querySelector('input[name=nameplate_bg]+button.sm-color-trigger').disabled);
  await sourceColor.evaluate(e=>e.disabled=false);
  await swatch.click();
+ const replacementColor=original==='#132435'?'#abcdef':'#132435';
+ await picker.locator('.cp-code').fill('#876543');
+ await sourceColor.evaluate((e,value)=>{e.value=value},replacementColor);
+ await picker.getByRole('button',{name:'Farbe übernehmen'}).click();
+ assert.equal(await sourceColor.inputValue(),replacementColor);
+ assert.equal(await picker.locator('.cp-code').inputValue(),replacementColor.toUpperCase());
+ assert.match(await picker.getByRole('alert').textContent(),/zwischenzeitlich/);
+ await page.keyboard.press('Escape');
+ assert.equal(await swatch.locator('span').textContent(),replacementColor.toUpperCase());
+ await sourceColor.evaluate((e,value)=>{e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));},original);
+ // Recreating a previously enhanced field must preserve the picker actions.
+ await sourceColor.evaluate(e=>{
+   const copy=document.createElement('div');copy.id='qa-color-copy';
+   const field=e.cloneNode(true);field.removeAttribute('name');field.removeAttribute('id');
+   copy.append(field,e.nextElementSibling.cloneNode(true));document.body.prepend(copy);
+ });
+ const cloned=page.locator('#qa-color-copy');
+ await cloned.locator('button.sm-color-trigger').click();
+ await picker.locator('.cp-code').fill('#112233');
+ await picker.locator('.cp-code').press('Enter');
+ assert.equal(await cloned.locator('input').inputValue(),'#112233');
+ assert.equal(await sourceColor.inputValue(),original);
+ await cloned.evaluate(e=>e.remove());
+ await swatch.click();
  const pressedChip=picker.locator('.cp-palette button[aria-pressed="true"]');
  await picker.locator('.cp-palette button[aria-label="#9254d4"]').click();
  assert.equal(await pressedChip.getAttribute('title'),'#9254d4');
