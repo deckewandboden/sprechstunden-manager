@@ -2664,10 +2664,17 @@ await check('Designer template creation, cancel, confirmed rename and removal',a
  await update.click();
  await navigate(()=>dialog.getByRole('button',{name:'Vorlage aktualisieren',exact:true}).click());
  assert.equal(await name.inputValue(),'CI Vorlage geändert');
- await page.goto(base+'?page=theme');
- const saved=page.locator('tr').filter({hasText:'CI Vorlage geändert'});
+ await page.goto(base+'?page=organization');
+ await page.getByRole('link',{name:'Landingpage-Standarddesign',exact:true}).click();
+ await name.fill('Ungespeicherte Kopie');
+ await page.getByRole('link',{name:'+ Vorlage anlegen',exact:true}).click();
+ await page.waitForURL(/#design-template-name$/);
+ assert.equal(await name.inputValue(),'Ungespeicherte Kopie');
+ const saved=page.locator('#design-template-list tr').filter({hasText:'CI Vorlage geändert'});
  await saved.getByRole('button',{name:'Löschen',exact:true}).click();
  await navigate(()=>dialog.getByRole('button',{name:'Löschen',exact:true}).click());
+ assert.match(page.url(),/page=theme&theme_type=0#design-template-list$/);
+ assert.equal(await page.locator('#design-template-list').count(),1);
  assert.equal(await saved.count(),0);
 });
 await check('Profile color preset, mode, advanced, contrast and preview',async()=>{

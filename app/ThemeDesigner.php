@@ -109,7 +109,7 @@ final class ThemeDesigner {
         if($type)$this->draft($type);
         $get=static function(string $k)use($fields):string{$value=$fields[$k]??'';if(!is_string($value))throw new \InvalidArgumentException('Ungültige Eingabe.');return $value;};
         if($action==='theme_inherit')$this->inherit($type,$get('design_revision'));
-        elseif($action==='theme_template_delete'){$this->delete(PortalStore::positive($get('template_id')),$get('template_revision'));return '?page=theme';}
+        elseif($action==='theme_template_delete'){$this->delete(PortalStore::positive($get('template_id')),$get('template_revision'));return $get('template_origin')==='organization'?'?page=theme&theme_type=0#design-template-list':'?page=theme';}
         elseif($action==='theme_save'){
             $design=self::formDesign($fields);
             // Landingpage operations never reset the internal portal palette/typography.
@@ -138,8 +138,9 @@ final class ThemeDesigner {
         foreach($fields as $key=>$label)$h.=self::field($d,$key,$label);
         return $h.'</div></fieldset>';
     }
-    private function templateList():string {
-        return V::panel('Designvorlagen',V::table(['Vorlage','Geändert (UTC)','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['updated_at']),'<a class="button" href="?page=theme&amp;theme_type=0&amp;theme_template='.$r['id'].'">Bearbeiten</a><a class="button" href="?export=theme&amp;theme_template='.$r['id'].'">Exportieren</a>'.V::form('theme_template_delete','','Löschen',['theme_type'=>0,'template_id'=>$r['id'],'template_revision'=>self::templateRevision($r)],true)],$this->templates())),'<a class="button" href="?page=theme&amp;theme_type=0">+ Vorlage anlegen</a>');
+    private function templateList(bool $inEditor=false):string {
+        $create=$inEditor?'#design-template-name':'?page=theme&amp;theme_type=0';
+        return V::panel('Designvorlagen',V::table(['Vorlage','Geändert (UTC)','Aktionen'],array_map(fn($r)=>[V::e($r['name']),V::e($r['updated_at']),'<a class="button" href="?page=theme&amp;theme_type=0&amp;theme_template='.$r['id'].'">Bearbeiten</a><a class="button" href="?export=theme&amp;theme_template='.$r['id'].'">Exportieren</a>'.V::form('theme_template_delete','','Löschen',['theme_type'=>0,'template_origin'=>$inEditor?'organization':'overview','template_id'=>$r['id'],'template_revision'=>self::templateRevision($r)],true)],$this->templates())),'<a class="button" href="'.$create.'">+ Vorlage anlegen</a>');
     }
     public function render(array $filters):string {
         $this->guard();$s=$this->s;$type=self::selection($filters,'theme_type');$template=self::selection($filters,'theme_template');
@@ -189,9 +190,9 @@ final class ThemeDesigner {
         $toolbar='<div class="theme-designer-bar">'.($type?V::form('theme_inherit','','Organisationsdesign übernehmen',['theme_type'=>$type,'design_revision'=>$revision],false,'Individuelle Designwerte des Entwurfs durch das Organisationsdesign ersetzen? Der veröffentlichte Stand bleibt unverändert.','secondary-button'):'').'<button class="secondary-button" type="button" data-r02-design>Original R02 laden</button></div>';
         $h.=V::panel('Gestaltung & Live-Vorschau',$toolbar.'<div class="theme-studio dn-theme-layout">'.$form.$preview.'</div>');
         $h.=V::panel($target[$type]??'Designbereich','<div class="designer-context"><div class="record-context"><p>'.V::e($state).' '.($type?'Änderungen werden erst mit der Landingpage veröffentlicht.':'Speichern aktualisiert das Landingpage-Standarddesign sofort.').'</p><div class="record-context-actions">'.($type?'<a class="button secondary-button" href="?page=landing_preview&amp;id='.$type.'&amp;variant=draft">Gespeicherten Entwurf ansehen</a><a class="button secondary-button" href="?page=landing&amp;edit='.$type.'">Zur Veröffentlichung</a>':'').'</div></div><a class="button secondary-button" href="#design-template-loader">Designvorlagen</a></div>');
-        $saveTemplate=V::panel('Als Designvorlage speichern','<div class="inline-select-action"><label>Vorlagenname<input type="text" name="template_name" form="theme-editor" value="'.V::e($selected['name']??'').'"></label><button form="theme-editor" name="theme_operation" value="template_new">Neue Vorlage speichern</button>'.($selected?'<button form="theme-editor" name="theme_operation" value="template_update" data-confirm="Vorlage wirklich überschreiben?">Vorlage aktualisieren</button>':'').'</div>');
+        $saveTemplate=V::panel('Als Designvorlage speichern','<div class="inline-select-action"><label>Vorlagenname<input id="design-template-name" type="text" name="template_name" form="theme-editor" value="'.V::e($selected['name']??'').'"></label><button form="theme-editor" name="theme_operation" value="template_new">Neue Vorlage speichern</button>'.($selected?'<button form="theme-editor" name="theme_operation" value="template_update" data-confirm="Vorlage wirklich überschreiben?">Vorlage aktualisieren</button>':'').'</div>');
         $h.='<div id="design-template-loader">'.$templatePanel.$saveTemplate.'</div>';
-        if(!$type)$h.=$this->templateList();
+        if(!$type)$h.='<div id="design-template-list">'.$this->templateList(true).'</div>';
         $h.=(new ThemeFonts($s))->render($type);
         $h.=V::panel('Design importieren / exportieren','<p><a class="button" href="?export=theme&amp;theme_type='.$type.'">Gespeichertes Design als JSON exportieren</a></p><form method="post" class="inline-select-action" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'.V::e(Security::csrf()).'"><input type="hidden" name="action" value="theme_template_import"><input type="hidden" name="theme_type" value="'.$type.'"><label>Vorlagendatei (JSON, max. 64 KB)<input type="file" name="theme_file" accept=".json,application/json" required></label><button>Vorlage importieren</button></form>');
         return $h;
