@@ -2583,7 +2583,8 @@ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form
  html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form>fieldset.profile-section>legend{
    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;margin:0
  }
- html[data-portal-palette] .app-shell .workspace #account-public-fields{padding-top:6px}
+ html[data-portal-palette] .app-shell .workspace #account-public-fields{padding-top:0}
+ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form>fieldset.profile-section>.theme-field-grid{padding-bottom:6px}
 }
 
 /* R08.61 configuration toolbar. Keep the import restriction outside the action row. */

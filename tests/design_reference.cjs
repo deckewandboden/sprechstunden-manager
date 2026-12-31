@@ -2531,6 +2531,15 @@ function reviewPublicTiles(label,reference,actual){
        const f=appContact.fields.find(a=>a[0]===name),r=refContact.fields.find(a=>a[0]===refName);
        assert.ok(f&&r&&[1,3,4].every(k=>Math.abs(f[k]-r[k])<1)&&f[5]===r[5]&&f[7]===r[7],'Account field geometry '+name+' '+JSON.stringify([f,r]));
      }
+     if(w===1920){
+       // Public identity and status share the reference visibility row.
+       // Check each row's position within the entire panel, including the bio.
+       for(const [i,field] of appContact.fields.entries()){
+         const row=i<4?i:field[0]==='bio'?5:4;
+         const expected=refContact.fields[row];
+         assert.ok(Math.abs(field[2]-expected[2])<=1,'Desktop account row '+JSON.stringify({field,expected}));
+       }
+     }
      // Compare relative offsets independently of extra account controls above the grid.
      const relativeRows=fields=>fields.slice(0,4).map(field=>field[2]-fields[0][2]);
      const sourceRows=relativeRows(refContact.fields),targetRows=relativeRows(appContact.fields);
