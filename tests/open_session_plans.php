@@ -35,6 +35,15 @@ ck(!str_contains($calendar->render('',$a),'value="'.$onlySlot->format('Y-m-d').'
 ck(str_contains($calendar->render($date,$b),'value="'.$date.'"'),'explicit week does not jump');
 $s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$singleSlot]);
 ck(!str_contains($calendar->render('',$b),'value="'.$onlySlot->format('Y-m-d').'"'),'cancelled appointment no longer selects week');
+$late=$onlySlot->modify('first day of next month')->modify('+20 days');
+$lateMonth=$late->format('Y-m');
+$weekHref=static fn($day,$host)=>'href="?page=calendar&amp;week='.$day->format('Y-m-d').'&amp;advisor_filter='.$host;
+$s->run("UPDATE consultation_slots SET status='booked',starts_at=?,ends_at=? WHERE id=?",[PortalStore::utc($late),PortalStore::utc($late->modify('+30 minutes')),$singleSlot]);
+ck(str_contains($calendar->renderMonth('',$b),$weekHref($late,$b)),'automatic month opens week containing next appointment');
+ck(str_contains($calendar->renderMonth($lateMonth,$b,true),$weekHref($late,$b).'&amp;outlook=1"'),'week link keeps month appointment, selected advisor and Outlook');
+ck(!str_contains($calendar->renderMonth($lateMonth,$a),$weekHref($late,$a)),'another advisor does not shift the week link');
+$s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$singleSlot]);
+ck(str_contains($calendar->renderMonth($lateMonth,$b),$weekHref($late->modify('first day of this month'),$b)),'cancelled appointment does not shift an empty future month');
 $s->run('DELETE FROM consultation_slots WHERE id=?',[$singleSlot]);
 $f=['host'=>(string)$a,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>''];
 ck(!str_contains($c->page('landing','',false,['edit'=>(string)$page]),'name="open_host"'),'landing editor has no planning fields');

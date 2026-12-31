@@ -172,6 +172,24 @@ final class CalendarWorkspace {
             if($nextDate!==null&&$nextDate>=$end){$w=$this->month(substr($nextDate,0,7),$advisor);$m=$w['month'];}
         }
         $resolvedMonth=$m->format('Y-m');
+        // Use the already filtered calendar. An adjacent month's spillover,
+        // a cancellation or a past event must not displace the next appointment.
+        $weekFocus=$today->format('Y-m')===$resolvedMonth?$today:$m;
+        $now=gmdate('Y-m-d H:i:s');
+        foreach($w['days'] as $day){
+            $date=$day['date'];
+            if($date<$today||$date->format('Y-m')!==$resolvedMonth)continue;
+            foreach($day['sessions'] as $session){
+                if(!$session['ended']&&in_array($session['status'],['Entwurf','Geplant'],true)){
+                    $weekFocus=$date;break 2;
+                }
+            }
+            foreach($day['slots'] as $slot){
+                if($slot['status']!=='cancelled'&&$slot['ends_at']>$now){
+                    $weekFocus=$date;break 2;
+                }
+            }
+        }
         $monthNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
         $name=$monthNames[(int)$m->format('n')-1].' '.$m->format('Y');
         $options=$s->role('administrator')?[0=>'Alle Berater']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
@@ -184,7 +202,7 @@ final class CalendarWorkspace {
         if($unavailable)$h.=self::outlookWarning($info);
         $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions">';
         if($s->enabled('calendar')){
-            $h.='<a class="button secondary-button" href="?page=calendar&amp;week='.$m->format('Y-m-d').'&amp;advisor_filter='. $selected.($outlook&&$selected?'&amp;outlook=1':'').'">Wochenansicht</a>';
+            $h.='<a class="button secondary-button" href="?page=calendar&amp;week='.$weekFocus->format('Y-m-d').'&amp;advisor_filter='. $selected.($outlook&&$selected?'&amp;outlook=1':'').'">Wochenansicht</a>';
             $h.='<a class="button secondary-button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button secondary-button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
         }
         if($outlook)$h.='<a class="button secondary-button" href="'.$url($m).'">Outlook ausblenden</a>';
