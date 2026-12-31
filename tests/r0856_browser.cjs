@@ -409,7 +409,10 @@ await check('Approved topbar activity shortcut opens the actual admin log',async
   const search=page.locator('form.global-search');
   const submit=search.getByRole('button',{name:'Suchen'});
   const [field,button,toggle]=await Promise.all([search.locator('input[type=search]').boundingBox(),submit.boundingBox(),menuButton.boundingBox()]);
-  assert.equal(button.width,38);assert.equal(toggle.width,36);
+  // Use the same DOMRect source as the reference. Firefox's Playwright
+  // boundingBox can introduce an extra fraction during coordinate conversion.
+  assert.equal(await submit.evaluate(e=>e.getBoundingClientRect().width),38);
+  assert.equal(await menuButton.evaluate(e=>e.getBoundingClientRect().width),36);
   assert(field.width>60 && field.x+field.width<=button.x && button.x+button.width<=toggle.x);
   await menuButton.click();await side.waitFor({state:'visible'});
   assert.equal(await menuButton.getAttribute('aria-expanded'),'true');
