@@ -2789,13 +2789,13 @@ html[data-portal-palette] .app-shell .workspace .theme-editor>.unified-theme-act
 }
 
 /* Restore R08.61 heading metrics when the actions move below the title.
-   Use intrinsic text height so the desktop flex basis never becomes
-   a vertical spacer on small screens. */
+   Match the original 320px title track in the stacked layout.
+   Keep intrinsic minimum height for long titles and enlarged text. */
 @media(max-width:620px){
  html[data-portal-palette] .app-shell .workspace .page-heading,
  html[data-portal-palette] .app-shell .workspace .page-heading-actions{font-size:16px}
  html[data-portal-palette] .app-shell .workspace .page-heading>div:first-child{
-  flex:0 1 auto;align-self:stretch;width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere
+  flex:0 1 320px;min-height:min-content;align-self:stretch;width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere
  }
  /* Align list titles with their table. Record and report headers use the reference's intrinsic width. */
  html[data-portal-palette] .app-shell .workspace .page-heading>div.intrinsic-heading:first-child,

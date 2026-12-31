@@ -680,9 +680,15 @@ function reviewPublicTiles(label,reference,actual){
            const original=refContent.locator('.page-heading').first();
            const inspect=el=>{const root=el.getBoundingClientRect();return [el,...el.querySelectorAll('h1,p,.page-heading-actions,.dashboard-page-heading-actions,button,a')].map(n=>{const r=n.getBoundingClientRect(),css=getComputedStyle(n);return{tag:n.tagName,label:n.textContent.trim().replace(/\\s+/g,' '),x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,font:css.fontSize,weight:css.fontWeight,padding:css.padding,radius:css.borderRadius,color:css.color,bg:css.backgroundColor};});};
            const [source,target]=await Promise.all([original.evaluate(inspect),live.evaluate(inspect)]);
-           // Desktop reference header text and actions use exactly the same
-           // content. Check their actual geometry; the reference's defective
-           // mobile flex-basis is intentionally not copied.
+           // Compare the full stacked heading including the original title track.
+           if(w===390){
+             const delta=target[0].h-source[0].h;
+             const buttons=items=>items.filter(n=>['A','BUTTON'].includes(n.tag)).map(n=>n.y);
+             const refY=buttons(source),liveY=buttons(target);
+             console.log('STACKED HEADING '+JSON.stringify({route,delta,refY,liveY}));
+             if(Math.abs(delta)>1||refY.length!==liveY.length||refY.some((y,i)=>Math.abs(y-liveY[i])>1))
+               structuralGeometry.failures.push({route,width:w,component:'stacked-heading',delta,refY,liveY});
+           }
            if(w===1920){
              const checks=[...source.filter(n=>['H1','P','A','BUTTON'].includes(n.tag)&&n.label)];
              for(const a of checks){
@@ -2219,8 +2225,7 @@ function reviewPublicTiles(label,reference,actual){
        for(const k of ['label','color','font','weight'])if(a[k]!==b[k])issues.push({group:i,attribute:k,reference:a[k],actual:b[k]});
        if(i&&Math.abs(a.after-b.after)>1)issues.push({group:i,attribute:'gap',reference:a.after,actual:b.after});
      }
-     // The product intentionally fixes the original mobile page-heading
-     // blank space. Compare buttons relative to their own toolbar, with no
+     // Compare buttons relative to their own toolbar, with no
      // raw screenshot masking or change to the full page comparisons.
      const barRef=ref.locator('.r59-designer-bar').first(),barActual=actual.locator('.theme-designer-bar');
      const buttonMetrics=e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll('button')].map(b=>{const q=b.getBoundingClientRect(),s=getComputedStyle(b);return {label:b.textContent.trim(),right:r.right-q.right,y:q.y-r.y,w:q.width,h:q.height,font:s.fontSize,weight:s.fontWeight,radius:s.borderTopLeftRadius};});};
