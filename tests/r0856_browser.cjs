@@ -3371,6 +3371,7 @@ await check('Verified group reschedule through actual public form, confirmation 
     await openAttendance.click();
     assert.equal(await attendance.locator('select[name=attendance]').inputValue(),state);
     await page.locator('#session-plan-dialog dialog[open] .r52-close-dialog').click();
+    assert(await page.locator('#session-plan-dialog[open]').isVisible(),'Closing attendance must leave the parent open');
     await page.locator('#session-plan-dialog header a[aria-label="Schließen"]').first().click();
     const back=new URL(page.url()).searchParams;
     assert.equal(back.get('page'),'calendar');

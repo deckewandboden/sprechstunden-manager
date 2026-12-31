@@ -510,7 +510,10 @@ document.querySelectorAll('.r52-open-dialog').forEach(button=>button.addEventLis
 document.querySelectorAll('.r52-row-dialog').forEach(dialog=>{
  if(dialog.dataset.reopen){dialog.close();dialog.showModal();}
  dialog.querySelector('.r52-close-dialog')?.addEventListener('click',()=>{dialog.querySelector('form')?.reset();dialog.close();});
- dialog.querySelectorAll('form').forEach(form=>form.addEventListener('reset',()=>{if(dialog.open)dialog.close();}));
+ // A nested editor owns its reset. Keep the underlying planning dialog open.
+ dialog.querySelectorAll('form').forEach(form=>{
+  if(form.closest('dialog')===dialog)form.addEventListener('reset',()=>{if(dialog.open)dialog.close();});
+ });
 });
 // Do not truncate a password to a potentially valid prefix. Existing accounts
 // retain their original minimum length until a password change.
