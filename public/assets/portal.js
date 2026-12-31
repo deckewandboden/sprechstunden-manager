@@ -530,6 +530,18 @@ document.querySelectorAll('.r52-row-dialog').forEach(dialog=>{
 });
 // Do not truncate a password to a potentially valid prefix. Existing accounts
 // retain their original minimum length until a password change.
+// Keep pasted credentials intact so a valid prefix cannot silently be submitted.
+document.querySelectorAll('input[data-code-limit]').forEach(field=>{
+ const validate=()=>{
+   const tooLong=field.value.length>Number(field.dataset.codeLimit);
+   field.setCustomValidity(tooLong?'Der Code ist zu lang. Bitte prüfen Sie die Eingabe.':'');
+   if(tooLong)field.setAttribute('aria-invalid','true');else field.removeAttribute('aria-invalid');
+ };
+ for(const event of ['input','change'])field.addEventListener(event,validate);
+ field.form?.addEventListener('reset',()=>queueMicrotask(validate));
+ window.addEventListener('pageshow',validate);
+ validate();
+});
 document.querySelectorAll('input[autocomplete="current-password"]').forEach(field=>{
  const validate=()=>{
    const invalid=new TextEncoder().encode(field.value).length>72||field.value.includes(String.fromCharCode(0));

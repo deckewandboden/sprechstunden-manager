@@ -4,7 +4,7 @@ namespace SprechstundenManager;
 require_once __DIR__.'/PasswordRecovery.php';
 use SprechstundenManager\PortalView as V;
 final class AccountSecurityView {
-    public static function second():string{return '<label>Authenticator- oder Wiederherstellungscode<input name="second" type="text" autocomplete="one-time-code" maxlength="17" required></label>';}
+    public static function second():string{return '<label>Authenticator- oder Wiederherstellungscode<input name="second" type="text" autocomplete="one-time-code" pattern=".{1,17}" data-code-limit="17" required></label>';}
     public static function password(string $name='password',string $label='Ihr aktuelles Passwort'):string {
         return '<label>'.V::e($label).'<input name="'.V::e($name).'" type="password" autocomplete="current-password" required></label>';
     }
@@ -29,7 +29,7 @@ final class AccountSecurityView {
             $h.=V::panel('Wiederherstellungscodes ersetzen',V::form('mfa_regenerate',self::password().self::second(),'Neue Codes erzeugen'));
             if(empty($s->user['mfa_required_policy']))$h.=V::panel('Mehrfaktor-Anmeldung deaktivieren',V::form('mfa_disable',self::password().self::second(),'Deaktivieren',[],true));
         }elseif($p=self::enrollment($s)){
-            $h.=V::panel('Authenticator einrichten','<p>Fügen Sie in Ihrer Authenticator-App ein zeitbasiertes Konto (TOTP, 6 Stellen, 30 Sekunden, SHA-1) mit diesem manuellen Schlüssel hinzu. Er ist fünf Minuten gültig. Geben Sie anschließend den erzeugten Code ein.</p><p class="secret-value"><code>'.V::e($p['secret']).'</code></p>'.V::form('mfa_enable',self::password().'<label>Authenticator-Code<input name="second" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>','Aktivieren').V::form('mfa_cancel','','Abbrechen',[],false,'','secondary-button'));
+            $h.=V::panel('Authenticator einrichten','<p>Fügen Sie in Ihrer Authenticator-App ein zeitbasiertes Konto (TOTP, 6 Stellen, 30 Sekunden, SHA-1) mit diesem manuellen Schlüssel hinzu. Er ist fünf Minuten gültig. Geben Sie anschließend den erzeugten Code ein.</p><p class="secret-value"><code>'.V::e($p['secret']).'</code></p>'.V::form('mfa_enable',self::password().'<label>Authenticator-Code<input name="second" type="text" inputmode="numeric" autocomplete="one-time-code" pattern=".{1,6}" data-code-limit="6" required></label>','Aktivieren').V::form('mfa_cancel','','Abbrechen',[],false,'','secondary-button'));
         }else $h.=V::panel('Mehrfaktor-Anmeldung',(!empty($s->user['mfa_setup_required'])?'<p class="notice error">Für Administratoren ist die Einrichtung verpflichtend. Bis dahin bleibt der übrige Arbeitsbereich gesperrt.</p>':'').'<p>Zusätzlicher Schutz mit einer Authenticator-App. Wir empfehlen die Aktivierung insbesondere für Administratoren.</p>'.V::form('mfa_begin',self::password(),'Einrichten'));
         if(empty($s->user['mfa_setup_required'])){
             $hasPublicProfile=$s->role('administrator','advisor');
@@ -49,7 +49,7 @@ final class AccountSecurityView {
     }
     public static function recover(?PortalStore $s,string $message=''):string {
         $email=$s&&(new MessageOutbox($s))->configured()?V::authForm('password_request','<label>E-Mail<input type="email" name="email" autocomplete="email" required></label>','Link anfordern').'<hr>':'';
-        return V::auth('Passwort wiederherstellen',$email.V::authForm('password_recover','<label>Wiederherstellungscode<input name="reset_token" type="password" autocomplete="off" maxlength="64" required></label>'.self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>','Passwort setzen').'<p><a href="./">Zur Anmeldung</a></p>',$s,$message,'Fordern Sie einen Wiederherstellungscode an oder wenden Sie sich an Ihre Administration. Er ist 30 Minuten gültig.');
+        return V::auth('Passwort wiederherstellen',$email.V::authForm('password_recover','<label>Wiederherstellungscode<input name="reset_token" type="password" autocomplete="off" pattern=".{1,64}" data-code-limit="64" required></label>'.self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>','Passwort setzen').'<p><a href="./">Zur Anmeldung</a></p>',$s,$message,'Fordern Sie einen Wiederherstellungscode an oder wenden Sie sich an Ihre Administration. Er ist 30 Minuten gültig.');
     }
     public static function issuePage(PortalStore $s,int $id):string {
         $s->requireRole('administrator');

@@ -91,7 +91,14 @@ for(const authView of ['login','recovery']){
  }
 }
 await page.setViewportSize({width:1920,height:1080});
-assert(await page.locator('.auth-card input[name=reset_token]').isVisible());await page.getByText('Zur Anmeldung',{exact:true}).click();
+assert(await page.locator('.auth-card input[name=reset_token]').isVisible());
+ const resetCode=page.locator('.auth-card input[name=reset_token]');
+ await resetCode.fill('a'.repeat(65));
+ assert.equal((await resetCode.inputValue()).length,65);
+ assert(await resetCode.evaluate(el=>!el.validity.valid&&el.validationMessage.includes('zu lang')));
+ await resetCode.fill('a'.repeat(64));
+ assert(await resetCode.evaluate(el=>el.validity.valid));
+ await page.getByText('Zur Anmeldung',{exact:true}).click();
 await page.locator('input[name=email]').fill('webadmin@example.invalid');
 await page.locator('input[name=password]').fill('definitely-invalid-123');
 await page.locator('.auth-card button.save').click();assert.equal(await page.getByRole('alert').innerText(),'Anmeldung fehlgeschlagen.');
@@ -3640,6 +3647,12 @@ await check('MFA browser lifecycle: setup, challenge, single-use recovery, renew
   await begin();
   const enrollment=guest.locator('.panel').filter({has:form('mfa_enable')});
   await geometry(enrollment,'enrollment');
+  const enrollmentCode=form('mfa_enable').locator('input[name=second]');
+  await enrollmentCode.fill('1234567');
+  assert.equal(await enrollmentCode.inputValue(),'1234567');
+  assert(await enrollmentCode.evaluate(el=>!el.validity.valid&&el.validationMessage.includes('zu lang')));
+  await enrollmentCode.fill('123456');
+  assert(await enrollmentCode.evaluate(el=>el.validity.valid));
   // Cancellation is non-destructive, returns to the same profile and removes the ephemeral key.
   await form('mfa_cancel').getByRole('button',{name:'Abbrechen',exact:true}).click();
   await form('mfa_begin').waitFor();assert.equal(await guest.locator('.secret-value').count(),0);
@@ -3662,6 +3675,10 @@ await check('MFA browser lifecycle: setup, challenge, single-use recovery, renew
   }
   await submitSecond('mfa_login','invalid');
   await guest.getByRole('alert').filter({hasText:'Code ungültig oder bereits verwendet.'}).waitFor();
+  const challengeCode=form('mfa_login').locator('input[name=second]');
+  await challengeCode.fill(original[0]+'X');
+  assert.equal((await challengeCode.inputValue()).length,18);
+  assert(await challengeCode.evaluate(el=>!el.validity.valid&&el.validationMessage.includes('zu lang')));
   await submitSecond('mfa_login',original[0]);await guest.waitForURL(/page=dashboard/);await profile();
   assert.equal(await form('password').locator('input[name=second]').count(),1);
   await checkPasswordBytes(form('password'));
