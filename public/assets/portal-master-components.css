@@ -2570,10 +2570,19 @@ html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form
  html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid>label:not(.check){line-height:16.2px}
 }
 
-/* Reserve the original 14px column gap beside the account title. Keep the
-   settings link in the profile header with its own wrapping action area. */
-@media(min-width:1100px){
- html[data-portal-palette] .app-shell .workspace #main>.page-heading:not(:has(>.page-heading-actions)):has(+.panel .master-profile-grid)>div:first-child{max-width:calc(100% - 14px);width:100%}
+/* The original #settings heading has no empty action rail. */
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace #main>.page-heading:not(:has(>.page-heading-actions)):has(+.panel .master-profile-grid)>div:first-child{max-width:100%;width:100%}
+}
+/* R08.61 uses a nested row-action group for the two scope actions. */
+html[data-portal-palette] .app-shell .workspace .page-heading-actions:has(>a[href^="?page=audit&scope="]){column-gap:6px}
+/* A selected column must stay highlighted when the pointer leaves it.
+   Use the text link color, including dark mode, instead of a button fill. */
+html[data-portal-palette]:not([data-personal-colors="monochrome"]) .app-shell .workspace .dn-data-table .table-scroll .sort:is(.is-active,:hover,:focus-visible){
+ color:var(--link,var(--ref-primary))!important;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table .table-sort:is(.is-active,:hover,:focus-visible) span{
+ color:inherit!important;
 }
 @media(min-width:1280px){
  html[data-portal-palette] .app-shell .workspace #account-public-fields>form.form .theme-field-grid{

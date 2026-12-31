@@ -987,8 +987,20 @@ final class PortalStore {
             return $n;
         });
     }
-    public function assertContactAvailable(int $contact,\DateTimeImmutable $start,\DateTimeImmutable $end,int $except=0):void {
-        if($this->one("SELECT b.id FROM bookings b JOIN consultation_slots x ON x.id=b.slot_id WHERE x.organization_id=? AND b.contact_id=? AND x.status='booked' AND x.id<>? AND x.starts_at<? AND x.ends_at>? LIMIT 1",[$this->org,$contact,$except,self::utc($end),self::utc($start)]))throw new \InvalidArgumentException('Der Kontakt hat bereits einen zeitgleichen Beratungstermin.');
+    // Shared, tenant-scoped sources for confirmed participant conflicts. Pending
+    // holds and waiting-list positions do not commit a participant's calendar.
+    public const CONTACT_BOOKING_SQL="SELECT 1 FROM bookings busy
+        JOIN consultation_slots x ON x.id=busy.slot_id WHERE x.status='booked'";
+    public const CONTACT_GROUP_SQL="SELECT 1 FROM group_registrations enrolled
+        JOIN open_session_occurrences occ ON occ.id=enrolled.occurrence_id
+        JOIN open_session_plans cgplan ON cgplan.id=occ.plan_id
+        WHERE enrolled.status='confirmed' AND occ.cancelled=0 AND cgplan.status='planned'";
+
+    /** Call under the organization lock on writes. A move excludes its own
+     * source record only, never a numerically equal ID from the other module. */
+    public function assertContactAvailable(int $contact,\DateTimeImmutable $start,\DateTimeImmutable $end,int $except=0,int $exceptGroup=0):void {
+        if($this->one(self::CONTACT_BOOKING_SQL." AND x.organization_id=? AND busy.contact_id=? AND x.id<>? AND x.starts_at<? AND x.ends_at>? LIMIT 1",[$this->org,$contact,$except,self::utc($end),self::utc($start)]))throw new \InvalidArgumentException('Der Kontakt hat bereits einen zeitgleichen Beratungstermin.');
+        if($this->one(self::CONTACT_GROUP_SQL." AND cgplan.organization_id=? AND enrolled.contact_id=? AND enrolled.id<>? AND occ.starts_at<? AND occ.ends_at>? LIMIT 1",[$this->org,$contact,$exceptGroup,self::utc($end),self::utc($start)]))throw new \InvalidArgumentException('Der Kontakt ist bereits für eine zeitgleiche Sprechstunde angemeldet.');
     }
     private function moveLocked(array $r,int $target,\DateTimeImmutable $start,\DateTimeImmutable $end,string $kind,bool $reminderChanged=false):void {
         $this->advisor($target);
@@ -1106,8 +1118,9 @@ final class PortalStore {
     public function publicSlots(int $type,int $contact=0,int $replacing=0):array {
         // Only a verified personal management view supplies a contact and
         // the booking being replaced. Apply before paging to avoid hiding later openings.
-        $free=$contact>0?" AND NOT EXISTS(SELECT 1 FROM bookings busy JOIN consultation_slots x ON x.id=busy.slot_id WHERE x.organization_id=s.organization_id AND busy.contact_id=? AND x.status='booked' AND x.id<>? AND x.starts_at<s.ends_at AND x.ends_at>s.starts_at)":"";
-        $personal=$contact>0?[$contact,$replacing]:[];
+        $free=$contact>0?" AND NOT EXISTS(".self::CONTACT_BOOKING_SQL." AND x.organization_id=s.organization_id AND busy.contact_id=? AND x.id<>? AND x.starts_at<s.ends_at AND x.ends_at>s.starts_at)
+            AND NOT EXISTS(".self::CONTACT_GROUP_SQL." AND cgplan.organization_id=s.organization_id AND enrolled.contact_id=? AND occ.starts_at<s.ends_at AND occ.ends_at>s.starts_at)":"";
+        $personal=$contact>0?[$contact,$replacing,$contact]:[];
         $this->publicSection($type,'bookings');$this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
         $policy=new BookingPolicy($this);$p=$policy->get($type);$stamp=time();
         $result=[];$cursorTime=gmdate('Y-m-d H:i:s',max($stamp+1,$stamp+$p['lead_hours']*3600));$cursorId=0;

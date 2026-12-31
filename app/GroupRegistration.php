@@ -18,10 +18,22 @@ final class GroupRegistration {
     public function occupied(int $oid):int {
         return (int)$this->s->one("SELECT COUNT(*) n FROM group_registrations WHERE occurrence_id=? AND (status='confirmed' OR (status='pending' AND hold_seat=1 AND verify_until>UTC_TIMESTAMP()))",[$oid])['n'];
     }
-    /** Seats available to a new guest after verified wait-list guests advance. */
+    // Apply conflict checks before LIMIT. A busy guest keeps the original
+    // waiting position for the next sweep without blocking other guests.
+    private const READY_WAITER="g.status='waiting' AND g.contact_id IS NOT NULL AND g.verified_at IS NOT NULL
+        AND NOT EXISTS(".PortalStore::CONTACT_BOOKING_SQL." AND x.organization_id=p.organization_id AND busy.contact_id=g.contact_id AND x.starts_at<o.ends_at AND x.ends_at>o.starts_at)
+        AND NOT EXISTS(".PortalStore::CONTACT_GROUP_SQL." AND cgplan.organization_id=p.organization_id AND enrolled.contact_id=g.contact_id AND occ.starts_at<o.ends_at AND occ.ends_at>o.starts_at)";
+    private const CANDIDATES=" FROM group_registrations g
+        JOIN open_session_occurrences o ON o.id=g.occurrence_id
+        JOIN open_session_plans p ON p.id=o.plan_id
+        WHERE p.organization_id=? AND g.occurrence_id=?";
+    /** Seats available to a new guest after eligible wait-list guests advance. */
     private function remaining(array $event):int {
-        $reserved=$this->s->one("SELECT COUNT(*) n FROM group_registrations WHERE occurrence_id=? AND (status IN ('confirmed','waiting') OR (status='pending' AND hold_seat=1 AND verify_until>UTC_TIMESTAMP()))",[$event['occurrence_id']]);
+        $reserved=$this->s->one("SELECT COUNT(*) n".self::CANDIDATES." AND (g.status='confirmed' OR (g.status='pending' AND g.hold_seat=1 AND g.verify_until>UTC_TIMESTAMP()) OR (".self::READY_WAITER."))",[$this->s->org,$event['occurrence_id']]);
         return max(0,self::capacity(OpenSessionPlans::config($event))-(int)$reserved['n']);
+    }
+    private function checkCalendar(int $contact,array $target,int $source=0):void {
+        $this->s->assertContactAvailable($contact,PortalStore::fromUtc($target['starts_at']),PortalStore::fromUtc($target['ends_at']),0,$source);
     }
     private function base():?string{return MessageOutbox::base($this->s->privateConfig());}
     private function enqueue(array $r,array $e,string $kind,string $subject,string $body,string $guard):void {
@@ -34,7 +46,7 @@ final class GroupRegistration {
         if(!$this->available($e)||!$this->base())return;
         $n=self::capacity(OpenSessionPlans::config($e))-$this->occupied($oid);
         if($n<=0)return;
-        foreach($s->rows("SELECT * FROM group_registrations WHERE occurrence_id=? AND status='waiting' ORDER BY verified_at,id LIMIT ".$n,[$oid]) as $r){
+        foreach($s->rows("SELECT g.*".self::CANDIDATES." AND ".self::READY_WAITER." ORDER BY g.verified_at,g.id LIMIT ".$n,[$s->org,$oid]) as $r){
             $s->run("UPDATE group_registrations SET status='confirmed',updated_at=UTC_TIMESTAMP() WHERE id=?",[$r['id']]);
             (new MessageOutbox($s))->promoteGroup($r,$e,$this->date($e));
             $s->audit('group.promoted','group_registration',(int)$r['id']);
@@ -83,6 +95,7 @@ final class GroupRegistration {
             $this->promote($e);$status=($r['hold_seat']||$this->remaining($e)>0)?'confirmed':'waiting';
             $manage=bin2hex(random_bytes(32));$hash=hash('sha256',$manage);
             $contact=ContactLifecycle::findOrReactivate($s,$r['email'],$r['display_name'],'','group',(int)$e['advisor_id']);
+            if($status==='confirmed')$this->checkCalendar($contact,$e);
             // Promotion may have consumed an expiring hold. Check the database clock
             // again on the final write and roll back all changes on a stale token.
             if($s->run("UPDATE group_registrations SET contact_id=?,status=?,hold_seat=0,verify_hash=NULL,verify_until=NULL,manage_hash=?,verified_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=? AND status='pending' AND verify_hash=? AND verify_until>UTC_TIMESTAMP() AND UTC_TIMESTAMP()<?",[$contact,$status,$hash,$r['id'],$r['verify_hash'],$e['starts_at']])!==1)
@@ -123,6 +136,7 @@ final class GroupRegistration {
                 $after=[$candidate['starts_at'],(int)$candidate['id']];
                 $target=$this->event((int)$candidate['id']);
                 if(!$this->available($target)||!$this->remaining($target))continue;
+                try{$this->checkCalendar((int)$r['contact_id'],$target,(int)$r['id']);}catch(\InvalidArgumentException){continue;}
                 if(PortalStore::legalUrl(json_decode($target['published_json'],true,16,JSON_THROW_ON_ERROR)['privacy'])!==$r['privacy_url'])continue;
                 $out[(int)$target['occurrence_id']]=$this->choice($target);
                 $revisions['group_target_'.$target['occurrence_id']]=self::offerRevision($target);
@@ -136,6 +150,7 @@ final class GroupRegistration {
             $r=$this->token($token,'manage_hash');$old=$this->event((int)$r['occurrence_id']);self::checkSource($r,$old,$source);$target=$this->event($targetId);$base=$this->base();
             if(!$base||!$this->available($old,false)||!$this->available($target)||!in_array($r['status'],['confirmed','waiting'],true)||$targetId===(int)$old['occurrence_id']||(int)$old['type_id']!==(int)$target['type_id']||(int)$old['page_id']!==(int)$target['page_id']||!$r['contact_id']||!$r['verified_at'])throw new PortalDenied('Umbuchung nicht verfügbar.');
             self::checkOffer($target,$expected);
+            $this->checkCalendar((int)$r['contact_id'],$target,(int)$r['id']);
             $smtp=SmtpProbe::deliverySettings($s->privateConfig());if($smtp['staging']&&strcasecmp($smtp['test_recipient'],$r['email'])!==0)throw new PortalDenied('In dieser Testinstallation sind nur freigegebene Testadressen möglich.');
             $this->promote($target);
             if($s->one('SELECT id FROM group_registrations WHERE occurrence_id=? AND active_email=?',[$targetId,$r['email']]))throw new \InvalidArgumentException('Zu diesem Termin besteht bereits ein Anmeldungsvorgang. Bitte wählen Sie einen anderen Termin.');

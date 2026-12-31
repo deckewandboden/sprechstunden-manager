@@ -76,7 +76,27 @@ try {
      deny(fn()=>$groups->confirm($a),'expired seat cannot be claimed after waitlist promotion');
      ck(!$s->one("SELECT id FROM group_registrations WHERE occurrence_id=? AND status='confirmed'",[$oid]),'late confirmation and its provisional promotion rolled back together');
  }finally{$db->exec('SET timestamp=0');}
+ // A different advisor remains free. The participant, however, has a
+ // parallel individual booking that appeared after the verification email.
+ $secondAdvisor=Users::create($db,$org,'group-other@example.invalid','CI-group-extra-541!','advisor');
+ $parallelBooking=static function(int $contactId,int $occurrence)use($s,$org,$type,$secondAdvisor):int{
+     $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status)
+         SELECT ?,?,?,DATE_SUB(starts_at,INTERVAL 15 MINUTE),DATE_ADD(starts_at,INTERVAL 15 MINUTE),'booked' FROM open_session_occurrences WHERE id=?",[$org,$type,$secondAdvisor,$occurrence]);
+     $slot=$s->id();
+     $s->run("INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)",[$slot,$contactId]);
+     return $slot;
+ };
+ $removeFixture=static function(int $slot)use($s,$org):void{
+     $s->run("DELETE FROM bookings WHERE slot_id=?",[$slot]);
+     $s->run("DELETE FROM consultation_slots WHERE organization_id=? AND id=?",[$org,$slot]);
+ };
+ $contactA=$s->transaction(fn()=>ContactLifecycle::findOrReactivate($s,'a@example.invalid','A','','booking',$secondAdvisor));
+ $conflictSlot=$parallelBooking($contactA,$oid);
+ deny(fn()=>$groups->confirm($a),'partial overlap with individual booking blocks group confirmation');
+ ck($groups->manage($mb)['status']==='waiting'&&$groups->occupied($oid)===1,'rejected confirmation preserves existing hold and waitlist');
+ $s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$conflictSlot]);
  $ma=$groups->confirm($a);
+ $removeFixture($conflictSlot);
  ck($groups->manage($ma)['status']==='confirmed'&&$groups->manage($mb)['status']==='waiting','reserved seat and waitlist even on reversed confirmation order');
  deny(fn()=>$groups->confirm($a),'confirmation token single use');
  deny(fn()=>$groups->manage(str_repeat('a',64)),'invalid management token');
@@ -96,7 +116,19 @@ try {
  ck(str_contains($seriesDetail,'data-confirm-blocked="Anmeldungen vorhanden')&&!str_contains($seriesDetail,'value="session_save"'),'series deletion and editing guarded before submission');
  deny(fn()=>$plans->remove($plan,'delete_occurrence',$oid),'registered event cannot be deleted');
  deny(fn()=>$plans->move($plan,$oid,$date,'13:00','14:00'),'registered event cannot be silently moved');
+ $contactB=(int)$groups->manage($mb)['contact_id'];
+ $eventStart=PortalStore::fromUtc($groups->event($oid)['starts_at']);
+ $eventEnd=PortalStore::fromUtc($groups->event($oid)['ends_at']);
+ $s->assertContactAvailable($contactB,$eventStart,$eventEnd);
+ $s->assertContactAvailable($contactA,$eventEnd,$eventEnd->modify('+30 minutes'));
+ deny(fn()=>$s->assertContactAvailable($contactA,$eventStart,$eventEnd),'confirmed group participant cannot be assigned a simultaneous individual appointment');
+ $conflictSlot=$parallelBooking($contactB,$oid);
  $groups->cancel($ma);
+ ck($groups->manage($mb)['status']==='waiting'&&$groups->occupied($oid)===0,'new conflict prevents automatic promotion without deleting the waiting entry');
+ ck(str_contains($groups->publicForm(['open'=>['occurrence_id'=>$oid,'capacity'=>1]],$page,false),'1 von 1 Plätzen verfügbar'),'blocked waiting entry does not reserve a seat');
+ $s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$conflictSlot]);
+ $groups->sweep();
+ $removeFixture($conflictSlot);
  ck($groups->manage($mb)['status']==='confirmed'&&$groups->occupied($oid)===1,'waiting list promoted after cancellation');
  ck($out->dispatch($cfg,$connector)===2,'cancellation and promotion mails dispatched');
  $s->run("UPDATE open_session_occurrences SET starts_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE),ends_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) WHERE id=?",[$oid]);
@@ -189,7 +221,13 @@ try {
  $waitingSource=$offerRevision($groups->screen('manage',$mw),'group_source');
  $seenSource=$offerRevision($groups->screen('manage',$mr),'group_source');
  deny(fn()=>$groups->move($mr,$oid4,$seenTarget,''),'missing source revision rejected for public move');
+ $conflictSlot=$parallelBooking($contactA,$oid4);
+ ck(!str_contains($groups->screen('manage',$mr),'group_target_'.$oid4.'"'),'rebooking hides a destination with a new personal conflict');
+ deny(fn()=>$groups->move($mr,$oid4,$seenTarget,$seenSource),'stale selection cannot book a group over a different advisor appointment');
+ ck($groups->manage($mr)['status']==='confirmed'&&$groups->manage($mw)['status']==='waiting','failed move retains seat and prior queue order');
+ $s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$conflictSlot]);
  $new=$groups->move($mr,$oid4,$seenTarget,$seenSource);
+ $removeFixture($conflictSlot);
  deny(fn()=>$groups->cancel($mw,$waitingSource),'old waitlist tab cannot cancel a newly promoted place');
  ck($groups->manage($mw)['status']==='confirmed','promoted seat preserved');
  ck($s->one('SELECT status FROM group_registrations WHERE id=?',[$attempt])['status']==='expired','move releases expired target attempt without a prior sweep');

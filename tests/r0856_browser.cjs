@@ -1673,6 +1673,15 @@ await check('Mail templates and contact history: edit, save, reset, modal, retur
  assert(await contactTable.locator('tbody tr').filter({hasText:'CI Kontakt'}).first().getByRole('link',{name:'Bearbeiten',exact:true}).isVisible());
  await contactTable.getByRole('button',{name:/^Name/}).click();
  await contactTable.locator('th[aria-sort=descending]').waitFor();
+ await page.mouse.move(1,1);
+ const selectedSort=contactTable.locator('th[aria-sort=descending] button.table-sort');
+ assert(await selectedSort.evaluate(button=>{
+  const arrow=button.querySelector('span');
+  const inactive=button.closest('thead').querySelector('th[aria-sort=none] button.table-sort');
+  return button.classList.contains('is-active')&&arrow.textContent==='↓'&&
+    getComputedStyle(arrow).color===getComputedStyle(button).color&&
+    getComputedStyle(inactive).color!==getComputedStyle(button).color;
+ }),'Sorted contact column and arrow remain highlighted after pointer exit');
  await Promise.all([page.waitForURL(url=>url.searchParams.get('reset')==='1',{waitUntil:'domcontentloaded'}),contactTable.getByRole('button',{name:'Zurücksetzen',exact:true}).click()]);
  await contactTable.locator('input[name=q]').waitFor();
  assert.equal(await contactTable.locator('input[name=q]').inputValue(),'');
@@ -3046,6 +3055,21 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  await picker.locator('.cp-code').fill('#112233');
  await picker.locator('.cp-code').press('Enter');
  assert.equal(await cloned.locator('input').inputValue(),'#112233');
+ assert.equal(await sourceColor.inputValue(),original);
+ // Replace the input alone, leaving its former sibling in the live DOM.
+ const oldTrigger=await cloned.locator('button.sm-color-trigger').elementHandle();
+ await cloned.locator('input').evaluate(old=>{
+  const fresh=document.createElement('input');fresh.type='color';fresh.value='#654321';old.replaceWith(fresh);
+ });
+ assert.equal(await cloned.locator('button.sm-color-trigger').count(),1);
+ assert.equal(await oldTrigger.evaluate(e=>e.isConnected),false);
+ await oldTrigger.evaluate(e=>e.click());
+ assert.equal(await page.locator('dialog.sm-picker[open]').count(),0);
+ await cloned.getByRole('button',{name:'Farbe – Farbe wählen',exact:true}).click();
+ assert.equal(await picker.locator('.cp-code').inputValue(),'#654321');
+ await picker.locator('.cp-code').fill('#203040');
+ await picker.locator('.cp-code').press('Enter');
+ assert.equal(await cloned.locator('input').inputValue(),'#203040');
  assert.equal(await sourceColor.inputValue(),original);
  await cloned.evaluate(e=>e.remove());
  await swatch.click();

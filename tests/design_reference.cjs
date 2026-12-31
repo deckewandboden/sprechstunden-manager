@@ -396,6 +396,12 @@ function reviewPublicTiles(label,reference,actual){
          console.log('DESIGNER FIELD POSITIONS',JSON.stringify({w,reference:await inspect(refContent),actual:await inspect(actualContent)}));
        }
        const m=await measurements(refContent,0),n=await measurements(actualContent,1),diffs=[];
+       if(w===1920&&['activities','settings'].includes(r)){
+         for(const prop of ['left','width','top','height']){
+           if(!m.heading||!n.heading||m.heading[prop]!==n.heading[prop])
+             structuralGeometry.failures.push({route:r,width:w,component:'original heading bounds',prop,reference:m.heading,actual:n.heading});
+         }
+       }
        if(r==='theme-designer/offer/1'){
          const measureEditor=root=>root.evaluate(e=>{
            const box=e.getBoundingClientRect(),editor=e.querySelector('form'),actions=editor.querySelector('.unified-theme-actions,.dn-approval-actions:last-child');
@@ -1805,12 +1811,22 @@ function reviewPublicTiles(label,reference,actual){
              issues.push({reason:'Original Graph overview heading-to-panel spacing',reference:refRegions.panel.y,actual:liveRegions.panel.y});
            // Native column sizing depends on content. Compare every heading
            // after loading the same records, in addition to the raw route.
-           const columnMetrics=main=>[...main.querySelectorAll('.dn-data-table thead tr:first-child>th')].slice(0,24).map(cell=>{
+           // Only this table was populated with matching records. Other lists
+           // on the same page (archives, jobs, holidays) have their own schemas.
+           const columnMetrics=main=>[...(main.querySelector('.dn-data-table table')?.tHead?.rows[0]?.cells??[])].map(cell=>{
              const rect=cell.getBoundingClientRect(),css=getComputedStyle(cell);
              return {w:rect.width,h:rect.height,min:css.minWidth,padding:css.padding,whiteSpace:css.whiteSpace};
            });
            const [sourceColumns,targetColumns]=await Promise.all([refMain.evaluate(columnMetrics),liveMain.evaluate(columnMetrics)]);
            console.log('SAME DATA COLUMNS '+JSON.stringify({route:composition,source:sourceColumns,target:targetColumns}));
+           if(w===1920){
+             if(!sourceColumns.length||sourceColumns.length!==targetColumns.length)
+               issues.push({reason:'Matching table column count',sourceColumns,targetColumns});
+             sourceColumns.forEach((column,index)=>{
+               if(!targetColumns[index]||Math.abs(column.w-targetColumns[index].w)>1/64)
+                 issues.push({reason:'Matching record column width',index,reference:column.w,actual:targetColumns[index]?.w});
+             });
+           }
            // Preserve exact cell metrics for empty-state comparison, including
            // line-height and box sizing; the original row itself is unmodified.
            if(content.visiblePanels&&['absences','my-absences'].includes(key)){

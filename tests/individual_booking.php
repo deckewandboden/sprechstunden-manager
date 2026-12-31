@@ -178,6 +178,23 @@ try {
  deny(fn()=>$manager->move($manage,$second),'personal rebooking rejects same conflict on submit');
  $s->cancelSlot($parallel,'CI release');
  ck(str_contains($manager->screen('manage',$manage),$option),'cancelled contact conflict restores choice');
+ // A confirmed group with a different host overlaps the requested
+ // destination. Anonymous listings remain generic, personal choices do not.
+ $s->run("INSERT INTO open_session_plans(organization_id,type_id,page_id,advisor_id,status,config_json) VALUES(?,?,?,?,'planned',?)",[$org,$type,$page,$other,json_encode(['host'=>$other,'capacity'=>1])]);
+ $planId=$s->id();
+ $s->run("INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) SELECT ?,?,starts_at,ends_at FROM consultation_slots WHERE id=?",[$planId,$date,$second]);
+ $occurrenceId=$s->id();
+ $s->run("INSERT INTO group_registrations(occurrence_id,contact_id,email,display_name,status,hold_seat,verified_at,privacy_url) VALUES(?,?,?,'Person','confirmed',0,UTC_TIMESTAMP(),?)",[$occurrenceId,$r['contact_id'],$email,'https://example.invalid/privacy']);
+ $registrationId=$s->id();
+ ck(in_array($second,array_map('intval',array_column($guest->publicSlots($type),'id')),true),'anonymous listing does not expose a contact calendar');
+ ck(!str_contains($manager->screen('manage',$manage),$option),'personal rebooking hides confirmed group conflict');
+ deny(fn()=>$manager->move($manage,$second),'personal rebooking protects group participant across different advisors');
+ ck((int)$manager->manage($manage)['slot_id']===$first,'failed cross-module move retains the original slot');
+ $s->run("UPDATE group_registrations SET status='cancelled' WHERE id=?",[$registrationId]);
+ ck(str_contains($manager->screen('manage',$manage),$option),'cancelled group registration releases personal availability');
+ $s->run("DELETE FROM group_registrations WHERE id=?",[$registrationId]);
+ $s->run("DELETE FROM open_session_occurrences WHERE id=?",[$occurrenceId]);
+ $s->run("DELETE FROM open_session_plans WHERE organization_id=? AND id=?",[$org,$planId]);
  $beforeMove=$manager->screen('manage',$manage);
  $revision=static function(string $html,string $name):string{
      if(!preg_match('/name="'.preg_quote($name,'/').'" value="([a-f0-9]{64})"/',$html,$m))throw new RuntimeException('Missing revision '.$name);
