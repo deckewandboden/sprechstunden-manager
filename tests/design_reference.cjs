@@ -2657,6 +2657,10 @@ function reviewPublicTiles(label,reference,actual){
          const problems=[];
          if(JSON.stringify(source.fields)!==JSON.stringify(target.fields))problems.push({fields:[source.fields,target.fields]});
          for(const key of ['width','height'])if(Math.abs(source[key]-target[key])>1)problems.push({key,reference:source[key],actual:target[key]});
+         for(const key of ['backgroundColor','color','border','accentColor']){
+           const reference=source.controlGeometry[0][key],actual=target.controlGeometry[0]?.[key];
+           if(reference!==actual)problems.push({reason:'Workday checkbox paint',key,reference,actual});
+         }
          if(source.style.fontSize!==target.style.fontSize)problems.push({reason:'Original worktime row typography',reference:source.style.fontSize,actual:target.style.fontSize});
          for(let i=0;i<source.controlGeometry.length;i++)for(const key of ['x','y','width','height','fontSize','borderRadius','opacity']){const a=source.controlGeometry[i][key],b=target.controlGeometry[i]?.[key];if(typeof a==='number'?Math.abs(a-b)>1:a!==b)problems.push({control:i,key,reference:a,actual:b});}
          if(problems.length)structuralGeometry.failures.push({route:title,width:w,problems});
