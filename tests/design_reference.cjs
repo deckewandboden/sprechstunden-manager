@@ -2403,10 +2403,11 @@ function reviewPublicTiles(label,reference,actual){
          for(let g=0;g<sourceDetail.groups.length;g++){
            const a=sourceDetail.groups[g],b=targetDetail.groups[g];
            for(let c=0;c<a.cards.length;c++){
-             for(const key of ['background','color','border'])if(a.cards[c].frame[key]!==b.cards[c].frame[key])problems.push({part:'card',g,c,key,source:a.cards[c].frame[key],target:b.cards[c].frame[key]});
+             for(const key of ['background','color','border','shadow'])if(a.cards[c].frame[key]!==b.cards[c].frame[key])problems.push({part:'card',g,c,key,source:a.cards[c].frame[key],target:b.cards[c].frame[key]});
              for(const key of ['x','y','w','h'])if(Math.abs(a.cards[c].frame[key]-b.cards[c].frame[key])>1)problems.push({part:'card',g,c,key,source:a.cards[c].frame[key],target:b.cards[c].frame[key]});
            }
          }
+         if(sourceDetail.save.color!==targetDetail.save.color)problems.push({part:'save-ink',source:sourceDetail.save.color,target:targetDetail.save.color});
          if(Math.abs(sourceDetail.panel.h-targetDetail.panel.h)>1||Math.abs(sourceDetail.save.h-targetDetail.save.h)>1)problems.push({part:'frame',source:sourceDetail.panel.h,target:targetDetail.panel.h,sourceSave:sourceDetail.save.h,targetSave:targetDetail.save.h});
          structuralGeometry.cases.push({route:name+'-monochrome-contract',width:w,problems});
          if(problems.length)structuralGeometry.failures.push({route:name+'-monochrome-contract',width:w,problems});

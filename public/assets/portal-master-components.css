@@ -2991,3 +2991,12 @@ html[data-portal-palette] .app-shell .workspace .topbar .user-menu-chevron{font-
  html[data-portal-palette] .app-shell .workspace .topbar form.global-search .global-search-icon{display:none}
  html[data-portal-palette] .app-shell .workspace .topbar form.global-search{padding-left:4px;gap:3px}
 }
+
+/* R08.61 uses a fine inner selection frame even in dark monochrome.
+   Keep it independent of the keyboard focus outline and the card size. */
+html[data-portal-palette][data-theme="dark"][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked){box-shadow:inset 0 0 0 1px #9ac8ff}
+html[data-portal-palette][data-theme="dark"][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-form .personal-save>button:not(:disabled){color:#080808!important}
+@media(prefers-color-scheme:dark){
+html[data-portal-palette][data-theme="system"][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-form label.personal-choice:has(input:checked){box-shadow:inset 0 0 0 1px #9ac8ff}
+html[data-portal-palette][data-theme="system"][data-personal-colors="monochrome"] .app-shell .workspace .personal-settings-form .personal-save>button:not(:disabled){color:#080808!important}
+}
