@@ -628,7 +628,9 @@ html[data-portal-palette] .app-shell .workspace .calendar-week-filter .r52-date-
  }
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog,.contact-editor-dialog)>header{
   display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:flex-start;align-content:start;
-  padding:18px 20px;gap:11px 8px;min-height:102px;height:auto;
+  /* R08.61 places the close action 12px below the title. Keep the
+     header's total height unchanged so the first field stays aligned. */
+  padding:18px 20px 17px;gap:12px 8px;min-height:102px;height:auto;
  }
  html[data-portal-palette] .app-shell .workspace :is(#session-plan-dialog,.booking-plan-dialog,.topic-editor-dialog,.absence-editor-dialog,.hours-profile-dialog,.holiday-editor-dialog,.period-editor-dialog,.contact-editor-dialog)>header>h2{
   flex:0 0 100%;width:100%;margin:0;line-height:18px;

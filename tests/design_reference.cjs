@@ -3213,6 +3213,12 @@ function reviewPublicTiles(label,reference,actual){
  // comparable even when required additional controls change dialog height.
  for(const d of dialogs.filter(d=>/^(absence-|plan-|booking-new|booking-edit|holiday-new|special-period-new|school-period-new|contact-new)/.test(d.route)&&d.referenceLayout?.fields&&d.actualLayout?.fields)){
    const compact=layout=>({fields:layout.fields.map(e=>[e.label,e.name,e.control.x,e.control.y,e.control.w,e.control.h,e.control.font,e.control.radius]),buttons:layout.buttons.map(e=>[e.label,e.x,e.y,e.w,e.h,e.font,e.weight,e.padding,e.border])});
+   if(d.width===390){
+     const close=layout=>layout.buttons.find(button=>button.label==='×');
+     const expected=close(d.referenceLayout),actualClose=close(d.actualLayout);
+     const issues=['x','y','w','h'].filter(k=>!Number.isFinite(expected?.[k])||!Number.isFinite(actualClose?.[k])||Math.abs(expected[k]-actualClose[k])>0.1);
+     if(issues.length)structuralGeometry.failures.push({route:d.route,width:d.width,component:'mobile-close-action',issues,expected,actualClose});
+   }
    console.log('DIALOG FIELD LAYOUT '+JSON.stringify({route:d.route,width:d.width,reference:compact(d.referenceLayout),actual:compact(d.actualLayout)}));
  }
  for(const c of componentResults.filter(c=>/^worktime-|^personal-appearance-|^same-data-palette-/.test(c.route)))console.log('COMPONENT GEOMETRY '+JSON.stringify({route:c.route,pixels:c.pixels,source:c.source,target:c.target}));
