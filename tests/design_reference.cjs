@@ -1727,6 +1727,12 @@ function reviewPublicTiles(label,reference,actual){
                issues.push({reason:'Mobile heading-to-list spacing',reference,actual:actualGap});
              console.log('MOBILE LIST GAP '+JSON.stringify({key,reference,actual:actualGap}));
            }
+           if(w===390&&['modules','integrations','branding'].includes(key)){
+             const metrics=region=>({height:region.panelHeader.h,titleWidth:region.panelTitle.w,offset:region.panelTitle.y-region.panelHeader.y,filterTop:region.toolbar.y-region.panelHeader.y});
+             const expected=metrics(refRegions),actualMetrics=metrics(liveRegions);
+             console.log('PHONE PANEL DESCRIPTION '+JSON.stringify({key,expected,actualMetrics,markup:await liveMain.locator('.panel-header').first().evaluate(h=>[h.nextElementSibling?.className,[...h.children].map(c=>[c.className,c.childElementCount,c.querySelectorAll('p').length])])}));
+             if(Object.keys(expected).some(k=>Math.abs(expected[k]-actualMetrics[k])>.5))issues.push({reason:'Phone list description and filter alignment',expected,actualMetrics});
+           }
            if(w===390&&['users','reminders','activities'].includes(key)){
              const geometry=await liveMain.locator('.dn-data-toolbar').first().evaluate(root=>{
                const rect=n=>n.getBoundingClientRect();

@@ -1846,6 +1846,11 @@ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-
    continue to wrap and desktop keeps the measured reference gap. */
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:empty{display:none}
+ /* The reference stacks the empty action rail below the description.
+    Preserve its vertical gap without taking width away from the title. */
+ html[data-portal-palette] .app-shell .workspace .panel>.panel-header:has(>div>p):has(>.enterprise-list-heading-actions:empty):has(+.dn-data-table){
+   padding-bottom:30px;
+ }
 }
 
 /* R08.74kw: original appearance-panel field labels and subtle divider
