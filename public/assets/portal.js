@@ -319,6 +319,10 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
     }else empty?.remove();
     if(counter)counter.textContent=n+' von '+rows.length+' Einträgen';
     renderPage();
+    if(tools.closest?.('main')?.querySelector('.report-filter')){
+      tools.toggleAttribute('data-report-narrowed',n<rows.length);
+      tools.dispatchEvent(new Event('report-table-filter',{bubbles:true}));
+    }
   };
   // Invalid typed dates never update the hidden date input. Clear stale results immediately.
   tools.addEventListener('input',event=>{
@@ -1121,20 +1125,32 @@ document.addEventListener('DOMContentLoaded',()=>{
    const notice=document.createElement('p');
    notice.setAttribute('role','status');notice.hidden=true;
    notice.textContent='Filter geändert. Bitte „Filtern“ wählen, um die Auswertung zu aktualisieren und den CSV-Export freizugeben.';
-   form.after(notice);
+   const scope=document.createElement('p');
+   scope.className='report-export-scope muted';
+   scope.id='report-export-scope';
+   scope.setAttribute('role','status');
+   scope.textContent='Tabellenfilter gelten nur für die Anzeige. Jede CSV enthält alle Seiten des jeweiligen Berichts mit den angewendeten Berichtsfiltern.';
+   scope.hidden=true;
+   form.after(notice,scope);
    const syncExport=()=>{
      const pending=criteria.some((el,i)=>el.value!==applied[i]||!(el.r52Display||el).validity.valid);
      notice.hidden=!pending;
+     scope.hidden=pending||!document.querySelector('main .table-tools[data-report-narrowed]');
      for(const [link,url] of exports){
+       if(scope.hidden)link.removeAttribute('aria-describedby');
+       else link.setAttribute('aria-describedby',scope.id);
        if(pending){
          link.removeAttribute('href');link.setAttribute('aria-disabled','true');link.setAttribute('role','link');
          link.title=notice.textContent;
        }else{
-         link.setAttribute('href',url);link.removeAttribute('aria-disabled');link.removeAttribute('role');link.removeAttribute('title');
+         link.setAttribute('href',url);link.removeAttribute('aria-disabled');link.removeAttribute('role');
+         if(scope.hidden)link.removeAttribute('title');
+         else link.title=scope.textContent;
        }
      }
    };
    form.addEventListener('input',syncExport);form.addEventListener('change',syncExport);
+   document.addEventListener('report-table-filter',syncExport);
    window.addEventListener('pageshow',syncExport);syncExport();
  }
 });

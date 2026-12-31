@@ -2616,6 +2616,15 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  assert.equal(await page.locator('a[href*="export=report_sessions"]').count(),1,'one report CSV action');
  assert.equal(await sessionExport.count(),1,'export in the approved page heading');
  const appliedExport=await sessionExport.getAttribute('href');
+ const scopeNote=page.locator('#report-export-scope');
+ await sessionTable.locator('.table-search').fill('no_matching_session_775319');
+ assert.equal(await sessionTable.locator('tbody tr:not([data-empty]):visible').count(),0);
+ assert(await scopeNote.isVisible());
+ assert.equal(await sessionExport.getAttribute('aria-describedby'),'report-export-scope');
+ assert.equal(await sessionExport.getAttribute('href'),appliedExport);
+ await sessionTable.locator('.table-reset').click();
+ assert(await scopeNote.isHidden());
+ assert.equal(await sessionExport.getAttribute('aria-describedby'),null);
  const filterAdvisor=page.locator('.report-filter [name=advisor_filter]');
  const oldAdvisor=await filterAdvisor.inputValue();
  const anotherAdvisor=await filterAdvisor.evaluate(el=>[...el.options].find(o=>o.value!==el.value).value);
@@ -2633,7 +2642,19 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  assert.equal(await sessionExport.getAttribute('href'),appliedExport);
  const [sessionDownload]=await Promise.all([page.waitForEvent('download',{timeout:15000}),sessionExport.click()]);
  assert.equal(sessionDownload.suggestedFilename(),'auswertung-sessions.csv');
- assert.match(await fs.readFile(await sessionDownload.path(),'utf8'),/Berichtsstatus/);
+ const sessionCsv=await fs.readFile(await sessionDownload.path(),'utf8');
+ assert.match(sessionCsv,/Berichtsstatus/);
+ // Embedded line breaks in quoted fields must not count as new records.
+ const countRecords=body=>{
+   let quoted=false,records=0;
+   for(const c of body){
+     if(c==='"')quoted=!quoted;
+     if(c==='\n'&&!quoted)records++;
+   }
+   assert(!quoted,'balanced CSV quoting');
+   return records-1;
+ };
+ assert.equal(countRecords(sessionCsv),await reportRows.count(),'all meeting records across table pages');
 
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('.report-tabs').getByRole('link',{name:'Teilnehmer',exact:true}).click()]);
  assert.equal(await page.locator('.report-tabs [aria-current=page]').innerText(),'Teilnehmer');
@@ -2664,6 +2685,9 @@ await check('Reports are reachable and tabs and year filter work',async()=>{
  assert.equal(await page.locator('a[href*="export=report_participants"]').count(),1,'one participant CSV action');
  const [download]=await Promise.all([page.waitForEvent('download',{timeout:15000}),participantExport.click()]);assert.equal(download.suggestedFilename(),'auswertung-participants.csv');
  const csv=await fs.readFile(await download.path(),'utf8');assert.match(csv,/Teilnehmer;E-Mail;Teilnahmen/);
+ const peopleTable=page.locator('.dn-data-table:has(th:has-text("Gesamtdauer"))');
+ assert.equal(await peopleTable.count(),1);
+ assert.equal(countRecords(csv),await peopleTable.locator('tbody tr:not([data-empty])').count(),'all participants across table pages');
 
 });
 await check('Independent session planning: conflict, input retention, single occurrence move and confirmed deletion',async()=>{
