@@ -2514,6 +2514,22 @@ html[data-portal-palette] .app-shell .workspace .account-public-fields label{min
  html[data-portal-palette] .app-shell .workspace .page-heading:not(:has(.record-back)):has(+.panel .master-profile-grid){margin-bottom:0}
 }
 
+/* R08.61 profile panel: edge-to-edge header, inset body. The grid and
+   the public profile are separate forms and share one horizontal gutter. */
+html[data-portal-palette] .app-shell .workspace .panel:has(>.master-profile-grid>.master-profile-identity input[value=personal_name]){
+ --profile-gutter:21px;padding:0;line-height:normal;
+}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.master-profile-grid>.master-profile-identity input[value=personal_name])>.panel-header{
+ margin-inline:0;padding-inline:var(--profile-gutter);
+}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.master-profile-grid>.master-profile-identity input[value=personal_name])>:is(.master-profile-grid,.account-public-fields){
+ margin-inline:var(--profile-gutter);
+}
+html[data-portal-palette] .app-shell .workspace .panel:has(>.master-profile-grid>.master-profile-identity input[value=personal_name])>:last-child{padding-bottom:18px}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.master-profile-grid>.master-profile-identity input[value=personal_name]){--profile-gutter:12px}
+}
+
 /* Account details share the outer panel gutter with the identity controls. */
 html[data-portal-palette] .app-shell .workspace .account-public-fields>form.form,
 html[data-portal-palette] .app-shell .workspace .account-public-fields>form.form>fieldset.profile-section,

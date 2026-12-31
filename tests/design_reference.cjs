@@ -2520,6 +2520,11 @@ function reviewPublicTiles(label,reference,actual){
        const box=e=>{const b=e.getBoundingClientRect(),cs=getComputedStyle(e);return [e.name||e.tagName,Math.round(b.x-rect.x),Math.round(b.y-rect.y),b.width,b.height,cs.fontSize,cs.lineHeight,cs.padding,cs.gap]};
        return {top:rect.top+scrollY,height:rect.height,fields:[...panel.querySelectorAll('.structured-form-grid :is(input,textarea,select),.account-public-fields :is(input,textarea,select)')].filter(e=>e.type!=='hidden').map(box)};
      });
+     const profilePanel=loc=>loc.evaluate(n=>{
+       const style=getComputedStyle(n.closest('.panel'));
+       return [style.paddingTop,style.paddingRight,style.paddingBottom,style.paddingLeft,style.lineHeight];
+     });
+     assert.deepEqual(await profilePanel(production),await profilePanel(original),'Account panel insets and line height '+w);
      const refContact=await contactMetrics(original),appContact=await contactMetrics(production);
      console.log('ACCOUNT CONTACT METRICS '+JSON.stringify({w,refContact,appContact}));
      for(const [name,refName] of [['phone','phone'],['email','publicEmail'],['website','website'],['function','jobTitle']]){

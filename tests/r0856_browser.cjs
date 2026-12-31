@@ -1827,8 +1827,15 @@ await check('User management: own and other accounts, identity, roles, images, p
  const accountViewport=page.viewportSize();
  try{
    const bio=identityPanel.locator('form:has(input[value=profile_self]) textarea[name=bio]');
-   for(const [width,height] of [[1920,36],[390,63]]){
+   for(const [width,height] of [[1920,36],[390,63],[320,63]]){
      await page.setViewportSize({width,height:900});
+     const panelBox=await identityPanel.boundingBox(),headerBox=await identityPanel.locator(':scope > .panel-header').boundingBox();
+     assert.equal(headerBox.x,panelBox.x+1,'profile header left edge '+width);
+     assert.equal(headerBox.width,panelBox.width-2,'profile header right edge '+width);
+     for(const part of ['.master-profile-grid','.account-public-fields']){
+       const rect=await identityPanel.locator(':scope > '+part).boundingBox(),inset=width>850?22:13;
+       assert(Math.abs(rect.x-panelBox.x-inset)<1&&Math.abs(rect.width-panelBox.width+2*inset)<1,'matching account gutters '+width+' '+part);
+     }
      assert.equal((await bio.boundingBox()).height,height,'R08.61 Kurzprofil '+width);
      assert(await bio.isEditable());
    }
