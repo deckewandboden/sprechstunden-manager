@@ -1830,6 +1830,12 @@ await check('User management: own and other accounts, identity, roles, images, p
    for(const [width,height] of [[1920,36],[390,63],[320,63]]){
      await page.setViewportSize({width,height:900});
      const panelBox=await identityPanel.boundingBox(),headerBox=await identityPanel.locator(':scope > .panel-header').boundingBox();
+     if(width===1920){
+       const inputs=await identityPanel.locator('.master-profile-identity label>input').evaluateAll(es=>es.map(e=>getComputedStyle(e).padding));
+       assert.deepEqual(inputs,['0px 12px','0px 12px'],'R08.61 identity padding');
+       const profileBox=await identityPanel.locator('.master-profile-grid').boundingBox();
+       assert(Math.abs(profileBox.y-headerBox.y-headerBox.height-16)<1,'R08.61 profile header gap');
+     }
      assert.equal(headerBox.x,panelBox.x+1,'profile header left edge '+width);
      assert.equal(headerBox.width,panelBox.width-2,'profile header right edge '+width);
      for(const part of ['.master-profile-grid','.account-public-fields']){
@@ -1910,6 +1916,8 @@ await check('User management: own and other accounts, identity, roles, images, p
  const picker=pic.getByRole('button',{name:'Datei auswählen',exact:true});
  assert(await pic.locator('input[type=file]').isHidden(),'no duplicate native upload control after enhancement');
  assert(await picker.evaluate(el=>el.getAttribute('aria-describedby').split(' ').every(id=>el.closest('form').contains(document.getElementById(id)))),'upload hints belong to the selected image');
+ const [mouseChooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:15000}),picker.click()]);
+ await mouseChooser.setFiles([]);
  await picker.focus();
  const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:15000}),picker.press('Enter')]);
  await chooser.setFiles({name:'portrait.webp',mimeType:'image/webp',buffer:bytes});
