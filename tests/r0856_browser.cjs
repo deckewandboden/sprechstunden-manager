@@ -611,11 +611,15 @@ await check('Absence modal: inclusive dates, substitute assignment, validation, 
  assert.match(await row.innerText(),/21\.01\.2099/);assert.match(await row.innerText(),/23\.01\.2099/);assert((await row.innerText()).includes(replacement.name));
  const absenceEdit=await row.getByRole('link',{name:'Bearbeiten',exact:true}).getAttribute('href');
  const absenceId=new URL(absenceEdit,base).searchParams.get('edit');
+ const obsoleteRemoval=await row.getByRole('button',{name:'Löschen',exact:true}).evaluate(btn=>Object.fromEntries(new FormData(btn.form)));
  await page.goto(base+'?page=calendar&month=2099-01');
  const calendarAbsence=page.locator('.unified-month-grid a.status-block').filter({hasText:'CI browser Urlaub'}).first();
  await calendarAbsence.click();await dialog.waitFor();assert.equal(await dialog.locator('input[name=id]').inputValue(),absenceId);
  assert.equal(await dialog.locator('input[name=label]').inputValue(),'CI browser Urlaub');
  assert(await page.locator('.unified-month-grid').isVisible(),'calendar stays behind the absence editor');
+ const obsoleteEdit=await form.evaluate(el=>Object.fromEntries(new FormData(el)));
+ assert.match(obsoleteEdit.block_revision,/^[a-f0-9]{64}$/);
+ assert.equal(obsoleteEdit.block_revision,obsoleteRemoval.block_revision);
  await dialog.getByRole('link',{name:'Abbrechen',exact:true}).click();await page.waitForURL(/page=calendar&month=2099-01&advisor_filter=0$/);
  await page.locator('.unified-month-grid a.status-block').filter({hasText:'CI browser Urlaub'}).first().click();await dialog.waitFor();
  assert(await more.getAttribute('open')!==null);await form.locator('[name=absence_mode]').selectOption('time');
@@ -626,6 +630,11 @@ await check('Absence modal: inclusive dates, substitute assignment, validation, 
  assert.equal(await form.locator('input[name=label]').inputValue(),'CI browser Urlaub');
  await form.locator('label:has(input[name=end_day]) .r52-date-display').fill('23.01.2099');
  await form.locator('button.save').click();await page.waitForURL(/page=calendar&month=2099-01&advisor_filter=0$/);
+ for(const stale of [obsoleteEdit,obsoleteRemoval]){
+  const conflict=await page.request.post(base+'?page=my_absences',{form:stale});
+  assert.equal(conflict.status(),409);
+  assert.match(await conflict.text(),/Sperrzeit oder Vertretung wurde inzwischen geändert/);
+ }
  await page.goto(base+'?page=my_absences');assert.match(await row.innerText(),/09:00/);assert.match(await row.innerText(),/13:00/);
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .cancel').click();assert(await row.isVisible());
  await row.getByRole('button',{name:'Löschen',exact:true}).click();await page.locator('.record-confirm-dialog .danger').click();await row.waitFor({state:'detached'});

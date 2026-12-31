@@ -20,6 +20,7 @@ require_once __DIR__.'/PrivacyRetention.php';
 foreach(['PortalAuth','Organization','Modules','Contacts','ConsultationTypes','Questions','QuestionStatus','Users'] as $class) require_once __DIR__.'/'.$class.'.php';
 
 final class StaleCalendarPeriod extends \InvalidArgumentException {}
+final class StaleBlock extends \InvalidArgumentException {}
 final class StaleHoliday extends \InvalidArgumentException {}
 final class StaleTopic extends \InvalidArgumentException {}
 final class PortalStore {
@@ -579,7 +580,23 @@ final class PortalStore {
     }
     public const ABSENCE_REASONS=['vacation'=>'Urlaub','sickness'=>'Krankheit','other'=>'Sonstige'];
     /** Date-only absence ends at midnight after the inclusive last local date, including DST changes. */
-    public function saveAbsence(?int $advisor,string $kind,string $mode,string $from,string $until,string $fromTime,string $untilTime,string $label,int $edit,?int $replacement):int {
+    public static function blockRevision(array $r):string {
+        if($r['kind']==='holiday')return self::holidayRevision($r);
+        $replacement=$r['replacement_id']??null;
+        return hash('sha256',json_encode([self::holidayRevision($r),$r['reason']??null,$replacement===null?null:(int)$replacement],JSON_THROW_ON_ERROR));
+    }
+    private function lockedBlock(int $id,?string $revision,bool $removal=false):array {
+        $row=$this->one('SELECT b.*,d.reason,d.replacement_id FROM calendar_blocks b LEFT JOIN absence_details d ON d.block_id=b.id WHERE b.organization_id=? AND b.id=? FOR UPDATE',[$this->org,$id]);
+        if(!$row)throw new StaleBlock('Die Sperrzeit ist nicht mehr vorhanden.');
+        // Administrators can still remove historical blocks of inactive staff.
+        if(!$removal||!$this->role('administrator')){
+            if($row['advisor_id']===null)$this->requireRole('administrator');else $this->advisorScope((int)$row['advisor_id']);
+        }
+        if($row['kind']==='holiday')self::checkHolidayRevision($row,$revision);
+        elseif($revision!==null&&!hash_equals(self::blockRevision($row),$revision))throw new StaleBlock('Die Sperrzeit oder Vertretung wurde inzwischen geändert. Bitte prüfen Sie den aktuellen Stand.');
+        return $row;
+    }
+    public function saveAbsence(?int $advisor,string $kind,string $mode,string $from,string $until,string $fromTime,string $untilTime,string $label,int $edit,?int $replacement,?string $revision=null):int {
         if(!in_array($mode,['days','time'],true))throw new \InvalidArgumentException('Ungültiger Zeitraumtyp.');
         $reason=self::ABSENCE_REASONS[$kind]??null;
         $realKind=$reason!==null?'absence':$kind;
@@ -590,17 +607,16 @@ final class PortalStore {
         $b=$mode==='days'?$last->modify('+1 day'):$last;
         if($label==='')$label=$reason??match($realKind){'absence'=>'Abwesenheit','break'=>'Pause','external'=>'Belegt (manuell)'};
         $meta=$realKind==='absence'?['reason'=>$reason!==null?$kind:'other','replacement'=>$replacement]:[];
-        return $this->addBlock($advisor,$a->format('Y-m-d\TH:i'),$b->format('Y-m-d\TH:i'),$realKind,$label,$edit,$meta);
+        return $this->addBlock($advisor,$a->format('Y-m-d\TH:i'),$b->format('Y-m-d\TH:i'),$realKind,$label,$edit,$meta,$revision);
     }
-    public function addBlock(?int $advisor,string $start,string $end,string $kind,string $label,int $edit=0,?array $metadata=null):int {
+    public function addBlock(?int $advisor,string $start,string $end,string $kind,string $label,int $edit=0,?array $metadata=null,?string $revision=null):int {
         $this->requireModule('calendar');if($advisor===null)$this->requireRole('administrator');else $this->advisorScope($advisor);
         if(!in_array($kind,['absence','holiday','break','external'],true))throw new \InvalidArgumentException('Ungültige Sperre.');
         $label=self::text($label,190);if($kind==='external')$label='Belegt (manuell)';
-        return $this->transaction(function()use($advisor,$start,$end,$kind,$label,$edit,$metadata){
+        return $this->transaction(function()use($advisor,$start,$end,$kind,$label,$edit,$metadata,$revision){
             $this->requireModule('calendar');if($advisor!==null)$this->advisorScope($advisor);
             if($edit){
-                $old=$this->one('SELECT advisor_id FROM calendar_blocks WHERE organization_id=? AND id=?',[$this->org,$edit])??throw new \InvalidArgumentException('Sperre fehlt.');
-                if($old['advisor_id']===null)$this->requireRole('administrator');else $this->advisorScope((int)$old['advisor_id']);
+                $old=$this->lockedBlock($edit,$revision);
             }
             $a=$this->local($start);$b=$this->local($end);if($a>=$b)throw new \InvalidArgumentException('Ungültiges Intervall.');
             // Old timed blocks remain editable; duplicate overlapping absences are rejected.
@@ -661,12 +677,10 @@ final class PortalStore {
             return $id;
         });
     }
-    public function removeBlock(int $id,?string $holidayRevision=null):void {
-        $this->requireModule('calendar');$this->transaction(function()use($id,$holidayRevision){
+    public function removeBlock(int $id,?string $revision=null):void {
+        $this->requireModule('calendar');$this->transaction(function()use($id,$revision){
             $this->requireModule('calendar');
-            $r=$this->one('SELECT * FROM calendar_blocks WHERE organization_id=? AND id=? FOR UPDATE',[$this->org,$id])??throw new \InvalidArgumentException('Sperre fehlt.');
-            if(!$this->role('administrator')){if($r['advisor_id']===null)$this->requireRole('administrator');else $this->advisorScope((int)$r['advisor_id']);}
-            if($r['kind']==='holiday'||($holidayRevision??'')!=='')self::checkHolidayRevision($r,$holidayRevision);
+            $this->lockedBlock($id,$revision,true);
             $this->run('DELETE FROM calendar_blocks WHERE id=?',[$id]);$this->audit('block.removed','calendar_block',$id);
         });
     }
