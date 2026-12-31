@@ -579,7 +579,7 @@ function reviewPublicTiles(label,reference,actual){
            if(!a||!b||Math.abs(a.width-b.width)>1||Math.abs(a.left-b.left)>1)structuralGeometry.failures.push({route:r,width:w,component:'mobile-filter-gutter',reference:a?{width:a.width,left:a.left}:null,actual:b?{width:b.width,left:b.left}:null});
          }
        }
-       for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
+       for(const [name,style] of Object.entries(m)){if(!n[name]){diffs.push({component:name,missing:'actual'});continue;}for(const [attr,value] of Object.entries(style)){const other=n[name][attr];if(typeof value==='number'?!Number.isFinite(other)||Math.abs(value-other)>1:value!==other)diffs.push({component:name,attribute:attr,reference:value,actual:other});}}
        const titleSelector=standalone?'#headline':'.page-heading h1';
        const refTitle=await refContent.locator(titleSelector).first().innerText(),actualTitle=await actualContent.locator(titleSelector).first().innerText();
        let refShot;
@@ -836,6 +836,46 @@ function reviewPublicTiles(label,reference,actual){
          }
        }
      }catch(e){results.push({route:r,actual:a,width:w,status:'NOT_COMPARABLE',error:e.message});}
+     // Preserve the legacy overview comparison above. The master resolves
+     // #theme-designer directly to an editor. Exercise the real record path too.
+     if(r==='theme-designer'){
+       const route='landing-editor-workflow-'+w;
+       try{
+         await ref.goto('file://'+file+'#theme-designer');await ref.reload();
+         await ref.evaluate(()=>{readRoute();render();});
+         await ref.locator('.dn-theme-layout').first().waitFor({state:'visible'});
+         await actual.goto(base+'?page=landing');
+         await actual.locator('tbody a[href="?page=landing&edit='+f.published+'"]').first().click();
+         await actual.locator('.record-tabs a[href="?page=theme&theme_type='+f.published+'"]').click();
+         await actual.locator('#theme-editor').waitFor({state:'visible'});
+         assert.equal(await actual.locator('#theme-editor input[name=theme_type]').inputValue(),String(f.published));
+         await Promise.all([ref,actual].map(p=>p.evaluate(async()=>{await document.fonts.ready;scrollTo({top:0,left:0,behavior:'instant'});})));
+         const source=await measurements(ref,0),target=await measurements(actual,1);
+         const shots=await Promise.all([ref,actual].map((p,i)=>p.screenshot({path:out+'/'+route+(i?'-actual':'-reference')+'.png',animations:'disabled'})));
+         const pixels=pixelDifference(...shots),differences=[];
+         for(const name of ['themeGrid','themeSection','accordion','previewToolbar']){
+           assert.ok(source[name]&&target[name],name+' missing on editor path');
+           for(const [key,value] of Object.entries(source[name])){
+             if(target[name][key]!==value)differences.push([name,key,value,target[name][key]]);
+           }
+         }
+         console.log('LANDING EDITOR PATH '+JSON.stringify({route,differences,pixels}));
+         headerComponents.push({route,width:w,status:pixels.status==='IDENTICAL'&&!differences.length?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target,differences});
+         const previewLink=actual.getByRole('link',{name:'Gespeicherten Entwurf ansehen',exact:true});
+         assert.equal(await previewLink.getAttribute('target'),'_blank');
+         assert.equal(await previewLink.getAttribute('rel'),'noopener');
+         const [preview]=await Promise.all([actual.waitForEvent('popup',{timeout:10000}),previewLink.click()]);
+         try{
+           await preview.waitForLoadState('domcontentloaded');
+           const query=new URL(preview.url()).searchParams;
+           assert.equal(query.get('id'),String(f.published));assert.equal(query.get('variant'),'draft');
+           assert.equal(await actual.locator('#theme-editor input[name=theme_type]').inputValue(),String(f.published));
+         }finally{await preview.close();}
+         await actual.locator('.record-tabs a[href="?page=landing&edit='+f.published+'"]').click();
+         await actual.locator('.record-tabs a[aria-current=page]').waitFor({state:'visible'});
+         assert.equal(new URL(actual.url()).searchParams.get('edit'),String(f.published));
+       }catch(e){structuralGeometry.failures.push({route,width:w,error:e.message});}
+     }
    }
  }
 
