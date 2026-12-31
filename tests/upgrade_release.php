@@ -138,11 +138,47 @@ ck(count($beforeOccurrences)===13&&array_sum(array_column($beforeOccurrences,'ca
 $db->exec('ALTER TABLE open_session_occurrences DROP COLUMN calendar_sequence');
 $db->exec("DELETE FROM schema_migrations WHERE version='045_occurrence_calendar_sequence.sql'");
 ck(count(Migrator::pending($db))===1,'44-to-45 upgrade detects missing revision column migration');
+// The oldest fixture predates Teams attendance. Also exercise a populated
+// revision-44 database with legal holds and irreversible redaction markers.
+foreach(array_slice($beforeOccurrences,0,2) as $index=>$event){
+    $oid=(int)$event['id'];
+    $db->prepare('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,?,?,?)')
+        ->execute([$oid,hash('sha256','archive-'.$oid),$event['ends_at'],$event['starts_at'],$event['ends_at']]);
+    $db->prepare("INSERT INTO open_session_attendance_state(occurrence_id,revision,attempts,state,last_attempt_at) VALUES(?,7,0,'imported',?)")
+        ->execute([$oid,$event['ends_at']]);
+    if($index===0){
+        $mail='historical-attendee@example.invalid';
+        $end=PortalStore::utc(PortalStore::fromUtc($event['starts_at'])->modify('+10 minutes'));
+        $intervals=json_encode([['join'=>$event['starts_at'],'leave'=>$end,'seconds'=>600]],JSON_THROW_ON_ERROR);
+        $db->prepare('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)')
+            ->execute([$oid,hash('sha256','record-'.$oid),hash('sha256',$mail),'Historical attendee',$mail,600,$event['starts_at'],$end,$intervals]);
+        $db->prepare("INSERT INTO privacy_holds(organization_id,entity_kind,entity_id,reason) VALUES(?,'attendance',?,'CI preservation')")
+            ->execute([$org,$oid]);
+    }else{
+        $db->prepare("INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,NULL,'Anonymisierte Teilnahme',NULL,0)")
+            ->execute([$oid,hash('sha256','redacted-'.$oid)]);
+        $db->prepare('INSERT INTO privacy_attendance_locked(organization_id,occurrence_id,fully_redacted) VALUES(?,?,1)')
+            ->execute([$org,$oid]);
+    }
+}
+$db->prepare("INSERT INTO open_session_attendance_state(occurrence_id,revision,attempts,state,last_attempt_at) VALUES(?,9,0,'deleted',UTC_TIMESTAMP())")
+    ->execute([$beforeOccurrences[2]['id']]);
+$archiveSnapshot=static function()use($db):array{
+    $snapshot=[];
+    foreach(['open_session_reports','open_session_attendees','open_session_attendance_state','privacy_attendance_locked','privacy_holds'] as $table){
+        $snapshot[$table]=$db->query("SELECT * FROM ".$table." ORDER BY 1,2")->fetchAll(PDO::FETCH_ASSOC);
+        ck(!empty($snapshot[$table]),'archive fixture populated '.$table);
+    }
+    return $snapshot;
+};
+$beforeArchive=$archiveSnapshot();
 Migrator::apply($db);
 ck($beforeOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'44-to-45 upgrade preserves occurrence identities, dates and status');
+ck($beforeArchive===$archiveSnapshot(),'44-to-45 preserves reports, attendance intervals, hold, deleted state and reimport lock');
 $db->exec('UPDATE open_session_occurrences SET calendar_sequence=7 ORDER BY id LIMIT 1');
 $afterOccurrences=$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll();
 $db->exec("DELETE FROM schema_migrations WHERE version='045_occurrence_calendar_sequence.sql'");
 Migrator::apply($db);
 ck(!Migrator::pending($db)&&$afterOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'interrupted calendar revision migration preserves existing revisions');
+ck($beforeArchive===$archiveSnapshot(),'migration restart retains all archive fields and privacy protections');
 echo "Upgrade preservation PASS\n";
