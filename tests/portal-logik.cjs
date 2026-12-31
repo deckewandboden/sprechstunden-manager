@@ -51,7 +51,10 @@ s.value='Markus';s.fire('input');assert.deepEqual(rows.map(r=>r.hidden),[false,t
 reset.fire('click');body.rows.reverse();table.handlers['table-sorted']();assert.deepEqual(rows.map(r=>r.hidden),[true,false,false]);count++;
 reset.fire('click');assert.deepEqual(body.rows,rows);assert.deepEqual(rows.map(r=>r.hidden),[false,false,true]);count++;
 const tree={hidden:false},button={textContent:'⌃',attrs:{'aria-controls':'tree','aria-expanded':'true'},getAttribute(k){return this.attrs[k]},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){this.click=f}};
-vm.runInNewContext(src.slice(src.indexOf("document.querySelectorAll('.dn-tree-toggle')"),src.indexOf("// Authentication appearance")),{document:{querySelectorAll:()=>[button],getElementById:()=>tree}});
+const treeStart=src.indexOf("document.querySelectorAll('.dn-tree-toggle')");
+const treeEnd=src.indexOf('\n}));',treeStart);
+assert(treeStart>=0 && treeEnd>treeStart,'Navigation event handler missing');
+vm.runInNewContext(src.slice(treeStart,treeEnd+5),{document:{querySelectorAll:()=>[button],getElementById:()=>tree}});
 button.click();assert.equal(tree.hidden,true);assert.equal(button.attrs['aria-expanded'],'false');count++;
 button.click();assert.equal(tree.hidden,false);assert.equal(button.attrs['aria-expanded'],'true');count++;
 {
