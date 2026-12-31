@@ -15,6 +15,16 @@ $s=new PortalStore($db,$org,['id'=>$admin,'roles'=>PortalAuth::roles($db,$admin)
 $v=new PortalStore($db,$org,['id'=>$viewer,'roles'=>PortalAuth::roles($db,$viewer)]);
 $s->setModules(PortalStore::MODULES);
 $p=new PrivacyRetention($s);$c=new PortalController($s);
+$maturity=new ReflectionMethod(PrivacyRetention::class,'mature');
+foreach([null,'','0000-00-00 00:00:00','2021-02-29 10:00:00','2020-03-30 24:00:00','invalid'] as $invalidDate){
+    ck(!$maturity->invoke($p,$invalidDate,30),'invalid timestamp never authorizes erasure');
+}
+ck($maturity->invoke($p,'2020-02-29 10:00:00',30),'valid UTC leap date accepted');
+ck(!$maturity->invoke($p,'2020-02-29 10:00:00',0),'disabled retention preserves historical data');
+$bookingReady=new ReflectionMethod(PrivacyRetention::class,'bookingReady');
+foreach([['0000-00-00 00:00:00','2020-01-01 10:00:00'],['2020-01-01 10:00:00','0000-00-00 00:00:00']] as [$endAt,$cancelAt]){
+    ck(!$bookingReady->invoke($p,['ends_at'=>$endAt,'cancelled_at'=>$cancelAt],30),'old date cannot hide an invalid companion timestamp');
+}
 ck(!$p->policy()['automatic']&&array_sum($p->policy()['rules'])===0,'migration defaults all retention disabled');
 deny(fn()=>(new PrivacyRetention($v))->preview(),'viewer preview denied');
 deny(fn()=>(new PortalController($v))->page('privacy'),'viewer route denied');

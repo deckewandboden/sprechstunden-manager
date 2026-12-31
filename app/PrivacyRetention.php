@@ -65,7 +65,11 @@ final class PrivacyRetention {
         });
     }
     private function mature(?string $date,int $days):bool {
-        return $days>0&&$date!==null&&strtotime($date.' UTC')<=time()-86400*$days;
+        // A legacy zero date, a malformed string or an impossible calendar
+        // date is not evidence that a retention period has elapsed.
+        if($days<=0||$date===null||!preg_match('/\A[1-9]\d{3}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/',$date))return false;
+        $stamp=\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$date,new \DateTimeZone('UTC'));
+        return $stamp!==false&&$stamp->format('Y-m-d H:i:s')===$date&&$stamp->getTimestamp()<=time()-86400*$days;
     }
     private function lastAudit(string $kind,int $id,?string $fallback):?string {
         // IDs are globally unique inside their corresponding entity table. No notes or PII in audit.
@@ -85,7 +89,7 @@ final class PrivacyRetention {
     }
     private function bookingReady(array $r,int $days):bool {
         $s=$this->s;
-            if(!$this->mature(max($r['ends_at'],$r['cancelled_at']??''),$days))return false;
+            if(!$this->mature($r['ends_at'],$days)||($r['cancelled_at']!==null&&!$this->mature($r['cancelled_at'],$days)))return false;
             // Keep unresolved external writes and ambiguous SMTP transmissions for reconciliation.
             if($r['graph_state']!==null&&!in_array($r['graph_state'],['synced','deleted'],true))return false;
             if($r['status']==='cancelled'&&$r['graph_state']==='synced')return false;
@@ -125,7 +129,7 @@ final class PrivacyRetention {
                     $eligible=match($kind){
                         'bookings'=>$this->bookingReady($r,$rules[$rule]),
                         'questions'=>$r['status']==='closed'&&$this->mature($this->lastAudit('question',$id,$r['created_at']),$rules[$rule]),
-                        'registrations'=>$r['verified_at']!==null&&$r['status']!=='pending'&&$this->mature(max($r['ends_at'],$r['updated_at']),$rules[$rule])&&!self::held($s,'attendance',(int)$r['occurrence_id']),
+                        'registrations'=>$r['verified_at']!==null&&$r['status']!=='pending'&&($this->mature($r['ends_at'],$rules[$rule])&&$this->mature($r['updated_at'],$rules[$rule]))&&!self::held($s,'attendance',(int)$r['occurrence_id']),
                         'consents'=>$r['status']==='revoked'&&$this->mature($this->lastAudit('subscription',$id,$r['consent_at']),$rules[$rule]),
                     };
                     if(!$eligible)continue;
@@ -145,10 +149,10 @@ final class PrivacyRetention {
             if(self::held($s,'attendance',(int)$r['occurrence_id']))return false;
             if($r['verified_at']===null){
                 if(!in_array($r['status'],['expired','event_cancelled'],true)||!$this->mature($r['updated_at'],$rules['pending']))return false;
-            }elseif(!$this->mature(max($r['ends_at'],$r['updated_at']),$rules['groups']))return false;
+            }elseif(!($this->mature($r['ends_at'],$rules['groups'])&&$this->mature($r['updated_at'],$rules['groups'])))return false;
         }
         foreach($data['consents'] as $r)if($r['status']!=='revoked'||!$this->mature($this->lastAudit('subscription',(int)$r['id'],$r['consent_at']),$rules['consents']))return false;
-        foreach($data['attendance'] as $r)if(!$this->mature(max($r['ends_at'],$r['received_at']),$rules['attendance'])||self::held($s,'attendance',(int)$r['occurrence_id']))return false;
+        foreach($data['attendance'] as $r)if(!($this->mature($r['ends_at'],$rules['attendance'])&&$this->mature($r['received_at'],$rules['attendance']))||self::held($s,'attendance',(int)$r['occurrence_id']))return false;
         // The recipient's contact can have no other link to a held occurrence (e.g. historic announcement).
         // A complete erasure must respect the same occurrence hold as individual mail retention.
         foreach($data['messages'] as $r)if(!in_array($r['state'],['sent','superseded'],true)||!$this->mature($r['updated_at'],$rules['messages'])||$this->messageAttendanceHeld($r))return false;
@@ -168,7 +172,7 @@ final class PrivacyRetention {
         }
         $this->collectIndependent($plan,$r,$blocked);
         if($r['attendance']>0)foreach($s->rows("SELECT a.occurrence_id,o.ends_at,a.received_at FROM open_session_reports a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN privacy_attendance_locked l ON l.occurrence_id=o.id AND l.organization_id=p.organization_id WHERE p.organization_id=? AND COALESCE(l.fully_redacted,0)=0 ORDER BY o.ends_at,o.id",[$s->org]) as $at){
-            $id=(int)$at['occurrence_id'];if(!$this->mature(max($at['ends_at'],$at['received_at']),$r['attendance']))continue;
+            $id=(int)$at['occurrence_id'];if(!($this->mature($at['ends_at'],$r['attendance'])&&$this->mature($at['received_at'],$r['attendance'])))continue;
             if(self::held($s,'attendance',$id)||$s->one("SELECT a.record_key FROM open_session_attendees a JOIN contacts c ON c.organization_id=? AND c.email=a.email JOIN privacy_holds h ON h.organization_id=c.organization_id AND h.entity_kind='contact' AND h.entity_id=c.id WHERE a.occurrence_id=? LIMIT 1",[$s->org,$id])){$blocked++;continue;}
             $records=$s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=? ORDER BY record_key',[$id]);$plan['attendance'][$id]=hash('sha256',serialize([$at,$records]));if(count($plan['attendance'])>=100)break;
         }
