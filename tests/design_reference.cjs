@@ -1720,6 +1720,12 @@ function reviewPublicTiles(label,reference,actual){
              }
            }
            const issues=[];
+           if(w===1920&&key==='bookings'){
+             for(const [part,attr] of [['panelHeader','h'],['panelTitle','y'],['toolbar','y'],['table','y']]){
+               const expected=refRegions[part][attr],observed=liveRegions[part][attr];
+               if(Math.abs(expected-observed)>.5)issues.push({reason:'Desktop booking header alignment',part,attr,expected,observed});
+             }
+           }
            for(const region of ['heading','headingActions']){
              const a=refRegions[region],b=liveRegions[region];
              if(a&&b&&a.lineHeight!==b.lineHeight)issues.push({reason:'Original heading line metrics',region,reference:a.lineHeight,actual:b.lineHeight});

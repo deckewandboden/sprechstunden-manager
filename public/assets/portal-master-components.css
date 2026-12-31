@@ -2882,3 +2882,10 @@ html[data-portal-palette][data-theme=dark] .app-shell .workspace #main :is(#main
  }
 }
 html[data-portal-palette]:is([data-personal-colors=contrast],[data-personal-colors=monochrome]) .app-shell .workspace #main :is(#main>.panel,.panel:has(.dn-data-table):not(dialog *)){box-shadow:none}
+
+/* Desktop booking header reserves the full 36px navigation row plus
+   two 18px insets and the separator, even with a short description. */
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-list-heading-actions>.record-tabs[aria-label="Terminverwaltung"]){min-height:73px}
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]){align-self:flex-start;min-height:36px}
+}
