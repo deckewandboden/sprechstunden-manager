@@ -139,8 +139,12 @@ foreach(['attendance'=>$attendanceFilter,'person'=>$personFilter,'participants'=
 $db->beginTransaction();
 try {
     $s->run("INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended) VALUES(?,?,?,'Held person','privacy-hold@example.invalid',30)",[$oid,$coKey,hash('sha256','privacy-hold@example.invalid')]);
-    $maskOne=Closure::bind(function(int $id,string $email){$this->maskAttendance($id,$email);},$p,PrivacyRetention::class);
-    $maskOne($oid,'privacy-subject@example.invalid');
+    // Erase the whole eligible contact, including its separate group registration.
+    // Masking only Teams would intentionally retain the group member's name.
+    $eraseOne=Closure::bind(function(int $id){$this->eraseContact($id);},$p,PrivacyRetention::class);
+    $eraseOne($contact);
+    ck(!Contacts::find($db,$org,$contact)&&Contacts::find($db,$org,$held),'only eligible contact erased in mixed case');
+    ck(!str_contains($exporter->csv('groups',$yearFilter),'privacy-subject@example.invalid'),'group CSV redacts the same erased contact');
     $mixed=$exporter->data($yearFilter)['sessions'];
     $meeting=array_values(array_filter($mixed['meetings'],fn($row)=>$row['id']===$oid))[0];
     ck($meeting['count']===2&&$meeting['redacted']===1,'partial retention counts two visitors, not three connections');
