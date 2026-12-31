@@ -1157,10 +1157,43 @@ document.addEventListener('DOMContentLoaded',()=>{
  restrictDates();
  checkReportRange();
  year?.addEventListener('change',()=>{restrictDates();from.value=year.value==='all'?'':year.value+'-01-01';until.value=year.value==='all'?'':year.value+'-12-31';from.r52Sync?.(true);until.r52Sync?.(true);checkReportRange();});
+ // A tab opens a new report, so use the currently visible criteria.
+ // Do not let an invalid display date submit the last valid hidden ISO value.
+ const tabs=[...document.querySelectorAll('.report-tabs a[href]')].map(link=>[link,new URL(link.href)]);
+ const reportFields=[year,form.elements.type_filter,form.elements.topic_filter,form.elements.advisor_filter,from,until];
+ const invalidCriterion=()=>reportFields.map(el=>el.r52Display||el).find(el=>!el.validity.valid);
+ const syncTabs=()=>{
+   const invalid=invalidCriterion();
+   for(const [link,original] of tabs){
+     if(invalid){
+       link.removeAttribute('href');
+       link.setAttribute('aria-disabled','true');
+       link.setAttribute('role','link');
+       link.tabIndex=0;
+       continue;
+     }
+     const target=new URL(original);
+     for(const field of reportFields)target.searchParams.set(field.name,field.value);
+     link.setAttribute('href',target.search);
+     link.removeAttribute('aria-disabled');link.removeAttribute('role');link.removeAttribute('tabindex');
+   }
+ };
+ for(const [link] of tabs){
+   const validateTab=e=>{
+     const invalid=invalidCriterion();
+     if(invalid){e.preventDefault();invalid.focus();invalid.reportValidity();}
+   };
+   link.addEventListener('click',validateTab);
+   link.addEventListener('keydown',e=>{if(e.key==='Enter')validateTab(e);});
+ }
+ form.addEventListener('input',syncTabs);
+ form.addEventListener('change',syncTabs);
+ window.addEventListener('pageshow',syncTabs);
+ syncTabs();
  // The tables and CSV URLs represent the last submitted filter, not pending edits.
  const exports=[...document.querySelectorAll('a[href*="export=report_"]')].map(a=>[a,a.getAttribute('href')]);
  if(exports.length){
-   const criteria=[year,form.elements.type_filter,form.elements.topic_filter,form.elements.advisor_filter,from,until];
+   const criteria=reportFields;
    const applied=criteria.map(el=>el.tagName==='SELECT'?[...el.options].find(o=>o.defaultSelected)?.value??el.options[0].value:el.defaultValue);
    const notice=document.createElement('p');
    notice.setAttribute('role','status');notice.hidden=true;
