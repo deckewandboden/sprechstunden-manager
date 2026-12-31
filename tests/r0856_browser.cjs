@@ -3364,10 +3364,15 @@ await check('Verified group reschedule through actual public form, confirmation 
     const attendance=page.locator('#session-plan-dialog form:has(input[name=action][value=group_attendance])');
     const openAttendance=page.locator('#session-plan-dialog tr').filter({hasText:'Anwesenheit Browser'}).getByRole('button',{name:'Bearbeiten',exact:true});
     await openAttendance.click();
+    const staleAttendance=await attendance.evaluate(form=>Object.fromEntries(new FormData(form)));
     await attendance.locator('select[name=attendance]').selectOption(state);
     await Promise.all([page.waitForEvent('framenavigated',frame=>frame===page.mainFrame()),attendance.locator('button.save').click()]);
     await page.waitForLoadState('domcontentloaded');
     assert.equal(new URL(page.url()).searchParams.get('from_calendar'),period);
+    const staleResponse=await page.request.post(page.url(),{form:staleAttendance});
+    assert.equal(staleResponse.status(),409);
+    assert.match(await staleResponse.text(),/Die Anwesenheit oder der Termin wurde inzwischen/);
+    await page.reload();
     await openAttendance.click();
     assert.equal(await attendance.locator('select[name=attendance]').inputValue(),state);
     await page.locator('#session-plan-dialog dialog[open] .r52-close-dialog').click();

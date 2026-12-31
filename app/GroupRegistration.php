@@ -4,6 +4,7 @@ namespace SprechstundenManager;
 use SprechstundenManager\PortalView as V;
 /** Capacity and waiting-list state belong to the occurrence, never the landingpage.
  * All mutations run under the same organization lock as planning and bookings. */
+final class StaleGroupAttendance extends \InvalidArgumentException {}
 final class GroupRegistration {
     public function __construct(private PortalStore $s){}
     public static function capacity(array $cfg):int{return (int)($cfg['capacity']??0);}
@@ -204,10 +205,27 @@ final class GroupRegistration {
     }
     public function adminTable(int $oid):string {
         $s=$this->s;$e=$this->event($oid);$s->requireRole('administrator','advisor');if(!$s->role('administrator')&&(int)$e['advisor_id']!==$s->actor())throw new PortalDenied('Nur eigene Vorgänge.');
-        $rows=[];foreach($s->rows('SELECT * FROM group_registrations WHERE occurrence_id=? ORDER BY requested_at,id',[$oid]) as $r)$rows[]=[V::e($r['display_name']),V::e(str_ends_with($r['email'],'@privacy.invalid')?'–':$r['email']),V::e(self::label($r['status'])),V::e(match($r['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'}),!$e['cancelled']&&$e['status']!=='cancelled'&&$e['ends_at']<=gmdate('Y-m-d H:i:s')&&$r['status']==='confirmed'&&!str_ends_with($r['email'],'@privacy.invalid')?V::form('group_attendance',V::select('attendance','Anwesenheit',['unknown'=>'Nicht erfasst','present'=>'Teilgenommen','absent'=>'Nicht erschienen'],$r['attendance']),'Speichern',['id'=>$r['id'],'occurrence'=>$oid,'plan'=>$e['id']]):''];
+        $rows=[];foreach($s->rows('SELECT * FROM group_registrations WHERE occurrence_id=? ORDER BY requested_at,id',[$oid]) as $r)$rows[]=[V::e($r['display_name']),V::e(str_ends_with($r['email'],'@privacy.invalid')?'–':$r['email']),V::e(self::label($r['status'])),V::e(match($r['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'}),!$e['cancelled']&&$e['status']!=='cancelled'&&$e['ends_at']<=gmdate('Y-m-d H:i:s')&&$r['status']==='confirmed'&&!str_ends_with($r['email'],'@privacy.invalid')?V::form('group_attendance',V::select('attendance','Anwesenheit',['unknown'=>'Nicht erfasst','present'=>'Teilgenommen','absent'=>'Nicht erschienen'],$r['attendance']),'Speichern',['id'=>$r['id'],'occurrence'=>$oid,'plan'=>$e['id'],'attendance_revision'=>self::attendanceRevision($r,$e)]):''];
         return V::panel('Gruppenanmeldungen',V::table(['Name','E-Mail','Anmeldestatus','Anwesenheit','Aktionen'],$rows));
     }
-    public function attendance(int $id,int $oid,string $state):void {
-        $s=$this->s;if(!in_array($state,['unknown','present','absent'],true))throw new \InvalidArgumentException('Ungültiger Status.');$s->transaction(function()use($s,$id,$oid,$state){$e=$this->event($oid);$s->requireRole('administrator','advisor');if(!$s->role('administrator')&&(int)$e['advisor_id']!==$s->actor())throw new PortalDenied('Nur eigene Vorgänge.');if($e['cancelled']||$e['status']==='cancelled'||$e['ends_at']>gmdate('Y-m-d H:i:s')||!$s->one("SELECT id FROM group_registrations WHERE id=? AND occurrence_id=? AND status='confirmed' AND email NOT LIKE '%@privacy.invalid'",[$id,$oid]))throw new PortalDenied('Anwesenheit nicht verfügbar.');$s->run('UPDATE group_registrations SET attendance=?,updated_at=UTC_TIMESTAMP() WHERE id=?',[$state,$id]);$s->audit('group.attendance','group_registration',$id);});
+    private static function attendanceRevision(array $r,array $event):string {
+        return hash('sha256',serialize([(int)$r['id'],(int)$r['occurrence_id'],$r['attendance'],$r['updated_at'],
+            (int)$event['id'],(int)$event['advisor_id'],$event['starts_at'],$event['ends_at']]));
+    }
+    public function attendance(int $id,int $oid,string $state,?string $revision=null):int {
+        $s=$this->s;
+        if(!in_array($state,['unknown','present','absent'],true))throw new \InvalidArgumentException('Ungültiger Status.');
+        return $s->transaction(function()use($s,$id,$oid,$state,$revision){
+            $e=$this->event($oid);
+            $s->requireRole('administrator','advisor');
+            if(!$s->role('administrator')&&(int)$e['advisor_id']!==$s->actor())throw new PortalDenied('Nur eigene Vorgänge.');
+            $row=$s->one("SELECT * FROM group_registrations WHERE id=? AND occurrence_id=? AND status='confirmed' AND email NOT LIKE '%@privacy.invalid' FOR UPDATE",[$id,$oid]);
+            if($e['cancelled']||$e['status']==='cancelled'||$e['ends_at']>gmdate('Y-m-d H:i:s')||!$row)throw new PortalDenied('Anwesenheit nicht verfügbar.');
+            if($revision!==null&&!hash_equals(self::attendanceRevision($row,$e),$revision))
+                throw new StaleGroupAttendance('Die Anwesenheit oder der Termin wurde inzwischen geändert. Bitte den aktuellen Stand prüfen.');
+            $s->run('UPDATE group_registrations SET attendance=?,updated_at=UTC_TIMESTAMP() WHERE id=?',[$state,$id]);
+            $s->audit('group.attendance','group_registration',$id);
+            return (int)$e['id'];
+        });
     }
 }
