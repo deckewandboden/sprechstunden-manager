@@ -3045,4 +3045,7 @@ html[data-portal-palette][data-theme="system"][data-personal-colors="monochrome"
  }
  html[data-portal-palette] .app-shell .workspace #main>.page-heading:has(.record-back,.advisor-back)>div:first-child:not(:has(p))>h1{margin-bottom:4px}
  html[data-portal-palette] .app-shell .workspace #main:has(>.report-tabs,>.page-heading[data-section="dashboard"]){row-gap:20px}
+ /* The dashboard already sets the full gap. The later table must not
+    trigger the extra 4px list compensation above the KPI grid. */
+ html[data-portal-palette] .app-shell .workspace #main>.page-heading[data-section="dashboard"]:has(+.kpi-grid):not(:has(.record-back,.advisor-back)){margin-bottom:0}
 }

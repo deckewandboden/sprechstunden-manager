@@ -682,6 +682,18 @@ function reviewPublicTiles(label,reference,actual){
            // mobile adjustment, irrespective of how many records it contains.
            if(['reports','reports/sessions','reports/participants','reports/session/6','reports/person/p1'].includes(r)
               &&(!sample.panel||!n.panel||Math.abs(sample.panel.top-n.panel.top)>1))issues.push('report panel offset');
+           if(r==='dashboard'){
+             const dashboardGaps=page=>page.locator('.kpi-grid').first().evaluate(grid=>{
+               const title=document.querySelector('.page-heading').getBoundingClientRect();
+               const panel=grid.nextElementSibling.getBoundingClientRect(),box=grid.getBoundingClientRect();
+               return [box.top-title.bottom,panel.top-box.bottom];
+             });
+             const expected=await dashboardGaps(refContent),observed=await dashboardGaps(actualContent);
+             console.log('DASHBOARD MOBILE GAPS '+JSON.stringify({expected,observed}));
+             if(expected.some((v,i)=>!Number.isFinite(observed[i])||Math.abs(observed[i]-v)>0.5))issues.push('dashboard KPI gaps');
+           }
+           if(['calendar','organization','configuration','questions/1','session-types/new','session-types/1','landingpages/new','landingpages/1','theme-designer/offer/1','profiles/new','profiles/1','modules/new'].includes(r)
+              &&(!sample.panel||!n.panel||Math.abs(sample.panel.top-n.panel.top)>1))issues.push('mobile content offset');
            const item={route:r,width:w,component:'approved-mobile-title',before,adjusted,live,issues,residual,pixels:pixelDifference(shot,actualShot)};
            approvedMobileHeadings.push(item);
            if(issues.length)structuralGeometry.failures.push(item);
