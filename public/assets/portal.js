@@ -237,6 +237,16 @@ document.addEventListener('submit',e=>{
  const action=formValue('action'),operation=formValue('operation');
  portalConfirm(button.dataset.confirm,button.textContent.trim(),()=>{confirmedForms.add(form);try{form.requestSubmit(button);}finally{confirmedForms.delete(form);}},button,record||'',action+(operation==='delete'&&!action.endsWith('_delete')?'_delete':''),button.dataset.confirmBlocked||'');
 });
+// Only handle keys on the scroll region itself. Inputs, menus, and links
+// retain their normal Home/End behaviour, including modified shortcuts.
+document.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.isComposing||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
+  if(event.key!=='Home'&&event.key!=='End')return;
+  const region=event.target;
+  if(!region.matches?.('.table-scroll')||region.scrollWidth<=region.clientWidth)return;
+  event.preventDefault();
+  region.scrollLeft=event.key==='End'?region.scrollWidth:0;
+});
 document.querySelectorAll('.table-tools').forEach(tools=>{
   // Server-paginated tables submit the same toolbar to the server: search,
   // dates and sorting always cover the complete authorized result set.
@@ -351,16 +361,6 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
   for(const field of [search,value,col,...quick,from,to])if(field){field.addEventListener('input',filter);field.addEventListener('change',filter);}
   tools.querySelectorAll('.table-apply').forEach(b=>b.addEventListener('click',()=>{if(!validateColumn()){columnChoice.reportValidity();return;}for(const n of [from,to])if(n?.r52Display&&!n.r52Display.reportValidity())return;filter();if(to?.r52Display)to.r52Display.reportValidity();}));
   tools.querySelector('.table-reset')?.addEventListener('click',()=>{for(const field of [search,col,value,...quick,from,to])if(field){field.value='';field.r52Sync?.(true);}originalRows.forEach(row=>table.tBodies[0].append(row));for(const th of table.querySelectorAll('th')){if(th.querySelector('.sort'))th.setAttribute('aria-sort','none');const arrow=th.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}filter();});
-});
-// Only handle keys on the scroll region itself. Inputs, menus, and links
-// retain their normal Home/End behaviour, including modified shortcuts.
-document.addEventListener('keydown',event=>{
-  if(event.defaultPrevented||event.isComposing||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
-  if(event.key!=='Home'&&event.key!=='End')return;
-  const region=event.target;
-  if(!region.matches?.('.table-scroll')||region.scrollWidth<=region.clientWidth)return;
-  event.preventDefault();
-  region.scrollLeft=event.key==='End'?region.scrollWidth:0;
 });
 // The portal displays local dates as DD.MM.YYYY; lexical/numeric collation is not chronological.
 function cellSortKey(cell){
