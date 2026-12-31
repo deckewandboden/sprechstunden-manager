@@ -9,7 +9,21 @@ for(const image of document.querySelectorAll('.dn-mini-avatar[data-initials] > i
   if(image.complete&&!image.naturalWidth)restorePortraitInitials(image);
 }
 // The parent controls the sandboxed preview. Only closing is interactive.
-function prepareContactPreview(dialog){
+function prepareContactPreview(dialog,trigger){
+  // A modal inside an iframe cannot restore focus to its parent toolbar.
+  if(!dialog.dataset.previewFocus){
+    dialog.dataset.previewFocus='1';
+    dialog.addEventListener('close',()=>{
+      if(dialog.open||!trigger?.isConnected||trigger.disabled)return;
+      const active=document.activeElement;
+      if(active!==dialog.ownerDocument.defaultView?.frameElement&&active!==document.body&&active!==trigger)return;
+      trigger.focus({preventScroll:true});
+      const box=trigger.getBoundingClientRect();
+      const bar=document.querySelector('.workspace .topbar');
+      const inset=bar&&['sticky','fixed'].includes(getComputedStyle(bar).position)?bar.getBoundingClientRect().bottom:0;
+      if(box.top<inset||box.bottom>innerHeight)trigger.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    });
+  }
   for(const button of dialog.querySelectorAll('button')){
     button.hidden=false;
     const cancel=button.matches('button.step-back[type=button]');
@@ -62,7 +76,7 @@ if(editor&&preview){
     const dialog=frame.contentDocument?.getElementById('theme-contact-preview');
     if(!dialog)return;
     if(dialog.open){dialog.close();return;}
-    prepareContactPreview(dialog);
+    prepareContactPreview(dialog,document.getElementById('theme-preview-dialog'));
     dialog.showModal();
     alignDesignerContact();
   });
@@ -1195,7 +1209,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     width.addEventListener('change',layout);
     mode.addEventListener('change',()=>{if(frame.contentDocument?.documentElement)frame.contentDocument.documentElement.dataset.theme=mode.value;layout()});
     contact.addEventListener('click',()=>{const d=dialog();if(!d)return;if(d.open)d.close();else{
-      prepareContactPreview(d);
+      prepareContactPreview(d,contact);
       d.showModal();
       alignContact();
       viewport.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
