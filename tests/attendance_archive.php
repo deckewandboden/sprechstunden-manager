@@ -164,9 +164,25 @@ $response=['value'=>[$guest]];
 deny(fn()=>$archive->fetch($retry),'nonempty partial response cannot erase previous guests');
 ck(count($s->rows('SELECT record_key FROM open_session_attendees WHERE occurrence_id=?',[$retry]))===3,'original participant and both guest records preserved');
 $response=null;
+// A browser tab opened before deletion must not be able to undo that deletion.
+$archiveForm=static function(string $intent)use($s,$last,$plan):array{
+    $state=$s->one('SELECT revision FROM open_session_attendance_state WHERE occurrence_id=?',[$last]);
+    return ['id'=>(string)$plan,'occurrence'=>(string)$last,'archive_revision'=>(string)$state['revision'],'archive_intent'=>$intent];
+};
+$staleFetch=$archiveForm('fetch');
 $archive->delete($last);
+$before=$calls;
+$restoreForm=$archiveForm('restore');
+foreach([$staleFetch,$archiveForm('fetch'),array_replace($restoreForm,['id'=>(string)($plan+1)]),array_diff_key($restoreForm,['archive_revision'=>1])] as $rejected){
+    try{$c->act('session_attendance',$rejected);throw new RuntimeException('Stale archive request accepted');}
+    catch(\SprechstundenManager\StaleAttendanceReport $e){ck($calls===$before&&$stored()===55,'stale or mismatched import rejected before Graph');}
+}
 $before=$calls;ck($worker->run()['imported']===0&&$calls===$before&&$stored()===55,'deleted report not resurrected by cron');
-ck($archive->fetch($last)===1&&$stored()===56,'explicit admin reimport restores report');
+$c->act('session_attendance',$restoreForm);
+ck($stored()===56,'explicit admin reimport restores report');
+$before=$calls;
+deny(fn()=>$c->act('session_attendance',$restoreForm),'cannot replay a completed restoration');
+ck($before===$calls,'restore replay made no network request');
 $new=$insert(56);
 $during=fn()=>$archive->configure(false);
 ck($worker->run()['pending']===1&&$stored()===56&&!$archive->enabled(),'disable during Graph request prevents stale write');

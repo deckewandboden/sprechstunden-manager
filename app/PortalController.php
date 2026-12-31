@@ -1593,7 +1593,7 @@ final class PortalController {
             case 'group_attendance':$this->savedSessionId=(new GroupRegistration($s))->attendance($i('id'),$i('occurrence'),$str('attendance'),$str('attendance_revision'));break;
             case 'session_move':(new OpenSessionPlans($s))->move($i('id'),$i('occurrence'),$str('date'),$str('start'),$str('end'),$str('plan_revision'));break;
             case 'attendance_archive_enable':case 'attendance_archive_disable':(new OpenSessionAttendance($s))->configure($action==='attendance_archive_enable');break;
-            case 'session_attendance':(new OpenSessionAttendance($s))->fetch($i('occurrence'));break;
+            case 'session_attendance':(new OpenSessionAttendance($s))->fetchFromForm($i('occurrence'),$i('id'),$str('archive_revision'),$str('archive_intent'));break;
             case 'session_attendance_delete':(new OpenSessionAttendance($s))->delete($i('occurrence'),$str('report_revision'),$i('id'));break;
             case 'session_occurrence_delete':(new OpenSessionPlans($s))->remove($i('id'),'delete_occurrence',$i('occurrence'),$str('occurrence_revision'));break;
             case 'session_delete':case 'session_cancel':case 'session_cancel_occurrence':

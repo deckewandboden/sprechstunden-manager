@@ -226,9 +226,22 @@ final class OpenSessionAttendance {
         $this->s->requireRole('administrator');
         return $this->retrieve($id,false)??0;
     }
-    private function retrieve(int $id,bool $auto):?int{
+    /** Validate the displayed action under the same lock as the preflight snapshot. */
+    public function fetchFromForm(int $id,int $plan,string $revision,string $intent):int {
+        $this->s->requireRole('administrator');
+        return $this->retrieve($id,false,[$plan,$revision,$intent])??0;
+    }
+    private function retrieve(int $id,bool $auto,?array $displayed=null):?int{
         $s=$this->s;
-        $snapshot=$s->transaction(fn()=>$this->prepare($id,$auto));
+        $snapshot=$s->transaction(function()use($id,$auto,$displayed){
+            $current=$this->prepare($id,$auto);
+            if($displayed!==null){
+                [$event,,$state]=$current;
+                $expected=[(int)$event['plan_id'],(string)$state['revision'],$state['state']==='deleted'?'restore':'fetch'];
+                if($displayed!==$expected)throw new StaleAttendanceReport('Der Archivstatus hat sich geändert. Bitte den Bericht prüfen und den Abruf erneut auswählen.');
+            }
+            return $current;
+        });
         if($snapshot===null)return null;
         [$r,$cfg,$state]=$snapshot;
         try{

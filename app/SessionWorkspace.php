@@ -207,7 +207,7 @@ final class SessionWorkspace {
             }
             if(!$future&&!$o['cancelled']&&$b->getTimestamp()<=time()&&$status==='planned'&&$s->enabled('reports')){
                 $report=$s->one('SELECT received_at FROM open_session_reports WHERE occurrence_id=?',[$oid]);
-                $archiveState=$s->one('SELECT state,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$oid]);
+                $archiveState=$s->one('SELECT state,revision,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$oid]);
                 $teams=$cfg['format']!=='onsite'&&OpenSessionGraphSync::link($s,$oid,$cfg)!=='';
                 $message=$report?'Anwesenheitsbericht lokal archiviert.':match(true){
                     ($archiveState['state']??'')==='deleted'=>'Bericht bewusst gelöscht. Kein automatischer Wiederimport.',
@@ -225,8 +225,9 @@ final class SessionWorkspace {
                 $summary.='<div class="panel-actions">';
                 if($report)$summary.=V::form('session_attendance_delete','','Anwesenheitsbericht löschen',['id'=>$id,'occurrence'=>$oid,'report_revision'=>$attendance->deletionRevision($oid)],true,'Anwesenheitsbericht und Teilnehmerdaten löschen? Ein automatischer Wiederimport bleibt gesperrt.',blockedReason:$holdReason??'');
                 if($s->enabled('integrations')&&$s->graph?->attendanceIdentity((int)$r['advisor_id'])!==null&&$teams){
-                    $label=($archiveState['state']??'')==='deleted'?'Bericht erneut importieren':'Microsoft-Anwesenheitsbericht abrufen';
-                    $summary.=$refreshReason===null?V::form('session_attendance','',$label,['id'=>$id,'occurrence'=>$oid]):'<div class="form"><div class="actions"><button type="button" class="save" disabled aria-describedby="attendance-refresh-protection">'.V::e($label).'</button></div></div>';
+                    $restore=($archiveState['state']??'')==='deleted';
+                    $label=$restore?'Bericht erneut importieren':'Microsoft-Anwesenheitsbericht abrufen';
+                    $summary.=$refreshReason===null?V::form('session_attendance','',$label,['id'=>$id,'occurrence'=>$oid,'archive_revision'=>$archiveState['revision']??0,'archive_intent'=>$restore?'restore':'fetch'],false,$restore?'Den bewusst gelöschten Bericht einschließlich Teilnehmerdaten erneut von Microsoft Teams abrufen und lokal speichern?':''):'<div class="form"><div class="actions"><button type="button" class="save" disabled aria-describedby="attendance-refresh-protection">'.V::e($label).'</button></div></div>';
                 }
                 $summary.='<a class="button" href="'.V::e($reportBack??'?page=reports&report_tab=sessions&report_session='.$oid.'&year='.$a->format('Y')).'">Zur Auswertung</a></div>';
             }
