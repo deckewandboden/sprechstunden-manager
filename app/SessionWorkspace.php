@@ -99,6 +99,18 @@ final class SessionWorkspace {
         return '?page=calendar&'.($weekly?'week':'month').'='.$period.'&advisor_filter='.$advisor
             .(($filters['outlook']??'')==='1'?'&outlook=1':'');
     }
+    /** Keep the originating calendar or report on a POST that reopens the occurrence. */
+    public static function occurrenceOrigin(array $filters):string {
+        $calendar=self::calendarReturn($filters);
+        if($calendar===null)return Reporting::originSuffix($filters);
+        if($calendar==='?page=my_sessions')return '&from_view=my_sessions';
+        $origin=['from_calendar'=>$filters['from_calendar']];
+        if(str_starts_with($calendar,'?page=calendar&')){
+            $origin['advisor_filter']=$filters['advisor_filter']??'0';
+            if(($filters['outlook']??'')==='1')$origin['outlook']='1';
+        }else $origin['from_view']=$filters['from_view'];
+        return '&'.http_build_query($origin);
+    }
     private function planningDialog(string $title,string $editor,string $back='?page=sessions',?string $background=null):string{
         return ($background??$this->render(false)).'<dialog class="r52-row-dialog session-plan-dialog" id="session-plan-dialog" aria-labelledby="plan-title"><header><h2 id="plan-title">'.V::e($title).'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$editor.'</div></dialog>';
     }

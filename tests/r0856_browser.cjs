@@ -3358,6 +3358,21 @@ await check('Verified group reschedule through actual public form, confirmation 
  try{
   await fs.writeFile(configPath,JSON.stringify(cfg,null,2));
   const g=JSON.parse(require('node:child_process').execFileSync('php',['tests/group_move_http_fixture.php'],{encoding:'utf8'}));
+  for(const [period,field,state] of [[g.past.slice(0,7),'month','present'],[g.past,'week','absent']]){
+    const context='&from_calendar='+period+'&advisor_filter='+g.advisor;
+    await page.goto(base+'?page=sessions&edit='+g.pastPlan+'&occurrence='+g.pastId+context);
+    const attendance=page.locator('#session-plan-dialog form:has(input[name=action][value=group_attendance])');
+    await attendance.locator('select[name=attendance]').selectOption(state);
+    await attendance.locator('button.save').click();
+    await page.waitForLoadState('domcontentloaded');
+    assert.equal(new URL(page.url()).searchParams.get('from_calendar'),period);
+    assert.equal(await attendance.locator('select[name=attendance]').inputValue(),state);
+    await page.locator('#session-plan-dialog header a[aria-label="Schließen"]').first().click();
+    const back=new URL(page.url()).searchParams;
+    assert.equal(back.get('page'),'calendar');
+    assert.equal(back.get(field),period);
+    assert.equal(back.get('advisor_filter'),String(g.advisor));
+  }
   await guest.goto(base+'?group=manage');await guest.locator('input[name=token]').fill(g.token);
   await guest.getByRole('button',{name:'Anmeldung öffnen',exact:true}).click();
   const move=guest.locator('form:has(input[name=action][value=group_move])');

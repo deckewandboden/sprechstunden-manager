@@ -32,4 +32,12 @@ $ids=[];
 foreach([$start,$next] as $day){$d=$day->format('Y-m-d');$plan=$plans->save(0,$type,$landing,$cfg+['first'=>$d,'last'=>$d],'planned');$ids[]=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];}
 $email='group-move-browser@example.invalid';$contact=Contacts::createOrFind($db,$org,$email,'Gruppenteilnehmer Browser');
 $token=bin2hex(random_bytes(32));$s->run("INSERT INTO group_registrations(occurrence_id,contact_id,email,display_name,status,hold_seat,manage_hash,verified_at,privacy_url) VALUES(?,?,?,?,'confirmed',0,?,UTC_TIMESTAMP(),?)",[$ids[0],$contact,$email,'Gruppenteilnehmer Browser',hash('sha256',$token),'https://example.invalid/privacy']);
-echo json_encode(['token'=>$token,'from'=>$ids[0],'to'=>$ids[1],'date'=>$next->format('d.m.Y')],JSON_THROW_ON_ERROR);
+// Isolated past occurrence for attendance navigation. Keep both future
+// reservations and their public management tokens independent of this case.
+$day=$next->modify('+7 days')->format('Y-m-d');
+$pastPlan=$plans->save(0,$type,$landing,$cfg+['first'=>$day,'last'=>$day],'planned');
+$pastId=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$pastPlan])['id'];
+$past=$start->modify('-100 days')->format('Y-m-d');
+$s->run('UPDATE open_session_occurrences SET local_date=?,starts_at=?,ends_at=? WHERE id=?',[$past,$past.' 10:00:00',$past.' 11:00:00',$pastId]);
+$s->run("INSERT INTO group_registrations(occurrence_id,contact_id,email,display_name,status,hold_seat,manage_hash,verified_at,privacy_url) VALUES(?,?,?,?,'confirmed',0,?,UTC_TIMESTAMP(),?)",[$pastId,$contact,$email,'Anwesenheit Browser',hash('sha256',random_bytes(32)),'https://example.invalid/privacy']);
+echo json_encode(['token'=>$token,'from'=>$ids[0],'to'=>$ids[1],'date'=>$next->format('d.m.Y'),'advisor'=>$advisor,'past'=>$past,'pastPlan'=>$pastPlan,'pastId'=>$pastId],JSON_THROW_ON_ERROR);
