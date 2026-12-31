@@ -3373,6 +3373,16 @@ await check('Verified group reschedule through actual public form, confirmation 
     const attendance=page.locator('#session-plan-dialog form:has(input[name=action][value=group_attendance])');
     const openAttendance=page.locator('#session-plan-dialog tr').filter({hasText:'Anwesenheit Browser'}).getByRole('button',{name:'Bearbeiten',exact:true});
     await openAttendance.click();
+    const attendanceField=attendance.locator('select[name=attendance]');
+    const beforeEdit=await attendanceField.inputValue();
+    assert.notEqual(beforeEdit,state);
+    await attendanceField.selectOption(state);
+    await page.keyboard.press('Escape');
+    await attendance.waitFor({state:'hidden'});
+    assert(await page.locator('#session-plan-dialog[open]').isVisible());
+    assert(await openAttendance.evaluate(el=>document.activeElement===el),'Escape restores focus to attendance action');
+    await openAttendance.click();
+    assert.equal(await attendanceField.inputValue(),beforeEdit,'Escape discards unsaved attendance');
     const staleAttendance=await attendance.evaluate(form=>Object.fromEntries(new FormData(form)));
     await attendance.locator('select[name=attendance]').selectOption(state);
     await Promise.all([page.waitForEvent('framenavigated',frame=>frame===page.mainFrame()),attendance.locator('button.save').click()]);
