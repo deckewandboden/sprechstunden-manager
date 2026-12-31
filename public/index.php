@@ -204,10 +204,25 @@ try {
         if(!$post){echo $manager->screen($input($_GET,'booking'));exit;}
         if(!PortalAuth::rate($db,'booking-link:'.($_SERVER['REMOTE_ADDR']??''),30,3600))throw new PortalDenied('Zu viele Anfragen. Bitte später erneut versuchen.');
         $token=$input($_POST,'token');
-        if($action==='booking_confirm'){$token=$manager->confirm($token);echo $manager->screen('manage',$token,'Ihr Beratungstermin wurde gebucht.');}
-        elseif($action==='booking_cancel'){$manager->cancel($token,$input($_POST,'booking_revision'));echo $manager->screen('manage',$token,'Ihr Termin wurde abgesagt.');}
-        elseif($action==='booking_move'){$target=PortalStore::positive($input($_POST,'slot'));$manager->move($token,$target,$input($_POST,'booking_revision'),$input($_POST,'destination_'.$target));echo $manager->screen('manage',$token,'Ihr Termin wurde umgebucht.');}
-        else echo $manager->screen('manage',$token);
+        $notice='';
+        try{
+            if($action==='booking_confirm'){
+                $token=$manager->confirm($token);$notice='Ihr Beratungstermin wurde gebucht.';
+            }elseif($action==='booking_cancel'){
+                $manager->cancel($token,$input($_POST,'booking_revision'));$notice='Ihr Termin wurde abgesagt.';
+            }elseif($action==='booking_move'){
+                $target=PortalStore::positive($input($_POST,'slot'));
+                $manager->move($token,$target,$input($_POST,'booking_revision'),$input($_POST,'destination_'.$target));
+                $notice='Ihr Termin wurde umgebucht.';
+            }
+        }catch(\InvalidArgumentException $e){
+            http_response_code(422);
+            echo $action==='booking_confirm'
+                ?$manager->screen('confirm','',$e->getMessage().' Die Buchung wurde nicht bestätigt. Bitte verwenden Sie für einen erneuten Versuch den Link aus Ihrer E-Mail.',true)
+                :$manager->screen('manage',$token,$e->getMessage(),true);
+            exit;
+        }
+        echo $manager->screen('manage',$token,$notice);
         exit;
     }
     if((!$post&&isset($_GET['group']))||($post&&in_array($action,['group_request','group_confirm','group_manage','group_cancel','group_move'],true))){

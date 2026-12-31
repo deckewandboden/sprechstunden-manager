@@ -3954,6 +3954,15 @@ await check('Management table pagination, filtering, sorting and responsive cont
   assert.match(await auditPager.locator('.table-page-range').innerText(),/^1–50 von /);
   assert.equal(await audit.locator('tbody tr:not([data-empty])').count(),50);
   assert(await audit.locator('tbody tr:not([data-empty]) td[data-label=Ereignis]').evaluateAll(es=>es.every(e=>e.textContent==='topic.created')));
+  for(const [width,term] of [[1366,'topic.creat'],[390,'topic.created']]){
+   await testPage.setViewportSize({width,height:900});
+   await auditForm.locator('input[name=q]').fill(term);
+   await auditPager.locator('.table-next').click();
+   await testPage.waitForURL(url=>url.searchParams.get('q')===term&&url.searchParams.get('p')==='1');
+   assert.equal(new URL(testPage.url()).searchParams.get('scope'),'mine');
+   assert.match(await auditPager.locator('.table-page-range').innerText(),/^1–50 von /);
+  }
+  await testPage.setViewportSize({width:1366,height:900});
   await auditPager.locator('.table-next').click();await testPage.waitForURL(/(?:\?|&)p=2/);
   assert.match(await auditPager.locator('.table-page-range').innerText(),/^51–/);
   assert((await audit.locator('tbody tr:not([data-empty])').count())>0);

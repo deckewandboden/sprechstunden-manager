@@ -266,7 +266,20 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
     field.addEventListener('change',validateColumn);
   }
   validateColumn();
-  if(tools.hasAttribute?.('data-server-table'))return;
+  if(tools.hasAttribute?.('data-server-table')){
+    // The requested page only applies to the rendered filter set. An edited
+    // filter submitted through the pager must start with the first result.
+    const filters=[...tools.querySelectorAll('input[name],select[name]')]
+      .filter(field=>/^(?:q|column|contains|from|to|quick\[\d+\])$/.test(field.name))
+      .map(field=>[field,field.tagName==='SELECT'
+        ? ([...field.options].find(option=>option.defaultSelected)??field.options[0])?.value??''
+        : field.defaultValue]);
+    tools.addEventListener('formdata',({formData})=>{
+      if(formData.has('p')&&filters.some(([field,value])=>formData.has(field.name)&&formData.get(field.name)!==value))
+        formData.set('p','1');
+    });
+    return;
+  }
   const table=tools.nextElementSibling.querySelector('table'),search=tools.querySelector('.table-search'),col=tools.querySelector('.table-column'),value=tools.querySelector('.table-column-value'),counter=tools.querySelector('.table-counter');
   if(!table||!search)return;
   const originalRows=[...table.tBodies[0].rows].filter(row=>!row.hasAttribute('data-empty'));

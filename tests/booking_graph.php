@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/PortalController.php';
-use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,Contacts,GraphCalendarWriter,BookingGraphSync,GraphConnectionError,DeliveryQueue};
+use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,Contacts,GraphAvailability,GraphCalendarWriter,BookingGraphSync,GraphConnectionError,DeliveryQueue};
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
@@ -20,7 +20,7 @@ $date=gmdate('Y-m-d',time()+86400*12);
 $slot=function($time,$recipient)use($s,$org,$admin,$type,$date){$contact=Contacts::createOrFind($s->db,$org,$recipient,'CI contact');$start=$s->local($date.'T'.$time);$s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$type,$admin,PortalStore::utc($start),PortalStore::utc($start->modify('+30 minutes'))]);$id=$s->id();$s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$id,$contact]);return [$id,$s->id()];};
 [$sid,$bid]=$slot('10:00',$email);[$sid2,$bid2]=$slot('11:00','other-contact@example.invalid');
 $cfg=['mode'=>'staging','graph'=>['readonly_enabled'=>true,'tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture','mailboxes'=>[$admin=>'organizer@example.invalid']],'graph_write'=>['enabled'=>true,'live_approved'=>true,'advisor_ids'=>[$admin],'booking_enabled'=>true,'booking_test_recipient'=>$email]];
-$calls=[];$transport=static function($method,$url,$headers,$body)use(&$calls){$calls[]=[$method,$url,$headers,$body];if(str_contains($url,'oauth2'))return [200,['access_token'=>'fixture-token']];if($method==='DELETE')return [204,[]];return [$method==='POST'?201:200,['id'=>'fixture-bk-1','onlineMeeting'=>['joinUrl'=>'https://teams.microsoft.com/l/meetup-join/booking-ci']]];};
+$calls=[];$transport=static function($method,$url,$headers,$body)use(&$calls){$calls[]=[$method,$url,$headers,$body];if(str_contains($url,'oauth2'))return [200,['access_token'=>'fixture-token']];if($method==='DELETE')return [204,[]];static $created=0;if($method==='POST')$created++;return [$method==='POST'?201:200,['id'=>'fixture-bk-'.$created,'onlineMeeting'=>['joinUrl'=>'https://teams.microsoft.com/l/meetup-join/booking-ci']]];};
 $writer=new GraphCalendarWriter($cfg,$transport);$sync=new BookingGraphSync($worker,$writer);
 ck(!$writer->bookingAllowed($admin,'other-contact@example.invalid'),'staging recipient gateway');
 ck(BookingGraphSync::link($s,$bid)==='','no synthetic link before write');
@@ -38,13 +38,25 @@ try{
 
 ck($sync->run()['synced']===1,'booked appointment created');
 ck(count($calls)===2&&json_decode($calls[1][3],true)['attendees'][0]['emailAddress']['address']===$email,'only approved attendee invited');
+$reader=static fn(array $config)=>new GraphAvailability($config,static fn()=>throw new RuntimeException('Unexpected network request'));
+ck(BookingGraphSync::link($s,$bid)==='','disconnected organizer cannot expose a previously stored Teams link');
+$s->graph=$reader($cfg['graph']);
 ck(BookingGraphSync::link($s,$bid)!=='','confirmed Teams link stored');
 ck(BookingGraphSync::link($s,$bid2)==='','unapproved attendee excluded');
 ck($sync->run()['synced']===0&&count($calls)===2,'second run idempotent');
 $s->transaction(fn()=>DeliveryQueue::enqueue($s,$bid,'confirmation',gmdate('Y-m-d H:i:s')));
 $jid=(int)$s->one('SELECT id FROM delivery_jobs WHERE booking_id=?',[$bid])['id'];$m=(new DeliveryQueue($s))->preview($jid);
 ck(str_contains($m->text,'https://teams.microsoft.com/')&&$m->calendar===null,'mail contains actual Teams link without duplicate calendar attachment');
+$swap=$cfg['graph'];$swap['mailboxes'][$admin]='new-mailbox@example.invalid';
+$s->graph=$reader($swap);
+$controller=new SprechstundenManager\PortalController($s);
+ck(BookingGraphSync::link($s,$bid)===''&&!str_contains((new DeliveryQueue($s))->preview($jid)->text,'teams.microsoft.com'),'old meeting suppressed in links and mail after mailbox reassignment');
+$staleList=$controller->page('bookings','',false,['scope'=>'list','quick'=>[6=>'Postfach prüfen']]);
+$staleDetails=$controller->page('bookings','',false,['edit'=>(string)$sid,'record'=>'details']);
+ck(str_contains($staleList,'id="slot-'.$sid.'"')&&str_contains($staleDetails,'Postfach prüfen')&&!str_contains($staleDetails,'booking-ci'),'stale organizer visible in synchronization filter and details without exposing link');
+$s->graph=null;
 $s->reschedule($sid,$date.'T14:00');
+$s->graph=$reader($cfg['graph']);
 $controller=new SprechstundenManager\PortalController($s);
 $pendingList=fn()=>$controller->page('bookings','',false,['scope'=>'list','quick'=>[6=>'Outlook-Aktualisierung ausstehend']]);
 $pendingDetail=fn()=>$controller->page('bookings','',false,['edit'=>(string)$sid,'record'=>'details']);
@@ -59,3 +71,22 @@ ck(!array_key_exists('transactionId',json_decode($calls[2][3],true))&&!array_key
 $s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$sid]);
 ck($sync->run()['deleted']===1&&$calls[3][0]==='DELETE','cancel only owned event');
 ck($sync->run()['deleted']===0,'repeat cancellation does nothing');
+
+$replacement=Users::create($db,$org,'bg-replacement@example.invalid','CI-booking-replacement-123!','advisor');
+[$sid3,$bid3]=$slot('15:00',$email);
+ck($sync->run()['synced']===1,'new future booking connected before organizer transfer');
+$before=count($calls);
+$revoked=$cfg;$revoked['graph_write']['advisor_ids']=[$replacement];
+$restricted=new BookingGraphSync($worker,new GraphCalendarWriter($revoked,$transport));
+ck($restricted->run()===['synced'=>0,'deleted'=>0,'failed'=>0]&&count($calls)===$before,'loss of approval without transfer never removes an existing invitation');
+$s->graph=null;
+$s->transfer($sid3,$replacement);
+$s->graph=$reader($cfg['graph']);
+ck(BookingGraphSync::link($s,$bid3)===''&&str_contains($pendingList(),'id="slot-'.$sid3.'"'),'transfer withholds the former link until cleanup');
+$removed=$sync->run();
+ck($removed===['synced'=>0,'deleted'=>1,'failed'=>0]&&count($calls)===$before+1&&$calls[$before][0]==='DELETE'&&str_ends_with($calls[$before][1],'/users/organizer%40example.invalid/events/fixture-bk-2'),'only the owned event is retired when new organizer lacks Graph write approval');
+ck($sync->run()['deleted']===0&&count($calls)===$before+1,'transfer does not create an unapproved event or repeat cleanup');
+$unlinked=$controller->page('bookings','',false,['scope'=>'list','quick'=>[6=>'Nicht freigegeben']]);
+$detail=$controller->page('bookings','',false,['edit'=>(string)$sid3,'record'=>'details']);
+ck(str_contains($unlinked,'id="slot-'.$sid3.'"')&&str_contains($detail,'Nicht freigegeben')&&!str_contains($detail,'booking-ci'),'organizer transfer clears stale synchronization state across screens');
+ck($s->one('SELECT status FROM consultation_slots WHERE id=?',[$sid3])['status']==='booked','removing old invitation keeps local booking');

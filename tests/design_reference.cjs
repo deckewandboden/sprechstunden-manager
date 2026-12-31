@@ -2557,6 +2557,9 @@ function reviewPublicTiles(label,reference,actual){
        return [style.paddingTop,style.paddingRight,style.paddingBottom,style.paddingLeft,style.lineHeight];
      });
      assert.deepEqual(await profilePanel(production),await profilePanel(original),'Account panel insets and line height '+w);
+     const publication=actual.locator('#account-public-fields select[name="show_contact"]');
+     await publication.waitFor();
+     assert.equal(await publication.evaluate(el=>el.labels[0].firstChild.textContent.trim()),(await ref.locator('#profile-form label[for="profile-public"]').textContent()).trim(),'Public contact disclosure label '+w);
      const refContact=await contactMetrics(original),appContact=await contactMetrics(production);
      console.log('ACCOUNT CONTACT METRICS '+JSON.stringify({w,refContact,appContact}));
      for(const [name,refName] of [['phone','phone'],['email','publicEmail'],['website','website'],['function','jobTitle']]){

@@ -11,10 +11,14 @@ final class IndividualBooking {
         if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new PortalDenied('Link ungültig oder abgelaufen.');
         return hash('sha256',$token);
     }
-    private function page(int $page,int $type):void {
+    private function page(int $page,int $type):array {
         $this->s->publicPageId=$page;
         if($this->s->landingType($page,true)!==$type)throw new PortalDenied('Das Angebot hat sich geändert.');
-        $this->s->publicSection($type,'bookings');
+        return $this->s->publicSection($type,'bookings');
+    }
+    private function currentPrivacy(array $reservation):bool {
+        $page=$this->page((int)$reservation['page_id'],(int)$reservation['type_id']);
+        return PortalStore::legalUrl($page['privacy'])===$reservation['privacy_url'];
     }
     private function emailAllowed(string $email):string {
         $base=$this->base();if(!$base)throw new PortalDenied('Online-Buchungen sind derzeit nicht verfügbar.');
@@ -102,7 +106,7 @@ final class IndividualBooking {
         $s=$this->s;
         $s->transaction(function()use($s,$token,$target,$expected,$destination){
             $r=$this->manage($token);self::ensureCurrent($r,$expected);$this->future($r);$this->emailAllowed($r['email']);
-            $this->page((int)$r['page_id'],(int)$r['type_id']);
+            if(!$this->currentPrivacy($r))throw new \InvalidArgumentException('Die Datenschutzhinweise wurden geändert. Bitte buchen Sie den gewünschten Termin neu.');
             [$slot,,$start,$end]=$s->bookingSlotLocked((int)$r['type_id'],$target);
             self::ensureCurrent($slot,$destination);
             $s->assertContactAvailable((int)$r['contact_id'],$start,$end,(int)$r['slot_id']);
@@ -141,9 +145,9 @@ final class IndividualBooking {
             $s->run("UPDATE booking_access a JOIN bookings b ON b.id=a.booking_id JOIN consultation_slots sl ON sl.id=b.slot_id SET a.token_hash=NULL,a.email='' WHERE a.organization_id=? AND a.token_hash IS NOT NULL AND sl.ends_at<=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)",[$s->org]);
         });
     }
-    public function screen(string $purpose,string $token='',string $notice=''):string {
+    public function screen(string $purpose,string $token='',string $notice='',bool $error=false):string {
         if(!in_array($purpose,['confirm','manage'],true))throw new PortalDenied('Link ungültig.');
-        $title=$purpose==='confirm'?'Beratungstermin bestätigen':'Beratungstermin verwalten';$h=$notice!==''?'<p class="notice">'.V::e($notice).'</p>':'';
+        $title=$purpose==='confirm'?'Beratungstermin bestätigen':'Beratungstermin verwalten';$h=$notice!==''?($error?'<p class="notice error" role="alert">':'<p class="notice" role="status">').V::e($notice).'</p>':'';
         if($token===''||$purpose==='confirm')$h.=V::form('booking_'.$purpose,V::field('token','Persönlicher Code',$token,'password'),$purpose==='confirm'?'Termin bestätigen':'Termin öffnen');
         else{
             $r=$this->manage($token);$s=$this->s;
@@ -153,10 +157,17 @@ final class IndividualBooking {
             }
             if($r['status']==='booked'&&$r['starts_at']>gmdate('Y-m-d H:i:s')){
                 $options=[];$hidden=['token'=>$token,'booking_revision'=>self::revision($r)];$targets=[];
-                try{$this->page((int)$r['page_id'],(int)$r['type_id']);if($this->base())foreach($s->publicSlots((int)$r['type_id'],(int)$r['contact_id'],(int)$r['slot_id']) as $sl){
-                    $options[$sl['id']]=$s->display($sl['starts_at']).' – '.$sl['advisor'];
-                    $targets['destination_'.$sl['id']]=self::revision($sl);
-                }}catch(\Throwable){}
+                try{
+                    if(!$this->currentPrivacy($r)){
+                        $h.='<p class="notice">Die Datenschutzhinweise wurden geändert. Für einen anderen Termin ist eine neue Buchung erforderlich. Sie können Ihren bisherigen Termin weiterhin absagen.</p>';
+                    }else{
+                        $this->emailAllowed($r['email']);
+                        foreach($s->publicSlots((int)$r['type_id'],(int)$r['contact_id'],(int)$r['slot_id']) as $sl){
+                            $options[$sl['id']]=$s->display($sl['starts_at']).' – '.$sl['advisor'];
+                            $targets['destination_'.$sl['id']]=self::revision($sl);
+                        }
+                    }
+                }catch(\Throwable){$options=[];$h.='<p class="notice">Eine Umbuchung ist zurzeit nicht verfügbar. Sie können den Termin weiterhin absagen.</p>';}
                 if($options)$h.=V::form('booking_move',V::select('slot','Neuer Termin',$options),'Termin umbuchen',$hidden+$targets,true,'Möchten Sie den bisherigen Termin freigeben und den neuen Termin buchen?');
                 $h.=V::form('booking_cancel','','Termin absagen',$hidden,true,'Möchten Sie Ihren Beratungstermin verbindlich absagen?');
             }

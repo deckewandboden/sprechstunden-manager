@@ -223,7 +223,14 @@ try {
  ck($s->one("SELECT m.state FROM message_outbox m JOIN booking_requests r ON r.id=m.entity_id AND r.organization_id=m.organization_id WHERE r.slot_id=? AND m.kind='booking_verify'",[$third])['state']==='superseded','expired verification mail superseded');
  $manager->move($manage,$third);
  ck((int)$manager->manage($manage)['slot_id']===$third,'expired hold released');
+ $publishNotice=fn(string $url)=>$s->saveLanding($type,['title'=>'Independent booking landing','intro'=>'CI','privacy'=>$url,'imprint'=>'https://example.invalid/imprint','sections'=>['bookings']],true,$page);
+ $publishNotice('https://example.invalid/new-notice');
+ $changedNotice=$manager->screen('manage',$manage);
+ ck(!str_contains($changedNotice,'booking_move')&&str_contains($changedNotice,'booking_cancel')&&str_contains($changedNotice,'Datenschutzhinweise wurden geändert'),'new privacy notice blocks old management link for moves only');
+ deny(fn()=>$manager->move($manage,$first),'stale privacy notice rejected under the booking lock');
+ ck((int)$manager->manage($manage)['slot_id']===$third,'notice change retains original appointment');
  $manager->cancel($manage);$manager->cancel($manage);
+ $publishNotice('https://example.invalid/privacy');
  ck($manager->manage($manage)['status']==='cancelled','participant cancellation idempotent');
  ck((int)$s->one('SELECT COUNT(*) n FROM booking_self_changes WHERE booking_id=?',[$id])['n']===3,'two reschedules and cancellation retained');
  ck((int)$s->one('SELECT COUNT(*) n FROM booking_cancellations WHERE booking_id=?',[$id])['n']===1,'one cancellation record');

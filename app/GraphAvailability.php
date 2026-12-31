@@ -259,6 +259,16 @@ final class GraphAvailability {
         return ['id'=>$r['id'],'upn'=>$r['userPrincipalName'],'mail'=>$r['mail']];
     }
     /** Same mapping as writer; no credentials included in the persisted key. */
+    /** Read the identity map without querying any remote calendar or returning addresses. */
+    public function calendarIdentities():array {
+        if($this->configurationError)return [];
+        $out=[];
+        foreach(array_keys($this->aggregate?$this->delegates:$this->config['mailboxes']) as $id){
+            $identity=$this->calendarIdentity((int)$id);
+            if($identity!==null)$out[(int)$id]=$identity;
+        }
+        return $out;
+    }
     public function calendarIdentity(int $advisor):?string {
         if($this->configurationError||!$this->mapped($advisor))return null;
         if($this->aggregate)return $this->delegates[$advisor]->calendarIdentity($advisor);
