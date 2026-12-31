@@ -271,4 +271,25 @@ $before=$calls;
 ck($worker->run()['imported']===0&&$calls===$before&&$archive->status()['result']==='pending','stale connections stay visible without repeated Graph reads');
 $s->run('UPDATE open_session_graph_events SET mapping_key=? WHERE occurrence_id=?',[$s->graph->calendarIdentity($a),$oldId]);
 ck($worker->run()['imported']===1&&$archive->status()['unmapped']===9,'restore original mailbox mapping to resume archive');
+// Ten older, unreachable reports from one host must not displace a second host.
+$second=Users::create($db,$org,'archive-second@example.invalid','CI-open-only-password-456!','advisor');
+$secondConfig=$config;
+$secondConfig['mailboxes'][$second]='archive-second@example.invalid';
+$secondConfig['mailbox_users'][$second]='00000000-0000-0000-0000-000000000005';
+$hostTransport=static function($url,$headers,$body)use($transport){
+    if(str_contains($url,'/users/00000000-0000-0000-0000-000000000003/'))throw new GraphConnectionError('Simulierter Fehler beim ersten Gastgeber');
+    return $transport($url,$headers,$body);
+};
+$workerStore->graph=new GraphAvailability($secondConfig,$hostTransport);
+$secondPlanConfig=OpenSessionPlans::config($s->one('SELECT config_json FROM open_session_plans WHERE id=?',[$plan]));
+$secondPlanConfig['host']=$second;
+$s->run("INSERT INTO open_session_plans(organization_id,type_id,page_id,advisor_id,status,config_json) VALUES(?,?,?,?,'planned',?)",[$org,$type,$page,$second,json_encode($secondPlanConfig,JSON_THROW_ON_ERROR)]);
+$secondPlan=$s->id();
+for($i=-110;$i< -100;$i++)$insert($i);
+$day=$yesterday->modify('-160 days')->setTime(11,0);$end=$day->modify('+1 hour');
+$s->run('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?)',[$secondPlan,$day->format('Y-m-d'),PortalStore::utc($day),PortalStore::utc($end)]);
+$secondId=$s->id();
+$visible[]=['id'=>'report-second-advisor','meetingStartDateTime'=>$day->format(DATE_ATOM),'meetingEndDateTime'=>$end->format(DATE_ATOM)];
+$batch=$worker->run();
+ck($batch['imported']===1&&$batch['pending']===9&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$secondId]),'failed host cannot consume all ten slots while another host has a due report');
 echo "Attendance archive: $n checks PASS\n";

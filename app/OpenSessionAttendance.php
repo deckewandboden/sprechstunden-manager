@@ -365,6 +365,27 @@ final class OpenSessionAttendance {
         }
         return [$parts?'('.implode(' OR ',$parts).')':'0',$args];
     }
+    /** Give each mapped host one turn before filling spare slots in due order.
+     * Each query reads at most ten candidates, also on older shared-host databases. */
+    private function dueBatch(string $eligible,array $bindings):array {
+        $limit=10;
+        $query='SELECT o.id,p.advisor_id'.self::MISSING_REPORTS." AND (a.state IS NULL OR (a.state='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) AND ".$eligible;
+        $priority=" ORDER BY (o.ends_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY) DESC,COALESCE(a.next_attempt_at,o.ends_at),o.id LIMIT ".$limit;
+        $first=[];$ordered=[];
+        do{
+            $exclude=$first?' AND p.advisor_id NOT IN ('.implode(',',array_fill(0,count($first),'?')).')':'';
+            $rows=$this->s->rows($query.$exclude.$priority,[$this->s->org,...$bindings,...array_keys($first)]);
+            foreach($rows as $row){
+                $first[(int)$row['advisor_id']]??=$row;
+                $ordered[(int)$row['id']]=$row;
+                if(count($first)===$limit)break;
+            }
+            // organizerFilter binds two values per mapped advisor.
+        }while(count($rows)===$limit&&count($first)<$limit&&count($first)*2<count($bindings));
+        $batch=[];
+        foreach($first as $row)$batch[(int)$row['id']]=$row;
+        return array_slice($batch+$ordered,0,$limit);
+    }
     /** Bounded CLI work, independent of reminder module. Only missing, due, mapped meetings. */
     public function run():array{
         $this->automaticGuard();$s=$this->s;$result=['imported'=>0,'pending'=>0];
@@ -374,9 +395,8 @@ final class OpenSessionAttendance {
             if(!$this->enabled()||!$this->available())return $result;
             [$eligible,$advisors]=$this->organizerFilter();
             if($advisors){
-                $sql="SELECT o.id".self::MISSING_REPORTS." AND (a.state IS NULL OR (a.state='retry' AND a.next_attempt_at<=UTC_TIMESTAMP())) AND ".$eligible." ORDER BY (o.ends_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY) DESC,COALESCE(a.next_attempt_at,o.ends_at),o.id LIMIT 10";
                 $deadline=microtime(true)+45;
-                foreach($s->rows($sql,[$s->org,...$advisors]) as $r){
+                foreach($this->dueBatch($eligible,$advisors) as $r){
                     if(microtime(true)>$deadline)break;
                     try{$n=$this->retrieve((int)$r['id'],true);$result[$n===null?'pending':'imported']++;}
                     catch(PortalDenied|\InvalidArgumentException){$result['pending']++;}
