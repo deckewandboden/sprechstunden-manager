@@ -647,6 +647,14 @@ function reviewPublicTiles(label,reference,actual){
          }));
          const [source,target]=await Promise.all([controls(ref),controls(actual)]);
          console.log('TOPBAR ELEMENTS '+JSON.stringify({w,source,target}));
+         const issues=[];
+         for(const [refClass,actualClass] of [['global-search','global-search'],['user-menu-trigger','user-menu-trigger'],['avatar','account-avatar'],['user-menu-chevron','user-menu-chevron'],...(w===1920?[[null,null],['user-data','user-data']]:[])]){
+           const find=(items,cls)=>items.find(el=>cls?el.cls===cls:el.tag==='INPUT');
+           const a=find(source,refClass),b=find(target,actualClass);
+           if(!a||!b||Math.abs(a.box[3]-b.box[3])>1)issues.push({refClass,actualClass,a,b});
+         }
+         structuralGeometry.cases.push({route:r,width:w,component:'topbar-control-heights',source,target,issues});
+         if(issues.length)structuralGeometry.failures.push({route:r,width:w,component:'topbar-control-heights',issues});
        }
        // Expose important live viewport pairs while they are still available
        // early in the remote log. These are the same unmodified buffers that

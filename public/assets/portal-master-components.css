@@ -2899,3 +2899,26 @@ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-h
 @media(max-width:650px){
  html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions>a.primary-action[href^="?page=organization_calendar"]:only-child{width:100%;flex:1 1 100%}
 }
+
+/* R08.61 shared toolbar. Retain the mobile menu and permit long account names. */
+html[data-portal-palette] .app-shell .workspace .topbar form.global-search{
+ border-radius:10px;
+}
+html[data-portal-palette] .app-shell .workspace .topbar form.global-search input[type=search]{
+ height:32px;min-height:32px;padding:0 4px;border-radius:0;background:var(--ref-surface);
+}
+html[data-portal-palette] .app-shell .workspace .topbar form.global-search button{border:0}
+html[data-portal-palette] .app-shell .workspace .topbar form.global-search button kbd{
+ font-family:inherit;font-size:9px;font-weight:700;line-height:1;padding:2px 5px;
+ background:color-mix(in srgb,currentColor 12%,transparent);border:1px solid color-mix(in srgb,currentColor 36%,transparent);
+}
+html[data-portal-palette] .app-shell .workspace .topbar .user-menu-trigger{padding:3px 5px}
+html[data-portal-palette] .app-shell .workspace .topbar .user-menu-chevron{font-size:15px;line-height:normal}
+@media(min-width:901px){
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search{padding:3px 4px 3px 12px;gap:8px}
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search .global-search-icon{margin:0 7px 0 1px}
+ html[data-portal-palette] .app-shell .workspace .topbar .topbar-account-actions{gap:11px}
+ html[data-portal-palette] .app-shell .workspace .topbar .user-menu-trigger .user-data{min-width:120px;line-height:normal;gap:2px}
+ html[data-portal-palette] .app-shell .workspace .topbar .user-menu-trigger .user-data strong{font-weight:700;line-height:normal}
+ html[data-portal-palette] .app-shell .workspace .topbar .user-menu-trigger .user-data span{line-height:normal}
+}
