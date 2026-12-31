@@ -7,6 +7,14 @@ use SprechstundenManager\{PortalStore,PortalAuth,Users,ConsultationTypes,PortalC
 $db=SprechstundenManager\database(['dsn'=>getenv('TEST_DSN'),'username'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASSWORD')]);
 if($db->query('SELECT DATABASE()')->fetchColumn()!=='sm_test')throw new RuntimeException('CI only');
 function ck($v,$msg){if(!$v)throw new RuntimeException('FAIL '.$msg);echo 'PASS '.$msg.PHP_EOL;}
+foreach(["\u{00A0}", "\u{200B}\u{2060} ", "\u{FEFF}\u{3000}"] as $blank){
+    foreach(['name','body'] as $field){
+        try{\SprechstundenManager\ContactInput::$field($blank);throw new RuntimeException('Invisible text accepted');}
+        catch(InvalidArgumentException $error){ck($error->getMessage()==='Invalid '.$field,'reject invisible '.$field);}
+        $visible="Anna".$blank."Test";
+        ck(\SprechstundenManager\ContactInput::$field($visible)===$visible,'preserve internal characters in '.$field);
+    }
+}
 final class NotificationChannel implements SmtpChannel{
  public array $writes=[];public function __construct(private array $replies){} public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);} public function write(string $data):void{$this->writes[]=$data;} public function startTls():void{} public function close():void{}
 }

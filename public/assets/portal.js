@@ -412,11 +412,14 @@ function publicContactFields(form){
   if(!form||!['public_book','public_subscribe','group_request'].includes(form.elements?.namedItem('action')?.value))return null;
   return [form.elements.namedItem('name'),form.elements.namedItem('email')];
 }
+function containsContactText(value){
+  return /[^\p{Z}\p{Cc}\p{Cf}]/u.test(value);
+}
 function checkPublicContact(field){
   if(field.name==='email')checkPublicAddress(field);
   else if(field.name==='name'){
     const value=field.value.trim();
-    field.setCustomValidity(field.value&&!value?'Bitte geben Sie Ihren Namen ein.':
+    field.setCustomValidity(field.value&&!containsContactText(value)?'Bitte geben Sie Ihren Namen ein.':
       Array.from(value).length>190?'Der Name darf höchstens 190 Zeichen enthalten.':'');
   }
 }
@@ -448,8 +451,12 @@ if(questionForm){
     const dialog=document.createElement('dialog');dialog.className='contact-dialog';dialog.setAttribute('aria-label','Wie können wir Sie erreichen?');second.before(dialog);dialog.append(second);
     next.hidden=false;back.hidden=false;questionForm.noValidate=true;
     const requiredText=questionForm.querySelectorAll('textarea[required],input[name=first_name],input[name=last_name]');
-    const checkText=field=>field.setCustomValidity(field.value&&!field.value.trim()?'Bitte geben Sie mehr als nur Leerzeichen ein.':'');
+    const checkText=field=>field.setCustomValidity(field.value&&!containsContactText(field.value)?'Bitte geben Sie mehr als nur Leerzeichen ein.':'');
     for(const field of requiredText)field.addEventListener('input',()=>checkText(field));
+    questionForm.addEventListener('reset',()=>{
+      for(const field of requiredText)field.setCustomValidity('');
+      if(dialog.open)dialog.close();
+    });
     const valid=part=>{
       if(part===second)checkAddress();
       for(const field of requiredText)if(part.contains(field))checkText(field);

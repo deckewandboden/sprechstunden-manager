@@ -3438,26 +3438,34 @@ await check('Public published page and private draft',async()=>{
      const [name,email]=['name','email'].map(n=>form.elements.namedItem(n));
      const change=(field,value)=>{field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));return field.validity.valid;};
      try{
-       const results=[change(name,'   '),change(name,'A'.repeat(191)),change(name,'Anna Test'),change(email,'anna@firma'),change(email,'anna@example.invalid')];
+       const results=[change(name,'   '),change(name,'\u200B\u00A0'),change(name,'A'.repeat(191)),change(name,'Anna Test'),change(email,'anna@firma'),change(email,'anna@example.invalid')];
        email.value='anna@privacy.invalid';
        results.push(form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
        form.reset();results.push(!email.validity.customError);
        return results;
      }finally{form.remove();}
    },kind);
-   assert.deepEqual(validation,[false,false,true,false,true,false,true],kind+' contact validation');
+   assert.deepEqual(validation,[false,false,false,true,false,true,false,true],kind+' contact validation');
  }
  const questionText=ask.locator('[name=body]');
  await questionText.fill('   ');
  await ask.locator('.step-next').click();
  assert.equal(await ask.locator('dialog[open]').count(),0);
  assert(await questionText.evaluate(e=>e.validity.customError));
+ await questionText.fill('\u00A0\u200B\n\u2060');
+ await ask.locator('.step-next').click();
+ assert.equal(await ask.locator('dialog[open]').count(),0);
+ assert(await questionText.evaluate(e=>e.validity.customError));
+ await ask.evaluate(form=>form.reset());
+ assert(await questionText.evaluate(e=>!e.validity.customError));
  const questionStart='Können wir eine Sprechstunde vereinbaren?\n';
  const fullQuestion=questionStart+('Testzeile\n'.repeat(200)).slice(0,2000-questionStart.length-4)+'Ende';
  assert.equal(fullQuestion.length,2000);
  await questionText.fill(fullQuestion);
  await ask.locator('.step-next').click();
  await ask.locator('[name=first_name]').fill('   ');
+ assert(await ask.locator('[name=first_name]').evaluate(e=>e.validity.customError));
+ await ask.locator('[name=first_name]').fill('\u200B\u2060');
  assert(await ask.locator('[name=first_name]').evaluate(e=>e.validity.customError));
  await ask.locator('[name=first_name]').fill('Anna Maria');
  await ask.locator('[name=last_name]').fill('von Beispiel');

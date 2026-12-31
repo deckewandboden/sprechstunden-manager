@@ -11,7 +11,7 @@ final class ContactInput {
  public static function name(string $value): string {
   if(!mb_check_encoding($value,'UTF-8')||preg_match('/[\x00-\x1F\x7F]/u',$value))throw new \InvalidArgumentException('Invalid name');
   $value=trim($value);
-  if ($value==='' || mb_strlen($value)>190) throw new \InvalidArgumentException('Invalid name');
+  if (preg_match('/[^\p{Z}\p{Cc}\p{Cf}]/u',$value)!==1 || mb_strlen($value)>190) throw new \InvalidArgumentException('Invalid name');
   return $value;
  }
  public static function company(string $value): string {
@@ -26,7 +26,7 @@ final class ContactInput {
  public static function body(string $value): string {
   if(!mb_check_encoding($value,'UTF-8')||str_contains($value,"\0"))throw new \InvalidArgumentException('Invalid body');
   $value=trim($value);
-  if ($value==='' || mb_strlen($value)>10000) throw new \InvalidArgumentException('Invalid body');
+  if (preg_match('/[^\p{Z}\p{Cc}\p{Cf}]/u',$value)!==1 || mb_strlen($value)>10000) throw new \InvalidArgumentException('Invalid body');
   return $value;
  }
 }
