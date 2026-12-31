@@ -235,6 +235,9 @@ final class GraphAvailability {
         foreach($this->graphCollection($url) as $report){
             if(!is_string($report['id']??null)||$report['id']===''||!is_string($report['meetingStartDateTime']??null)||!is_string($report['meetingEndDateTime']??null))throw new GraphConnectionError('Microsoft-Anwesenheitsbericht enthält keine eindeutigen Zeitdaten.');
             $a=self::attendanceTime($report['meetingStartDateTime']);$b=self::attendanceTime($report['meetingEndDateTime']);
+            // DateTimeImmutable truncates the seventh fractional digit. Preserve
+            // which side of a whole-second slot boundary this end falls on.
+            if(preg_match('/\.000000[1-9](?:Z|[+-]\d\d:\d\d)$/D',$report['meetingEndDateTime']))$b=$b->modify('+1 microsecond');
             if($a>=$b)throw new GraphConnectionError('Ungültige Microsoft-Zeitdaten.');
             if($a<$end&&$b>$start)$matches[]=[$report['id'],$a,$b,$report['totalParticipantCount']??null];
         }

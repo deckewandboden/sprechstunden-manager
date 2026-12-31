@@ -28,7 +28,7 @@ $records=[['id'=>'organizer','role'=>'Organizer','emailAddress'=>'host@example.i
 $records[1]['attendanceIntervals']=[['joinDateTime'=>$reports[0]['meetingStartDateTime'],'leaveDateTime'=>PortalStore::fromUtc($ids[0]['starts_at'])->modify('+20 minutes')->format(DATE_ATOM),'durationInSeconds'=>1200]];
 $config=['tenant_id'=>'00000000-0000-0000-0000-000000000001','client_id'=>'00000000-0000-0000-0000-000000000002','client_secret'=>'fixture-only','mailboxes'=>[$a=>'host@example.invalid'],'mailbox_users'=>[$a=>'00000000-0000-0000-0000-000000000003']];
 $requests=[];$ambiguous=false;$evil=false;$duringRecords=null;
-$s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$requests,$reports,$records,&$ambiguous,&$evil,&$duringRecords){
+$s->graph=new GraphAvailability($config,function($url,$headers,$body)use(&$requests,&$reports,$records,&$ambiguous,&$evil,&$duringRecords){
     $requests[]=[$url,$body];
     if(str_starts_with($url,'https://login.microsoftonline.com/'))return ['access_token'=>'mock-only'];
     if(str_contains($url,'?%24filter='))return ['value'=>[['id'=>'meeting']]];
@@ -142,6 +142,22 @@ foreach(['2027-02-30T10:00:00Z','2027-01-15T24:00:00Z','2027-01-15T10:00:00+15:0
 deny(fn()=>$strictDates->attendance($a,$link,new DateTimeImmutable('2027-01-02'),new DateTimeImmutable('2027-01-01')),'reversed attendance interval rejected');
 $ambiguous=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'ambiguous overlapping reports fail closed');$ambiguous=false;
 $evil=true;deny(fn()=>$att->fetch((int)$ids[0]['id']),'foreign pagination denied');$evil=false;
+// An overrun into the next occurrence of the same meeting must never
+// be attributed to the first occurrence, even below SQL second precision.
+$boundary=PortalStore::fromUtc($ids[1]['starts_at'])->format('Y-m-d\\TH:i:s');
+foreach(['.2500000Z','.0000001+00:00'] as $fraction){
+    $reports[0]['meetingEndDateTime']=$boundary.$fraction;
+    try{
+        $att->fetch((int)$ids[0]['id']);
+        throw new RuntimeException('accepted a shared-link overrun '.$fraction);
+    }catch(InvalidArgumentException $error){
+        ck(str_contains($error->getMessage(),'überlappt mehrere Termine'),'reject fractional overrun '.$fraction);
+    }
+    ck(!$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$ids[0]['id']]),'ambiguous report not written');
+}
+$reports[0]['meetingEndDateTime']=$boundary.'.0000000Z';
+ck($s->graph->attendance($a,$link,PortalStore::fromUtc($ids[1]['starts_at']),PortalStore::fromUtc($ids[1]['ends_at']))['start']==PortalStore::fromUtc($ids[1]['starts_at']),'exact boundary belongs only to next report');
+$reports[0]=$reportFor(0);
 $privacy=new PrivacyRetention($s);
 $firstOccurrence=(int)$ids[0]['id'];$secondOccurrence=(int)$ids[1]['id'];
 $privacy->hold('attendance',$firstOccurrence,true,'CI preserve evidence');

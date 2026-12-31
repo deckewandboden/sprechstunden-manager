@@ -256,7 +256,10 @@ final class OpenSessionAttendance {
         try{return $s->transaction(function()use($id,$s,$r,$cfg,$report,$rows,$missingNames,$snapshot,$auto){
             if(!$this->unchanged($id,$snapshot,$auto))throw new \InvalidArgumentException('Termin oder Archivierungsstatus wurde zwischenzeitlich geändert. Bitte erneut abrufen.');
             $a=PortalStore::utc($report['start']);$b=PortalStore::utc($report['end']);
-            foreach($s->rows("SELECT o.id occurrence_id,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$b,$a]) as $other)
+            // Occurrences have whole-second boundaries. Round only the exclusive
+            // comparison end up, never the archived meeting timestamps.
+            $exclusiveEnd=$report['end']->format('u')==='000000'?$b:PortalStore::utc($report['end']->modify('+1 second'));
+            foreach($s->rows("SELECT o.id occurrence_id,p.config_json FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id WHERE p.organization_id=? AND p.advisor_id=? AND p.status='planned' AND o.cancelled=0 AND o.id<>? AND o.starts_at<? AND o.ends_at>?",[$s->org,$r['advisor_id'],$id,$exclusiveEnd,$a]) as $other)
                 if(OpenSessionGraphSync::link($s,(int)$other['occurrence_id'],OpenSessionPlans::config($other))===$cfg['link'])throw new \InvalidArgumentException('Der Bericht überlappt mehrere Termine desselben Teams-Links. Keine automatische Zuordnung.');
             // Keep the last complete snapshot when a refresh loses attendance records.
             $priorRows=$s->rows('SELECT record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json FROM open_session_attendees WHERE occurrence_id=?',[$id]);
