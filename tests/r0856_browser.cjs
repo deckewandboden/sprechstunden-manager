@@ -3370,6 +3370,22 @@ await check('Verified group reschedule through actual public form, confirmation 
   for(const [period,field,state] of [[g.past.slice(0,7),'month','present'],[g.past,'week','absent']]){
     const context='&from_calendar='+period+'&advisor_filter='+g.advisor;
     await page.goto(base+'?page=sessions&edit='+g.pastPlan+'&occurrence='+g.pastId+context);
+    const reportDelete=page.locator('#session-plan-dialog form:has(input[name=action][value=session_attendance_delete])');
+    const deletion=await reportDelete.evaluate(el=>Object.fromEntries(new FormData(el)));
+    assert.match(deletion.report_revision,/^[0-9a-f]{64}$/);
+    assert.notEqual(deletion.report_revision,g.oldReport);
+    if(field==='month'){
+      const stale=await page.request.post(page.url(),{form:{...deletion,report_revision:g.oldReport}});
+      assert.equal(stale.status(),409);
+      assert.match(await stale.text(),/Anwesenheitsbericht wurde inzwischen geändert/);
+      await page.reload();
+      assert.equal(await reportDelete.locator('input[name=report_revision]').inputValue(),deletion.report_revision);
+    }else{
+      await reportDelete.getByRole('button',{name:'Anwesenheitsbericht löschen'}).click();
+      await page.locator('.record-confirm-dialog button.danger').click();
+      await page.getByText('Bericht bewusst gelöscht.',{exact:false}).first().waitFor();
+      assert.equal(await reportDelete.count(),0);
+    }
     const attendance=page.locator('#session-plan-dialog form:has(input[name=action][value=group_attendance])');
     const openAttendance=page.locator('#session-plan-dialog tr').filter({hasText:'Anwesenheit Browser'}).getByRole('button',{name:'Bearbeiten',exact:true});
     await openAttendance.click();

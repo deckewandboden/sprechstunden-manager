@@ -40,4 +40,7 @@ $pastId=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[
 $past=$start->modify('-100 days')->format('Y-m-d');
 $s->run('UPDATE open_session_occurrences SET local_date=?,starts_at=?,ends_at=? WHERE id=?',[$past,$past.' 10:00:00',$past.' 11:00:00',$pastId]);
 $s->run("INSERT INTO group_registrations(occurrence_id,contact_id,email,display_name,status,hold_seat,manage_hash,verified_at,privacy_url) VALUES(?,?,?,?,'confirmed',0,?,UTC_TIMESTAMP(),?)",[$pastId,$contact,$email,'Anwesenheit Browser',hash('sha256',random_bytes(32)),'https://example.invalid/privacy']);
-echo json_encode(['token'=>$token,'from'=>$ids[0],'to'=>$ids[1],'date'=>$next->format('d.m.Y'),'advisor'=>$advisor,'past'=>$past,'pastPlan'=>$pastPlan,'pastId'=>$pastId],JSON_THROW_ON_ERROR);
+$s->run("INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,UTC_TIMESTAMP(),?,?)",[$pastId,hash('sha256','group-browser-report'),$past.' 10:00:00',$past.' 10:59:00']);
+$oldReport=(new \SprechstundenManager\OpenSessionAttendance($s))->deletionRevision($pastId);
+$s->run('UPDATE open_session_reports SET meeting_end=? WHERE occurrence_id=?',[$past.' 11:00:00',$pastId]);
+echo json_encode(['oldReport'=>$oldReport,'token'=>$token,'from'=>$ids[0],'to'=>$ids[1],'date'=>$next->format('d.m.Y'),'advisor'=>$advisor,'past'=>$past,'pastPlan'=>$pastPlan,'pastId'=>$pastId],JSON_THROW_ON_ERROR);

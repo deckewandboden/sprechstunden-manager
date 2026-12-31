@@ -417,7 +417,7 @@ try {
         }
         header('Cache-Control: no-store');header('Content-Type: application/json; charset=UTF-8');header('Content-Disposition: attachment; filename="kontakt-datenauszug.json"');echo json_encode($data,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE);exit;
     }
-    if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');try{$page=$controller->act($action,$_POST,$action==='advisor_create'?$_FILES:[]);}catch(\InvalidArgumentException $e){if($e instanceof \SprechstundenManager\StaleGroupAttendance){
+    if($post){if($action==='password'&&!PortalAuth::rate($db,'credential-user:'.$s->actor(),20,600))throw new PortalDenied('Bitte später erneut versuchen.');try{$page=$controller->act($action,$_POST,$action==='advisor_create'?$_FILES:[]);}catch(\InvalidArgumentException $e){if($e instanceof \SprechstundenManager\StaleGroupAttendance||$e instanceof \SprechstundenManager\StaleAttendanceReport){
         $page=$s->role('administrator')?'sessions':'my_sessions';
         $controller->guard($page);
         $oid=PortalStore::positive($input($_POST,'occurrence'));

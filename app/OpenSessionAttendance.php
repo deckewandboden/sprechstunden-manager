@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace SprechstundenManager;
 /** Read-only Graph import, permanent local archive and retry state. */
+final class StaleAttendanceReport extends \InvalidArgumentException {}
 final class OpenSessionAttendance {
     public function __construct(private PortalStore $s){}
     public static function clean(array $report):array {
@@ -154,10 +155,24 @@ final class OpenSessionAttendance {
         if($this->organizerChanged($id,$target))return self::DIFFERENT_ORGANIZER;
         return $this->imported($id)?$this->reportHoldReason($id):null;
     }
-    public function delete(int $id):void{
+    /** Snapshot of the local report, including same-second attendee corrections. */
+    public function deletionRevision(int $id):string {
+        $s=$this->s;
+        $event=$this->target($id);
+        $report=$s->one('SELECT * FROM open_session_reports WHERE occurrence_id=?',[$id]);
+        if(!$report)throw new StaleAttendanceReport('Der Anwesenheitsbericht ist nicht mehr verfügbar.');
+        $hash=hash_init('sha256');
+        hash_update($hash,serialize([$s->org,$id,$event['plan_id'],$report]));
+        foreach($s->rows('SELECT * FROM open_session_attendees WHERE occurrence_id=? ORDER BY record_key',[$id]) as $row)
+            hash_update($hash,serialize($row));
+        return hash_final($hash);
+    }
+    public function delete(int $id,?string $revision=null,?int $plan=null):void{
         $s=$this->s;$s->requireRole('administrator');$s->requireModule('reports');$s->requireModule('consultations');
-        $s->transaction(function()use($id,$s){
-            $this->target($id);$this->assertReportMutable($id);
+        $s->transaction(function()use($id,$s,$revision,$plan){
+            $event=$this->target($id);$this->assertReportMutable($id);
+            if(($plan!==null&&$plan!==(int)$event['plan_id'])||($revision!==null&&!hash_equals($this->deletionRevision($id),$revision)))
+                throw new StaleAttendanceReport('Der Anwesenheitsbericht wurde inzwischen geändert. Bitte vor dem Löschen erneut prüfen.');
             if(!$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=?',[$id]))throw new \InvalidArgumentException('Kein gespeicherter Anwesenheitsbericht vorhanden.');
             $s->run('DELETE FROM open_session_reports WHERE occurrence_id=?',[$id]);
             $this->mark($id,'deleted');
