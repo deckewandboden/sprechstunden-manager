@@ -982,6 +982,32 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert(await bookingRules.locator('.booking-availability-detail').isVisible());
  await d.locator('.booking-time-grid button[value="15:00"]').click();
  assert.equal(await d.locator('[name=time]').inputValue(),'15:00');assert.equal(await d.locator('.booking-time-grid button[value="15:00"]').getAttribute('aria-pressed'),'true');
+ // A partial date leaves the native ISO value intact. It must not be used by
+ // manual refresh, by a queued response, or by changing another booking field.
+ const visibleBookingDate=d.locator('.r52-date-control input[type=text]');
+ const previousBookingDay=await visibleBookingDate.inputValue();
+ const bookingRefresh=d.locator('[data-refresh-availability]');
+ const bookingFeedback=d.locator('.booking-time-feedback');
+ const staleRequests=[];
+ const watchSlots=req=>{if(new URL(req.url()).searchParams.has('booking_availability'))staleRequests.push(req.url());};
+ page.on('request',watchSlots);
+ try{
+  for(const invalid of ['12.0','31.02.2027']){
+   await visibleBookingDate.fill(invalid);
+   assert.equal(await d.locator('.booking-time-grid button').count(),0);
+   assert.equal(await d.locator('.booking-availability-detail').textContent(),'');
+   await bookingRefresh.click();
+   assert.match(await bookingFeedback.textContent(),/gültiges Datum/);
+   await d.locator('[name=advisor]').dispatchEvent('change');
+   await page.waitForTimeout(320);
+   assert.equal(await d.locator('.booking-time-grid button').count(),0);
+   assert.match(await bookingFeedback.textContent(),/gültiges Datum/);
+  }
+  assert.deepEqual(staleRequests,[]);
+ }finally{page.off('request',watchSlots);}
+ await visibleBookingDate.fill(previousBookingDay);
+ await d.locator('.booking-time-grid button[value="15:00"][aria-pressed=true]').waitFor();
+ assert.equal(await d.locator('.booking-time-grid button[value="11:00"]').count(),0);
  console.log("STAGE booking: first persisted appointment");
  await d.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=bookings$/);

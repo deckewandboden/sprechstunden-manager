@@ -910,6 +910,10 @@ document.addEventListener('DOMContentLoaded',()=>{
  form.elements.contact.addEventListener('change',sync);sync();dialog.showModal();
  const grid=form.querySelector('.booking-time-grid'),feedback=form.querySelector('.booking-time-feedback'),detail=form.querySelector('.booking-availability-detail');
  const refreshButton=form.querySelector('[data-refresh-availability]');
+ const day=form.elements.namedItem('date');
+ // The localized editor retains its last valid ISO date during partial edits.
+ const invalidDay=()=>!(day.r52Display||day).validity.valid||!day.value;
+ const dayMessage='Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.';
  let timer,request,revision=0,times=[],checked=false;
  const showSelection=()=>{
   grid.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===form.elements.time.value)));
@@ -919,6 +923,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  };
  const refresh=async()=>{
   const version=++revision;request?.abort();request=new AbortController();checked=false;grid.replaceChildren();detail.textContent='';
+  if(invalidDay()){feedback.textContent=dayMessage;return;}
   const data=new URLSearchParams({booking_availability:'1',advisor:form.elements.advisor.value,contact:form.elements.contact.value,type:form.elements.type.value,topic:form.elements.topic.value,date:form.elements.date.value});
   if(dialog.dataset.editBooking)data.set('slot',dialog.dataset.editBooking);
   if(!data.get('advisor')||!data.get('type')||!data.get('date')){feedback.textContent='Berater, Sprechstundentyp und Datum auswählen.';return;}
@@ -935,7 +940,15 @@ document.addEventListener('DOMContentLoaded',()=>{
    showSelection();
   }catch(e){if(version===revision&&e.name!=='AbortError')feedback.textContent=e.message||'Verfügbarkeit konnte nicht geprüft werden.';}
  };
- const schedule=()=>{clearTimeout(timer);request?.abort();revision++;checked=false;grid.replaceChildren();detail.textContent='';feedback.textContent='Verfügbarkeit wird geprüft …';timer=setTimeout(refresh,250);};
+ const schedule=()=>{
+  clearTimeout(timer);request?.abort();revision++;checked=false;times=[];
+  grid.replaceChildren();detail.textContent='';
+  if(invalidDay()){feedback.textContent=dayMessage;return;}
+  feedback.textContent='Verfügbarkeit wird geprüft …';timer=setTimeout(refresh,250);
+ };
+ for(const event of ['input','change'])form.addEventListener(event,e=>{
+  if(e.target===day.r52Display&&invalidDay())schedule();
+ });
  const topicDefaults=JSON.parse(form.elements.topic.dataset.topicDefaults||'{}');
  const updateTopicDefault=()=>{
   const setting=topicDefaults[form.elements.topic.value]||{};
