@@ -2666,6 +2666,34 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
  }
 }
 
+/* Pair the additional production filters on phones wide enough for a
+   complete German date and its calendar button. Smaller panels retain
+   the single-column fallback, including dialogs. */
+@container(min-width:360px) and (max-width:440px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields,
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields,
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table.q2 .dn-data-toolbar:has(select.table-quick[aria-label="Rollen"]) .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields{
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields>*,
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>*,
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table.q2 .dn-data-toolbar:has(select.table-quick[aria-label="Rollen"]) .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>select{
+   grid-column:auto!important;min-width:0;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields>select.table-column{
+   padding-inline:8px 26px!important;background-position:right 8px center!important;font-size:12px!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-date-filter{
+   padding-inline:7px!important;gap:4px!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-date-filter input.r52-date-display{
+   font-size:12px!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar#server-table-audit input.table-search::placeholder{
+   font-size:11px;
+ }
+}
+
 /* Keep the primary topic search at full width and place archive status
    with the other column filters. Use the actual table container width. */
 @container(min-width:761px){

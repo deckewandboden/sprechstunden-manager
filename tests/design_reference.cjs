@@ -1727,6 +1727,26 @@ function reviewPublicTiles(label,reference,actual){
                issues.push({reason:'Mobile heading-to-list spacing',reference,actual:actualGap});
              console.log('MOBILE LIST GAP '+JSON.stringify({key,reference,actual:actualGap}));
            }
+           if(w===390&&['users','reminders','activities'].includes(key)){
+             const geometry=await liveMain.locator('.dn-data-toolbar').first().evaluate(root=>{
+               const rect=n=>n.getBoundingClientRect();
+               const fields=[...root.querySelectorAll('.dn-toolbar-fields>*')].filter(n=>n.getClientRects().length);
+               const overlap=fields.some((n,i)=>fields.slice(i+1).some(m=>{
+                 const a=rect(n),b=rect(m);
+                 return Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5;
+               }));
+               const dates=[...root.querySelectorAll('.r52-date-display')].map(n=>{
+                 const ctx=document.createElement('canvas').getContext('2d'),css=getComputedStyle(n);
+                 ctx.font=css.fontWeight+' '+css.fontSize+' '+css.fontFamily;
+                 return {available:n.clientWidth,required:Math.ceil(ctx.measureText('28.12.2027').width)};
+               });
+               return {overlap,dates,fields:fields.length,width:rect(root).width};
+             });
+             const refH=refRegions.toolbar.h,liveH=liveRegions.toolbar.h;
+             console.log('MOBILE EXTRA FILTERS '+JSON.stringify({key,refH,liveH,...geometry}));
+             if(Math.abs(refH-liveH)>.5||geometry.overlap||geometry.fields!==(key==='users'?5:6)||geometry.dates.length!==(key==='users'?0:2)||geometry.dates.some(d=>d.available<d.required))
+               issues.push({reason:'Phone filter height, overlap or date legibility',refH,liveH,...geometry});
+           }
            if(w===390&&['topics','reminders','branding'].includes(key)){
              const a=refRegions.headingTitle,b=liveRegions.headingTitle;
              if(!a||!b||Math.abs(a.x-b.x)>0.5||Math.abs(a.w-b.w)>0.5)
