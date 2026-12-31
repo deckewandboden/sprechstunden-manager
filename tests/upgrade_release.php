@@ -112,6 +112,11 @@ if($mode==='pending'){
         try{Migrator::apply($db,true);}catch(RuntimeException $ex){$denied=$ex->getMessage()==='Existing migration history required';}
         ck($denied&&$db->inTransaction(),'no DDL with erased migration ledger');
     }finally{if($db->inTransaction())$db->rollBack();}
+    passthru('python3 '.escapeshellarg(__DIR__.'/upgrade_in_place.py'),$inPlaceStatus);
+    ck($inPlaceStatus===0,'same-directory update and stale file detection');
+    $copyConfig=$c['database'];$copyConfig['dsn']=str_replace('dbname=sm_upgrade_test;', 'dbname=sm_upgrade_restore;', $copyConfig['dsn']);
+    $copy=SprechstundenManager\database($copyConfig);
+    ck(snapshots($copy)===$e['snapshot']&&!Migrator::pending($copy),'in-place upgrade retains 16 business table fingerprints');
     ck(count(Migrator::pending($db))===26,'migration gate detects all twenty-six pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
