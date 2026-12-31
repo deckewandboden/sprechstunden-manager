@@ -403,6 +403,22 @@ await check('Approved topbar activity shortcut opens the actual admin log',async
  const box=await shortcut.boundingBox();assert(Math.abs(box.width-32)<=1&&Math.abs(box.height-32)<=1);
  await shortcut.click();await page.waitForURL(/page=audit/);assert(await page.getByRole('heading',{name:'Änderungsprotokoll',exact:true}).first().isVisible());
  await page.setViewportSize({width:390,height:844});assert(!(await shortcut.isVisible()));
+ const menuButton=page.locator('#nav-toggle'),side=page.locator('#sidebar');
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:844});
+  const search=page.locator('form.global-search');
+  const submit=search.getByRole('button',{name:'Suchen'});
+  const [field,button,toggle]=await Promise.all([search.locator('input[type=search]').boundingBox(),submit.boundingBox(),menuButton.boundingBox()]);
+  assert.equal(button.width,38);assert.equal(toggle.width,36);
+  assert(field.width>60 && field.x+field.width<=button.x && button.x+button.width<=toggle.x);
+  await menuButton.click();await side.waitFor({state:'visible'});
+  assert.equal(await menuButton.getAttribute('aria-expanded'),'true');
+  assert(await side.evaluate(e=>e.contains(document.activeElement)));
+  await page.keyboard.press('Escape');await side.waitFor({state:'hidden'});
+  assert(await menuButton.evaluate(e=>e===document.activeElement));
+  await menuButton.click();await search.locator('input[type=search]').click();
+  assert.equal(await menuButton.getAttribute('aria-expanded'),'false');
+ }
  await page.setViewportSize({width:1920,height:1080});
 });
 await check('Configuration validation on a populated site never enables an import',async()=>{

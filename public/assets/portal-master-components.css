@@ -2922,3 +2922,28 @@ html[data-portal-palette] .app-shell .workspace .topbar .user-menu-chevron{font-
  html[data-portal-palette] .app-shell .workspace .topbar .user-menu-trigger .user-data strong{font-weight:700;line-height:normal}
  html[data-portal-palette] .app-shell .workspace .topbar .user-menu-trigger .user-data span{line-height:normal}
 }
+
+/* Mobile search and navigation share the R08.61 toolbar control slots. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .topbar{gap:10px}
+ html[data-portal-palette] .app-shell .workspace .topbar #nav-toggle{
+  box-sizing:border-box;flex:0 0 36px;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;
+  font-size:18px;line-height:1;border:1px solid var(--ref-line);border-radius:8px;
+  background:var(--ref-surface);color:var(--ref-ink);margin-inline-end:1px;
+ }
+ html[data-portal-palette] .app-shell .workspace .topbar .topbar-account-actions{margin-inline-start:0}
+ html[data-portal-palette] .app-shell .workspace .topbar .topbar-page{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-width:600px){
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search{padding:3px 4px 3px 12px;gap:8px}
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search .global-search-icon{display:block;margin:0 3px 0 1px;width:14px;height:14px;flex:0 0 14px;border-width:2px}
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search .global-search-icon::after{width:6px;top:10px;left:10px;border-top-width:2px}
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search button{position:relative;width:38px;min-width:38px;padding:0;flex:0 0 38px}
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search button :is(span,kbd){display:none}
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search button::before{content:"";width:10px;height:10px;border:2px solid currentColor;border-radius:50%;transform:translate(-1px,-1px)}
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search button::after{content:"";position:absolute;left:23px;top:20px;width:6px;border-top:2px solid currentColor;transform:rotate(45deg)}
+}
+@media(max-width:359px){
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search .global-search-icon{display:none}
+ html[data-portal-palette] .app-shell .workspace .topbar form.global-search{padding-left:4px;gap:3px}
+}

@@ -140,7 +140,31 @@ if(editor&&preview){
   width.addEventListener('change',resizeDesigner);frame.addEventListener('load',render);window.addEventListener('resize',resizeDesigner);render();
 
 }
-document.getElementById('nav-toggle')?.addEventListener('click',e=>{const open=document.getElementById('sidebar').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',String(open));});
+{
+ const trigger=document.getElementById('nav-toggle'),sidebar=document.getElementById('sidebar');
+ if(trigger&&sidebar){
+  const closeMenu=restore=>{
+   sidebar.classList.remove('open');
+   trigger.setAttribute('aria-expanded','false');
+   if(restore)trigger.focus();
+  };
+  trigger.addEventListener('click',()=>{
+   if(sidebar.classList.contains('open'))return closeMenu(true);
+   sidebar.classList.add('open');
+   trigger.setAttribute('aria-expanded','true');
+   sidebar.querySelector('a[href]')?.focus({preventScroll:true});
+  });
+  document.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&sidebar.classList.contains('open')&&!event.defaultPrevented){
+    event.preventDefault();closeMenu(true);
+   }
+  });
+  document.addEventListener('click',event=>{
+   if(sidebar.classList.contains('open')&&!sidebar.contains(event.target)&&!trigger.contains(event.target))closeMenu(false);
+  });
+  window.matchMedia('(max-width:850px)').addEventListener?.('change',()=>closeMenu(false));
+ }
+}
 const confirmedForms=new WeakSet();
 // One confirmation component for all record operations. Names and messages are plain text.
 const confirmationRecords={type_delete:['Sprechstundentyp löschen','Verknüpfte Landingpages und bestehende Vorgänge verhindern das Löschen.'],topic_delete:['Beratungsthema löschen','Verknüpfte Vorgänge können das Löschen verhindern.'],landing_delete:['Landingpage löschen','Die Landingpage darf nicht veröffentlicht oder mit Sprechstunden verknüpft sein.'],landing_unpublish:['Veröffentlichung zurückziehen',''],profile_state:['Beraterprofil veröffentlichen',''],graph_remove:['Microsoft-Graph-Verbindung löschen',''],graph_unassign:['Postfachzuordnung entfernen',''],session_cancel_occurrence:['Einzeltermin absagen',''],session_cancel:['Sprechstundenserie absagen',''],hours_profile_delete:['Arbeitszeitprofil löschen',''],calendar_period_delete:['Kalendereintrag löschen',''],image_remove:['Bild entfernen',''],module_delete:['Modul löschen',''],user_delete:['Benutzer löschen','Verknüpfte Vorgänge und Administratorrechte werden berücksichtigt.'],advisor_delete:['Berater löschen','Verknüpfte Vorgänge und Administratorrechte werden berücksichtigt.'],session_delete:['Sprechstunde löschen','Bestehende Historie bleibt geschützt.'],session_occurrence_delete:['Einzeltermin löschen','Bestehende Historie bleibt geschützt.'],session_attendance_delete:['Anwesenheitsbericht löschen','Vorhandene Löschsperren werden berücksichtigt.'],profile_delete:['Profil löschen',''],contact_delete:['Kontakt löschen','Verknüpfte Vorgänge und Löschsperren werden berücksichtigt.'],question_delete:['Frage löschen','Bestehende Zustellungshistorie wird berücksichtigt.'],hours_remove:['Arbeitszeit löschen',''],block_remove:['Kalendereintrag löschen',''],subscription_revoke:['Einwilligung widerrufen',''],mail_cancel:['Nachricht verwerfen',''],portal_design_save_delete:['Farbprofil löschen','']};
