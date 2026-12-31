@@ -1673,7 +1673,7 @@ function reviewPublicTiles(label,reference,actual){
              }));
            };
            const [refRegions,liveRegions]=await Promise.all([refMain.evaluate(regions),liveMain.evaluate(regions)]);
-           if(['bookings','profiles'].includes(key)){
+           if(['bookings','profiles','organization-calendar'].includes(key)){
              const measureActions=main=>{
                const root=main.querySelector('.dn-data-table').closest('.panel').querySelector('.panel-header');
                const origin=root.getBoundingClientRect();
@@ -1710,7 +1710,7 @@ function reviewPublicTiles(label,reference,actual){
                if(failures.length||boxes.actual.length!==boxes.reference.length)
                  structuralGeometry.failures.push({route:composition,component:'mobile-booking-actions',failures,...boxes});
              }
-             if(w===1920||key==='profiles'){
+             if(w===1920||key==='profiles'||key==='organization-calendar'){
                const problems=boxes.reference.filter((r,i)=>{
                  const a=boxes.actual[i];
                  return !a||r.some((v,j)=>typeof v==='number'?Math.abs(v-a[j])>1:v!==a[j]);

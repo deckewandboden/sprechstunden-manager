@@ -2889,3 +2889,15 @@ html[data-portal-palette]:is([data-personal-colors=contrast],[data-personal-colo
  html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-list-heading-actions>.record-tabs[aria-label="Terminverwaltung"]){min-height:73px}
  html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]){align-self:flex-start;min-height:36px}
 }
+
+/* The calendar's three add actions use the master primary button,
+   independent of the surrounding record table's secondary controls. */
+html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions>a.primary-action[href^="?page=organization_calendar"]{
+ display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+ font-size:13px;font-weight:600;line-height:1.2;padding:7px 12px;min-height:36px;border:0;border-radius:8px;
+}
+@media(max-width:900px){
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions>a.primary-action[href^="?page=organization_calendar"]{
+  font-size:16px;padding:9px 14px;min-height:40px;border-radius:9px;white-space:normal;max-width:100%;
+ }
+}
