@@ -198,6 +198,15 @@ final class GraphSetup {
         // A retry is valid only for the same configuration. A second admin
         // may also have committed between a validation error and rendering.
         if(($draft['revision']??null)!==$revision)$draft=[];
+        // One-shot, session-local handover. Never populate a stored connection.
+        $start=$_SESSION['new_advisor_graph']??null;
+        if($start&&$inProfile&&$returnPage==='profiles'&&$selected==='new'&&$advisor===$start['uid']){
+            unset($_SESSION['new_advisor_graph']);
+            if(!$draft&&$start['actor']===$this->s->actor()&&$start['org']===$this->s->org&&$start['until']>=time()){
+                $v=$start['values'];
+                $draft=['tenant_id'=>$v['tenant_id'],'client_id'=>$v['client_id'],'mailboxes'=>[$advisor=>$v['mail']]];
+            }
+        }
         $advisors=$this->s->advisors();
         $context=$inProfile?match($returnPage){'users'=>['page'=>'users','edit'=>$advisor],'account'=>['page'=>'account','section'=>'profile'],default=>['page'=>'profiles','advisor'=>$advisor]}:['page'=>'integrations'];
         $url=static fn(array $extra=[],string $anchor='graph-assignment'):string=>V::e('?'.http_build_query($context+$extra).($inProfile||$anchor==='graph-edit'?'#'.$anchor:''));

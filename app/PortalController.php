@@ -341,6 +341,7 @@ final class PortalController {
         return V::panel('Module',V::table(['Modul','Voraussetzungen','Status','Verfügbarkeit','Aktionen'],$rows),'','Beim Aktivieren werden fehlende Voraussetzungen ebenfalls aktiviert. Beim Deaktivieren oder Entfernen bleiben vorhandene Daten erhalten.');
     }
     public int $savedUserId=0;
+    public array $graphStart=[];
     private function users(array $filters=[]):string{
         $s=$this->s;$roles=['administrator'=>'Administrator','advisor'=>'Berater','editor'=>'Redaktion','viewer'=>'Auswertung'];
         $edit=$filters['edit']??'';$people=Users::list($s->db,$s->org);
@@ -654,7 +655,15 @@ final class PortalController {
                 .V::field('website','Website',$val('website'),'url',false).V::select('show_contact','Kontaktdaten anzeigen',[1=>'Ja',0=>'Nein'],$choice('show_contact','1'))
                 .V::area('bio','Kurzprofil',$val('bio'),false).V::select('published','Profilstatus',[0=>'Entwurf',1=>'Veröffentlicht'],$choice('published','0')).'</div></fieldset>';
             $create.='<fieldset class="r52-section form-field-full"><legend>Profilbild &amp; Landingpage-Avatar</legend><div class="image-grid">'.PortalImages::creationCard('internal_avatar','Profilbild','Portal und Benutzerliste','internal_avatar_file').PortalImages::creationCard('public_avatar','Landingpage-Avatar','Freigestelltes PNG oder WebP','public_avatar_file').'</div></fieldset>';
-            if($this->graphPath!==null)$create.='<fieldset class="r52-section form-field-full"><legend>Microsoft Graph &amp; Outlook</legend><div class="structured-form-grid theme-field-grid">'.V::select('configure_graph','Persönliche Kalenderzuordnung',[0=>'Später einrichten',1=>'Nach dem Speichern einrichten'],$choice('configure_graph','0')).'</div><p class="muted">Die Verbindung wird dem gespeicherten Beraterkonto zugeordnet. Zugangsdaten werden erst in der persönlichen Graph-Einrichtung erfasst und geprüft.</p></fieldset>';
+            if($this->graphPath!==null){
+                $create.='<fieldset class="r52-section form-field-full" data-advisor-graph><legend>Microsoft Graph &amp; Outlook</legend><div class="structured-form-grid theme-field-grid">'
+                    .V::select('configure_graph','Integration',[0=>'Später einrichten',1=>'Nach dem Speichern einrichten'],$choice('configure_graph','0'))
+                    .V::field('graph_mailbox','Outlook-Postfach / UPN',$val('graph_mailbox'),'email',false)
+                    .V::field('graph_tenant','Tenant-ID (Verzeichnis)',$val('graph_tenant'),'text',false)
+                    .V::field('graph_client','Client-ID (Anwendung)',$val('graph_client'),'text',false)
+                    .'<label class="form-field-full">Client-Secret (nur Serveranwendung)<input disabled type="password" autocomplete="off" placeholder="Erst nach dem Speichern im Verbindungsschritt eingeben"></label>'
+                    .'<div class="form-field-full advisor-graph-check"><button type="button" class="button secondary-button" data-check-graph-input hidden>Eingaben prüfen</button><span role="status">Für eine vorhandene Verbindung alle drei Felder leer lassen. Angaben für eine neue Verbindung werden einmalig übernommen.</span></div></div></fieldset>';
+            }
             $form=str_replace('<form method="post" class="form">','<form method="post" class="form" enctype="multipart/form-data">',V::editorForm('profiles','advisor_create',$create));
             return '<div id="advisor-create">'.V::panel('Beraterprofil',$form).'</div>';
         }elseif(!$admin) $selected=$s->actor();
@@ -1675,6 +1684,14 @@ final class PortalController {
                 };
                 $active=$flag('active','1');$published=$flag('published','0');$visible=$flag('show_contact','1');$configure=$flag('configure_graph','0');
                 if($configure&&(!$active||$this->graphPath===null))throw new \InvalidArgumentException('Für die Microsoft-Graph-Einrichtung muss das Beraterkonto aktiv sein.');
+                if($configure){
+                    $mail=trim($str('graph_mailbox'));$tenant=trim($str('graph_tenant'));$client=trim($str('graph_client'));
+                    if($mail!==''||$tenant!==''||$client!==''){
+                        foreach([$tenant,$client] as $guid)if($guid!==''&&!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD',$guid))throw new \InvalidArgumentException('Tenant-ID und Client-ID müssen gültige GUIDs sein.');
+                        if(count(GraphSetup::connections(Config::load($this->graphPath)['graph']??null))>=20)throw new \InvalidArgumentException('Maximal 20 Verbindungen. Für eine vorhandene Verbindung die drei Graph-Felder leer lassen.');
+                        $this->graphStart=['tenant_id'=>$tenant,'client_id'=>$client,'mail'=>$mail===''?'':ContactInput::email($mail)];
+                    }
+                }
                 $publicEmail=$str('public_email')!==''?ContactInput::email($str('public_email')):'';
                 $company=PortalStore::text($str('company'),190,false);$function=PortalStore::text($str('function'),190,false);
                 $phone=PortalStore::text($str('phone'),80,false);$bio=PortalStore::text($str('bio'),5000,false);

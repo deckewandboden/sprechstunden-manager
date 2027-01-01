@@ -4375,6 +4375,34 @@ await check('Historical mail tables: actual server filters, complete pagination,
   assert.equal(await reminders.locator('tbody form').count(),0,'read-only history');
  }finally{run('cleanup');}
 });
+await check('Personal Graph setup: validation and one-time transfer',async()=>{
+ await page.goto(base+'?page=profiles&edit=new');
+ const form=page.locator('form:has(input[name=action][value=advisor_create])');
+ const field=name=>form.locator('[name="'+name+'"]');
+ const tenant='fceb50dc-10cf-4893-94ff-4dfd98fa8e10',client='c5574ffa-08ca-4d5d-8bf9-1456d65813ce',mail='graph-mail@example.invalid';
+ assert(await field('graph_tenant').isDisabled());
+ await field('configure_graph').selectOption('1');
+ await field('graph_tenant').fill('not-a-guid');
+ await form.locator('[data-check-graph-input]').click();
+ assert(await field('graph_tenant').evaluate(el=>!el.validity.valid));
+ const values={name:'CI Graph Advisor',email:'graph-person@example.invalid',password:'CI-Graph-Advisor-123!',confirm_password:'CI-Graph-Advisor-123!',graph_mailbox:mail,graph_tenant:tenant,graph_client:client};
+ const rejected=await page.request.post(base,{form:{...values,csrf:await field('csrf').inputValue(),action:'advisor_create',role:'advisor',configure_graph:'1',graph_tenant:'not-a-guid'}});
+ assert.equal(rejected.status(),422);
+ assert.match(await rejected.text(),/gültige GUIDs/);
+ for(const [name,value] of Object.entries(values))await field(name).fill(value);
+ await form.locator('[data-check-graph-input]').click();
+ assert.match(await form.locator('[data-advisor-graph] [role=status]').innerText(),/Eingabeformat gültig/);
+ await form.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.waitForURL(/page=profiles&advisor=\d+&graph_connection=new#graph-edit/);
+ const uid=new URL(page.url()).searchParams.get('advisor');
+ const draft=name=>page.locator('#graph-edit input[name="'+name+'"]');
+ for(const [name,value] of [['tenant_id',tenant],['client_id',client],['mailboxes['+uid+']',mail],['client_secret','']]){
+  assert.equal(await draft(name).inputValue(),value);
+  if(value)assert(!page.url().includes(value));
+ }
+ await page.goto(page.url().split('#')[0]+'&fresh=1');
+ for(const name of ['tenant_id','client_id','mailboxes['+uid+']','client_secret'])assert.equal(await draft(name).inputValue(),'');
+});
 await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results},null,2));
 console.log(JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors},null,2));
 await browser.close();

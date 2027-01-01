@@ -1777,3 +1777,30 @@ document.querySelectorAll('form:has(>input[name=action][value=organization])').f
  window.addEventListener('pageshow',update);
  update();
 });
+
+document.querySelectorAll('[data-advisor-graph]').forEach(group=>{
+ const choice=group.querySelector('select[name=configure_graph]');
+ const fields=[...group.querySelectorAll('input[name]')];
+ const check=group.querySelector('[data-check-graph-input]'),status=group.querySelector('[role=status]');
+ const initial=status.textContent;
+ const refresh=()=>{
+  check.disabled=choice.value!=='1';
+  for(const field of fields){
+   field.disabled=check.disabled;
+   const invalid=!field.disabled&&field.type!=='email'&&field.value.trim()&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(field.value.trim());
+   field.setCustomValidity(invalid?'Bitte eine gültige GUID eingeben.':'');
+  }
+  status.textContent=check.disabled?'Die persönliche Zuordnung kann später im Beraterprofil eingerichtet werden.':initial;
+ };
+ check.hidden=false;
+ group.addEventListener('input',refresh);
+ choice.addEventListener('change',refresh);
+ choice.form.addEventListener('reset',()=>setTimeout(refresh,0));
+ window.addEventListener('pageshow',refresh);
+ check.addEventListener('click',()=>{
+  const bad=fields.find(field=>!field.validity.valid);
+  if(bad){status.textContent=bad.validationMessage;bad.reportValidity();return;}
+  status.textContent=fields.some(field=>field.value.trim())?'Eingabeformat gültig. Verbindungstest nach dem Speichern im Beraterprofil.':'Keine Angaben. Nach dem Speichern eine Verbindung auswählen.';
+ });
+ refresh();
+});

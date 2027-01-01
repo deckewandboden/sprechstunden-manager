@@ -3182,3 +3182,7 @@ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=act
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>.actions>.save{padding:0 17px!important;min-height:42px}
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>.actions:has(>.cancel[hidden])>.save{width:100%;flex:1 1 100%}
 }
+
+#advisor-create .advisor-graph-check{display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-width:0}
+#advisor-create .advisor-graph-check [role=status]{flex:1 1 230px;min-width:0;overflow-wrap:anywhere}
+#advisor-create [data-advisor-graph] .form-field-full{grid-column:1/-1}
