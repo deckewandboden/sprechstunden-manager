@@ -293,9 +293,10 @@ final class Reporting {
         $zone=new \DateTimeZone($f['zone']);$starts=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$ends=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
         $this->detailTitle=$r['type'];$this->detailDescription=$starts->format('d.m.Y · H:i').' – '.$ends->format($starts->format('Y-m-d')===$ends->format('Y-m-d')?'H:i':'d.m.Y H:i').' Uhr';$this->detailActions=$back.$csv;
         $open='<a class="button secondary-button" href="?page=sessions&amp;edit='.$r['plan'].'&amp;occurrence='.$id.'&amp;from_report=1'.$via.'&amp;'.$q.'">Termin öffnen</a>';
-        $summary='<div class="report-detail-shell"><div class="report-detail-info">';
+        $summary='<div class="report-detail-shell"><div class="report-detail-info report-session-metrics">';
         foreach(['Beratungsthema'=>$r['topics']?:'–','Berater / Gastgeber'=>$r['advisor'],'Landingpage'=>$r['page_name'],'Teilnehmer'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
-        $summary.='<div><small>Berichtsstatus</small>'.V::badge(self::reportStatusLabel($r['report_status'])).'</div><div class="report-detail-extension"><small>Terminstatus</small><strong>'.V::e($r['status']).'</strong></div>';
+        $summary.='<div><small>Berichtsstatus</small>'.V::badge(self::reportStatusLabel($r['report_status'])).'</div>';
+        $open='<span class="report-session-status"><small>Terminstatus</small> <strong>'.V::e($r['status']).'</strong></span>'.$open;
         $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div></div>',$open);
         $h.=V::panel('Teilnehmer dieser Sprechstunde',($r['report']?OpenSessionAttendance::redactionNote($r['redacted']):match($r['report_status']){
             'Gelöscht'=>'<p>Der Anwesenheitsbericht wurde gelöscht. Kein automatischer Wiederimport.</p>',

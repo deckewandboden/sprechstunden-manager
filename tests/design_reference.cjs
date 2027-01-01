@@ -2533,7 +2533,20 @@ function reviewPublicTiles(label,reference,actual){
        }
 
      }else{
-       const labels=route.includes('/session/')?['Beratungsthema','Berater / Gastgeber','Landingpage','Teilnehmer','Berichtsstatus','Terminstatus']:['Teilnahmen im gewählten Zeitraum','Gesamtanwesenheit'];
+       if(route.includes('/session/')){
+         const status=actual.locator('.panel-header .report-session-status');
+         await status.waitFor({state:'visible'});
+         const geometry=await status.evaluate(n=>{
+           const header=n.closest('.panel-header').getBoundingClientRect(),r=n.getBoundingClientRect();
+           const link=n.nextElementSibling.getBoundingClientRect();
+           return {label:n.querySelector('small').innerText,value:n.querySelector('strong').innerText,
+             inside:r.left>=header.left&&r.right<=header.right&&r.top>=header.top&&r.bottom<=header.bottom&&n.scrollWidth<=n.clientWidth+1,
+             separate:r.right<=link.left||link.right<=r.left||r.bottom<=link.top||link.bottom<=r.top};
+         });
+         if(geometry.label!=='Terminstatus'||geometry.value!=='Abgelaufen'||!geometry.inside||!geometry.separate)issues.push({reason:'Invalid session status in header',geometry});
+         if(target.metrics.length!==5||Math.abs(source.root.h-target.root.h)>1)issues.push({reason:'Unexpected session summary row',source,target});
+       }
+       const labels=route.includes('/session/')?['Beratungsthema','Berater / Gastgeber','Landingpage','Teilnehmer','Berichtsstatus']:['Teilnahmen im gewählten Zeitraum','Gesamtanwesenheit'];
        if(labels.some(k=>!target.metrics.some(e=>e.label===k&&e.value.trim()!=='')))issues.push({reason:'Report detail fields missing',target});
        if(target.metrics.some(e=>e.x<0||e.x+e.w>target.root.w+1||e.overflow))issues.push({reason:'Report detail metric clipped',target});
        if(source.metrics.some((a,i)=>{const b=target.metrics[i];return !b||a.label!==b.label||['x','y','w','h'].some(k=>Math.abs(a[k]-b[k])>1.5)}))issues.push({reason:'Report summary shared reference columns',source:source.metrics,target:target.metrics});

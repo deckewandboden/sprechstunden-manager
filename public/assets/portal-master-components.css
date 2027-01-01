@@ -1524,10 +1524,10 @@ html[data-portal-palette] .app-shell .workspace .report-detail-info .badge{justi
    status remains visible in its own row rather than compressing the five
    approved columns. No report data is removed. */
 html[data-portal-palette] .app-shell .workspace .report-detail-shell{padding:18px 21px;min-width:0}
-html[data-portal-palette] .app-shell .workspace .report-detail-info:has(.report-detail-extension){grid-template-columns:repeat(5,minmax(0,1fr))}
-html[data-portal-palette] .app-shell .workspace .report-detail-extension{grid-column:1/-1}
+html[data-portal-palette] .app-shell .workspace .report-detail-info.report-session-metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
+html[data-portal-palette] .app-shell .workspace .panel-header .report-session-status{display:inline-flex;align-items:baseline;gap:6px;max-width:100%;flex-wrap:wrap;font-size:13px}
 @media(max-width:1200px){
- html[data-portal-palette] .app-shell .workspace .report-detail-info:has(.report-detail-extension){grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+ html[data-portal-palette] .app-shell .workspace .report-detail-info.report-session-metrics{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
 }
 @media(max-width:650px){
  html[data-portal-palette] .app-shell .workspace .report-detail-shell{padding:12px}
@@ -2475,8 +2475,7 @@ html[data-portal-palette] .app-shell .workspace details.report-method>summary{di
 html[data-portal-palette] .app-shell .workspace details.report-method[open]{display:block}
 html[data-portal-palette] .app-shell .workspace details.report-method[open] p{margin:10px 0 0}
 html[data-portal-palette] .app-shell .workspace .report-history-note{margin:18px 0 0;line-height:normal}
-html[data-portal-palette] .app-shell .workspace .report-detail-info>.report-detail-extension{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-top:2px}
-html[data-portal-palette] .app-shell .workspace .report-detail-info>.report-detail-extension small{font-size:inherit}
+html[data-portal-palette] .app-shell .workspace .panel-header .report-session-status small{font-size:inherit;color:var(--ref-muted)}
 html[data-portal-palette] .app-shell .workspace .panel:has(>.report-bars){padding:0;line-height:normal}
 html[data-portal-palette] .app-shell .workspace .panel:has(>.report-bars)>.panel-header{margin:0}
 html[data-portal-palette] .app-shell .workspace .report-bars{padding:18px 21px;min-width:0}
