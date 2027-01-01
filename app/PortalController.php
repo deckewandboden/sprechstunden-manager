@@ -114,6 +114,11 @@ final class PortalController {
             'audit'=>$this->auditPage($filters),
             'account'=>$accountProfile?AccountSecurityView::account($s,$filters['profile_retry']??[]).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
         };
+        if($p==='bookings'&&empty($filters['edit'])&&PortalExamples::available()&&$s->role('administrator')){
+            $sampleView=self::bookingView($filters);
+            if($sampleView!=='list'||($filters['mine']??null)==='1')
+                $h.=(new PortalExamples($s))->bookingPreview($sampleView);
+        }
         if(in_array($p,['my_hours','my_sessions','my_absences','integrations'],true)
             && empty($filters['edit']) && empty($filters['graph_connection']) && empty($filters['sync_kind'])
             && PortalExamples::available() && $s->role('administrator')){
@@ -1140,6 +1145,12 @@ final class PortalController {
         $modeLabel=match($mode){'details'=>'– Details','cancel'=>'absagen','delete'=>'löschen',default=>'bearbeiten'};
         return '<dialog class="r52-row-dialog session-plan-dialog booking-record-dialog" id="booking-record-dialog" aria-labelledby="booking-record-title" data-return="'.V::e($back).'"><header><h2 id="booking-record-title">'.($bookedView&&$mode==='details'?'Beratungstermin · '.V::e($r['topic_name']??$r['type_name']):($r['booking_id']?'Beratungstermin':'Zeitfenster').' '.$modeLabel).'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$h.'<div class="actions booking-record-footer">'.$footer.'<a class="button secondary-button" href="'.V::e($back).'">Schließen</a></div></div></dialog>';
     }
+    private static function bookingView(array $filters):string {
+        $requestedScope=$filters['scope']??'';
+        $view=$filters['view']??(in_array($requestedScope,['series','history'],true)?$requestedScope:'list');
+        if(!is_string($view)||!in_array($view,['list','series','history'],true))throw new \InvalidArgumentException('Ungültige Terminübersicht.');
+        return $view;
+    }
     private function bookings(array $filters=[]):string{
         $listState=self::bookingState($filters);
         $suffix=$listState?'&'.http_build_query($listState):'';
@@ -1170,9 +1181,7 @@ final class PortalController {
             return $this->bookings($listState).'<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" data-return="'.V::e($listBack).'" id="booking-plan-dialog" aria-labelledby="booking-plan-title"><header><h2 id="booking-plan-title">Persönlichen Beratungstermin buchen</h2><a class="button cancel" href="'.V::e($listBack).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.V::dialogForm($cancelPage,'booking_plan',$fields).'</div></dialog>';
         }
         if($edit!==''&&!in_array($edit,['new','series','grid'],true))return $this->bookings($listState).$this->bookingDialog(PortalStore::positive($edit),$listBack,[],is_string($filters['record']??null)?$filters['record']:'edit',is_array($filters['booking_edit_draft']??null)?$filters['booking_edit_draft']:[]);
-        $requestedScope=$filters['scope']??'';
-        $view=$filters['view']??(in_array($requestedScope,['series','history'],true)?$requestedScope:'list');
-        if(!is_string($view)||!in_array($view,['list','series','history'],true))throw new \InvalidArgumentException('Ungültige Terminübersicht.');
+        $view=self::bookingView($filters);
         if($view==='series')$s->requireModule('calendar');
         $tabs='<nav class="record-tabs" aria-label="Terminverwaltung">';
         foreach(['list'=>'Buchungen','series'=>'Terminserien','history'=>'Terminänderungen'] as $name=>$title){
@@ -2051,7 +2060,7 @@ final class PortalExamples {
         $this->guard();
         if($this->present()){
             $links='';
-            foreach(['contacts'=>'Kontakte','questions'=>'Fragen','reports&year=all'=>'Auswertungen','reports&year=all&report_tab=participants'=>'Teilnehmer','sessions'=>'Sprechstunden','calendar'=>'Kalender','organization_calendar'=>'Feiertage & Ferien','bookings'=>'Beratungstermine','reminders'=>'Erinnerungen','mail'=>'E-Mail-Vorlagen'] as $path=>$title)
+            foreach(['contacts'=>'Kontakte','questions'=>'Fragen','reports&year=all'=>'Auswertungen','reports&year=all&report_tab=participants'=>'Teilnehmer','sessions'=>'Sprechstunden','calendar'=>'Kalender','organization_calendar'=>'Feiertage & Ferien','bookings'=>'Beratungstermine','bookings&mine=1'=>'Meine Beratungstermine','bookings&view=series'=>'Terminserien','bookings&view=history'=>'Terminänderungen','reminders'=>'Erinnerungen','mail'=>'E-Mail-Vorlagen'] as $path=>$title)
                 $links.='<a class="button" href="?page='.V::e($path).'">'.$title.'</a>';
             $extras=[];
             if(!$this->storedReports()&&$this->legacyPrefix()!==null)$extras[]='Herkunft der Demoberichte dauerhaft kennzeichnen';
@@ -2063,6 +2072,32 @@ final class PortalExamples {
             '<p>Ergänzt zwei Beispielberater, sechs Kontakte mit Fragen, vier Themen, zwei Landingpage-Entwürfe, Arbeitszeiten, Abwesenheiten, Beratungstermine, stornierte Versandbeispiele und Sprechstunden mit Teilnahmehistorie.</p>'
             .'<p>Die Datensätze bleiben in dieser Datenbank und zählen in Statistiken mit. Es werden keine E-Mails verschickt, keine Microsoft-Konten verbunden und keine Landingpages veröffentlicht. Vorher die Testdatenbank sichern. Die Wiederherstellung der Sicherung entfernt die Beispiele und spätere Änderungen.</p>'
             .V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> Ich möchte die Beispiele dauerhaft ergänzen und alle acht Module in dieser Testinstallation aktivieren.</label>','Demodaten anlegen'));
+    }
+    /** Separate read-only fixtures. Never register synthetic slots, advisor changes or deliveries. */
+    public function bookingPreview(string $view):string {
+        $this->guard();
+        if(!$this->present())return '';
+        $zone=new \DateTimeZone($this->s->organization()['timezone']);
+        $start=(new \DateTimeImmutable('next monday',$zone))->setTime(14,0);
+        $date=static fn(int $week)=>$start->modify("+$week weeks")->format('d.m.Y');
+        $utc=static fn(string $offset)=>$start->modify($offset)->setTimezone(new \DateTimeZone('UTC'))->format('d.m.Y H:i');
+        [$title,$headers,$rows]=match($view){
+            'series'=>['Terminserien',['Typ','Berater','Von','Bis','Wochenintervall','Frei (zukünftig)','Reserviert','Gebucht (zukünftig)'],[
+                ['Demo · KI-Beratung','Demo · Team A',$date(0),$date(3),'1','2','1','1'],
+                ['Demo · IT-Sicherheit','Demo · Team A',$date(1),$date(5),'2','1','0','2'],
+            ]],
+            'history'=>['Terminänderungen',['Termin-ID','Änderung','Alter Beginn (UTC)','Neuer Beginn (UTC)','Bisheriger Berater','Neuer Berater','Geändert (UTC)'],[
+                ['Demo-01','Verschoben',$utc('-1 hour'),$utc('+0 hours'),'Demo · Team A','Demo · Team A',$utc('-10 days')],
+                ['Demo-02','Berater gewechselt',$utc('+1 week +2 hours'),$utc('+1 week +2 hours'),'Demo · Team B','Demo · Team A',$utc('-9 days')],
+            ]],
+            'list'=>['Beratungstermine',['Datum','Uhrzeit','Thema','Berater','Kontakt','Status','Synchronisation'],[
+                [$date(0),'14:00 – 15:00','Demo · KI im Büro','Demo · Team A','Demo · Mira Feld',V::badge('booked'),'Simulation'],
+                [$date(1),'16:00 – 17:00','Demo · Phishing','Demo · Team A','Demo · Jan König',V::badge('booked'),'Simulation'],
+                [$date(2),'14:00 – 15:00','Demo · Datenschutz','Demo · Team A','–',V::badge('Frei'),'Keine'],
+            ]],
+        };
+        return '<section data-booking-preview="'.V::e($view).'">'.V::panel('Beispielansicht · '.$title,
+            '<p>Fiktive Daten zur Ansicht. Diese Beispiele sind von der Liste oben getrennt und belegen keine Termine im Kalender.</p>'.V::table($headers,$rows)).'</section>';
     }
     public function sample(string $page):string {
         $this->guard();$s=$this->s;

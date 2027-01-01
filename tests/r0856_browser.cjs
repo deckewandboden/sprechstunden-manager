@@ -4709,6 +4709,21 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  assert([302,303].includes(saved.status()),'Demo import '+saved.status()+' '+(await page.locator('body').innerText()).slice(-400));
  await page.getByText('Demodaten vorhanden',{exact:true}).waitFor();
  await page.reload();assert.equal(await seed.count(),0);
+ const examplesHub=page.url();
+ for(const [label,view,total] of [['Meine Beratungstermine','list',3],['Terminserien','series',2],['Terminänderungen','history',2]]){
+   await page.getByRole('main').getByRole('link',{name:label,exact:true}).click();
+   const preview=page.locator('main [data-booking-preview="'+view+'"]');
+   await preview.waitFor();
+   assert.equal(await preview.locator('tbody tr:visible').count(),total,label);
+   assert.equal(await preview.locator('tbody :is(button,input,a,form)').count(),0,label);
+   assert.equal(await preview.locator('form[data-server-table]').count(),0,label);
+   assert.equal(await page.locator('main form[data-server-table]').count(),1,label);
+   assert.equal(await page.locator('main .dn-data-table:not([data-booking-preview] *) tbody tr').filter({hasText:'Demo · Team A'}).count(),0,label);
+   await page.goto(examplesHub);
+ }
+ await page.goto(base+'?page=bookings');
+ assert.equal(await page.locator('[data-booking-preview]').count(),0);
+ await page.goto(examplesHub);
  await page.getByRole('main').getByRole('link',{name:'Feiertage & Ferien',exact:true}).click();
  await page.locator('#organization-calendar-year').waitFor();
  await page.goto(calendarDemo);
@@ -4838,6 +4853,7 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    await personalList.locator(action).click();
    await page.waitForLoadState('domcontentloaded');
    assert.equal(new URL(page.url()).searchParams.get('mine'),'1');
+   assert.equal(await page.locator('[data-booking-preview="list"] tbody tr:visible').count(),3);
    assert.equal(await page.locator('main tbody tr:visible').filter({hasText:/Demo · (Lea Sommer|Niklas Winter)/}).count(),0);
  }
  await page.getByRole('link',{name:'Alle Beratungstermine',exact:true}).click();
