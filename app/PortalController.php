@@ -2020,7 +2020,7 @@ final class PortalExamples {
             JOIN consultation_slots sl ON sl.id=b.slot_id AND sl.organization_id=c.organization_id
             JOIN users u ON u.id=sl.advisor_id AND u.organization_id=sl.organization_id
             JOIN booking_details bd ON bd.booking_id=b.id
-            WHERE c.organization_id=? AND c.email LIKE ? AND bd.topic_name IN ('Demo · KI im Büro','Demo · Passwörter')
+            WHERE c.organization_id=? AND c.email LIKE ? AND bd.topic_name IN ('Demo · KI im Büro','Demo · Datenschutz','Demo · Passwörter','Demo · Phishing')
             AND NOT EXISTS(SELECT 1 FROM delivery_jobs j WHERE j.booking_id=b.id)
             ORDER BY b.id FOR UPDATE",[$s->org,$prefix.'%@example.invalid']);
         $seen=[];
