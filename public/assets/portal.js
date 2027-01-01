@@ -1805,3 +1805,9 @@ document.querySelectorAll('[data-advisor-graph]').forEach(group=>{
  });
  refresh();
 });
+
+const profileRetryNotice=document.querySelector('[data-profile-retry]');
+if(profileRetryNotice){
+ profileRetryNotice.focus({preventScroll:true});
+ profileRetryNotice.scrollIntoView({block:'center'});
+}

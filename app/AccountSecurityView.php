@@ -19,7 +19,7 @@ final class AccountSecurityView {
         }
         return $p;
     }
-    public static function account(PortalStore $s):string {
+    public static function account(PortalStore $s,array $profileRetry=[]):string {
         $id=$s->actor();$enabled=AccountSecurity::enabled($s->db,$id);
         $password=V::panel('Kontosicherheit',V::form('password',self::password('old','Aktuelles Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>'.($enabled?self::second('Einmalcode / Wiederherstellung'):''),'Passwort ändern'));
         $h='';
@@ -34,7 +34,7 @@ final class AccountSecurityView {
         if(empty($s->user['mfa_setup_required'])){
             $hasPublicProfile=$s->role('administrator','advisor');
             $identity=V::panel('Mein Profil','<div class="master-profile-grid">'.PortalImages::form($s,'internal_avatar',$id,'Profilbild','account').'<div class="master-profile-identity">'.PersonalPortal::identity($s).'</div></div>'
-                .($hasPublicProfile?'<div class="account-public-fields" id="account-public-fields">'.PortalController::profileFields($s,$id,'account').'</div>':''),'<a class="button secondary-button" href="?page=account">‹ Meine Einstellungen</a>','Die E-Mail-Adresse dient zur Anmeldung.');
+                .($hasPublicProfile?'<div class="account-public-fields" id="account-public-fields">'.PortalController::profileFields($s,$id,'account',$profileRetry).'</div>':''),'<a class="button secondary-button" href="?page=account">‹ Meine Einstellungen</a>','Die E-Mail-Adresse dient zur Anmeldung.');
             $profile='';
             if($hasPublicProfile){
                 $profile=V::panel('Landingpage-Darstellung','<div class="master-profile-grid">'.PortalImages::form($s,'public_avatar',$id,'Landingpage-Avatar','account').'<div class="master-profile-identity" id="profile-design">'.LandingLayout::forms($s,$id,'account').'</div></div>','','Öffentliches Bild und persönliche Gestaltung der Landingpages.');

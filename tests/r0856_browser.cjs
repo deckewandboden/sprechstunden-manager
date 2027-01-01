@@ -4375,6 +4375,34 @@ await check('Historical mail tables: actual server filters, complete pagination,
   assert.equal(await reminders.locator('tbody form').count(),0,'read-only history');
  }finally{run('cleanup');}
 });
+await check('Profile validation keeps editable values and protects newer revisions in all three editors',async()=>{
+ for(const [route,action] of [['profiles&advisor='+f.admin,'profile'],['users&edit='+f.admin,'profile_user'],['account&section=profile','profile_self']]){
+  const url=base+'?page='+route;
+  await page.goto(url);
+  const form=page.locator('form:has(input[name=action][value='+action+'])');
+  const snapshot=()=>form.evaluate(el=>Object.fromEntries(new FormData(el)));
+  const before=await snapshot(),draft='Test <Profil> & Korrektur';
+  await form.locator('[name=company]').fill(draft);
+  await form.locator('[name=website]').fill('http://example.invalid/');
+  const response=await Promise.all([page.waitForNavigation(),form.locator('button.save').click()]);
+  assert.equal(response[0].status(),422);
+  await page.locator('[data-profile-retry]').waitFor({state:'visible'});
+  const after=await snapshot();
+  assert.equal(after.company,draft);assert.equal(after.website,'http://example.invalid/');
+  assert.equal(after.profile_revision,before.profile_revision);
+  const conflict=await page.request.post(url,{form:{...before,company:'Stale <script>test</script>',profile_revision:'invalid'}});
+  assert.equal(conflict.status(),422);
+  const body=await conflict.text();
+  assert.match(body,/Eigene abweichende Eingaben ansehen/);
+  assert.match(body,/Stale &lt;script&gt;test&lt;\/script&gt;/);
+  assert(!body.includes('value="Stale '));
+  const badStatus=await page.request.post(url,{form:{...before,published:'invalid'}});
+  assert.equal(badStatus.status(),422);
+  await page.goto(url+'&profile_retry%5Bcompany%5D=forged');
+  const saved=await snapshot();
+  for(const key of ['profile_revision','company','website','published','login_email'])assert.equal(saved[key],before[key],action+' '+key);
+ }
+});
 await check('Personal Graph setup: validation and one-time transfer',async()=>{
  await page.goto(base+'?page=profiles&edit=new');
  const form=page.locator('form:has(input[name=action][value=advisor_create])');
