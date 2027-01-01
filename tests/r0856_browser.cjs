@@ -3540,6 +3540,32 @@ await check('Public published page and private draft',async()=>{
  assert.equal((await guest.goto(base+'?public='+f.published)).status(),200);
  assert(await guest.locator('.landing-hero').count());
  assert(await guest.locator('#reference-question-form').isVisible());
+ const inboxSnapshot=async()=>{
+   await page.goto(base+'?page=questions');
+   const records=await page.locator('tbody a[href*="question_detail="]').evaluateAll(links=>links.map(a=>[new URL(a.href).searchParams.get('question_detail'),a.closest('tr').innerText]));
+   assert(records.length>0,'existing questions before and after module toggle');
+   return records;
+ };
+
+ const designerSnapshot=async blocked=>{
+   await page.goto(base+'?page=theme&theme_type='+f.published);
+   const state=page.locator('#designer-contact-status');
+   const dialogButton=page.locator('#theme-preview-dialog');
+   const content=page.frameLocator('#theme-preview-frame');
+   if(blocked){
+     await content.locator('[data-unavailable-section="questions"]').waitFor();
+     await state.waitFor({state:'visible'});
+     assert.match(await state.innerText(),/Fehlende Module: Kontakte/);
+     assert(await dialogButton.isDisabled());
+     assert.equal(await content.locator('#theme-contact-preview').count(),0);
+   }else{
+     await page.locator('#theme-preview-dialog:enabled').waitFor();
+     assert(await state.isHidden());
+     assert.equal(await content.locator('#theme-contact-preview').count(),1);
+   }
+   return page.locator('#theme-editor input[name=design_revision]').inputValue();
+ };
+ const beforeDesign=await designerSnapshot(false);
  await page.goto(base+'?page=modules');
  const contacts=page.locator('tbody tr').filter({has:page.locator('td').filter({hasText:/^Kontakte$/})});
  const questions=page.locator('tbody tr').filter({has:page.locator('td').filter({hasText:/^Fragen$/})});
@@ -3547,9 +3573,15 @@ await check('Public published page and private draft',async()=>{
  await page.locator('.record-confirm-dialog .danger').click();
  await questions.getByText('Blockiert',{exact:true}).waitFor();
  await guest.reload();assert.equal(await guest.locator('#reference-question-form').count(),0);
+ assert.equal(await designerSnapshot(true),beforeDesign);
+ await page.goto(base+'?page=modules');
  await questions.getByRole('button',{name:'Voraussetzungen aktivieren'}).click();
  await questions.getByText('Aktiv',{exact:true}).waitFor();
  await guest.reload();assert(await guest.locator('#reference-question-form').isVisible());
+ assert.equal(await designerSnapshot(false),beforeDesign);
+
+ await page.goto(base+'?page=modules');
+ console.log('QUESTION MODULE ROUND TRIP PASS');
  const ask=guest.locator('#reference-question-form');
  // Exercise the public contact listeners without sending any requests.
  for(const kind of ['public_book','public_subscribe','group_request']){
@@ -3614,6 +3646,14 @@ await check('Public published page and private draft',async()=>{
  assert.match(await staleNotice.text(),/Datenschutzhinweise haben sich geändert/);
  await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded'}),ask.locator('.contact-dialog button[type=submit]').click()]);
  await guest.getByText('Ihre Frage wurde gespeichert.',{exact:false}).first().waitFor();
+ const beforeQuestions=await inboxSnapshot();
+ await page.goto(base+'?page=modules');
+ await questions.getByRole('button',{name:'Deaktivieren',exact:true}).click();
+ await page.locator('.record-confirm-dialog .danger').click();
+ await questions.getByText('Inaktiv',{exact:true}).first().waitFor();
+ await questions.getByRole('button',{name:'Aktivieren',exact:true}).click();
+ await questions.getByText('Aktiv',{exact:true}).first().waitFor();
+ assert.deepEqual(await inboxSnapshot(),beforeQuestions,'stored questions unchanged after deactivation and reactivation');
  const inboxParams={scope:'inbox',q:'ci-question-company',order:'3.asc',p:'1'};
  await page.goto(base+'?page=questions&'+new URLSearchParams(inboxParams));
  const submitted=page.locator('.dn-data-table:has(#server-table-questions-inbox) tbody tr').filter({hasText:'ci-question-company@example.invalid'}).first();

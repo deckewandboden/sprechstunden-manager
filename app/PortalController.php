@@ -1465,6 +1465,8 @@ final class PortalController {
         $topics=$s->rows('SELECT c.id,c.name FROM consultation_topics c JOIN type_topics x ON x.topic_id=c.id WHERE c.organization_id=? AND c.active=1 AND x.type_id=? ORDER BY c.name',[$s->org,$type]);
         if($pageId&&isset($d['open']['occurrence_id'])&&GroupRegistration::capacity($d['open'])>0&&in_array('appointment',LandingSections::get($d),true))$h.=str_replace('<section class="panel">','<section id="group-register" class="panel">',(new GroupRegistration($s))->publicForm($d,$pageId,$preview));
         $contact=V::field('name','Name').V::field('email','E-Mail','','email').'<label class="check"><input type="checkbox" name="privacy" value="1" required> Datenschutzhinweise zur Kenntnis genommen.</label>';
+        // Only the neutral style sample may display modules unavailable to the organization.
+        $sampleOnly=$designer&&!$pageId;
         foreach(LandingSections::get($d) as $section){
             if($section==='appointment'){
                 // Appointment is part of the hero, as in R02.
@@ -1474,7 +1476,7 @@ final class PortalController {
             }elseif($section==='advisors'){
                 foreach($profiles as $p)if((int)$p['user_id']!==$portraitOwner)$h.=V::panel($p['public_name'],(PortalImages::exists($s,'public_avatar',(int)$p['user_id'])?'<img class="preview-image" alt="Öffentlicher Avatar" src="?image=public_avatar&amp;owner='.(int)$p['user_id'].'">':'').'<div class="prewrap">'.V::e($p['bio']).'</div>'.(!empty($p['public_company'])?'<p>'.V::e($p['public_company']).'</p>':'').'<p>'.V::e($p['public_email']).' '.V::e($p['public_phone']).(!empty($p['public_website'])?' <a href="'.V::e($p['public_website']).'">Website ↗</a>':'').'</p>');
                 if($preview&&!$profiles)$h.=V::panel('Ihr Ansprechpartner','<p>Den gewünschten Gastgeber und öffentlichen Avatar im Profil hinterlegen.</p>');
-            }elseif($section==='bookings'&&($preview||$type)&&($designer||($s->enabled('appointments')&&$s->enabled('calendar')&&$s->enabled('contacts')))){
+            }elseif($section==='bookings'&&($preview||$type)&&($sampleOnly||($s->enabled('appointments')&&$s->enabled('calendar')&&$s->enabled('contacts')))){
                 if($preview){$h.=V::panel('Persönlichen Beratungstermin vereinbaren','<fieldset disabled class="landing-preview-fields">'.V::select('slot','Verfügbare Termine',[0=>'Termin auswählen']).$contact.'<button class="landing-cta">Bestätigungslink anfordern</button></fieldset>');continue;}
                 $p=(new BookingPolicy($s))->get($type);$info='<p class="muted">Buchbar bis zu '.(int)$p['horizon_days'].' Tage im Voraus'.($p['lead_hours']?', mindestens '.(int)$p['lead_hours'].' Stunden Vorlauf':'').'.</p>';
                 if(!(new MessageOutbox($s))->configured()){$h.=V::panel('Persönlichen Beratungstermin vereinbaren',$info.'<p>Die Online-Buchung ist noch nicht freigegeben. Bitte wenden Sie sich an die Organisation.</p>');continue;}
@@ -1484,10 +1486,10 @@ final class PortalController {
                     $offers['offer_revision_'.$r['id']]=IndividualBooking::offerRevision($pageId,$type,$r,$d['privacy']);
                 }
                 $h.=V::panel('Persönlichen Beratungstermin vereinbaren',$info.($options?V::form('public_book',V::select('slot','Verfügbare Termine ('.$s->organization()['timezone'].')',$options).$contact,'Bestätigungslink anfordern',['type'=>$pageId,'offer_type'=>$type]+$offers):'<p>Derzeit keine freien Termine.</p>'));
-            }elseif($section==='reminders'&&($preview||$type)&&($designer||$s->enabled('reminders'))){
+            }elseif($section==='reminders'&&($preview||$type)&&($sampleOnly||$s->enabled('reminders'))){
                 if($preview){$h.=V::panel('Erinnern Sie mich an die Sprechstunde','<fieldset disabled class="landing-preview-fields">'.$contact.'<button class="landing-cta">Einwilligung anfragen</button></fieldset>');continue;}
                 $h.=V::panel('Erinnern Sie mich an die Sprechstunde','<p>Freiwillig und unabhängig von Buchung oder Frage. '.((new MessageOutbox($s))->configured()?'Bestätigen Sie Ihre Einwilligung über den Link in der Bestätigungsmail.':'Der E-Mail-Versand ist noch nicht freigegeben.'). ' <a href="?consent=revoke">Einwilligung widerrufen</a>.</p>'.V::form('public_subscribe',$contact.'<label class="check"><input type="checkbox" name="consent" value="1" required> Ich möchte Terminankündigungen per E-Mail erhalten.</label>','Einwilligung anfragen',['type'=>$pageId,'offer_type'=>$type,'notice_revision'=>PortalStore::noticeRevision($pageId,$type,'reminders',$d['privacy'])]));
-            }elseif($section==='questions'&&($preview||$type)&&($designer||$s->enabled('questions'))){
+            }elseif($section==='questions'&&($preview||$type)&&($sampleOnly||$s->enabled('questions'))){
                 $topic=$topics?V::select('topic','Beratungsthema',[0=>'Ohne Zuordnung']+V::options($topics)):'';
                 $h.=LandingReference::question($pageId,$d,$topic,$preview,$type);
             }elseif($preview){
@@ -1496,7 +1498,7 @@ final class PortalController {
                 $missing=$module?Modules::missing($flags,$module):[];
                 if($section==='bookings'&&!$s->enabled('calendar'))$missing=array_values(array_unique([...$missing,...Modules::missing($flags,'calendar')]));
                 $labels=['consultations'=>'Sprechstunden','appointments'=>'Beratungstermine','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen','integrations'=>'Integrationen & Konnektoren','reports'=>'Auswertungen'];
-                $h.=V::panel(LandingSections::LABELS[$section],'<p>'.V::e($missing?'Nicht verfügbar. Fehlende Module: '.implode(', ',array_map(fn($k)=>$labels[$k]??$k,$missing)).'.':'Formular derzeit nicht verfügbar.').'</p>');
+                $h.=V::panel(LandingSections::LABELS[$section],'<p data-unavailable-section="'.V::e($section).'">'.V::e($missing?'Nicht verfügbar. Fehlende Module: '.implode(', ',array_map(fn($k)=>$labels[$k]??$k,$missing)).'.':'Formular derzeit nicht verfügbar.').'</p>');
             }
         }
         $company=Organization::settings($s->db,$s->org);

@@ -77,7 +77,8 @@ if(editor&&preview){
   const syncContactState=()=>{
     const doc=frame.contentDocument;
     const available=!!doc?.getElementById('theme-contact-preview');
-    const message=available?'':doc?.getElementById('headline')?
+    const blocked=doc?.querySelector('[data-unavailable-section="questions"]');
+    const message=available?'':blocked?'Frageformular: '+blocked.textContent:doc?.getElementById('headline')?
       'Der Fragebereich ist ausgeblendet. Unter „Inhalte“ im Abschnitt „Formularzuordnung und öffentliche Module“ kannst du ihn einblenden.':
       'Die Vorschau konnte nicht geladen werden. Bitte lade die Seite erneut.';
     designerContact.disabled=!available;
