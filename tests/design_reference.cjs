@@ -147,6 +147,25 @@ function reviewPublicTiles(label,reference,actual){
          await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
          const [referenceLayout,actualLayout]=await Promise.all([recordLayout(ref,0),recordLayout(actual,1)]);
          recordLayouts.push({route:r,width:w,referenceLayout,actualLayout});
+         if(r.startsWith('landingpages/')){
+           const more=actual.locator('details.landing-more');
+           const extraHeight=actualLayout.panel.h-referenceLayout.panel.h;
+           const issues=[];
+           if(await more.count()!==1||await more.evaluate(e=>e.open)||extraHeight>100||extraHeight<0)issues.push('Additional landing controls');
+           await more.locator('summary').click();
+           const visible=await more.evaluate(el=>{
+             const b=el.getBoundingClientRect();
+             return [...el.querySelectorAll('input,select,button')].map(n=>{
+               const r=n.getBoundingClientRect();
+               return {name:n.name||n.textContent.trim(),ok:r.width>0&&r.height>0&&r.left>=b.left-1&&r.right<=b.right+1};
+             });
+           });
+           await more.locator('summary').click();
+           if(!visible.some(n=>n.name==='type')||!visible.some(n=>n.name==='section_2')||visible.some(n=>!n.ok))issues.push(visible);
+           console.log('LANDING ADVANCED CONTROLS '+JSON.stringify({r,w,extraHeight,controls:visible.length,issues}));
+           if(issues.length)structuralGeometry.failures.push({route:r,width:w,component:'landing-advanced',issues});
+           await actual.evaluate(()=>window.scrollTo(0,0));
+         }
          if(r.startsWith('session-types/')){
            const buttons=await actual.locator('#type-editor > .actions > :is(a,button)').evaluateAll(es=>es.map(e=>{const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height]}));
            console.log('TYPE RECORD '+JSON.stringify({route:r,w,buttons,expected:referenceLayout.panel.h,actual:actualLayout.panel.h}));

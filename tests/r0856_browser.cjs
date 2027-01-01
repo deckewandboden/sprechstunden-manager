@@ -2627,7 +2627,19 @@ await check('Independent landing creation in designer',async()=>{
  assert.equal(await form.locator('input[name=title]').count(),1);assert.equal(await form.locator('input[name=join_label]').count(),1);
  assert.equal(await form.getByRole('button',{name:'Veröffentlichen',exact:true}).getAttribute('value'),'1');
  assert.equal(await form.locator('select[name=type]').inputValue(),'0');
+ const more=form.locator('details.landing-more');
+ assert(await more.locator('select[name=section_2]').isHidden());
+ await more.locator('summary').click();
+ const extraUrl=more.locator('input[name=footer_contact_url]');
+ await extraUrl.fill('invalid');
+ await more.locator('summary').click();
+ await form.getByRole('button',{name:'Speichern',exact:true}).click();
+ await extraUrl.waitFor({state:'visible',timeout:4000});
+ assert(await extraUrl.evaluate(e=>!e.validity.valid));
+ await extraUrl.fill('');
  await form.locator('select[name=section_2]').selectOption('none');
+ await more.locator('summary').click();
+ assert(await more.locator('select[name=section_2]').isHidden());
  await form.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=theme&theme_type=\d+/);
  const pageId=new URL(page.url()).searchParams.get('theme_type');
@@ -2646,6 +2658,7 @@ await check('Independent landing creation in designer',async()=>{
  const editorUrl=base+'?page=landing&edit='+pageId;
  await page.goto(editorUrl);
  const editor=page.locator('form:has(input[name=action][value=landing_save])');
+ await editor.locator('details.landing-more>summary').click();
  await editor.locator('select[name=section_2]').selectOption('questions');
  await editor.locator('textarea[name=intro]').fill('Erste veröffentlichte Fassung.');
  await editor.locator('input[name=privacy]').fill('https://example.invalid/datenschutz');

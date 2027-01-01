@@ -564,6 +564,9 @@ for(const timer of document.querySelectorAll('.count[data-start][data-end]')){
     else{const secs=Math.max(0,Math.floor((start-now)/1000)),days=Math.floor(secs/86400),hours=Math.floor(secs%86400/3600),mins=Math.floor(secs%3600/60);label.textContent='Noch';const pad=n=>String(n).padStart(2,'0');value.textContent=days?days+' T '+pad(hours)+':'+pad(mins):pad(hours)+':'+pad(mins)+':'+pad(secs%60);detail.textContent='bis zum Start';}
   };tick();setInterval(tick,1000);
 }
+document.querySelectorAll('details.landing-more').forEach(more=>{
+ more.addEventListener('invalid',()=>{more.open=true;},true);
+});
 document.querySelectorAll('[data-reference-preset]').forEach(button=>button.addEventListener('click',()=>{
   portalConfirm('Originaltexte und Modul-Auswahl R02 in diesen Entwurf übernehmen? Bestehende Eingaben in diesen Feldern werden ersetzt.','Original laden',()=>{
   const form=button.closest('form'),values={

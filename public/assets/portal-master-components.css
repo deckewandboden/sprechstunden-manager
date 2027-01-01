@@ -3133,3 +3133,15 @@ html[data-portal-palette] body dialog.sm-picker input:focus-visible{
  .workorder-table .dn-text-width[aria-pressed=true]{cursor:zoom-out}
  .workorder-table .dn-text-width:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 }
+
+/* Keep additional landing settings inside the same editable draft. */
+html[data-portal-palette] .workspace .landing-content-editor details.landing-more{
+ grid-column:1/-1;min-width:0;padding:0;border:0;background:transparent;margin:0;
+}
+html[data-portal-palette] .workspace .landing-more>summary{
+ padding:11px 14px;border:1px solid var(--ref-line);border-radius:8px;
+ color:var(--ref-primary);font-weight:600;cursor:pointer;overflow-wrap:anywhere;
+}
+html[data-portal-palette] .workspace .landing-more>fieldset.r52-section{
+ margin:16px 0 0;min-width:0;max-width:100%;box-sizing:border-box;
+}

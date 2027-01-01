@@ -556,11 +556,12 @@ final class PortalController {
             .V::field('question_label','Beschriftung Nachrichtenfeld',$d['question_label']??'','text',false)
             .V::area('question_intro','Einleitung',$d['question_intro']??'',false));
         // Retain all later editorial settings without duplicating any input.
-        $fields.=LandingReference::fields($d,['join_label','header_phone','header_email','header_site','footer_address','question_title','question_label','question_intro']);
+        $extra=LandingReference::fields($d,['join_label','header_phone','header_email','header_site','footer_address','question_title','question_label','question_intro']);
         $ordered=($r||$submitted)?($d['sections']??LandingSections::DEFAULT):['appointment','advisors','questions'];
         $assign=V::select('type','Standardtyp für Formulare',$types,$type).'<p class="form-wide">Reihenfolge der öffentlichen Module. Nicht benötigte Positionen auf „Ausblenden“ setzen. Jedes Modul höchstens einmal.</p>';
         for($i=0;$i<count(LandingSections::LABELS);$i++)$assign.=V::select('section_'.$i,'Position '.($i+1),['none'=>'Ausblenden']+LandingSections::LABELS,$ordered[$i]??'none');
-        $fields.=$section('Formularzuordnung und öffentliche Module',$assign);
+        $extra.=$section('Formularzuordnung und öffentliche Module',$assign);
+        $fields.='<details class="landing-more"'.(is_array($submitted)?' open':'').'><summary>Vorlage, Formularzuordnung und Module</summary>'.$extra.'</details>';
         $h.=V::landingTabs($id,'content',$s->role('administrator'));
         if($id)$h.=V::panel('Veröffentlichung & Vorschau','<div class="dn-pad landing-publication-body">'.$links.'</div>').$history;
         $save=$id&&!empty($r['published_json'])?'Entwurf speichern':'Speichern';
