@@ -874,12 +874,13 @@ function reviewPublicTiles(label,reference,actual){
            await p.mouse.move(1,1);
            const headline=p.frameLocator(selector).locator('#headline');
            await headline.waitFor({state:'attached',timeout:10000});
-           await headline.evaluate(async el=>{
-             const doc=el.ownerDocument;
-             if(doc.readyState!=='complete')await new Promise(resolve=>doc.defaultView.addEventListener('load',resolve,{once:true}));
-             await doc.fonts.ready;
-             await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-           });
+           // On phones the frame is below the fold. Chromium may suspend
+           // its animation callbacks until scrolled into view. The enclosing
+           // page paints the measured boxes and owns the layout clock.
+           const child=await (await p.locator(selector).elementHandle()).contentFrame();
+           await child.waitForLoadState('load',{timeout:10000});
+           await child.waitForFunction(()=>document.readyState==='complete'&&document.fonts.status==='loaded',null,{polling:100,timeout:10000});
+           await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
          }));
          assert.equal(await actual.locator('#theme-editor input[name=theme_type]').inputValue(),String(f.published));
          await Promise.all([ref,actual].map(p=>p.evaluate(async()=>{await document.fonts.ready;scrollTo({top:0,left:0,behavior:'instant'});})));
