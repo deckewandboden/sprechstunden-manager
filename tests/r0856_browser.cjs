@@ -1378,6 +1378,23 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.goto(initialCalendar);
  await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
  await page.locator('.calendar-week-filter').waitFor();
+ {
+   const weekForm=page.locator('.calendar-week-filter');
+   const displayed=weekForm.locator('.r52-date-display');
+   const originalDate=await displayed.inputValue();
+   const originalURL=page.url();
+   for(const [value,valid] of [['31.12.1999',false],['01.01.2000',true],['29.02.2000',true],['29.02.2100',false],['31.12.2100',true],['01.01.2101',false]]){
+     await displayed.fill(value);
+     assert.equal(await weekForm.evaluate(form=>form.checkValidity()),valid,'Week date range '+value);
+     if(!valid){
+       await weekForm.getByRole('button',{name:'Zeigen',exact:true}).click();
+       assert.equal(page.url(),originalURL,'Keep selected week for invalid input');
+       assert.equal(await displayed.getAttribute('aria-invalid'),'true');
+     }
+   }
+   await displayed.fill(originalDate);
+   assert(await weekForm.evaluate(form=>form.checkValidity()),'Original week recoverable');
+ }
  assert.equal(new URL(page.url()).searchParams.get('outlook'),'1');
  for(const link of await page.locator('.calendar-toolbar a').all()){
    const params=new URL(await link.getAttribute('href'),base).searchParams;
