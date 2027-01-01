@@ -1946,6 +1946,37 @@ final class PortalController {
 /** Separate optional data set for the staging portal. No external delivery jobs. */
 final class PortalExamples {
     private const KEY='portal_examples_v1';
+    private const MAIL_KEY='portal_examples_mail_v1';
+    private function hasMailExamples():bool {
+        return (bool)$this->s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->s->org,self::MAIL_KEY]);
+    }
+    private function addMailHistory():void {
+        $s=$this->s;
+        if($this->hasMailExamples())return;
+        $owner=$s->one("SELECT u.email FROM organization_settings os JOIN users u ON u.organization_id=os.organization_id AND u.id=CAST(os.setting_value AS UNSIGNED)
+            WHERE os.organization_id=? AND os.setting_key=?",[$s->org,self::KEY]);
+        if(!preg_match('/^(demo-[a-f0-9]{10}-)berater0@example\.invalid$/D',$owner['email']??'',$match))return;
+        $prefix=$match[1];
+        $rows=$s->rows("SELECT b.id,c.email,u.email advisor FROM bookings b
+            JOIN contacts c ON c.id=b.contact_id
+            JOIN consultation_slots sl ON sl.id=b.slot_id AND sl.organization_id=c.organization_id
+            JOIN users u ON u.id=sl.advisor_id AND u.organization_id=sl.organization_id
+            JOIN booking_details bd ON bd.booking_id=b.id
+            WHERE c.organization_id=? AND c.email LIKE ? AND bd.topic_name IN ('Demo · KI im Büro','Demo · Passwörter')
+            AND NOT EXISTS(SELECT 1 FROM delivery_jobs j WHERE j.booking_id=b.id)
+            ORDER BY b.id FOR UPDATE",[$s->org,$prefix.'%@example.invalid']);
+        $seen=[];
+        foreach($rows as $row){
+            if(!preg_match('/^demo-[a-f0-9]{10}-([0-5])@example\.invalid$/D',$row['email'],$n)
+                ||$row['advisor']!==$prefix.'berater'.($n[1]%2).'@example.invalid'||isset($seen[$row['email']]))continue;
+            $seen[$row['email']]=true;
+            // Terminal from insertion. No pending state, SMTP handoff or retry.
+            $s->run("INSERT INTO delivery_jobs(organization_id,booking_id,kind,due_at,state,generation) VALUES(?,?,'confirmation',UTC_TIMESTAMP(),'cancelled',1)",[$s->org,$row['id']]);
+            $s->run("INSERT INTO delivery_transmissions(job_id,generation,state,attempts,error_code) VALUES(?,1,'superseded',0,'demo_no_send')",[$s->id()]);
+        }
+        $s->setting(self::MAIL_KEY,(string)count($seen));
+        $s->audit('acceptance.mail_examples','organization',$s->org);
+    }
     public function __construct(private PortalStore $s){}
     public static function available():bool {
         return strtolower($_SERVER['HTTP_HOST']??'')==='sprechstunde.decke-wand-boden.de'
@@ -1964,10 +1995,11 @@ final class PortalExamples {
             $links='';
             foreach(['contacts'=>'Kontakte','questions'=>'Fragen','reports&year=all'=>'Auswertungen','reports&year=all&report_tab=participants'=>'Teilnehmer','sessions'=>'Sprechstunden','calendar'=>'Kalender','bookings'=>'Beratungstermine','reminders'=>'Erinnerungen','mail'=>'E-Mail-Vorlagen'] as $path=>$title)
                 $links.='<a class="button" href="?page='.V::e($path).'">'.$title.'</a>';
+            if(!$this->hasMailExamples())$links.=V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> Nur stornierte Versandbeispiele zu vorhandenen Demobuchungen ergänzen. Kein Versand.</label>','Buchungsversand ergänzen');
             return V::panel('Demodaten vorhanden','<p>Die Beispiele sind bereits in der Testdatenbank gespeichert. Für den gesamten Verlauf in den Auswertungen „Alle Jahre“ auswählen.</p><div class="actions">'.$links.'</div>');
         }
         return V::panel('Demodaten für die Testinstallation',
-            '<p>Ergänzt zwei Beispielberater, sechs Kontakte mit Fragen, vier Themen, zwei Landingpage-Entwürfe, Arbeitszeiten, Abwesenheiten, Beratungstermine und Sprechstunden mit Teilnahmehistorie.</p>'
+            '<p>Ergänzt zwei Beispielberater, sechs Kontakte mit Fragen, vier Themen, zwei Landingpage-Entwürfe, Arbeitszeiten, Abwesenheiten, Beratungstermine, stornierte Versandbeispiele und Sprechstunden mit Teilnahmehistorie.</p>'
             .'<p>Die Datensätze bleiben in dieser Datenbank und zählen in Statistiken mit. Es werden keine E-Mails verschickt, keine Microsoft-Konten verbunden und keine Landingpages veröffentlicht. Vorher die Testdatenbank sichern. Die Wiederherstellung der Sicherung entfernt die Beispiele und spätere Änderungen.</p>'
             .V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> Ich möchte die Beispiele dauerhaft ergänzen und alle acht Module in dieser Testinstallation aktivieren.</label>','Demodaten anlegen'));
     }
@@ -2000,7 +2032,7 @@ final class PortalExamples {
     public function apply():void {
         $this->guard();$s=$this->s;
         $s->transaction(function()use($s){
-            if($this->present())return;
+            if($this->present()){$this->addMailHistory();return;}
             $org=$s->org;$tz=new \DateTimeZone($s->organization()['timezone']);
             $today=new \DateTimeImmutable('today',$tz);
             $base=$today->modify('next monday');
@@ -2065,7 +2097,7 @@ final class PortalExamples {
                     $s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)',[$occ,hash('sha256',$prefix.'-'.$i.'-'.$n),hash('sha256',$emails[$j]),'Demo · '.$names[$j],$emails[$j],$seconds,$join,$leave,json_encode([['join'=>$join,'leave'=>$leave,'seconds'=>$seconds]],JSON_THROW_ON_ERROR)]);
                 }
             }
-            $s->setting(self::KEY,(string)$advisors[0]);$s->audit('acceptance.data_created','organization',$org);
+            $s->setting(self::KEY,(string)$advisors[0]);$this->addMailHistory();$s->audit('acceptance.data_created','organization',$org);
         });
     }
 }

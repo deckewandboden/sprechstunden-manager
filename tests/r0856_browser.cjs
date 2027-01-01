@@ -4653,6 +4653,14 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    const res=await page.goto(base+'?page='+route);
    assert.equal(res.status(),200,route+' '+(await page.locator('body').innerText()).slice(-155));
    assert(await page.locator('main').isVisible(),route);
+   if(route==='mail'){
+     const rows=page.locator('main tbody tr').filter({hasText:'Demo · Kein Versand'});
+     assert.equal(await rows.count(),6);
+     for(const row of await rows.all()){
+       assert.match(await row.innerText(),/demo-[0-9a-f]{10}-[0-5]@example\.invalid/);
+       assert.match(await row.innerText(),/Überholt/);
+     }
+   }
    // The pagination workflow has just created 55 CI topics before the Demo rows.
    if(route==='topics'){
      await page.locator('main .dn-data-table .table-search').first().fill('Demo ·');
