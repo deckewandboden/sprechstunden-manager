@@ -2775,13 +2775,11 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
 html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table{container-name:record-list;container-type:inline-size}
 @container record-list (min-width:360px) and (max-width:440px){
  html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields,
- html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields,
- html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table.q2 .dn-data-toolbar:has(select.table-quick[aria-label="Rollen"]) .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields{
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields{
    grid-template-columns:repeat(2,minmax(0,1fr))!important;
  }
  html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields>*,
- html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>*,
- html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table.q2 .dn-data-toolbar:has(select.table-quick[aria-label="Rollen"]) .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>select{
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>*{
    grid-column:auto!important;min-width:0;
  }
  html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields>select.table-column{
@@ -3215,7 +3213,17 @@ html[data-portal-palette] .app-shell .workspace #advisor-create .dn-create-uploa
 }
 @media(max-width:650px){
  html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-shell)>.panel-header:has(a[href*="from_report=1"]){
-   padding-block:18px;row-gap:24px;
+   padding-block:18px;row-gap:20px;
  }
  html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-shell)>.panel-header:has(a[href*="from_report=1"]) h2{line-height:18px}
+}
+
+/* Keep the column selector readable and put the topic status next to its search value. */
+@container record-list (min-width:360px) and (max-width:440px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table.has-extra-filter:not(.has-date) .dn-data-toolbar .dn-advanced-toolbar>.dn-toolbar-fields{
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table.has-extra-filter:not(.has-date) .dn-data-toolbar .dn-advanced-toolbar>.dn-toolbar-fields>:is(.table-column-value,.table-status){
+   grid-column:auto!important;min-width:0;
+ }
 }

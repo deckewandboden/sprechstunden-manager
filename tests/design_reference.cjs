@@ -805,14 +805,14 @@ function reviewPublicTiles(label,reference,actual){
              }
            }
            if(adjusted.titleHeight>=320||live.titleHeight>=320)issues.push('fixed mobile title track');
-           if(r==='reports'||r.startsWith('reports/')){
+           if(r==='reports'||r.startsWith('reports/')||r==='users'||r==='topics'){
              const layout=await actualContent.locator('main .panel').evaluateAll(nodes=>nodes.slice(0,3).map(panel=>{
                const info=el=>{const rect=el.getBoundingClientRect(),cs=getComputedStyle(el);return [el.tagName,rect.x,rect.y,rect.width,rect.height,cs.rowGap,cs.padding,cs.lineHeight]};
                return Array.from(panel.querySelectorAll('.panel-header,.panel-header h2,.panel-header a,.dn-toolbar-fields>select'),info);
              }));
              const source=sample.table?.top,target=n.table?.top;
              console.log('PHONE REPORT TABLE',JSON.stringify({r,source,target,layout}));
-             const result={route:r,width:w,component:'mobile-report-table-start',source,target,issues:[]};
+             const result={route:r,width:w,component:'mobile-table-start',source,target,issues:[]};
              if(!Number.isFinite(source)||source!==target)result.issues.push('top');
              structuralGeometry.cases.push(result);
              if(result.issues.length)structuralGeometry.failures.push(result);
