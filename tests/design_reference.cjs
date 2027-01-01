@@ -3510,6 +3510,31 @@ function reviewPublicTiles(label,reference,actual){
      }
      console.log('PALETTE PAINT DELTAS '+JSON.stringify({width:w,deltas:[...paintDeltas].sort((a,b)=>b[1]-a[1]).slice(0,60).map(([k,count])=>({values:JSON.parse(k),count}))}));
      await compareComponent(paletteTitle,w,original,production);
+     // Capture the original viewport without changing scroll position or applying
+     // a transform. Compare all cards and swatches, including keyboard targets.
+     const capturePalette=async(page,grid,side)=>{
+       const geometry=await grid.evaluate(root=>{
+         const base=root.getBoundingClientRect();
+         const box=e=>{const r=e.getBoundingClientRect();return [r.x-base.x,r.y-base.y,r.width,r.height];};
+         const heading=root.previousElementSibling,style=getComputedStyle(heading);
+         return {rect:[base.x,base.y,base.width,base.height],heading:[heading.innerText,style.fontSize,style.lineHeight,style.margin,...box(heading)],
+           cards:[...root.querySelectorAll('button')].map(b=>({box:box(b),text:b.innerText.trim(),title:box(b.querySelector('strong')),colors:[...b.querySelectorAll('i')].map(box)}))};
+       });
+       const [x,y,width,height]=geometry.rect.map(Math.round);
+       const image=PNG.sync.read(await page.screenshot({animations:'disabled'}));
+       const area=new PNG({width,height});
+       PNG.bitblt(image,area,x,y,width,height,0,0);
+       const bytes=PNG.sync.write(area);
+       await fs.writeFile(out+'/'+paletteTitle+'-screen-'+side+'.png',bytes);
+       return {geometry,bytes};
+     };
+     const screenRef=await capturePalette(ref,original,'reference'),screenLive=await capturePalette(actual,production,'actual');
+     const screenPixels=pixelDifference(screenRef.bytes,screenLive.bytes);
+     console.log('PALETTE SCREEN '+JSON.stringify({w,source:screenRef.geometry.heading,target:screenLive.geometry.heading,positions:[screenRef.geometry.rect,screenLive.geometry.rect],screenPixels}));
+     const sample=screenRef.geometry.cards,obtained=screenLive.geometry.cards;
+     assert.ok(sample.length>=7&&sample.every(c=>c.colors.length===4),'At least seven palettes with four swatches each');
+     assert.deepEqual(obtained,sample,'All preset, title and swatch boxes match R08.61 at '+w);
+     structuralGeometry.cases.push({route:paletteTitle+'-cards',width:w,source:screenRef.geometry,target:screenLive.geometry,screenPixels});
      // Additional diagnostic: the two screenshots may start at different
      // subpixel screen origins even when all relative CSS boxes coincide.
      // Align the isolated component to a whole CSS pixel, and grab a
@@ -3541,7 +3566,11 @@ function reviewPublicTiles(label,reference,actual){
      shifts.sort((a,b)=>a.mean-b.mean);
      console.log('PALETTE RASTER SHIFT '+JSON.stringify({width:w,best:shifts.slice(0,3),zero:shifts.find(x=>!x.dx&&!x.dy)}));
      if(imgA.width===imgB.width&&imgA.height===imgB.height){const histogram=new Map();for(let i=0;i<imgA.data.length;i+=4){const a=imgA.data.readUInt32BE(i),b=imgB.data.readUInt32BE(i);if(a!==b){const k=a.toString(16)+'→'+b.toString(16);histogram.set(k,(histogram.get(k)||0)+1);}}console.log('PALETTE PIXEL DELTAS '+JSON.stringify({width:w,colors:[...histogram].sort((a,b)=>b[1]-a[1]).slice(0,16)}));}
-   }catch(e){componentResults.push({route:paletteTitle,width:w,status:'NOT_COMPARABLE',error:e.message});}
+   }catch(e){
+     const issue={route:paletteTitle,width:w,error:e.message};
+     structuralGeometry.failures.push(issue);
+     if(!componentResults.some(c=>c.route===paletteTitle))componentResults.push({...issue,status:'NOT_COMPARABLE'});
+   }
    for(const c of [...dialogCases.filter(c=>c.id.startsWith('delete-')),...additionalConfirmCases]){
      const title='same-data-confirm-'+c.id+'-'+w;
      try{
