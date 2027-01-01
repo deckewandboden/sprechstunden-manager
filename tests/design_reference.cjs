@@ -1620,6 +1620,8 @@ function reviewPublicTiles(label,reference,actual){
            assert.equal(await code.evaluate(el=>el.selectionStart),6);
            assert.deepEqual(await channels.evaluateAll(nodes=>nodes.map(n=>n.value)),['1','175','195']);
            const planeControl=picker.locator('.cp-sv');
+           await planeControl.click({button:'right',position:{x:8,y:8}});
+           assert.equal(await code.inputValue(),'#01AFC3','context click leaves the color unchanged');
            await planeControl.press('ArrowDown');
            const adjusted=await code.inputValue();
            assert.notEqual(adjusted,'#01AFC3');
@@ -1632,6 +1634,20 @@ function reviewPublicTiles(label,reference,actual){
            await picker.locator('footer button').first().click();
            assert.equal(await actual.locator('input[name=nameplate_bg]').first().inputValue(),savedColor);
            console.log('PICKER RGB RECOVERY PASS '+w);
+           const owner=actual.locator('input[name=nameplate_bg]').first();
+           await actual.locator(c.actualTrigger).first().click();
+           await picker.waitFor({state:'visible'});
+           await code.fill('#AABBCC');
+           await owner.evaluate(i=>i.disabled=true);
+           await picker.waitFor({state:'hidden'});
+           assert.equal(await owner.inputValue(),savedColor,'locked field discards pending edits');
+           await owner.evaluate(i=>i.disabled=false);
+           await actual.locator(c.actualTrigger).first().click();
+           await picker.waitFor({state:'visible'});
+           assert.equal(await code.inputValue(),savedColor.toUpperCase(),'reopened picker reads stored color');
+           await actual.keyboard.press('Escape');
+           await picker.waitFor({state:'hidden'});
+           console.log('PICKER OWNER RECOVERY PASS '+w);
          }
          dialogComponents.push({route:'isolated-dialog-'+id,width:w,status:isolatedPixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels:isolatedPixels,notes:'Real dialog only; values and historical extensions may differ; no masks applied.'});
          if(c.id==='booking-detail'||c.id==='calendar-booking-detail'){

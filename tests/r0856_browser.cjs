@@ -3219,7 +3219,11 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  await picker.locator('.cp-code').press('Enter');
  assert.equal(await cloned.locator('input').inputValue(),'#203040');
  assert.equal(await sourceColor.inputValue(),original);
+ await cloned.locator('button.sm-color-trigger').click();
+ await picker.locator('.cp-code').fill('#234567');
  await cloned.evaluate(e=>e.remove());
+ await picker.waitFor({state:'detached'});
+ assert.equal(await sourceColor.inputValue(),original);
  await swatch.click();
  const pressedChip=picker.locator('.cp-palette button[aria-pressed="true"]');
  await picker.locator('.cp-palette button[aria-label="#9254d4"]').click();
@@ -3250,8 +3254,12 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert(await swatch.evaluate(e=>document.activeElement===e));
  await swatch.click();
  await picker.locator('.cp-code').fill('#123456');
- await sourceColor.evaluate(e=>e.disabled=true);
- await picker.getByRole('button',{name:'Farbe übernehmen'}).click();
+ // Exercise the synchronous commit guard before the observer can dismiss the picker.
+ await sourceColor.evaluate(e=>{
+   const apply=document.querySelector('dialog.sm-picker[open] footer button:last-child');
+   e.disabled=true;
+   apply.click();
+ });
  assert.equal(await sourceColor.inputValue(),original);
  assert.equal(await picker.count(),0);
  await sourceColor.evaluate(e=>e.disabled=false);
