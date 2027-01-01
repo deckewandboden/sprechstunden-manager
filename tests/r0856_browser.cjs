@@ -2170,6 +2170,15 @@ await check('User management: own and other accounts, identity, roles, images, p
  assert(await accessNote.evaluate(el=>!!(el.compareDocumentPosition(el.closest('form').querySelector('[name=tenant_id]'))&Node.DOCUMENT_POSITION_FOLLOWING)));
  assert.equal(await graph.locator('input[name=client_secret]').getAttribute('aria-describedby'),'graph-app-access graph-secret-help');
  assert.match(await graph.locator('#graph-secret-help').innerText(),/niemals dein Microsoft-Passwort/);
+ const guide=graph.locator('#graph-setup-guide');
+ assert.equal(await guide.evaluate(el=>el.open),false);
+ await guide.locator('summary').click();
+ assert(await guide.locator('ol').isVisible());
+ assert.equal(await guide.locator('a').getAttribute('href'),'https://entra.microsoft.com/');
+ assert.equal(await guide.locator('a').getAttribute('rel'),'noopener noreferrer');
+ for(const term of ['Verzeichnis-ID','Anwendungs-ID','Wert','Objekt-ID','Anwendungsberechtigungen'])assert((await guide.innerText()).includes(term));
+ await guide.locator('summary').press('Enter');
+ assert.equal(await guide.evaluate(el=>el.open),false);
  // Reject a malformed configuration locally; never send a live Microsoft request.
  await graph.locator('input[name=connection_name]').fill('CI invalid connection');
  await graph.locator('input[name=tenant_id]').fill('invalid-tenant');

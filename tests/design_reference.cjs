@@ -2172,6 +2172,9 @@ function reviewPublicTiles(label,reference,actual){
              };
              const [a,b]=await Promise.all([refMain.evaluate(measureDates),liveMain.evaluate(measureDates)]);
              console.log('UTC WIDTHS',JSON.stringify({a,b}));
+             assert.equal(a.length,3,'Check all three timestamp variants');
+             assert.ok(a.every(widths=>widths.length===5&&widths.every(value=>value>0)),'Measure all five visible audit columns');
+             assert.deepEqual(b,a,'Desktop UTC timestamp variants preserve exact reference column widths');
            }
            console.log('SAME DATA COLUMNS '+JSON.stringify({route:composition,source:sourceColumns,target:targetColumns}));
            const comparable=sourceColumns.length>0&&sourceColumns.length===targetColumns.length;
