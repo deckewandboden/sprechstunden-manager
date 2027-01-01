@@ -1502,7 +1502,8 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.waitForURL(new RegExp('page=my_hours&edit=windows-'+f.admin+'$'));await hours.waitFor({state:'detached'});await page.reload();assert.equal(await hours.count(),0,'working window removal persists after reload');await page.setViewportSize({width:1920,height:1080});
 });
 await check('Public URL clipboard success, refusal, selection, late replies and button alignment',async()=>{
- const tab=await page.context().newPage();
+ const ctx=await browser.newContext({storageState:await page.context().storageState()});
+ const tab=await ctx.newPage();
  try{
   await tab.addInitScript(()=>{
    window.copyRequests=[];
@@ -1544,7 +1545,7 @@ await check('Public URL clipboard success, refusal, selection, late replies and 
    await tab.evaluate(()=>window.copyRequests[5].resolve());
    await tab.waitForFunction(()=>document.querySelector('.copy-public-url').textContent==='URL kopieren',null,{timeout:6000});
   }
- }finally{await tab.close();}
+ }finally{await ctx.close();}
 });
 await check('Landingpage content/design reference tabs and copy control; calendar filter alignment',async()=>{
  await page.goto(base+'?page=landing&edit='+f.published);
