@@ -4741,6 +4741,24 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    if(['contacts','questions','types','topics','landing','profiles','reports&report_tab=participants','my_hours','my_sessions','my_absences','integrations'].includes(route))
      assert.match(await page.locator('main').innerText(),/Demo ·|demo-.*@example\.invalid/i,route);
  }
+ // A staging example is never a credential, a mailbox mapping or a selectable connection.
+ for(const path of ['integrations','account&section=profile','users&edit='+f.admin,'profiles&advisor='+f.admin]){
+   await page.goto(base+'?page='+path);
+   const area=page.locator(path==='integrations'?'#graph-registrations':'#graph-assignment');
+   const example=area.locator('tbody tr').filter({hasText:'Demo · Microsoft 365'});
+   assert.equal(await example.count(),1,path+' expected a read-only graph example');
+   assert.match(await example.innerText(),/Simulation/);
+   assert.equal(await example.locator('a,button,input,form,select').count(),0);
+   assert.equal(await area.getByRole('link',{name:'+ Verbindung anlegen'}).count(),1);
+   if(path==='integrations')continue;
+   assert.match(await example.innerText(),/beratung@example\.invalid/);
+   await area.getByRole('link',{name:'+ Verbindung anlegen'}).click();
+   await page.locator('#graph-edit').waitFor();
+   assert.equal(await page.locator('#graph-assignment').getByText('Demo · Microsoft 365',{exact:true}).count(),0);
+   for(const name of ['tenant_id','client_id','client_secret','mailboxes['+f.admin+']']){
+     assert.equal(await page.locator('#graph-edit input[name="'+name+'"]').inputValue(),'',path+' leaked example '+name);
+   }
+ }
  // The eight seeded meetings span a year boundary in January. Check the same
  // advisor across the unbounded overview, participant history and CSV endpoint.
  await page.goto(base+'?page=reports');

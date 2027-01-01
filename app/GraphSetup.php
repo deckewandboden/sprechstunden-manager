@@ -213,6 +213,9 @@ final class GraphSetup {
         $hidden=['revision'=>$revision]+($inProfile?['return_advisor'=>$advisor,'return_page'=>$returnPage]:[]);
         $status=V::panel('Verbindungsstatus',($this->s->enabled('integrations')?'<p>Integrationsmodul aktiv.</p>':'<p>Integrationsmodul separat deaktiviert oder Voraussetzung fehlt. Einrichtung und Test sind unabhängig möglich. <a href="?page=modules">Module verwalten</a></p>').'<p>Kalender-Lesezugriff und Teams-Anwesenheitsberichte sind getrennt zu prüfen. Outlook-Schreibzugriffe und Teams-Einladungen werden nur nach gesonderter Betreiberfreigabe durch den Hintergrunddienst verarbeitet. E-Mail-Versand separat konfigurieren.</p>');
         $newLink='<a class="button" href="'.$url(['graph_connection'=>'new'],'graph-edit').'">+ Verbindung anlegen</a>';
+        // Presentation only. Never add mock connections to configuration or selection lists.
+        $showExample=!$entries&&$selected===''&&class_exists(PortalExamples::class,false)
+            &&PortalExamples::available()&&(new PortalExamples($this->s))->present();
         $assigned='';foreach($entries as $id=>$entry)if($advisor&&isset($entry['mailboxes'][$advisor])){$assigned=(string)$id;break;}
         $h='';
         if($inProfile){
@@ -229,6 +232,10 @@ final class GraphSetup {
                 $rows[]=[V::e($entry['name']??'Microsoft Graph'),V::e($entry['mailboxes'][$advisor]??'–'),V::badge($active?($isAssigned?'Zugeordnet':'Verfügbar'):'Inaktiv'),$actions];
             }
             $body=$assigned!==''?'<p>Dieser Berater ist einer Microsoft-Graph-Verbindung zugeordnet.</p>':($entries?'<p>Vorhandene Verbindung auswählen oder eine neue Registrierung anlegen.</p>':'<p>Keine Graph-Verbindung eingerichtet. Legen Sie eine Verbindung mit einer Microsoft-Entra-App an.</p>');
+            if($showExample){
+                $rows[]=['Demo · Microsoft 365','beratung@example.invalid',V::badge('Simulation'),'Nur Vorschau'];
+                $body='<p>Beispiel ohne Microsoft-Verbindung. Das Postfach ist diesem Konto nicht zugeordnet.</p>';
+            }
             $body.=V::table(['Verbindung','Outlook-Postfach','Status','Aktionen'],$rows);
             $actions=$assigned===''&&count($entries)<20&&$selected!=='new'?$newLink:'';
             $h='<div id="graph-assignment">'.V::panel('Microsoft Graph · persönliche Postfachzuordnung',$body,$actions).'</div>';
@@ -241,6 +248,7 @@ final class GraphSetup {
                     $fields=['revision'=>$revision,'connection_id'=>$id,'confirm'=>'1'];
                     $rows[]=[V::e($entry['name']??'Microsoft Graph'),V::e($entry['tenant_id']??''),V::e($entry['client_id']??''),V::badge(!empty($entry['readonly_enabled'])?'Aktiv':'Inaktiv'),V::e($entry['verified_at']??'–'),'<a class="button" href="'.$url(['graph_connection'=>$id],'graph-edit').'">Bearbeiten</a>'.(!empty($entry['readonly_enabled'])?str_replace('>Testen<',' aria-label="Gespeicherte Verbindung prüfen">Testen<',V::form('graph_test','','Testen',$fields)).V::form('graph_disable','','Deaktivieren',$fields,true):'').V::form('graph_remove','','Löschen',$fields,true)];
                 }
+                if($showExample)$rows[]=['Demo · Microsoft 365','Beispielmandant','Beispielanwendung',V::badge('Simulation'),'Keine Live-Prüfung','Nur Vorschau'];
                 $registrations='<div id="graph-registrations">'.V::panel('Microsoft Graph · Mandanten',V::table(['Verbindung','Tenant-ID','Client-ID','Status','Letzte erfolgreiche Prüfung','Aktionen'],$rows),count($entries)<20?$newLink:'').'</div>';
                 $mapping=[];foreach($advisors as $a){
                     $id=(int)$a['id'];$name='';$mail='';$tenant='';$state='Nicht zugeordnet';
