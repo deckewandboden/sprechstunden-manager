@@ -1193,7 +1193,11 @@ final class PortalController {
                 },[1],null,'x.start_date DESC,x.id DESC','x.id DESC',$seriesArgs,['administrator','advisor'],null,$tabs.'<a class="button secondary-button" href="?page=bookings&amp;view=series&amp;edit=series">+ Terminserie</a>');
             }
         }
-        [$scope,$args]=$s->scope('s.advisor_id');
+        $personal=$view==='list'&&isset($listState['mine']);
+        [$scope,$args]=$personal?[' AND s.advisor_id=?',[$s->actor()]]:$s->scope('s.advisor_id');
+        if($personal&&$s->role('administrator')){
+            $tabs='<a class="button secondary-button" href="?page=bookings">Alle Beratungstermine</a>';
+        }
         if($view==='history'){
             $p=new PortalTablePage($s);
             $visibleAdvisor=static function(string $value)use($s):string{
@@ -1243,14 +1247,16 @@ final class PortalController {
             $topic=$r['topic_name']??$r['type_name'];
             return ['<span id="slot-'.(int)$r['id'].'">'.V::e($a->format('d.m.Y')).'</span>',V::e($a->format('H:i').' Uhr · '.$duration.' Min.').((int)$r['buffer']?' <small>+ '.(int)$r['buffer'].' Min. Puffer</small>':''),V::e($topic).($topic!==$r['type_name']?'<br><small>'.V::e($r['type_name']).'</small>':''),V::e($r['advisor']),$contactsEnabled?V::e($r['display_name']??'–').'<br><small>'.V::e($r['email']??'').'</small>':'–',$r['status']==='booked'?'<span class="badge" data-status="booked">Bestätigt</span>':V::badge($r['display_status']),$graph,$action];
         };
-        return $p->panel('bookings','list','Buchungen',['Datum','Uhrzeit','Thema','Berater','Kontakt','Status','Synchronisation','Aktionen'],$source,$columns,$filters,$cells,[3,5,6],'x.starts_at','x.starts_at DESC,x.id DESC','x.starts_at DESC,x.id DESC',$args,['administrator','advisor'],$zone,$tabs.($s->enabled('calendar')?'<a class="button secondary-button" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a><a class="button secondary-button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button secondary-button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':''),'Outlook-Kalenderprüfung, Einladungen und Erinnerungsstatus. Termindaten werden aus der Datenbank angezeigt.',$displaySearch);
+        return $p->panel('bookings','list',$personal?'Meine Beratungstermine':'Buchungen',['Datum','Uhrzeit','Thema','Berater','Kontakt','Status','Synchronisation','Aktionen'],$source,$columns,$filters,$cells,[3,5,6],'x.starts_at','x.starts_at DESC,x.id DESC','x.starts_at DESC,x.id DESC',$args,['administrator','advisor'],$zone,$tabs.($s->enabled('calendar')?'<a class="button secondary-button" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a><a class="button secondary-button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button secondary-button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':''),'Outlook-Kalenderprüfung, Einladungen und Erinnerungsstatus. Termindaten werden aus der Datenbank angezeigt.',$displaySearch,$personal?['mine'=>'1']:[]);
     }
     /** Inbox state and question history use independent filters. No arbitrary return URL. */
     private static function inboxState(array $filters):array {
         return self::listState($filters,'inbox',[0,4,5]);
     }
     public static function bookingState(array $filters):array {
-        return self::listState($filters,'list',[3,5,6]);
+        $state=self::listState($filters,'list',[3,5,6]);
+        if(($filters['mine']??null)==='1')$state['mine']='1';
+        return $state;
     }
     private static function listState(array $filters,string $scope,array $indices):array {
         if(($filters['scope']??null)!==$scope||($filters['reset']??null)==='1')return [];

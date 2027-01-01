@@ -92,6 +92,15 @@ $after=$counts();
 ck(array_map(fn($a,$b)=>$a-$b,$after,$before)===[6,6,6,12,8,23],'linked demo records');
 $examples->apply();
 ck($examples->present()&&$counts()===$after,'idempotent demo data');
+$other=$s->one("SELECT id,type_id FROM consultation_slots WHERE organization_id=? AND advisor_id<>? LIMIT 1",[$org,$admin]);
+$s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,'2038-05-04 10:00:00','2038-05-04 11:00:00','open')",[$org,$other['type_id'],$admin]);
+$own=$s->id();
+foreach([['mine'=>'1'],['mine'=>'1','scope'=>'list','reset'=>'1'],['mine'=>'1','scope'=>'list','sort'=>'0','direction'=>'asc']] as $query){
+ $mine=$controller->page('bookings','',false,$query);
+ ck(str_contains($mine,'id="slot-'.$own.'"')&&!str_contains($mine,'id="slot-'.$other['id'].'"'),'personal administrator bookings by actor');
+ ck(str_contains($mine,'name="mine" value="1"')&&str_contains($mine,'mine=1&amp;edit='.$own),'personal context kept');
+}
+ck(str_contains($controller->page('bookings'),'id="slot-'.$other['id'].'"'),'administrator overview retains colleague bookings');
 foreach(['contacts','questions','types','topics','profiles','landing','reports'] as $p){
  $html=$controller->page($p,'',false,$p==='reports'?['report_tab'=>'participants']:[]);
  ck(str_contains($html,'Demo ·')||str_contains($html,'demo-'),'demo visible '.$p);

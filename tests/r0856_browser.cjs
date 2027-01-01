@@ -4635,6 +4635,17 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    if(['contacts','questions','types','topics','landing','profiles','reports&report_tab=participants','my_hours','my_sessions','my_absences','integrations'].includes(route))
      assert.match(await page.locator('main').innerText(),/Demo ·|demo-.*@example\.invalid/i,route);
  }
+ await page.locator('.user-menu-trigger').click();
+ await page.locator('.user-menu-dropdown').getByText('Meine Beratungstermine',{exact:true}).click();
+ const personalList=page.locator('form#server-table-bookings-list');
+ for(const action of ['.enterprise-filter-button','.table-reset']){
+   await personalList.locator(action).click();
+   await page.waitForLoadState('domcontentloaded');
+   assert.equal(new URL(page.url()).searchParams.get('mine'),'1');
+   assert.equal(await page.locator('main tbody tr:visible').filter({hasText:/Demo · (Lea Sommer|Niklas Winter)/}).count(),0);
+ }
+ await page.getByRole('link',{name:'Alle Beratungstermine',exact:true}).click();
+ assert(!new URL(page.url()).searchParams.has('mine'));
  console.log('STAGING EXAMPLES PAGE MATRIX PASS');
 });
 
