@@ -168,11 +168,17 @@ ck($archive->fetch($retry)===3&&$storedIntervals()[1]['join']!==$chronological[1
 $s->run('UPDATE open_session_reports SET received_at=meeting_end WHERE occurrence_id=?',[$retry]);
 $completeResponse=$response;
 $beforeVisits=$storedIntervals();
-foreach(['missing','empty','short','joinDateTime','leaveDateTime'] as $loss){
+foreach(['missing','empty','short','duplicate','duplicateWithCorrection','paddedDuplicates','joinDateTime','leaveDateTime'] as $loss){
     $response=$completeResponse;
     if($loss==='missing')unset($response['value'][2]['attendanceIntervals']);
     elseif($loss==='empty')$response['value'][2]['attendanceIntervals']=[];
     elseif($loss==='short')array_pop($response['value'][2]['attendanceIntervals']);
+    elseif(in_array($loss,['duplicate','duplicateWithCorrection','paddedDuplicates'],true)){
+        $visit=$response['value'][2]['attendanceIntervals'][0];
+        $response['value'][2]['attendanceIntervals']=[$visit,$visit];
+        if($loss==='duplicateWithCorrection')$response['value'][2]['attendanceIntervals'][1]['durationInSeconds']=599;
+        if($loss==='paddedDuplicates')$response['value'][2]['attendanceIntervals'][]=$visit;
+    }
     else $response['value'][2]['attendanceIntervals'][0][$loss]=null;
     deny(fn()=>$archive->fetch($retry),'incomplete visit details rejected '.$loss);
     ck($beforeVisits===$storedIntervals()&&$s->one('SELECT occurrence_id FROM open_session_reports WHERE occurrence_id=? AND received_at=meeting_end',[$retry]),'archive and retention clock intact '.$loss);

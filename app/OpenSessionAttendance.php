@@ -290,7 +290,8 @@ final class OpenSessionAttendance {
                 // The same record ID may arrive without some or all of its visit details.
                 if(($prior['first_join_at']!==null&&$incoming[$prior['record_key']]['first']===null)||
                     ($prior['last_leave_at']!==null&&$incoming[$prior['record_key']]['last']===null)||
-                    count($new)<count($old)||self::timeCoverage($new,'join')<self::timeCoverage($old,'join')||
+                    count($new)<count($old)||self::distinctTimedVisits($new)<self::distinctTimedVisits($old)||
+                    self::timeCoverage($new,'join')<self::timeCoverage($old,'join')||
                     self::timeCoverage($new,'leave')<self::timeCoverage($old,'leave')||
                     self::timeCoverage($new,'both')<self::timeCoverage($old,'both'))
                     throw new \InvalidArgumentException('Im neuen Teams-Bericht fehlen Anwesenheitszeiten. Der gespeicherte Bericht bleibt erhalten.');
@@ -315,6 +316,21 @@ final class OpenSessionAttendance {
         unset($interval);
         usort($intervals,static fn($a,$b)=>[$a['join']??null,$a['leave']??null,$a['seconds']??null]<=>[$b['join']??null,$b['leave']??null,$b['seconds']??null]);
         return $intervals;
+    }
+    /** Repeated copies of one visit must not hide the loss of another.
+     * Ignore the reported duration here: a revised total is still the same
+     * visit when both timestamps coincide. Keep the provider rows intact. */
+    private static function distinctTimedVisits(array $visits):int {
+        $seen=[];
+        foreach($visits as $visit){
+            if(!isset($visit['join'],$visit['leave']))continue;
+            if(!is_string($visit['join'])||!is_string($visit['leave']))
+                throw new \InvalidArgumentException('Gespeicherte Anwesenheitszeiten konnten nicht geprüft werden.');
+            $seen[$visit['join']][$visit['leave']]=true;
+        }
+        $count=0;
+        foreach($seen as $ends)$count+=count($ends);
+        return $count;
     }
     private static function timeCoverage(array $visits,string $field):int {
         $count=0;
