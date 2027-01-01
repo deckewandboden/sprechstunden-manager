@@ -142,7 +142,7 @@ final class PortalController {
         $newLabels=['topics'=>'Thema anlegen','users'=>'Benutzer anlegen','contacts'=>'Kontakt anlegen','portal_design'=>'Farbprofil anlegen'];
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions=$createAction($p,$newLabels[$p]);
         if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions='<a class="button secondary-button" href="?export=contacts">CSV exportieren</a>'.$headingActions;
-        if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'||ctype_digit((string)$filters['edit'])))$headingActions=$s->enabled('contacts')?$createAction('bookings','Termin buchen','plan'):$createAction('bookings','Freies Zeitfenster');
+        if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'||ctype_digit((string)$filters['edit'])))$headingActions=$s->enabled('contacts')?$createAction('bookings','Termin buchen','plan',self::bookingState($filters)):$createAction('bookings','Freies Zeitfenster','new',self::bookingState($filters));
         if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button secondary-button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new'.$planContext.'" aria-label="+ Sprechstunde planen">＋ Sprechstunde planen</a>':'');
         if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){
             $headingActions=$createAction($p,(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit')));
@@ -153,6 +153,8 @@ final class PortalController {
         if(in_array($p,['absences','my_absences'],true))$headingActions=$createAction($p,'Abwesenheit');
         if(in_array($p,['hours','my_hours'],true)&&is_string($filters['edit']??null)&&str_starts_with($filters['edit'],'profile-'))$headingActions=$createAction($p,'Arbeitszeitprofil','profile-new');
         if($p==='topics'&&!empty($filters['edit'])&&$filters['edit']!=='assign')$headingActions=$createAction('topics','Thema anlegen');
+        if($p==='bookings'&&in_array($filters['edit']??'',['new','grid','series'],true)&&($origin=self::bookingState($filters)))
+            $headingActions='<a class="button secondary-button" href="?page=bookings&amp;'.V::e(http_build_query($origin)).'">‹ Zur Übersicht</a>';
         if($p==='bookings'&&($filters['edit']??'')==='series'&&($filters['view']??$filters['scope']??'')==='series')$headingActions='<a class="button secondary-button" href="?page=bookings&amp;view=series">‹ Zur Übersicht</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions=$createAction('modules','Modul hinzufügen');
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'':'<a class="button secondary-button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button secondary-button" href="?page=dashboard">‹ Zurück</a>';
@@ -1131,6 +1133,10 @@ final class PortalController {
         return '<dialog class="r52-row-dialog session-plan-dialog booking-record-dialog" id="booking-record-dialog" aria-labelledby="booking-record-title" data-return="'.V::e($back).'"><header><h2 id="booking-record-title">'.($bookedView&&$mode==='details'?'Beratungstermin · '.V::e($r['topic_name']??$r['type_name']):($r['booking_id']?'Beratungstermin':'Zeitfenster').' '.$modeLabel).'</h2><a class="button cancel" href="'.V::e($back).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.$h.'<div class="actions booking-record-footer">'.$footer.'<a class="button secondary-button" href="'.V::e($back).'">Schließen</a></div></div></dialog>';
     }
     private function bookings(array $filters=[]):string{
+        $listState=self::bookingState($filters);
+        $suffix=$listState?'&'.http_build_query($listState):'';
+        $listBack='?page=bookings'.$suffix;
+        $cancelPage='bookings'.$suffix;
         $s=$this->s;$h='';
         $edit=$filters['edit']??'';
         if($edit==='plan'){
@@ -1153,10 +1159,8 @@ final class PortalController {
                 .'<label>Status<input value="Bestätigt" readonly></label>'.V::select('reminder','E-Mail-Erinnerung an beide Teilnehmer',$reminders,$val('reminder')).V::select('type','Sprechstundentyp',$this->types(),$val('type'))
                 .'<section class="booking-outlook-info"><strong>Outlook &amp; Teams</strong><p>'.($s->enabled('integrations')?'Bei eingerichteter Beraterverbindung wird die Outlook-Belegung geprüft. Teams-Link und Outlook-Termin werden erst nach erfolgreicher Synchronisation bereitgestellt.':'Integrationen sind deaktiviert. Die Terminprüfung verwendet lokale Kalenderdaten.').'</p></section>'
                 .'<section class="booking-availability"><details class="booking-rules"><summary>Buchungsregeln'.($s->enabled('reminders')?'':' · Erinnerungen deaktiviert').' <span class="booking-availability-detail"></span></summary><p>Verfügbarkeit: Sprechstunden, Beratungstermine, Arbeitszeiten, Abwesenheiten, Feiertage, Pausen und Outlook-Belegungen.</p><p class="booking-policy-note">Dauer gemäß Beratungsthema, sonst gemäß Sprechstundentyp. Terminpuffer gemäß Typ. '.($s->enabled('reminders')?'Erinnerungen werden als zwei getrennte Versandaufträge angelegt.':'Das Erinnerungsmodul ist derzeit deaktiviert; es werden keine Versandaufträge angelegt.').'</p></details><div class="booking-availability-title"><strong>Verfügbare Zeitfenster</strong><p class="booking-time-feedback" role="status" aria-live="polite">Zeitfenster werden geprüft.</p><button class="button" type="button" data-refresh-availability>Aktualisieren</button></div><div class="booking-time-grid"></div></section>';
-            return $this->bookings().'<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" id="booking-plan-dialog" aria-labelledby="booking-plan-title"><header><h2 id="booking-plan-title">Persönlichen Beratungstermin buchen</h2><a class="button cancel" href="?page=bookings" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.V::dialogForm('bookings','booking_plan',$fields).'</div></dialog>';
+            return $this->bookings($listState).'<dialog class="r52-row-dialog session-plan-dialog booking-plan-dialog" data-return="'.V::e($listBack).'" id="booking-plan-dialog" aria-labelledby="booking-plan-title"><header><h2 id="booking-plan-title">Persönlichen Beratungstermin buchen</h2><a class="button cancel" href="'.V::e($listBack).'" aria-label="Schließen">×</a></header><div class="session-plan-body"><div class="plan-errors"></div>'.V::dialogForm($cancelPage,'booking_plan',$fields).'</div></dialog>';
         }
-        $listState=self::bookingState($filters);
-        $listBack='?page=bookings'.($listState?'&'.http_build_query($listState):'');
         if($edit!==''&&!in_array($edit,['new','series','grid'],true))return $this->bookings($listState).$this->bookingDialog(PortalStore::positive($edit),$listBack,[],is_string($filters['record']??null)?$filters['record']:'edit',is_array($filters['booking_edit_draft']??null)?$filters['booking_edit_draft']:[]);
         $requestedScope=$filters['scope']??'';
         $view=$filters['view']??(in_array($requestedScope,['series','history'],true)?$requestedScope:'list');
@@ -1173,13 +1177,13 @@ final class PortalController {
             $value=static fn(string $key,string $default=''):string=>is_string($draft[$key]??null)?$draft[$key]:$default;
             $base=V::select('type','Sprechstundentyp',$this->types(),$value('type')).V::select('advisor','Berater',$this->advisors(),$value('advisor'));
             $f=$base.V::field('start','Beginn',$value('start'),'datetime-local');
-            if($edit==='new')return V::panel('Einzeltermin erstellen',V::editorForm('bookings','slot_create',$f));
+            if($edit==='new')return V::panel('Einzeltermin erstellen',V::editorForm($cancelPage,'slot_create',$f));
             if($edit==='series'){
-                $form=V::editorForm('bookings','series_create',$f.V::field('until','Bis einschließlich',$value('until'),'date').V::field('weeks','Intervall (Wochen)',$value('weeks','1'),'number'));
+                $form=V::editorForm($cancelPage,'series_create',$f.V::field('until','Bis einschließlich',$value('until'),'date').V::field('weeks','Intervall (Wochen)',$value('weeks','1'),'number'));
                 if($view==='series')$form=str_replace('href="?page=bookings"','href="?page=bookings&amp;view=series"',$form);
                 return V::panel('Wiederkehrende Termine',$form);
             }
-            if($edit==='grid')return V::panel('Tagesraster erstellen',V::editorForm('bookings','slots_generate',$base.V::field('date','Datum',$value('date'),'date').V::field('from','Beginn',$value('from','09:00'),'time').V::field('to','Ende',$value('to','17:00'),'time').'<label class="check"><input type="checkbox" name="skip" value="1"'.($value('skip')==='1'?' checked':'').'> Konflikte überspringen, statt komplett abzubrechen</label>'));
+            if($edit==='grid')return V::panel('Tagesraster erstellen',V::editorForm($cancelPage,'slots_generate',$base.V::field('date','Datum',$value('date'),'date').V::field('from','Beginn',$value('from','09:00'),'time').V::field('to','Ende',$value('to','17:00'),'time').'<label class="check"><input type="checkbox" name="skip" value="1"'.($value('skip')==='1'?' checked':'').'> Konflikte überspringen, statt komplett abzubrechen</label>'));
             if($view==='series'){
                 [$seriesScope,$seriesArgs]=$s->scope('x.advisor_id');$p=new PortalTablePage($s);
                 $assigned=$s->role('administrator')?'':' AND sl.advisor_id=x.advisor_id';
@@ -1247,7 +1251,7 @@ final class PortalController {
             $topic=$r['topic_name']??$r['type_name'];
             return ['<span id="slot-'.(int)$r['id'].'">'.V::e($a->format('d.m.Y')).'</span>',V::e($a->format('H:i').' Uhr · '.$duration.' Min.').((int)$r['buffer']?' <small>+ '.(int)$r['buffer'].' Min. Puffer</small>':''),V::e($topic).($topic!==$r['type_name']?'<br><small>'.V::e($r['type_name']).'</small>':''),V::e($r['advisor']),$contactsEnabled?V::e($r['display_name']??'–').'<br><small>'.V::e($r['email']??'').'</small>':'–',$r['status']==='booked'?'<span class="badge" data-status="booked">Bestätigt</span>':V::badge($r['display_status']),$graph,$action];
         };
-        return $p->panel('bookings','list',$personal?'Meine Beratungstermine':'Buchungen',['Datum','Uhrzeit','Thema','Berater','Kontakt','Status','Synchronisation','Aktionen'],$source,$columns,$filters,$cells,[3,5,6],'x.starts_at','x.starts_at DESC,x.id DESC','x.starts_at DESC,x.id DESC',$args,['administrator','advisor'],$zone,$tabs.($s->enabled('calendar')?'<a class="button secondary-button" href="?page=bookings&amp;edit=new">+ Freies Zeitfenster</a><a class="button secondary-button" href="?page=bookings&amp;edit=series">+ Terminserie</a><a class="button secondary-button" href="?page=bookings&amp;edit=grid">+ Tagesraster</a>':''),'Outlook-Kalenderprüfung, Einladungen und Erinnerungsstatus. Termindaten werden aus der Datenbank angezeigt.',$displaySearch,$personal?['mine'=>'1']:[]);
+        return $p->panel('bookings','list',$personal?'Meine Beratungstermine':'Buchungen',['Datum','Uhrzeit','Thema','Berater','Kontakt','Status','Synchronisation','Aktionen'],$source,$columns,$filters,$cells,[3,5,6],'x.starts_at','x.starts_at DESC,x.id DESC','x.starts_at DESC,x.id DESC',$args,['administrator','advisor'],$zone,$tabs.($s->enabled('calendar')?'<a class="button secondary-button" href="?page=bookings&amp;edit=new'.V::e($suffix).'">+ Freies Zeitfenster</a><a class="button secondary-button" href="?page=bookings&amp;edit=series'.V::e($suffix).'">+ Terminserie</a><a class="button secondary-button" href="?page=bookings&amp;edit=grid'.V::e($suffix).'">+ Tagesraster</a>':''),'Outlook-Kalenderprüfung, Einladungen und Erinnerungsstatus. Termindaten werden aus der Datenbank angezeigt.',$displaySearch,$personal?['mine'=>'1']:[]);
     }
     /** Inbox state and question history use independent filters. No arbitrary return URL. */
     private static function inboxState(array $filters):array {

@@ -1106,6 +1106,32 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(await page.locator('#booking-record-dialog input[name=action]:is([value=slot_reschedule],[value=slot_transfer],[value=slot_cancel])').count(),0);
  await page.keyboard.press('Escape');
  await page.waitForURL(/page=bookings$/);
+ console.log("STAGE booking: personal filtered creation return links");
+ const originParams={scope:'list',q:'workflow-contact',sort:'0',direction:'asc',mine:'1'};
+ await page.goto(base+'?page=bookings&'+new URLSearchParams(originParams));
+ const checkBookingOrigin=async()=>{
+   await page.waitForURL(u=>u.searchParams.get('page')==='bookings'&&!u.searchParams.has('edit'));
+   for(const [key,value] of Object.entries(originParams))assert.equal(new URL(page.url()).searchParams.get(key),value,key);
+   assert.equal(await page.locator('#server-table-bookings-list input[name=q]').inputValue(),originParams.q);
+   assert.equal(await row.count(),1);
+ };
+ for(const exit of ['Escape','Schließen','Abbrechen']){
+   await page.getByRole('link',{name:'+ Termin buchen',exact:true}).click();
+   await d.waitFor();
+   assert.equal(new URL(page.url()).searchParams.get('mine'),'1');
+   assert.equal(await page.locator('#server-table-bookings-list input[name=q]').inputValue(),originParams.q);
+   if(exit==='Escape')await page.keyboard.press(exit);
+   else await d.getByRole('link',{name:exit,exact:true}).click();
+   await checkBookingOrigin();
+ }
+ for(const edit of ['new','series','grid']){
+   await page.locator('main .panel-header a[href*="edit='+edit+'"]').first().click();
+   await page.waitForURL(u=>u.searchParams.get('edit')===edit);
+   const cancel=page.locator('main form a.cancel').first();
+   assert.equal(new URL(await cancel.evaluate(a=>a.href)).searchParams.get('mine'),'1');
+   await cancel.click();await checkBookingOrigin();
+ }
+ await page.goto(base+'?page=bookings');
  console.log("STAGE booking: second appointment conflict");
  await page.getByRole('link',{name:'+ Termin buchen',exact:true}).click();d=page.locator('#booking-plan-dialog[open]');await d.waitFor();await fill();
  await d.getByText('Gewähltes Zeitfenster nicht verfügbar.',{exact:true}).waitFor();

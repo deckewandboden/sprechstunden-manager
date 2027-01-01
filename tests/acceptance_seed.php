@@ -131,6 +131,10 @@ foreach([['mine'=>'1'],['mine'=>'1','scope'=>'list','reset'=>'1'],['mine'=>'1','
  ck(str_contains($mine,'name="mine" value="1"')&&str_contains($mine,'mine=1&amp;edit='.$own),'personal context kept');
 }
 ck(str_contains($controller->page('bookings'),'id="slot-'.$other['id'].'"'),'administrator overview retains colleague bookings');
+$origin=['scope'=>'list','q'=>'Daten & Test','mine'=>'1','sort'=>'0','direction'=>'asc'];
+$plan=$controller->page('bookings','Bitte Termin prüfen.',true,$origin+['edit'=>'plan','booking_draft'=>['advisor'=>(string)$admin]]);
+$destination=PortalView::e('?page=bookings&'.http_build_query(PortalController::bookingState($origin)));
+ck(str_contains($plan,'data-return="'.$destination.'"')&&substr_count($plan,'href="'.$destination.'"')>=2,'invalid booking keeps escaped personal return path for all exits');
 foreach(['contacts','questions','types','topics','profiles','landing','reports'] as $p){
  $html=$controller->page($p,'',false,$p==='reports'?['report_tab'=>'participants']:[]);
  ck(str_contains($html,'Demo ·')||str_contains($html,'demo-'),'demo visible '.$p);
