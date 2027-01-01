@@ -81,5 +81,20 @@ ck(\SprechstundenManager\ThemeDesigner::global($s)['font_size']===$palette['font
 $controller->act('portal_design_save',['operation'=>'delete','selected_profile'=>'CI Farbe','profile_revision'=>$savedStamp[1]]);
 ck(!str_contains($controller->page('portal_design'),'CI Farbe'),'named profile deleted');
 
+$examples=new \SprechstundenManager\PortalExamples($s);
+$_SERVER['HTTP_HOST']='example.invalid';
+try{$examples->apply();throw new RuntimeException('Unexpected demo access');}catch(PortalDenied){}
+$_SERVER['HTTP_HOST']='sprechstunde.decke-wand-boden.de';
+$counts=fn()=>array_map(fn($table)=>(int)$db->query("SELECT COUNT(*) FROM ".$table)->fetchColumn(),['contacts','questions','bookings','open_session_occurrences','open_session_reports','open_session_attendees']);
+$before=$counts();
+$examples->apply();
+$after=$counts();
+ck(array_map(fn($a,$b)=>$a-$b,$after,$before)===[6,6,6,12,8,23],'linked demo records');
+$examples->apply();
+ck($examples->present()&&$counts()===$after,'idempotent demo data');
+foreach(['contacts','questions','types','topics','profiles','landing','reports'] as $p){
+ $html=$controller->page($p,'',false,$p==='reports'?['report_tab'=>'participants']:[]);
+ ck(str_contains($html,'Demo ·')||str_contains($html,'demo-'),'demo visible '.$p);
+}
 }finally{foreach(glob($folder.'/*') as $file)unlink($file);rmdir($folder);}
 echo "Acceptance seed: $checks checks PASS\n";
