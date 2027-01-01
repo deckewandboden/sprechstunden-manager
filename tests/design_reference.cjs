@@ -748,6 +748,12 @@ function reviewPublicTiles(label,reference,actual){
              if(source[item].font!==target[item].font)issues.push(item+' font');
            }
            if(!target.rows.length||target.rows.some(row=>row.length!==5))issues.push('missing monthly values');
+           for(const key of ['width','gap','padding'])if(target.bars[key]!==source.bars[key])issues.push('bar group '+key);
+           if(target.rows.length!==source.rows.length)issues.push('monthly row count');
+           target.rows.forEach((row,i)=>row.forEach((box,j)=>{
+             const refBox=source.rows[i]?.[j];
+             if(!refBox||Math.abs(refBox.width-box.width)>1||Math.abs(refBox.height-box.height)>1)issues.push('monthly cell '+i+'/'+j);
+           }));
            const result={route:r,width:w,component:'monthly-report-typography',source,target,issues};
            structuralGeometry.cases.push(result);
            if(issues.length)structuralGeometry.failures.push(result);

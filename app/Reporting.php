@@ -252,7 +252,7 @@ final class Reporting {
         $csv='<a class="button secondary-button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.$q.'">CSV exportieren</a>';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $this->detailTitle=$r['name'];$this->detailDescription=$r['email']??'Nicht identifizierbar';$this->detailActions=$back.$csv;
-        $summary='<div class="report-detail-shell"><div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Gesamtanwesenheit</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).' Min.</strong></div></div><p class="muted report-history-note">Quelle: Microsoft Teams. Bei unvollständigen Zeitintervallen zeigt ≥ die nachweisbare Mindestdauer an.</p></div>';
+        $summary='<div class="report-detail-shell"><div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Gesamtanwesenheit</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).' Min.</strong></div></div><p class="muted report-history-note">Microsoft Teams meldet die Anwesenheitszeiten. Nur Besuche mit gleicher E-Mail-Adresse werden terminübergreifend zusammengefasst. Bei Zeitlücken zeigt ≥ die nachweisbare Mindestdauer an.</p></div>';
         return $tabs.V::panel('Teilnehmerhistorie',$summary).V::panel('Besuchte Sprechstunden',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[self::scheduledDate($e),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;via_person='.V::e($person).'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
     }
     public static function attendanceExportAvailable(array $meeting):bool {
@@ -315,7 +315,7 @@ final class Reporting {
         $archivePanel='';$supplemental='';
         if($d['sessions']!==null){
             $tot=$d['sessions']['total'];
-            $basis='<p class="muted">Microsoft Teams · Ohne Organisator · '.V::e($f['zone']).'. Abgelaufen ist nicht gleich durchgeführt.</p>'
+            $basis='<p class="muted">Microsoft Teams · Ohne Organisator · '.V::e($f['zone']).'. Abgelaufen ist nicht gleich durchgeführt. Maßgeblich ist der Anwesenheitsbericht.</p>'
                 .'<div>'.V::e($tot['reports']).' von '.V::e($tot['past']).' abgelaufenen Terminen mit Anwesenheitsbericht · Nicht eindeutig zugeordnete Teilnahmen: '.V::e($tot['unknown']).'. <details class="report-method"><summary>Wie werden Teilnahmen gezählt?</summary><p>Importierte Microsoft-Teams-Berichte ohne Organisator. Es erfolgt eine terminübergreifende Personenzuordnung nur über gemeldete E-Mail-Adressen. ≥ zeigt die Mindestdauer bei unvollständigen Intervallen an.</p><p>'. $scope .'</p></details></div>';
         }
         if(!empty($d['sessions']['total']['deleted']))$basis.='<p class="muted">Bewusst gelöschte Anwesenheitsberichte: '.V::e($d['sessions']['total']['deleted']).'. Kein automatischer Wiederimport.</p>';
