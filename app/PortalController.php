@@ -1472,7 +1472,8 @@ final class PortalController {
         // Verified R02 landing design, 16 December 2026: asymmetric blue hero, portrait and question-first form.
         $profiles=[];
         if(in_array('advisors',LandingSections::get($d),true)){
-            $profiles=$s->rows("SELECT DISTINCT p.user_id,p.public_name,p.public_email,p.public_phone,p.bio,p.public_company,p.public_website,p.public_contact_visible FROM advisor_profiles p JOIN users u ON u.id=p.user_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' JOIN consultation_slots sl ON sl.advisor_id=u.id AND sl.organization_id=u.organization_id WHERE u.organization_id=? AND p.published=1 AND sl.type_id=? AND sl.status<>'cancelled' AND sl.ends_at>UTC_TIMESTAMP() ORDER BY p.public_name",[$s->org,$type]);
+            // A specific appointment preview must not inherit another advisor's identity.
+            if(!$occurrence)$profiles=$s->rows("SELECT DISTINCT p.user_id,p.public_name,p.public_email,p.public_phone,p.bio,p.public_company,p.public_website,p.public_contact_visible FROM advisor_profiles p JOIN users u ON u.id=p.user_id AND u.active=1 JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.code='advisor' JOIN consultation_slots sl ON sl.advisor_id=u.id AND sl.organization_id=u.organization_id WHERE u.organization_id=? AND p.published=1 AND sl.type_id=? AND sl.status<>'cancelled' AND sl.ends_at>UTC_TIMESTAMP() ORDER BY p.public_name",[$s->org,$type]);
         }
         if(in_array('advisors',LandingSections::get($d),true)){
             $host=$d['open']['host']??($designer&&!$type?$s->actor():0);
@@ -1506,7 +1507,7 @@ final class PortalController {
         $eyebrow='';
         if(isset($d['open'])&&in_array('appointment',LandingSections::get($d),true)){
             $o=$d['open'];$weekday=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][(int)(new \DateTimeImmutable($o['first']))->format('N')-1];
-            $eyebrow=(match($o['series_repeat']??$o['repeat']){'weekly'=>$weekday,'biweekly'=>'Alle zwei Wochen · '.$weekday,'monthly'=>'Monatlich',default=>'Einmaliger Termin'}).' · '.($o['format']==='online'?(!empty($o['link'])||($o['meeting_mode']??'manual')==='graph'?'Microsoft Teams':'Online'):($o['format']==='hybrid'?'Hybrid':'Vor Ort'));
+            $eyebrow=(match($o['series_repeat']??$o['repeat']){'weekly'=>$weekday,'biweekly'=>'Alle zwei Wochen · '.$weekday,'monthly'=>'Monatlich',default=>'Einmaliger Termin'}).' · '.($o['format']==='online'?(!empty($o['link'])||($preview&&!empty($o['preview_has_link']))||($o['meeting_mode']??'manual')==='graph'?'Microsoft Teams':'Online'):($o['format']==='hybrid'?'Hybrid':'Vor Ort'));
         }
         $title=V::e($d['title']);
         if(preg_match('/^(Offene[rns]?) (.+)$/u',$d['title'],$parts))$title='<span>'.V::e($parts[1]).'</span><span>'.V::e($parts[2]).'</span>';
@@ -1515,7 +1516,7 @@ final class PortalController {
 
 
         $topics=$s->rows('SELECT c.id,c.name FROM consultation_topics c JOIN type_topics x ON x.topic_id=c.id WHERE c.organization_id=? AND c.active=1 AND x.type_id=? ORDER BY c.name',[$s->org,$type]);
-        if($pageId&&isset($d['open']['occurrence_id'])&&GroupRegistration::capacity($d['open'])>0&&in_array('appointment',LandingSections::get($d),true))$h.=str_replace('<section class="panel">','<section id="group-register" class="panel">',(new GroupRegistration($s))->publicForm($d,$pageId,$preview));
+        if($pageId&&isset($d['open']['occurrence_id'])&&empty($d['open']['preview_state'])&&GroupRegistration::capacity($d['open'])>0&&in_array('appointment',LandingSections::get($d),true))$h.=str_replace('<section class="panel">','<section id="group-register" class="panel">',(new GroupRegistration($s))->publicForm($d,$pageId,$preview));
         $contact=V::field('name','Name').V::field('email','E-Mail','','email').'<label class="check"><input type="checkbox" name="privacy" value="1" required> Datenschutzhinweise zur Kenntnis genommen.</label>';
         // Only the neutral style sample may display modules unavailable to the organization.
         $sampleOnly=$designer&&!$pageId;
@@ -1555,7 +1556,7 @@ final class PortalController {
         }
         $company=Organization::settings($s->db,$s->org);
         $companyAddress=implode(' · ',array_filter([$s->organization()['name'],trim(($company['company_street']??'').' '.($company['company_house_number']??'')),trim(($company['company_postal_code']??'').' '.($company['company_city']??''))]));
-        return V::shell($d['title'],$h,$s,[],'',$message,false,$design,['privacy'=>$d['privacy'],'imprint'=>$d['imprint'],'contact'=>$d['footer_contact_url']??''],($preview?'?preview=':'?public=').$pageId,$hero,['phone'=>$d['header_phone']??(($profiles[0]['public_phone']??'')?:($company['company_phone']??'')),'email'=>$d['header_email']??(($profiles[0]['public_email']??'')?:($company['company_email']??'')),'site'=>$d['header_site']??(($profiles[0]['public_website']??'')?:($company['company_website']??'')),'address'=>$d['footer_address']??$companyAddress,'logo_tint'=>$d['logo_tint']??'original','layout_keys'=>$layout['keys']],$designer||$inspection!=='');
+        return V::shell($d['title'],$h,$s,[],'',$message,false,$design,['privacy'=>$d['privacy'],'imprint'=>$d['imprint'],'contact'=>$d['footer_contact_url']??''],($preview?'?preview=':'?public=').$pageId.($preview&&$occurrence?'&preview_occurrence='.$occurrence:''),$hero,['phone'=>$d['header_phone']??(($profiles[0]['public_phone']??'')?:($company['company_phone']??'')),'email'=>$d['header_email']??(($profiles[0]['public_email']??'')?:($company['company_email']??'')),'site'=>$d['header_site']??(($profiles[0]['public_website']??'')?:($company['company_website']??'')),'address'=>$d['footer_address']??$companyAddress,'logo_tint'=>$d['logo_tint']??'original','layout_keys'=>$layout['keys']],$designer||$inspection!=='');
     }
     public static function actionPage(string $action):string {
         return match($action){

@@ -324,16 +324,16 @@ final class OpenSessionPlans {
             $r=$s->one("SELECT p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at,o.cancelled,o.calendar_sequence,t.name type_name FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id WHERE p.organization_id=? AND p.page_id=? AND o.id=?",[$s->org,$page,$occurrence]);
             if(!$r)throw new \InvalidArgumentException('Dieser Termin gehört nicht zur ausgewählten Landingpage.');
             $host=OpenConsultation::host($s,(int)$r['advisor_id'],false);
-            if(!$host)throw new \InvalidArgumentException('Berater für diesen Termin nicht verfügbar.');
+            $hostLabel=($host['public_name']??'')?:($host?'Beratungsteam':'Gastgeber nicht verfügbar');
             $zone=new \DateTimeZone($s->organization()['timezone']);
             $start=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);
             $end=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
             $cfg=self::config($r);
-            $state=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':($end->getTimestamp()<=time()?'Beendet':'');
+            $state=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':($end->getTimestamp()<=time()?'Beendet':(!$host?'Gastgeber inaktiv':''));
             $d['open']=array_replace($cfg,['first'=>$r['local_date'],'last'=>$r['local_date'],'start'=>$start->format('H:i'),'end'=>$end->format('H:i'),
                 'host'=>(int)$r['advisor_id'],'type_id'=>(int)$r['type_id'],'occurrence_id'=>$occurrence,'calendar_sequence'=>(int)$r['calendar_sequence'],
-                'exceptions'=>[],'series_repeat'=>$cfg['repeat']??'once','repeat'=>'once','link'=>'','preview_state'=>$state,
-                'preview_label'=>$r['type_name'].' · '.$host['public_name'].' · '.$start->format('d.m.Y H:i').' – '.$end->format('H:i').' Uhr'.($state?' · '.$state:'')]);
+                'exceptions'=>[],'series_repeat'=>$cfg['repeat']??'once','repeat'=>'once','link'=>'','preview_has_link'=>!empty($cfg['link']),'preview_state'=>$state,
+                'preview_label'=>$r['type_name'].' · '.$hostLabel.' · '.$start->format('d.m.Y H:i').' – '.$end->format('H:i').' Uhr'.($state?' · '.$state:'')]);
             return $d;
         }
         $rows=$s->rows("SELECT p.*,o.id occurrence_id,o.local_date,o.starts_at,o.ends_at,o.calendar_sequence FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.page_id=? AND p.status ".($preview?"IN ('draft','planned')":"='planned'")." AND o.cancelled=0 AND o.ends_at>UTC_TIMESTAMP() ORDER BY o.starts_at,p.id",[$s->org,$page]);

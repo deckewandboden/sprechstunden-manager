@@ -147,15 +147,22 @@ final class OpenConsultation {
     public static function panel(PortalStore $s,array $d,bool $preview=false,int $type=0):string {
         $o=$d['open']??null;$event=self::event($s,$d,$preview);
         $label=($d['join_label']??'')?:'Zur Sprechstunde';$calendarLabel=PortalView::e(($d['calendar_label']??'')?:'Termin speichern');
-        $h='<div class="appt landing-appointment"><div class="appt-main"><div class="calendar-icon" aria-hidden="true"><span>'.($event?$event['start']->format('d'):'–').'</span></div><div><p class="appt-label">Nächster Termin</p>';
+        $h='<div class="appt landing-appointment"><div class="appt-main"><div class="calendar-icon" aria-hidden="true"><span>'.($event?$event['start']->format('d'):'–').'</span></div><div><p class="appt-label">'.($preview&&isset($o['preview_state'])?'Ausgewählter Termin':'Nächster Termin').'</p>';
         if(!$event)return $h.'<div class="appt-date">Der nächste Termin wird bekannt gegeben.</div></div></div></div><div class="actions"><button type="button" disabled class="btn btn-primary">'.PortalView::e($label).' →</button><button type="button" disabled class="btn btn-secondary">'.$calendarLabel.'</button></div><p class="availability">Die Teilnahme wird zur Sprechstunde freigeschaltet.</p>';
-        $teams=!empty($o['link'])||($o['meeting_mode']??'manual')==='graph';$format=['online'=>$teams?'Microsoft Teams':'Online','onsite'=>'Vor Ort','hybrid'=>$teams?'Hybrid · Microsoft Teams':'Hybrid'][$o['format']];
+        $teams=!empty($o['link'])||($preview&&!empty($o['preview_has_link']))||($o['meeting_mode']??'manual')==='graph';$format=['online'=>$teams?'Microsoft Teams':'Online','onsite'=>'Vor Ort','hybrid'=>$teams?'Hybrid · Microsoft Teams':'Hybrid'][$o['format']];
         $days=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];$months=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];$a=$event['start'];$b=$event['end'];
         $h.='<div class="appt-date">'.PortalView::e($days[(int)$a->format('N')-1].', '.$a->format('j').'. '.$months[(int)$a->format('n')-1].' '.$a->format('Y')).'</div><div class="appt-time">'.PortalView::e($a->format('H:i').'–'.$b->format('H:i').' Uhr · '.$format.' ('.$a->format('T').')').'</div>';
         if($o['place']!==''&&$o['format']!=='online')$h.='<div class="appt-time">'.PortalView::e($o['place']).'</div>';
         $remaining=max(0,$a->getTimestamp()-time());$days=intdiv($remaining,86400);$hours=intdiv($remaining%86400,3600);$mins=intdiv($remaining%3600,60);
         $count=$remaining===0?'Live':($days?$days.' T '.sprintf('%02d:%02d',$hours,$mins):sprintf('%02d:%02d:%02d',$hours,$mins,$remaining%60));
-        if($preview&&!empty($o['preview_state']))$h.='</div></div><div class="count"><div class="count-value">'.PortalView::e($o['preview_state']).'</div></div></div><div class="actions">';
+        if($preview&&!empty($o['preview_state'])){
+            $reason=match($o['preview_state']){
+                'Abgesagt'=>'Dieser Termin wurde abgesagt.',
+                'Beendet'=>'Diese Sprechstunde ist beendet.',
+                default=>'Für diesen Termin ist kein aktiver Gastgeber verfügbar.'
+            };
+            return $h.'</div></div><div class="count"><div class="count-value">'.PortalView::e($o['preview_state']).'</div></div></div><p class="availability">'.$reason.'</p>';
+        }
         else $h.='</div></div><div class="count" data-start="'.$a->getTimestamp().'" data-end="'.$b->getTimestamp().'" data-live="'.($a->getTimestamp()<=time()?'1':'0').'"'.($preview?' data-preview="1"':'').'><div class="count-label">'.($remaining===0?'Jetzt':'Noch').'</div><div class="count-value'.($remaining===0?' live':'').'">'.PortalView::e($count).'</div><div class="count-detail">'.($remaining===0?'Sprechstunde läuft':'bis zum Start').'</div></div></div><div class="actions">';
         $calendarUrl='?open_calendar='.$type.'&amp;appointment_stamp='.self::calendarStamp($d,$event);
         if(GroupRegistration::capacity($o)>0){$h.=$preview?'<button type="button" disabled class="btn btn-primary">Anmelden</button>':'<a class="btn btn-primary" href="#group-register">Anmeldung / Warteliste</a>';$h.=$preview?'<button type="button" disabled class="btn btn-secondary preview-appearance">'.$calendarLabel.'</button>':'<a class="btn btn-secondary" href="'.$calendarUrl.'">'.$calendarLabel.'</a>';return $h.'</div><p class="availability">Teilnahme nur mit bestätigter Anmeldung.</p>';}
