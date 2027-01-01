@@ -3087,3 +3087,23 @@ html[data-portal-palette] body dialog.sm-picker input:focus-visible{
    outline-color:Highlight!important;
  }
 }
+
+/* Use the sortable mobile headings as the intrinsic width. A saved profile
+   still shows its entire name and all four colours, including on narrow phones. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .profile-list-name{
+   display:grid;grid-template-columns:minmax(0,1fr);gap:6px;width:100%;min-width:0;
+   overflow-wrap:anywhere;word-break:normal;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .profile-list-swatches{
+   width:100%;min-width:0;box-sizing:border-box;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell[data-label="Frage"]:has(>.prewrap){
+   min-width:0!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ }
+ /* Keep each absence date intact and allow a wider column if the font
+    needs it. Time-specific absences retain their regular timestamps. */
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table tr:has(td[data-label="Vertretung"])>td.data-cell.dn-chronology-cell.dn-date-only:is([data-label="Von"],[data-label="Bis"]){
+   padding-inline:2px!important;letter-spacing:-.4px;text-align:center;
+ }
+}

@@ -2022,7 +2022,26 @@ function reviewPublicTiles(label,reference,actual){
              if(!cells.length||clipped.length)issues.push({reason:'Landing text must fit the sortable column without clipping',cells:cells.length,clipped:clipped.slice(0,4)});
              console.log('MOBILE LANDING CELLS '+JSON.stringify({route:key,count:cells.length,clipped:clipped.length}));
            }
-           if(w===1920||w===390&&landingTextList&&key!=='landingpages'){
+           const mobileText=['branding','questions','absences','my-absences'].includes(key);
+           if(w===390&&mobileText){
+             const audit=await liveMain.evaluate(main=>{
+               const nodes=[...main.querySelectorAll('.dn-data-table :is(.profile-list-name,.prewrap,td.dn-date-only)')].filter(el=>el.getClientRects().length);
+               const bad=[];
+               for(const node of nodes){
+                 const cell=node.closest('td').getBoundingClientRect();
+                 const range=document.createRange();range.selectNodeContents(node);
+                 const boxes=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+                 const chips=[...node.querySelectorAll('.profile-list-swatches i')];
+                 if(node.matches('.profile-list-name')&&(chips.length!==4||chips.some(chip=>chip.getBoundingClientRect().width<10)))bad.push('palette');
+                 if(node.matches('.dn-date-only')&&boxes.length!==1)bad.push('date');
+                 if(boxes.some(r=>r.left<cell.left-1||r.right>cell.right+1||r.bottom>cell.bottom+1||r.top<cell.top-1))bad.push(node.className);
+               }
+               return {count:nodes.length,bad};
+             });
+             console.log('MOBILE CELL BOUNDS '+JSON.stringify({key,...audit}));
+             if(!audit.count||audit.bad.length)issues.push({reason:'Mobile colour, question or date bounds',audit});
+           }
+           if(w===1920||w===390&&(mobileText||landingTextList&&key!=='landingpages')){
              if(!sourceColumns.length||sourceColumns.length!==targetColumns.length)
                issues.push({reason:'Matching table column count',sourceColumns,targetColumns});
              sourceColumns.forEach((column,index)=>{
