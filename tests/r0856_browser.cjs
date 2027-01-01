@@ -791,6 +791,17 @@ await check('Organization work hours reference grid and responsive alignment',as
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=hours');
  const grid=page.locator('.organization-hours-grid');assert.equal(await grid.locator('.organization-hours-row').count(),7);
  assert.equal(await grid.locator('input[type=checkbox]').count(),7);
+ // History restoration can restore checked state without firing a change.
+ const firstDay=grid.locator('.organization-hours-row').first();
+ assert(await firstDay.evaluate(row=>{
+   const day=row.querySelector('input[type=checkbox]'),start=row.querySelector('input[type=time]');
+   const original=day.checked;
+   try{
+     day.checked=!original;
+     window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+     return start.disabled===!day.checked&&row.classList.contains('is-disabled')===!day.checked;
+   }finally{day.checked=original;day.dispatchEvent(new Event('change',{bubbles:true}));}
+ }),'Restored weekly checkbox controls its row');
  const fields=await grid.evaluate(e=>Object.fromEntries(new FormData(e.closest('form'))));
  assert.match(fields.expected,/^[a-f0-9]{64}$/);
  const stale=await page.request.post(base+'?page=hours',{form:{...fields,expected:'0'.repeat(64),work_start_1:'04:41'}});
@@ -3705,6 +3716,31 @@ await check('Public published page and private draft',async()=>{
   for(const [key,val] of Object.entries(inboxParams))assert.equal(url.searchParams.get(key),val);
  };
  await verifyInboxLink(page.locator('form:has(.question-edit-fields) a.cancel'));
+ // Include a temporary second type even when the seeded question is restricted
+ // to one topic. Never submit these options to the application.
+ const restoredQuestion=await page.locator('select[data-question-occurrence]').evaluate(async occurrence=>{
+   const form=occurrence.form,type=form.elements.type,initial=type.value;
+   const alternative=new Option('QA alternative','qa-alt');
+   const appointment=new Option('QA appointment','qa-date');
+   appointment.dataset.type=initial;
+   type.add(alternative);occurrence.add(appointment);
+   try{
+     occurrence.value=appointment.value;
+     type.value=alternative.value;
+     type.dispatchEvent(new Event('change',{bubbles:true}));
+     const removed=appointment.hidden&&appointment.disabled&&occurrence.value==='0';
+     form.reset();
+     await new Promise(resolve=>setTimeout(resolve,10));
+     const reset=type.value===initial&&!appointment.hidden&&!appointment.disabled;
+     type.value=alternative.value;
+     window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+     return {removed,reset,restored:appointment.hidden&&appointment.disabled};
+   }finally{
+     alternative.remove();appointment.remove();form.reset();
+     type.dispatchEvent(new Event('change',{bubbles:true}));
+   }
+ });
+ assert.deepEqual(restoredQuestion,{removed:true,reset:true,restored:true});
  const noteForm=page.locator('form:has(input[name=action][value=question_note])');
  await noteForm.locator('[name=note]').fill('Interne Prüfung des Rückwegs');
  await noteForm.locator('button.save').click();
