@@ -2036,8 +2036,8 @@ function reviewPublicTiles(label,reference,actual){
                changedRows.push({index,reference:a,actual:b});
            }
            listRowAudit.push({route:key,width:w,referenceCount:beforeRows.length,actualCount:afterRows.length,changedRows});
-           if(key==='branding'&&(!beforeRows.length||changedRows.length))
-             issues.push({reason:'Palette table row height and position',changedRows});
+           if(['branding','absences','my-absences'].includes(key)&&(!beforeRows.length||changedRows.length))
+             issues.push({reason:'Palette or absence table row height and position',changedRows});
            const landingTextList=['landingpages','theme-designer','sessions','my-sessions'].includes(key);
            if(w===390&&landingTextList){
              const cells=await liveMain.evaluate(main=>[...main.querySelectorAll('.dn-data-table table tbody td:is([data-label="Landingpage"],[data-label="Überschrift"],[data-label="Standardtyp (Formulare)"])')].filter(td=>td.getClientRects().length).map(td=>{

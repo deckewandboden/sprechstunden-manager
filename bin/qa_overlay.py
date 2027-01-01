@@ -21,4 +21,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert {p.name for p in target.iterdir()} == {'app','bin','database','public','SHA256SUMS'}
     subprocess.run(['php','bin/update.php','--check-files'], cwd=target, check=True)
     subprocess.run(['sha256sum','--check','--quiet','SHA256SUMS'], cwd=target, check=True)
+    # Exercise the actual overlay in a separate existing installation. Private
+    # files and local extras must survive, but stale runtime code must block.
+    import shutil
+    site = Path(tmp) / 'existing'
+    saved = {'private/config.php': b'<?php exit(99);', 'private/uploads/photo.png': b'local-image',
+             'private/.htaccess': b'Require all denied', 'private/key': b'local-key'}
+    for name, contents in {**saved, 'app/obsolete.php': b'old', 'public/index.php': b'previous'}.items():
+        (site/name).parent.mkdir(parents=True, exist_ok=True)
+        (site/name).write_bytes(contents)
+    shutil.copytree(target, site, dirs_exist_ok=True)
+    check = ['php', 'bin/update.php', '--check-files']
+    result = subprocess.run(check, cwd=site, capture_output=True)
+    if result.returncode != 1 or b'app/obsolete.php' not in result.stderr:
+        raise RuntimeError('Stale application file was not reported')
+    (site/'app/obsolete.php').unlink()
+    subprocess.run(check, cwd=site, check=True)
+    if any((site/name).read_bytes() != contents for name, contents in saved.items()):
+        raise RuntimeError('Private files changed during overlay')
     print('QA overlay verified',len(files),'files',hashlib.sha256(manifest.encode()).hexdigest())

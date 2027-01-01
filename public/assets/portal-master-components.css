@@ -3110,6 +3110,8 @@ html[data-portal-palette] body dialog.sm-picker input:focus-visible{
     needs it. Time-specific absences retain their regular timestamps. */
  html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table tr:has(td[data-label="Vertretung"])>td.data-cell.dn-chronology-cell.dn-date-only:is([data-label="Von"],[data-label="Bis"]){
    padding-inline:2px!important;letter-spacing:-.4px;text-align:center;
+   /* Match the three-line day range while keeping each date unbroken. */
+   padding-block:calc(15px + 1lh)!important;
  }
 }
 
