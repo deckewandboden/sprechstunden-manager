@@ -269,6 +269,20 @@ function reviewPublicTiles(label,reference,actual){
          structuralGeometry.cases.push({route:r,width:w,component:'publication-panel',reference:source,production:target,problems});
          if(problems.length)structuralGeometry.failures.push({route:r,width:w,component:'publication-panel',problems});
          console.log('LANDING PUBLICATION PANEL '+JSON.stringify({width:w,source,target,problems}));
+         const rail=await actual.locator('.landing-link-bar>.inline-actions').evaluate(root=>{
+           const box=root.getBoundingClientRect();
+           const controls=[...root.querySelectorAll('a,button,.badge')].filter(n=>n.getClientRects().length).map(n=>{
+             const r=n.getBoundingClientRect();
+             return {label:n.textContent.trim(),x:r.x-box.x,y:r.y-box.y,w:r.width,h:r.height,clipped:n.scrollWidth>n.clientWidth+1||n.scrollHeight>n.clientHeight+1};
+           });
+           return {width:box.width,height:box.height,controls};
+         });
+         const bad=rail.controls.filter((a,i)=>a.clipped||a.x<-.5||a.x+a.w>rail.width+.5||rail.controls.slice(i+1).some(b=>
+           Math.min(a.x+a.w,b.x+b.w)>Math.max(a.x,b.x)+.5&&Math.min(a.y+a.h,b.y+b.h)>Math.max(a.y,b.y)+.5));
+         console.log('LANDING ACTIONS',JSON.stringify({w,rail,bad}));
+         assert.deepEqual(bad,[],'All landing actions and the publication badge fit');
+         assert.equal(rail.controls[0].label,'Löschen','First action matches the destructive action position');
+         if(w===390&&target.status?.text==='Veröffentlicht')assert.equal(target.panel.h,source.panel.h,'Mobile public link panel height');
        }
        if(r==='calendar'){
          // Record independently measured calendar styling; data/line lengths
