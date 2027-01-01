@@ -12,7 +12,7 @@ const duplicate=el({dataset:{...a.dataset},querySelectorAll:swatches});
 const custom=el({querySelectorAll:swatches}),modes=['light','dark'].map(x=>el({dataset:{paletteMode:x}})),previewModes=['light','dark'].map(x=>el({dataset:{previewMode:x}})),panes=['light','dark'].map(x=>el({dataset:{palettePane:x}})),advanced=[el(),el()],adv=el(),auto=el(),preview=el(),status=el(),result=el(),exp=el(),imp=el();
 const single={'[data-profile-custom]':custom,'.branding-live-preview':preview,'[data-palette-advanced]':adv,'[data-palette-contrast]':auto,'.r52-contrast-result':status,'[data-profile-result]':result,'[data-profile-export]':exp,'[data-profile-import]':imp};
 const many={'input[type=color]':colors,'[data-profile-preset]':[a,duplicate],'[data-palette-mode]':modes,'[data-preview-mode]':previewModes,'[data-palette-pane]':panes,'[data-advanced-color]':advanced};
-const form={elements:{...fields,namedItem:k=>fields[k]},querySelector:k=>single[k],querySelectorAll:k=>many[k]||[]};
+const form=el({elements:{...fields,namedItem:k=>fields[k]},querySelector:k=>single[k],querySelectorAll:k=>many[k]||[]});
 sandbox.document.querySelectorAll=k=>k==='.portal-profile-form'?[form]:[];
 vm.runInContext(src.slice(src.indexOf("document.querySelectorAll('.portal-profile-form').forEach"),src.indexOf("\n\ndocument.querySelectorAll('form')",src.indexOf("document.querySelectorAll('.portal-profile-form').forEach"))),sandbox);
 (async()=>{
@@ -31,7 +31,17 @@ fields.portal_dark_nav_bg.value='#abcdef';await fields.portal_dark_nav_bg.fire('
 await auto.fire('click');for(const m of ['light','dark'])for(const [a,b] of [['text','surface_card'],['heading','surface_card'],['text_secondary','surface_card'],['link','surface_card'],['nav_text','nav_bg'],['nav_active_text','nav_active_bg'],['button_primary_text','button_primary_bg'],['button_secondary_text','button_secondary_bg']]){assert.ok(vm.runInContext('contrast',sandbox)(fields['portal_'+m+'_'+a].value,fields['portal_'+m+'_'+b].value)>=4.5);n++}
 const values=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));values.portal_light_primary='#abcdef';
 const file={size:2000,text:async()=>JSON.stringify({format:'sprechstunden-manager/portal-palette/v1',values})};
-await imp.fire('change',{target:{files:[file],value:'fake'}});eq(fields.portal_light_primary.value,'#abcdef');assert.match(result.textContent,/Profil geladen/);n++;
-values.portal_dark_primary='BAD';await imp.fire('change',{target:{files:[file],value:'fake'}});eq(fields.portal_dark_primary.value,'#123456');assert.match(result.textContent,/Ungültiger Profilwert/);n++;
+imp.files=[file];await imp.fire('change',{target:imp});eq(fields.portal_light_primary.value,'#abcdef');assert.match(result.textContent,/Profil geladen/);n++;
+values.portal_dark_primary='BAD';imp.files=[file];await imp.fire('change',{target:imp});eq(fields.portal_dark_primary.value,'#123456');assert.match(result.textContent,/Ungültiger Profilwert/);n++;
+let resume;
+imp.files=[{size:2000,text:()=>new Promise(resolve=>{resume=resolve;})}];
+const pending=imp.fire('change',{target:imp});
+let blocked=false;
+await form.fire('submit',{preventDefault(){blocked=true;},stopImmediatePropagation(){}});
+eq(blocked,true);
+await form.fire('input',{target:fields.portal_light_primary});
+resume('invalid stale data');
+await pending;
+assert.match(result.textContent,/Import abgebrochen/);n++;
 console.log('PASS '+n+' Farbprofil-Logikprüfungen (Testdoubles, kein Browser)');
 })().catch(err=>{console.error(err);process.exit(1)});
