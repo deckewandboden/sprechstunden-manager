@@ -297,7 +297,14 @@ final class Reporting {
         foreach(['Beratungsthema'=>$r['topics']?:'–','Berater / Gastgeber'=>$r['advisor'],'Landingpage'=>$r['page_name'],'Teilnehmer'=>$r['count']??'Nicht ermittelt'] as $label=>$value)$summary.='<div><small>'.V::e($label).'</small><strong>'.V::e($value).'</strong></div>';
         $summary.='<div><small>Berichtsstatus</small>'.V::badge(self::reportStatusLabel($r['report_status'])).'</div>';
         $open='<span class="report-session-status"><small>Terminstatus</small> <strong>'.V::e($r['status']).'</strong></span>'.$open;
-        $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div></div>',$open);
+        $note=match($r['report_status']){
+            'Demodaten'=>'Simulation ohne Gastgeber',
+            'Importiert'=>'Microsoft Teams ohne Gastgeber',
+            'Gelöscht'=>'Anwesenheitsdaten gelöscht',
+            'Nicht vorgesehen'=>'Kein Bericht vorgesehen',
+            default=>'Anwesenheit noch unbekannt'
+        };
+        $h=$tabs.V::panel('Termin & Anwesenheitsbericht',$summary.'</div><p class="muted report-history-note">'.V::e($note).'</p></div>',$open);
         $h.=V::panel('Teilnehmer dieser Sprechstunde',($r['report']?OpenSessionAttendance::redactionNote($r['redacted']):match($r['report_status']){
             'Gelöscht'=>'<p>Der Anwesenheitsbericht wurde gelöscht. Kein automatischer Wiederimport.</p>',
             'Nicht vorgesehen'=>'<p>Für diesen Termin ist kein Teams-Anwesenheitsbericht vorgesehen.</p>',

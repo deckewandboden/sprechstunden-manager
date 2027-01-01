@@ -4859,6 +4859,14 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    await page.waitForURL(/report_person=/);
    assert.match(await page.locator('main').innerText(),/simulierte Teilnahmen/);
    const history=await csv('person',query+'&report_person='+new URL(page.url()).searchParams.get('report_person'));
+   await page.getByRole('link',{name:'Termin öffnen',exact:true}).first().click();
+   await page.waitForURL(/report_session=/);
+   assert.equal(new URL(page.url()).searchParams.get('advisor_filter'),aid);
+   assert.equal(await page.locator('.report-detail-shell .report-history-note').innerText(),'Simulation ohne Gastgeber');
+   assert.equal(await page.locator('.report-session-status strong').innerText(),'Abgelaufen');
+   await page.getByRole('link',{name:'Zum Teilnehmerverlauf'}).click();
+   await page.waitForURL(/report_person=/);
+   assert.equal(new URL(page.url()).searchParams.get('advisor_filter'),aid);
    assert.equal(history.length,visits[0]);
    assert(history.every(row=>row[2]===advisor&&row[10]==='Demodaten'));
    if(name==='Lea Sommer'){
