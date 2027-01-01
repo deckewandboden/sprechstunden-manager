@@ -3285,4 +3285,4 @@ html[data-portal-palette] .app-shell .workspace .sm-mail-html>div{box-sizing:bor
 html[data-portal-palette] .app-shell .workspace .sm-mail-html h2{color:#101828!important;font:700 22px/1.3 Arial,sans-serif;margin:0 0 18px}
 html[data-portal-palette] .app-shell .workspace .sm-mail-html .sm-mail-text{color:#172033!important;font:15px/1.6 Arial,sans-serif}
 html[data-portal-palette] .app-shell .workspace .sm-mail-text span{color:#1769d2!important;text-decoration:underline}
-html[data-portal-palette] .app-shell .workspace .mail-editor-grid>:is(label,.mail-editor-wide){grid-column:1/-1;width:100%}
+html[data-portal-palette] .app-shell .workspace .mail-editor-grid:has(>label:only-of-type)>:is(label,.mail-editor-wide){grid-column:1/-1;width:100%}

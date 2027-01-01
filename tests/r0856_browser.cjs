@@ -4627,7 +4627,7 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    const res=await page.goto(base+'?page='+route);
    assert.equal(res.status(),200,route+' '+(await page.locator('body').innerText()).slice(-155));
    assert(await page.locator('main').isVisible(),route);
-   if(['contacts','questions','types','topics','landing','profiles','reports&report_tab=participants'].includes(route))
+   if(['contacts','questions','types','topics','landing','profiles','reports&report_tab=participants','my_hours','my_sessions','my_absences','integrations'].includes(route))
      assert.match(await page.locator('main').innerText(),/Demo ·|demo-.*@example\.invalid/i,route);
  }
  console.log('STAGING EXAMPLES PAGE MATRIX PASS');

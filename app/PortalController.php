@@ -115,6 +115,11 @@ final class PortalController {
             'audit'=>$this->auditPage($filters),
             'account'=>$accountProfile?AccountSecurityView::account($s,$filters['profile_retry']??[]).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
         };
+        if(in_array($p,['my_hours','my_sessions','my_absences','integrations'],true)
+            && empty($filters['edit']) && empty($filters['graph_connection']) && empty($filters['sync_kind'])
+            && PortalExamples::available() && $s->role('administrator')){
+            $h.=(new PortalExamples($s))->sample($p);
+        }
         $headingActions='';
         $createAction=static function(string $page,string $label,string $edit='new',array $extra=[]):string{
             $url=V::e('?'.http_build_query(['page'=>$page,'edit'=>$edit]+$extra));
@@ -1955,6 +1960,32 @@ final class PortalExamples {
             .'<p>Die Datensätze bleiben in dieser Datenbank und zählen in Statistiken mit. Es werden keine E-Mails verschickt, keine Microsoft-Konten verbunden und keine Landingpages veröffentlicht. Vorher die Testdatenbank sichern. Die Wiederherstellung der Sicherung entfernt die Beispiele und spätere Änderungen.</p>'
             .V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> Ich möchte die Beispiele dauerhaft ergänzen und alle acht Module in dieser Testinstallation aktivieren.</label>','Demodaten anlegen'));
     }
+    public function sample(string $page):string {
+        $this->guard();$s=$this->s;
+        $demo=$s->one("SELECT u.id,u.email,p.public_name FROM organization_settings os
+            JOIN users u ON u.organization_id=os.organization_id AND u.id=CAST(os.setting_value AS UNSIGNED)
+            JOIN advisor_profiles p ON p.user_id=u.id WHERE os.organization_id=? AND os.setting_key=? AND u.email LIKE 'demo-%@example.invalid'",[$s->org,self::KEY]);
+        if(!$demo)return '';
+        if($page==='integrations'){
+            return V::panel('Microsoft Graph · Beispiel ohne Verbindung',
+                '<p>Beispiel für die Zuordnung im Testbetrieb. Der Dev Proxy läuft separat in den automatisierten Tests.</p>'
+                .V::table(['Berater','Postfach','Dienste','Status'],[[V::e($demo['public_name']),V::e($demo['email']),'Kalender, Teams, Outlook','Simulation']]));
+        }
+        $params=[$s->org,$demo['id']];
+        $rows=[];$tz=new \DateTimeZone($s->organization()['timezone']);
+        $fmt=static fn($t)=>(new \DateTimeImmutable($t,new \DateTimeZone('UTC')))->setTimezone($tz)->format('d.m.Y H:i');
+        if($page==='my_hours'){
+            $headers=['Wochentag','Beginn','Ende'];
+            foreach($s->rows('SELECT weekday,start_time,end_time FROM working_hours WHERE organization_id=? AND advisor_id=? ORDER BY weekday,start_time',$params) as $r)
+                $rows[]=[['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][$r['weekday']],V::e(substr($r['start_time'],0,5)),V::e(substr($r['end_time'],0,5))];
+        }else{
+            $headers=['Bezeichnung','Beginn','Ende'];
+            $sql=$page==='my_absences'?"SELECT label,starts_at,ends_at FROM calendar_blocks WHERE organization_id=? AND advisor_id=? AND kind='absence' ORDER BY starts_at":
+                "SELECT t.name AS label,o.starts_at,o.ends_at FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id WHERE p.organization_id=? AND p.advisor_id=? ORDER BY o.starts_at";
+            foreach($s->rows($sql,$params) as $r)$rows[]=[V::e($r['label']),$fmt($r['starts_at']),$fmt($r['ends_at'])];
+        }
+        return $rows?V::panel('Beispielansicht · '.V::e($demo['public_name']),'<p>Nur zur Ansicht. Dein eigener Kalender bleibt unverändert.</p>'.V::table($headers,$rows)):'';
+    }
     public function apply():void {
         $this->guard();$s=$this->s;
         $s->transaction(function()use($s){
@@ -2023,7 +2054,7 @@ final class PortalExamples {
                     $s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)',[$occ,hash('sha256',$prefix.'-'.$i.'-'.$n),hash('sha256',$emails[$j]),'Demo · '.$names[$j],$emails[$j],$seconds,$join,$leave,json_encode([['join'=>$join,'leave'=>$leave,'seconds'=>$seconds]],JSON_THROW_ON_ERROR)]);
                 }
             }
-            $s->setting(self::KEY,gmdate('c'));$s->audit('acceptance.data_created','organization',$org);
+            $s->setting(self::KEY,(string)$advisors[0]);$s->audit('acceptance.data_created','organization',$org);
         });
     }
 }

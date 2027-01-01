@@ -39,4 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(check, cwd=site, check=True)
     if any((site/name).read_bytes() != contents for name, contents in saved.items()):
         raise RuntimeError('Private files changed during overlay')
+    for path, marker in [('app/PortalController.php', 'class PortalExamples'), ('public/index.php', 'portal_examples_seed'), ('app/SessionWorkspace.php', 'preview_occurrence='), ('public/assets/portal-master-components.css', '.sm-mail-html')]:
+        if marker not in (site/path).read_text(encoding='utf-8'):
+            raise RuntimeError(f'Missing staging update in {path}')
     print('QA overlay verified',len(files),'files',hashlib.sha256(manifest.encode()).hexdigest())
