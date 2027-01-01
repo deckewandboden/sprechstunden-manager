@@ -1501,6 +1501,51 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.goto(base+'?page=my_hours&edit=windows-'+f.admin);const hours=page.locator('main tbody tr').filter({hasText:'10:00'}).filter({hasText:'17:00'});await hours.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();
  await page.waitForURL(new RegExp('page=my_hours&edit=windows-'+f.admin+'$'));await hours.waitFor({state:'detached'});await page.reload();assert.equal(await hours.count(),0,'working window removal persists after reload');await page.setViewportSize({width:1920,height:1080});
 });
+await check('Public URL clipboard success, refusal, selection, late replies and button alignment',async()=>{
+ const tab=await page.context().newPage();
+ try{
+  await tab.addInitScript(()=>{
+   window.copyRequests=[];
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:value=>new Promise((resolve,reject)=>window.copyRequests.push({value,resolve,reject}))}});
+  });
+  for(const width of [1920,390,320]){
+   await tab.setViewportSize({width,height:900});
+   await tab.goto(base+'?page=landing&edit='+f.published);
+   const field=tab.locator('.landing-link-bar input.public-url');
+   const copy=tab.getByRole('button',{name:'URL kopieren',exact:true});
+   await copy.scrollIntoViewIfNeeded();
+   const expected=new URL('?public='+f.published,tab.url()).href;
+   assert.equal(await field.inputValue(),expected);
+   const boxes=()=>Promise.all([copy.boundingBox(),field.boundingBox()]);
+   const before=await boxes();
+   await copy.click();
+   assert.equal(await tab.evaluate(()=>window.copyRequests[0].value),expected);
+   await tab.evaluate(()=>window.copyRequests[0].resolve());
+   assert.equal(await copy.textContent(),'Kopiert');
+   assert.deepEqual(await boxes(),before,'success keeps URL and button in place at '+width);
+   await copy.click();
+   await tab.evaluate(()=>window.copyRequests[1].reject(new Error('refused')));
+   assert.equal(await copy.textContent(),'URL markiert');
+   assert(await field.evaluate(el=>el===document.activeElement&&el.selectionStart===0&&el.selectionEnd===el.value.length));
+   assert.deepEqual(await boxes(),before,'fallback keeps URL and button in place at '+width);
+   await copy.click();await copy.click();
+   await tab.evaluate(()=>{window.copyRequests[3].resolve();window.copyRequests[2].reject(new Error('late'));});
+   assert.equal(await copy.textContent(),'Kopiert');
+   await copy.click();
+   const editor=tab.locator('#landing-edit input[name=internal_name]');
+   await editor.focus();
+   await tab.evaluate(()=>window.copyRequests[4].reject(new Error('denied')));
+   assert(await editor.evaluate(e=>e===document.activeElement),'delayed refusal cannot interrupt editing');
+   assert.equal(await copy.textContent(),'URL kopieren');
+  }
+  {
+   const button=tab.locator('.copy-public-url');
+   await button.click();
+   await tab.evaluate(()=>window.copyRequests[5].resolve());
+   await tab.waitForFunction(()=>document.querySelector('.copy-public-url').textContent==='URL kopieren',null,{timeout:6000});
+  }
+ }finally{await tab.close();}
+});
 await check('Landingpage content/design reference tabs and copy control; calendar filter alignment',async()=>{
  await page.goto(base+'?page=landing&edit='+f.published);
  const tabs=page.locator('.record-tabs');assert.equal(await tabs.locator('[aria-current=page]').innerText(),'Inhalte');

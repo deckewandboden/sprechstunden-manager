@@ -3227,3 +3227,10 @@ html[data-portal-palette] .app-shell .workspace #advisor-create .dn-create-uploa
    grid-column:auto!important;min-width:0;
  }
 }
+
+/* Reserve the original label width while clipboard feedback is visible. */
+html[data-portal-palette] .app-shell .workspace .landing-link-bar .landing-url-group>button.copy-public-url[data-copy-caption]{
+ display:inline-grid;place-items:center;
+}
+.copy-public-url[data-copy-caption]::before,.copy-public-url[data-copy-caption]>span{grid-area:1/1}
+.copy-public-url[data-copy-caption]::before{content:attr(data-copy-caption);visibility:hidden}

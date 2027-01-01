@@ -729,11 +729,34 @@ document.addEventListener('change',scheduleRefresh);document.addEventListener('c
 document.querySelectorAll('.public-url').forEach(input=>{
   try{input.value=new URL(input.value,location.href).href;}catch{}
 });
-document.querySelectorAll('.copy-public-url').forEach(button=>button.addEventListener('click',async()=>{
-  const input=button.closest('.landing-link-bar').querySelector('.public-url');if(!input)return;
-  try{await navigator.clipboard.writeText(input.value);button.textContent='Kopiert';}
-  catch{input.focus();input.select();button.textContent='URL markiert';}
-}));
+document.querySelectorAll('.copy-public-url').forEach(button=>{
+ const input=button.closest('.landing-link-bar')?.querySelector('.public-url');
+ if(!input)return;
+ const label=button.textContent;
+ const message=document.createElement('span');
+ message.textContent=label;
+ message.setAttribute('aria-live','polite');
+ button.setAttribute('aria-label',label);
+ button.dataset.copyCaption=label;
+ button.replaceChildren(message);
+ let sequence=0,timeout;
+ button.addEventListener('click',async()=>{
+   const request=++sequence,value=input.value,focus=document.activeElement;
+   clearTimeout(timeout);
+   message.textContent=label;
+   let copied=false;
+   try{await navigator.clipboard.writeText(value);copied=true;}catch{}
+   if(request!==sequence||!button.isConnected||!input.isConnected||input.value!==value)return;
+   if(!copied){
+     // A delayed permission response must not take focus away from another field.
+     if(document.activeElement!==focus&&document.activeElement!==button)return;
+     input.focus({preventScroll:true});
+     input.select();
+   }
+   message.textContent=copied?'Kopiert':'URL markiert';
+   timeout=setTimeout(()=>{if(sequence===request)message.textContent=label;},3000);
+ });
+});
 if(location.hash.startsWith('#slot-')){
   const target=document.getElementById(location.hash.slice(1));
   if(target){const row=target.closest('tr');if(row){row.querySelector('details.row-actions')?.setAttribute('open','');row.classList.add('selected-row');}target.scrollIntoView({block:'center'});}
