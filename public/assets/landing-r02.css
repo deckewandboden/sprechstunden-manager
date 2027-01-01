@@ -668,12 +668,8 @@ html[data-r02-palette=original][data-theme=light]:not([data-question-section-sty
 .landing-page .public-footer .public-legal a:hover{text-decoration:underline}
 @media(max-width:760px){
  .landing-page .hero-content{padding-top:24px;padding-bottom:20px}
- .landing-page .actions .btn{gap:4px}
  .landing-page .actions .action-arrow{font-size:14px}
  html[data-footer-layout=split][data-footer-text-align=original][data-footer-links-align=original] .landing-page .footer-inner{flex-direction:column;align-items:flex-start;justify-content:center;gap:14px}
-}
-@media(min-width:371px) and (max-width:760px){
- .landing-page .hero .actions .btn{padding-inline:7px}
 }
 /* An explicitly read-only visual preview shows the intended enabled styling
    without enabling any endpoint or control. Unavailable live actions are not

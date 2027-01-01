@@ -699,6 +699,9 @@ function reviewPublicTiles(label,reference,actual){
          console.log('PUBLIC FLOW '+JSON.stringify({route:r,width:w,reference:referenceFlow,actual:actualFlow}));
          for(const [component,a] of Object.entries(referenceFlow)){
            const b=actualFlow[component];
+           if(a&&b&&['.hero .btn-primary','.hero .btn-secondary'].includes(component)&&(a.padding!==b.padding||a.gap!==b.gap)){
+             structuralGeometry.failures.push({route:r,width:w,component:component+' inner spacing',reference:a,actual:b});
+           }
            if(!a||!b||['x','y','width','height'].some(k=>Math.abs(a[k]-b[k])>1)||(component==='.ask-form label'&&(a.display!==b.display||a.lineHeight!==b.lineHeight||a.gap!==b.gap))||(['.ask-form label','.ask-form .form-help','.hero .btn-primary'].includes(component)&&a.color!==b.color)||(component==='.ask'&&a.borderBottomColor!==b.borderBottomColor)||(['.footer-inner','.footer-inner nav'].includes(component)&&a.gap!==b.gap)){
              structuralGeometry.failures.push({route:r,width:w,component,reference:a,actual:b});
            }
