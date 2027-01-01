@@ -2575,9 +2575,14 @@ await check('Independent landing creation in designer',async()=>{
  assert.equal(await form.locator('input[name=title]').count(),1);assert.equal(await form.locator('input[name=join_label]').count(),1);
  assert.equal(await form.getByRole('button',{name:'Veröffentlichen',exact:true}).getAttribute('value'),'1');
  assert.equal(await form.locator('select[name=type]').inputValue(),'0');
+ await form.locator('select[name=section_2]').selectOption('none');
  await form.getByRole('button',{name:'Speichern',exact:true}).click();
  await page.waitForURL(/page=theme&theme_type=\d+/);
  const pageId=new URL(page.url()).searchParams.get('theme_type');
+ await page.locator('#designer-contact-status:visible').waitFor();
+ assert.match(await page.locator('#designer-contact-status').innerText(),/Fragebereich ist ausgeblendet/);
+ assert(await page.locator('#theme-preview-dialog').isDisabled());
+ assert.equal(await page.frameLocator('#theme-preview-frame').locator('#theme-contact-preview').count(),0);
  await page.goto(base+'?page=theme');const row=page.locator('tbody tr').filter({hasText:'Browser eigenständige Landingpage · intern'});
  assert.equal(await row.count(),1);assert.equal(await row.getByText('Browser eigenständige Landingpage',{exact:true}).count(),1);
  await page.goto(base+'?page=landing&edit='+pageId);
@@ -2589,6 +2594,7 @@ await check('Independent landing creation in designer',async()=>{
  const editorUrl=base+'?page=landing&edit='+pageId;
  await page.goto(editorUrl);
  const editor=page.locator('form:has(input[name=action][value=landing_save])');
+ await editor.locator('select[name=section_2]').selectOption('questions');
  await editor.locator('textarea[name=intro]').fill('Erste veröffentlichte Fassung.');
  await editor.locator('input[name=privacy]').fill('https://example.invalid/datenschutz');
  await editor.locator('input[name=imprint]').fill('https://example.invalid/impressum');
@@ -3181,6 +3187,8 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert.equal(await page.locator('#theme-preview-frame').evaluate(e=>e.style.width),'390px');
  await page.locator('#theme-preview-mode').selectOption('dark');
  assert.equal(await frame.locator('html').getAttribute('data-theme'),'dark');
+ await page.locator('#theme-preview-dialog:enabled').waitFor();
+ assert(await page.locator('#designer-contact-status').isHidden());
  const previewFields=frame.locator('#theme-contact-preview input');
  assert.equal(await previewFields.count(),5);
  assert.equal(await frame.locator('#theme-contact-preview :is(input,button.save):enabled').count(),0);

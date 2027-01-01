@@ -72,7 +72,20 @@ if(editor&&preview){
       if(outer.top<0||outer.bottom>window.innerHeight)preview.scrollIntoView({block:'center',behavior:'instant'});
     }
   };
-  document.getElementById('theme-preview-dialog')?.addEventListener('click',()=>{
+  const designerContact=document.getElementById('theme-preview-dialog');
+  const contactStatus=document.getElementById('designer-contact-status');
+  const syncContactState=()=>{
+    const doc=frame.contentDocument;
+    const available=!!doc?.getElementById('theme-contact-preview');
+    const message=available?'':doc?.getElementById('headline')?
+      'Der Fragebereich ist ausgeblendet. Unter „Inhalte“ im Abschnitt „Formularzuordnung und öffentliche Module“ kannst du ihn einblenden.':
+      'Die Vorschau konnte nicht geladen werden. Bitte lade die Seite erneut.';
+    designerContact.disabled=!available;
+    contactStatus.textContent=message;
+    contactStatus.hidden=available;
+  };
+  if(frame.contentDocument?.readyState==='complete'&&frame.contentDocument.URL!=='about:blank')syncContactState();
+  designerContact.addEventListener('click',()=>{
     const dialog=frame.contentDocument?.getElementById('theme-contact-preview');
     if(!dialog)return;
     if(dialog.open){dialog.close();return;}
@@ -152,6 +165,7 @@ if(editor&&preview){
   selectMode();editor.addEventListener('input',e=>{if(e.target.name==='theme')selectMode();render();});editor.addEventListener('change',render);
   mode.addEventListener('change',render);const resizeDesigner=()=>{render();alignDesignerContact();};
   width.addEventListener('change',resizeDesigner);frame.addEventListener('load',()=>{
+    syncContactState();
     render();
     const doc=frame.contentDocument;
     doc?.fonts?.ready.then(()=>{
