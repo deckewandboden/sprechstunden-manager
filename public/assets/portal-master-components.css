@@ -3241,3 +3241,12 @@ html[data-portal-palette] .app-shell .workspace .landing-link-bar .landing-url-g
 }
 .copy-public-url[data-copy-caption]::before,.copy-public-url[data-copy-caption]>span{grid-area:1/1}
 .copy-public-url[data-copy-caption]::before{content:attr(data-copy-caption);visibility:hidden}
+
+/* Keep the palette legend and swatches in one flow. The outer editor
+   provides its own spacing between independent configuration groups. */
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .portal-preset-group{
+ display:flow-root;min-width:0;font-size:var(--portal-base-size,13px);
+}
+html[data-portal-palette] .app-shell .workspace .portal-profile-form .portal-preset-group>h3{
+ margin:1em 0;font-size:1.17em;line-height:normal;font-weight:bold;
+}

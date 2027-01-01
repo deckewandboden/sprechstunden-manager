@@ -3531,6 +3531,7 @@ function reviewPublicTiles(label,reference,actual){
      const screenRef=await capturePalette(ref,original,'reference'),screenLive=await capturePalette(actual,production,'actual');
      const screenPixels=pixelDifference(screenRef.bytes,screenLive.bytes);
      console.log('PALETTE SCREEN '+JSON.stringify({w,source:screenRef.geometry.heading,target:screenLive.geometry.heading,positions:[screenRef.geometry.rect,screenLive.geometry.rect],screenPixels}));
+     assert.deepEqual(screenLive.geometry.heading,screenRef.geometry.heading,'Palette heading and space to first row match R08.61 at '+w);
      const sample=screenRef.geometry.cards,obtained=screenLive.geometry.cards;
      assert.ok(sample.length>=7&&sample.every(c=>c.colors.length===4),'At least seven palettes with four swatches each');
      assert.deepEqual(obtained,sample,'All preset, title and swatch boxes match R08.61 at '+w);
