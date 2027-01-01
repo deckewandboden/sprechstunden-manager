@@ -625,7 +625,7 @@ final class PortalController {
         $sectionClass=$return==='profiles'?'r52-section form-field-full':'profile-section';
         $gridClass=$return==='profiles'?'structured-form-grid theme-field-grid':'theme-field-grid';
         if($return==='profiles'){
-            $account='<fieldset class="'.$sectionClass.'"><legend>Benutzerkonto</legend><div class="'.$gridClass.'">'.V::field('name','Name',$p['public_name']??'').($s->role('administrator')?V::field('login_email','Login-E-Mail',$login,'email'):'<label>Login-E-Mail<input type="email" readonly value="'.V::e($identity['email']).'"></label>').'<label>Berechtigungsrolle<input readonly value="'.V::e(implode(' / ',array_map(fn($r)=>$roleLabels[$r]??$r,$roles))).'"></label><label>Kontostatus<input readonly value="'.($identity['active']?'Aktiv':'Inaktiv').'"></label></div>'.($s->role('administrator')?'<div class="profile-section-actions"><a class="button secondary-button" href="?page=users&amp;edit='.$id.'">Rollen und Kontostatus bearbeiten</a></div>':'').'</fieldset>';
+            $account='<fieldset class="'.$sectionClass.'"><legend>Benutzerkonto</legend><div class="'.$gridClass.'">'.V::field('name','Name',$p['public_name']??'').($s->role('administrator')?V::field('login_email','Login-E-Mail',$login,'email'):'<label>Login-E-Mail<input type="email" readonly value="'.V::e($identity['email']).'"></label>').'<label>Berechtigungsrolle<input readonly value="'.V::e(implode(' / ',array_map(fn($r)=>$roleLabels[$r]??$r,$roles))).'"></label><label>Kontostatus<input readonly value="'.($identity['active']?'Aktiv':'Inaktiv').'"></label></div></fieldset>';
         }
         $bio='<label class="profile-full form-field-full">Kurzprofil<textarea name="bio" rows="'.($return==='account'?3:4).'">'.V::e($p['bio']??'').'</textarea></label>';
         $publication=V::select('published','Profilstatus',[0=>'Entwurf',1=>'Veröffentlicht'],(int)($p['published']??0));
@@ -695,6 +695,7 @@ final class PortalController {
         $profile=self::publicProfileSnapshot($s,$selected);
         $name=$profile['public_name']??'Profil';$published=!empty($profile['published']);
         $links='<a class="button" href="#profile-design">Persönliches Landingpage-Design</a>';
+        if($admin)$links.='<a class="button secondary-button" href="?page=users&amp;edit='.$selected.'">Rollen und Kontostatus bearbeiten</a>';
         if($admin&&$this->graphPath!==null)$links.='<a class="button" href="#graph-assignment">Microsoft Graph &amp; Outlook</a>';
         if($admin){
             $links.=V::form('profile_state','',$published?'Zurückziehen':'Veröffentlichen',['id'=>$selected,'published'=>$published?0:1,'profile_revision'=>$profile['profile_revision']],$published,$published?'Das öffentliche Beraterprofil wird zurückgezogen.':'Dieses Beraterprofil öffentlich anzeigen?',confirmationRecord:$name);

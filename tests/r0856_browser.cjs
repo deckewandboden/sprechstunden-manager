@@ -4381,6 +4381,14 @@ await check('Profile validation keeps editable values and protects newer revisio
   await page.goto(url);
   const form=page.locator('form:has(input[name=action][value='+action+'])');
   const snapshot=()=>form.evaluate(el=>Object.fromEntries(new FormData(el)));
+  if(action==='profile'){
+   const roles=page.locator('#profile-actions').getByRole('link',{name:'Rollen und Kontostatus bearbeiten'});
+   assert.equal(await roles.getAttribute('href'),'?page=users&edit='+f.admin);
+   await roles.click();
+   await page.locator('form:has(input[name=action][value=profile_user])').waitFor();
+   assert.equal(new URL(page.url()).searchParams.get('edit'),String(f.admin));
+   await page.goto(url);
+  }
   const before=await snapshot(),draft='Test <Profil> & Korrektur';
   await form.locator('[name=company]').fill(draft);
   await form.locator('[name=website]').fill('http://example.invalid/');

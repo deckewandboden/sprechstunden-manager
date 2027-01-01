@@ -143,7 +143,7 @@ function reviewPublicTiles(label,reference,actual){
        // scroll location, not from a restored scroll position of a previous route.
        if(!standalone)await Promise.all([refContent,actualContent].map(p=>p.evaluate(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});if(document.scrollingElement){document.scrollingElement.scrollTop=0;document.scrollingElement.scrollLeft=0;}})));
        const logicalViewports=standalone?{reference:await refContent.evaluate(()=>[innerWidth,innerHeight]),actual:await actualContent.evaluate(()=>[innerWidth,innerHeight])}:undefined;
-       if(['session-types/new','session-types/1','landingpages/new','landingpages/1','profiles/new'].includes(r)){
+       if(['session-types/new','session-types/1','landingpages/new','landingpages/1','profiles/new','profiles/1'].includes(r)){
          await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
          const [referenceLayout,actualLayout]=await Promise.all([recordLayout(ref,0),recordLayout(actual,1)]);
          recordLayouts.push({route:r,width:w,referenceLayout,actualLayout});
@@ -3531,7 +3531,13 @@ function reviewPublicTiles(label,reference,actual){
  const recordGeometry={compared:0,cases:[],failures:[]};
  for(const {route,width,referenceLayout,actualLayout} of recordLayouts){
    if(!referenceLayout||!actualLayout){recordGeometry.failures.push({route,width,missing:'record layout'});continue;}
-   const sections=route==='profiles/new'?3:referenceLayout.sections.length;
+   const sections=route==='profiles/new'?3:route==='profiles/1'?2:referenceLayout.sections.length;
+   if(route==='profiles/1'){
+     const compact=layout=>layout.sections.map(s=>[s.title,s.box.y,s.box.h,s.fields.map(f=>[f.name,f.control.y,f.control.h])]);
+     console.log('EDIT ADVISOR COMPARISON '+JSON.stringify({width,source:compact(referenceLayout),target:compact(actualLayout)}));
+     if(actualLayout.sections.length!==2||actualLayout.sections.some((s,i)=>Math.abs(s.box.y-referenceLayout.sections[i].box.y)>1))
+       recordGeometry.failures.push({route,width,reason:'Account and public profile section positions'});
+   }
    let compared=0;
    for(let i=0;i<sections;i++){
      const a=referenceLayout.sections[i],b=actualLayout.sections[i];
