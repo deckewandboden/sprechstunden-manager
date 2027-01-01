@@ -2070,9 +2070,8 @@ html[data-portal-palette] .app-shell .workspace .kpi-grid{line-height:normal}
  * larger mobile section legend. Retain the real additional logo link. */
 html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section{padding-inline:14px;}
 html[data-portal-palette] .app-shell .workspace .form:has(>input[name=action][value=organization]) .structured-form-grid>label>select{height:40px;min-height:40px;}
-@media(min-width:851px){
- html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization]){padding-block-start:23px!important;}
-}
+/* The company header contains only its title at every breakpoint. */
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization]){padding-block-start:26px!important;}
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section{padding-inline:12px;}
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>legend{font-size:16px;line-height:normal;}

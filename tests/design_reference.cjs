@@ -171,6 +171,7 @@ function reviewPublicTiles(label,reference,actual){
          });
          const [master,live]=await Promise.all([orgBoxes(ref),orgBoxes(actual)]);
          console.log('COMPANY PANEL METRICS '+JSON.stringify({w,master,live}));
+         if(master.header!==live.header||Math.abs(master.fieldOffset-live.fieldOffset)>1)issues.push({reason:'Company title or first field offset',master,live});
          const controls=await actual.locator('.organization-design-links').evaluate(nav=>{
            const area=nav.getBoundingClientRect();
            const boxes=[...nav.querySelectorAll('a')].map(e=>e.getBoundingClientRect());
