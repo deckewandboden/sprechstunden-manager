@@ -4741,6 +4741,42 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    if(['contacts','questions','types','topics','landing','profiles','reports&report_tab=participants','my_hours','my_sessions','my_absences','integrations'].includes(route))
      assert.match(await page.locator('main').innerText(),/Demo ·|demo-.*@example\.invalid/i,route);
  }
+ // The eight seeded meetings span a year boundary in January. Check the same
+ // advisor across the unbounded overview, participant history and CSV endpoint.
+ await page.goto(base+'?page=reports');
+ assert.equal(await page.locator('.report-filter [name=year]').inputValue(),'all');
+ for(const [name,visits] of [['Lea Sommer',[3,2,1,1,2,2]],['Niklas Winter',[1,3,3,3,1,1]]]){
+   const advisor='Demo · '+name;
+   const aid=await page.locator('.report-filter select[name=advisor_filter] option').filter({hasText:advisor}).getAttribute('value');
+   const query='&advisor_filter='+aid;
+   await page.goto(base+'?page=reports'+query);
+   const count=visits.reduce((a,b)=>a+b,0);
+   assert.deepEqual(await page.locator('.report-kpis>.r60-kpi strong').evaluateAll(nodes=>nodes.map(n=>Number(n.textContent))),[4,2,count,6,visits.filter(n=>n>1).length,0]);
+   assert.match(await page.locator('.report-data-basis').innerText(),/simulierte Teilnahmen/);
+   const csv=async(kind,params)=>{
+     const res=await page.request.get(base+'?export=report_'+kind+params);
+     assert.equal(res.status(),200);
+     return (await res.text()).trim().split(/\r?\n/).slice(1).map(line=>line.split(';').map(c=>c.replace(/^"|"$/g,'')));
+   };
+   const rows=await csv('participants',query);
+   assert.equal(rows.length,6);
+   for(const row of rows){
+     const idx=Number(row[1].match(/-([0-5])@example\.invalid$/)[1]);
+     assert.equal(Number(row[2]),visits[idx]);
+     assert.equal(row[6],'Demodaten');
+   }
+   assert.deepEqual(await csv('participants',query+'&year=all'),rows);
+   assert.equal((await csv('participants',query+'&year=2097')).length,0);
+   await page.goto(base+'?page=reports&report_tab=participants'+query);
+   const visitor=page.locator('main tbody tr').filter({hasText:'Demo · Mira Feld'});
+   await visitor.getByRole('link',{name:'Verlauf öffnen'}).click();
+   await page.waitForURL(/report_person=/);
+   assert.match(await page.locator('main').innerText(),/simulierte Teilnahmen/);
+   const history=await csv('person',query+'&report_person='+new URL(page.url()).searchParams.get('report_person'));
+   assert.equal(history.length,visits[0]);
+   assert(history.every(row=>row[2]===advisor&&row[10]==='Demodaten'));
+   await page.goto(base+'?page=reports');
+ }
  await page.locator('.user-menu-trigger').click();
  await page.locator('.user-menu-dropdown').getByText('Meine Beratungstermine',{exact:true}).click();
  const personalList=page.locator('form#server-table-bookings-list');

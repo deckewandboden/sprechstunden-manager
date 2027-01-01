@@ -8,6 +8,17 @@ use SprechstundenManager\PortalView as V;
 /** Attendee details and personal CSV require administrator; viewer exports are aggregate only. */
 final class Reporting {
     public function __construct(private PortalStore $s){}
+    private ?array $exampleContext=null;
+    private function examples():array {
+        return $this->exampleContext??=class_exists(PortalExamples::class,false)?(new PortalExamples($this->s))->reportContext():[];
+    }
+    private function advisorLabel(int $id,string $label):string {
+        return $label==='Berater #'.$id?($this->examples()['names'][$id]??$label):$label;
+    }
+    private static function attendanceSource(array $history):string {
+        $demo=0;foreach($history as $entry)if(!empty($entry['demo']))$demo++;
+        return !$demo?'Microsoft Teams':($demo===count($history)?'Demodaten':'Microsoft Teams und Demodaten');
+    }
     public ?string $detailTitle=null;
     public ?string $detailDescription=null;
     public string $detailActions='';
@@ -24,13 +35,16 @@ final class Reporting {
         if($s->enabled('consultations'))$historical.=" OR EXISTS(SELECT 1 FROM open_session_plans op WHERE op.organization_id=u.organization_id AND op.advisor_id=u.id)";
         if($s->enabled('appointments'))$historical.=" OR EXISTS(SELECT 1 FROM consultation_slots sl WHERE sl.organization_id=u.organization_id AND sl.advisor_id=u.id)";
         if($s->enabled('questions'))$historical.=" OR EXISTS(SELECT 1 FROM question_assignments a JOIN questions q ON q.id=a.question_id WHERE q.organization_id=u.organization_id AND a.advisor_id=u.id)";
-        return $s->rows("SELECT u.id,COALESCE(NULLIF(p.public_name,''),CONCAT('Berater #',u.id)) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE u.organization_id=? AND (EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='advisor')".$historical.") ORDER BY name,u.id",[$s->org]);
+        $options=$s->rows("SELECT u.id,COALESCE(NULLIF(p.public_name,''),CONCAT('Berater #',u.id)) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id AND p.published=1 WHERE u.organization_id=? AND (EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='advisor')".$historical.") ORDER BY name,u.id",[$s->org]);
+        foreach($options as $i=>$row)$options[$i]['name']=$this->advisorLabel((int)$row['id'],$row['name']);
+        return $options;
     }
     public function filters(array $input):array {
         $this->guard();$s=$this->s;$zone=CalendarRules::timezone($s->organization()['timezone']);$today=new \DateTimeImmutable('today',$zone);
         $get=static function(string $k,string $default)use($input):string{$v=$input[$k]??$default;if(!is_string($v))throw new \InvalidArgumentException('Ungültiger Filter.');return $v;};
         $anchor=$get('from','')!==''?$get('from',''):$get('until','');
-        $year=$get('year',preg_match('/^\d{4}-\d{2}-\d{2}$/D',$anchor)?substr($anchor,0,4):$today->format('Y'));if($year!=='all'&&!preg_match('/^(20[0-9]{2}|2100)$/D',$year))throw new \InvalidArgumentException('Ungültiges Auswertungsjahr.');
+        $defaultYear=$anchor===''&&$s->role('administrator')&&$this->examples()?'all':$today->format('Y');
+        $year=$get('year',preg_match('/^\d{4}-\d{2}-\d{2}$/D',$anchor)?substr($anchor,0,4):$defaultYear);if($year!=='all'&&!preg_match('/^(20[0-9]{2}|2100)$/D',$year))throw new \InvalidArgumentException('Ungültiges Auswertungsjahr.');
         $fromDefault=$year==='all'?'2000-01-01':$year.'-01-01';$untilDefault=$year==='all'?'2100-12-31':$year.'-12-31';
         $from=$this->date($get('from','')===''?$fromDefault:$get('from',''),$zone);
         $until=$this->date($get('until','')===''?$untilDefault:$get('until',''),$zone);
@@ -58,7 +72,7 @@ final class Reporting {
         $total=self::totals();$types=[];$advisors=[];$topics=[];
         foreach($rows as $r){
             $tid=(int)$r['type_id'];$aid=(int)$r['advisor_id'];$topicKey=($r['topic_id']??0).':'.$r['topic_name'];$topics[$topicKey]??=['name'=>$r['topic_name']]+self::totals();
-            $types[$tid]??=['name'=>$r['type_name']]+self::totals();$advisors[$aid]??=['name'=>$r['advisor_name']]+self::totals();
+            $types[$tid]??=['name'=>$r['type_name']]+self::totals();$advisors[$aid]??=['name'=>$this->advisorLabel($aid,$r['advisor_name'])]+self::totals();
             foreach(array_keys($total) as $k){$value=(int)$r[$k];$types[$tid][$k]+=$value;$advisors[$aid][$k]+=$value;$topics[$topicKey][$k]+=$value;$total[$k]+=$value;}
         }
         foreach($types as &$r)$r['occupancy']=self::percent($r);unset($r);
@@ -112,10 +126,12 @@ final class Reporting {
                     WHERE v.organization_id=p.organization_id AND v.page_id=p.page_id AND v.published_at<=o.starts_at
                     ORDER BY v.published_at DESC,v.id DESC LIMIT 1
                 ),l.published_json)
-                ELSE l.published_json END AS landing_report_json,r.received_at,ars.state AS archive_state FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id AND ap.published=1 LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state ars ON ars.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
+                ELSE l.published_json END AS landing_report_json,r.received_at,r.report_key,ars.state AS archive_state FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id LEFT JOIN advisor_profiles ap ON ap.user_id=p.advisor_id AND ap.published=1 LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state ars ON ars.occurrence_id=o.id WHERE ".$where." ORDER BY o.starts_at,o.id",$args);
         $tot=['planned'=>0,'draft'=>0,'cancelled'=>0,'past'=>0,'reports'=>0,'missing'=>0,'deleted'=>0,'not_applicable'=>0,'participations'=>0,'identified'=>0,'topics'=>0,'repeat'=>0,'unknown'=>0,'redacted'=>0];$meetings=[];$topics=[];$persons=[];$known=[];$registrationMeetings=[];$registrationPeople=[];$registrationTotals=['sessions'=>0,'confirmed'=>0,'waiting'=>0,'pending'=>0,'cancelled'=>0,'event_cancelled'=>0,'expired'=>0,'past_confirmed'=>0,'present'=>0,'absent'=>0,'unknown'=>0];$groups=['month'=>[],'type'=>[],'topic'=>[],'advisor'=>[]];
         $now=time();$zone=new \DateTimeZone($f['zone']);
         foreach($this->sessionRows($rows) as [$r,$planTopics,$signups,$records]){
+            $r['advisor_name']=$this->advisorLabel((int)$r['advisor_id'],$r['advisor_name']);
+            $demoReport=isset($this->examples()['reports'][$r['report_key']??'']);
             $localStart=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);
             // Keep month, history and CSV in the same zone as the filters and visible timestamp.
             // The original local date identifies a series occurrence in the scheduling zone.
@@ -162,7 +178,7 @@ final class Reporting {
                             // in this period, while each visit retains its own reported name.
                             $persons[$identity]['name']=$at['display_name'];
                             $persons[$identity]['email']=$at['email'];
-                            $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['duration_lower_bound']=$persons[$identity]['duration_lower_bound']||$at['duration_lower_bound'];$persons[$identity]['events'][]=$reportDay.' · '.$r['type_name'];$persons[$identity]['history'][]=[...$stamp,'name'=>$at['display_name'],'email'=>$at['email'],'date'=>$reportDay,'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'duration_lower_bound'=>$at['duration_lower_bound'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];
+                            $persons[$identity]['visits']++;$persons[$identity]['seconds']+=(int)$at['seconds_attended'];$persons[$identity]['duration_lower_bound']=$persons[$identity]['duration_lower_bound']||$at['duration_lower_bound'];$persons[$identity]['events'][]=$reportDay.' · '.$r['type_name'];$persons[$identity]['history'][]=[...$stamp,'demo'=>$demoReport,'name'=>$at['display_name'],'email'=>$at['email'],'date'=>$reportDay,'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'seconds'=>(int)$at['seconds_attended'],'duration_lower_bound'=>$at['duration_lower_bound'],'first'=>$at['first_join_at'],'last'=>$at['last_leave_at'],'plan'=>(int)$r['plan_id'],'id'=>$id];
                         }
                     }
                     $count=count($keys);$tot['participations']+=$count;
@@ -178,7 +194,7 @@ final class Reporting {
             // Older imports can lack versions. Only drafts may use unpublished content.
             $page=json_decode((string)($r['landing_report_json']??''),true);
             $pageName=is_array($page)&&is_string($page['title']??null)&&trim($page['title'])!==''?$page['title']:'Landingpage #'.(int)$r['page_id'];
-            $reportStatus=$deleted?'Gelöscht':($r['received_at']!==null?'Importiert':(in_array($status,['Abgesagt','Entwurf'],true)||!OpenSessionAttendance::expected($cfg)?'Nicht vorgesehen':($status==='Abgelaufen'?'Fehlt':'Ausstehend')));
+            $reportStatus=$demoReport?'Demodaten':($deleted?'Gelöscht':($r['received_at']!==null?'Importiert':(in_array($status,['Abgesagt','Entwurf'],true)||!OpenSessionAttendance::expected($cfg)?'Nicht vorgesehen':($status==='Abgelaufen'?'Fehlt':'Ausstehend'))));
             $meetings[]=[...$stamp,'id'=>$id,'plan'=>(int)$r['plan_id'],'date'=>$reportDay,'type'=>$r['type_name'],'advisor'=>$r['advisor_name'],'topics'=>implode(', ',$labels),'page_name'=>$pageName,'report_status'=>$reportStatus,'redacted'=>$redacted,'status'=>$status,'count'=>$count,'report'=>$r['received_at']!==null];
         }
         foreach($groups as &$group)foreach($group as &$entry){$entry['identified']=count($entry['identified_keys']);unset($entry['identified_keys']);}unset($group,$entry);
@@ -252,7 +268,7 @@ final class Reporting {
         $csv='<a class="button secondary-button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.$q.'">CSV exportieren</a>';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $this->detailTitle=$r['name'];$this->detailDescription=$r['email']??'Nicht identifizierbar';$this->detailActions=$back.$csv;
-        $summary='<div class="report-detail-shell"><div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Gesamtanwesenheit</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).' Min.</strong></div></div><p class="muted report-history-note">Microsoft Teams meldet die Anwesenheitszeiten. Nur Besuche mit gleicher E-Mail-Adresse werden terminübergreifend zusammengefasst. Bei Zeitlücken zeigt ≥ die nachweisbare Mindestdauer an.</p></div>';
+        $summary='<div class="report-detail-shell"><div class="report-detail-info"><div><small>Teilnahmen im gewählten Zeitraum</small><strong>'.V::e($r['visits']).'</strong></div><div><small>Gesamtanwesenheit</small><strong>'.V::e(OpenSessionAttendance::minutes($r['seconds'],$r['duration_lower_bound'])).' Min.</strong></div></div><p class="muted report-history-note">'.(self::attendanceSource($r['history'])==='Microsoft Teams'?'Microsoft Teams meldet die Anwesenheitszeiten.':'Dieser Verlauf enthält simulierte Teilnahmen.').' Nur Besuche mit gleicher E-Mail-Adresse werden terminübergreifend zusammengefasst. Bei Zeitlücken zeigt ≥ die nachweisbare Mindestdauer an.</p></div>';
         return $tabs.V::panel('Teilnehmerhistorie',$summary).V::panel('Besuchte Sprechstunden',V::table(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Erster Beitritt','Letztes Verlassen','Anwesenheit (Min.)','Aktionen'],array_map(fn($e)=>[self::scheduledDate($e),V::e($e['type']),V::e($e['advisor']),V::e($e['topics']?:'–'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$e['id'].'&amp;via_person='.V::e($person).'&amp;'.$q.'">Termin öffnen</a>'],$r['history'])));
     }
     public static function attendanceExportAvailable(array $meeting):bool {
@@ -315,7 +331,7 @@ final class Reporting {
         $archivePanel='';$supplemental='';
         if($d['sessions']!==null){
             $tot=$d['sessions']['total'];
-            $basis='<p class="muted">Microsoft Teams · Ohne Organisator · '.V::e($f['zone']).'. Abgelaufen ist nicht gleich durchgeführt. Maßgeblich ist der Anwesenheitsbericht.</p>'
+            $basis='<p class="muted">'.(in_array('Demodaten',array_column($d['sessions']['meetings'],'report_status'),true)?'Die Auswertung enthält simulierte Teilnahmen.':'Microsoft Teams').' · Ohne Organisator · '.V::e($f['zone']).'. Abgelaufen ist nicht gleich durchgeführt. Maßgeblich ist der Anwesenheitsbericht.</p>'
                 .'<div>'.V::e($tot['reports']).' von '.V::e($tot['past']).' abgelaufenen Terminen mit Anwesenheitsbericht · Nicht eindeutig zugeordnete Teilnahmen: '.V::e($tot['unknown']).'. <details class="report-method"><summary>Wie werden Teilnahmen gezählt?</summary><p>Importierte Microsoft-Teams-Berichte ohne Organisator. Es erfolgt eine terminübergreifende Personenzuordnung nur über gemeldete E-Mail-Adressen. ≥ zeigt die Mindestdauer bei unvollständigen Intervallen an.</p><p>'. $scope .'</p></details></div>';
         }
         if(!empty($d['sessions']['total']['deleted']))$basis.='<p class="muted">Bewusst gelöschte Anwesenheitsberichte: '.V::e($d['sessions']['total']['deleted']).'. Kein automatischer Wiederimport.</p>';
@@ -388,19 +404,19 @@ final class Reporting {
             foreach($d['sessions']['registration_people'] as $r)$write([$r['date'],$r['type'],$r['name'],$r['email'],$r['status'],match($r['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'},'Manuelle Erfassung',$r['id'],$r['starts_at'],$r['ends_at']]);
         }elseif($kind==='participants'){
             $write(['Teilnehmer','E-Mail','Teilnahmen','Sekunden','Dauerstatus','Zuordnung','Quelle']);
-            foreach($d['sessions']['participants'] as $r)$write([$r['name'],$r['email']??'',$r['visits'],$r['seconds'],$r['duration_lower_bound']?'Mindestens':'Gemeldet',$r['email']?'Identifiziert':'Nicht zuordenbar','Microsoft Teams']);
+            foreach($d['sessions']['participants'] as $r)$write([$r['name'],$r['email']??'',$r['visits'],$r['seconds'],$r['duration_lower_bound']?'Mindestens':'Gemeldet',$r['email']?'Identifiziert':'Nicht zuordenbar',self::attendanceSource($r['history'])]);
         }elseif($kind==='person'){
             $person=$input['report_person']??'';if(!is_string($person))throw new \InvalidArgumentException('Ungültiger Teilnehmer.');
             $matches=array_values(array_filter($d['sessions']['participants'],fn($r)=>$r['id']===$person));
             if(!$matches)throw new \InvalidArgumentException('Teilnehmer im gewählten Zeitraum nicht gefunden.');
             $r=$matches[0];$write(['Datum','Sprechstundentyp','Berater','Beratungsthemen','Teilnehmer','E-Mail','Erster Beitritt (UTC)','Letztes Verlassen (UTC)','Sekunden','Dauerstatus','Quelle','Termin-ID','Beginn (UTC)','Ende (UTC)']);
-            foreach($r['history'] as $e)$write([$e['date'],$e['type'],$e['advisor'],$e['topics'],$e['name'],$e['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams',$e['id'],$e['starts_at'],$e['ends_at']]);
+            foreach($r['history'] as $e)$write([$e['date'],$e['type'],$e['advisor'],$e['topics'],$e['name'],$e['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet',self::attendanceSource([$e]),$e['id'],$e['starts_at'],$e['ends_at']]);
         }elseif($kind==='attendance'){
             $raw=$input['occurrence']??'';if(!is_string($raw))throw new \InvalidArgumentException('Ungültiger Termin.');$id=PortalStore::positive($raw);
             $matches=array_values(array_filter($d['sessions']['meetings'],fn($r)=>$r['id']===$id&&self::attendanceExportAvailable($r)));
             if(!$matches)throw new PortalDenied('Anwesenheitsbericht nicht verfügbar.');
             $meeting=$matches[0];$write(['Datum','Sprechstundentyp','Teilnehmer','E-Mail','Erster Beitritt (UTC)','Letztes Verlassen (UTC)','Sekunden','Dauerstatus','Quelle','Termin-ID','Beginn (UTC)','Ende (UTC)']);
-            foreach($d['sessions']['participants'] as $r)foreach($r['history'] as $e)if($e['id']===$id)$write([$meeting['date'],$meeting['type'],$e['name'],$e['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet','Microsoft Teams',$meeting['id'],$meeting['starts_at'],$meeting['ends_at']]);
+            foreach($d['sessions']['participants'] as $r)foreach($r['history'] as $e)if($e['id']===$id)$write([$meeting['date'],$meeting['type'],$e['name'],$e['email']??'',$e['first']??'',$e['last']??'',$e['seconds'],$e['duration_lower_bound']?'Mindestens':'Gemeldet',self::attendanceSource([$e]),$meeting['id'],$meeting['starts_at'],$meeting['ends_at']]);
         }elseif($kind==='sessions'){
             $write(['Datum','Sprechstundentyp','Berater','Themen','Status','Teilnahmen','Berichtsstatus','Termin-ID','Beginn (UTC)','Ende (UTC)']);
             foreach($d['sessions']['meetings'] as $r)$write([$r['date'],$r['type'],$r['advisor'],$r['topics'],$r['status'],$r['count']??'',self::reportStatusLabel($r['report_status']),$r['id'],$r['starts_at'],$r['ends_at']]);

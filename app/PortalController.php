@@ -87,7 +87,6 @@ final class PortalController {
         if($p==='landing_preview')return isset($filters['id'])?$this->landingPreview($filters):$this->page('landing',$message,$error);
         $org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
         $reporter=$p==='reports'?new Reporting($s):null;
-        if($reporter&&PortalExamples::available()&&$s->role('administrator')&&!isset($filters['year'])&&empty($filters['from'])&&empty($filters['until'])&&(new PortalExamples($s))->present())$filters['year']='all';
         $planContext='';
         $h=match($p){
             'dashboard'=>$this->dashboard($p),
@@ -1956,6 +1955,24 @@ final class PortalController {
 final class PortalExamples {
     private const KEY='portal_examples_v1';
     private const MAIL_KEY='portal_examples_mail_v1';
+    private const ADVISORS=['Lea Sommer','Niklas Winter'];
+
+    /** Reconstruct markers for existing installations too. Never reveal unpublished profile data. */
+    public function reportContext():array {
+        $s=$this->s;
+        if(!self::available()||!$this->present())return [];
+        $context=['names'=>[],'reports'=>[]];
+        $owner=$s->one("SELECT u.email FROM organization_settings os JOIN users u ON u.organization_id=os.organization_id AND u.id=CAST(os.setting_value AS UNSIGNED)
+            WHERE os.organization_id=? AND os.setting_key=?",[$s->org,self::KEY]);
+        if(!preg_match('/^demo-([a-f0-9]{10})-berater0@example\.invalid$/D',$owner['email']??'',$match))return $context;
+        $prefix=$match[1];
+        foreach(range(0,7) as $i)$context['reports'][hash('sha256',$prefix.'-report-'.$i)]=true;
+        if($s->role('administrator'))foreach(self::ADVISORS as $i=>$name){
+            $row=$s->one('SELECT id FROM users WHERE organization_id=? AND email=?',[$s->org,'demo-'.$prefix.'-berater'.$i.'@example.invalid']);
+            if($row)$context['names'][(int)$row['id']]='Demo · '.$name;
+        }
+        return $context;
+    }
     private function hasMailExamples():bool {
         return (bool)$this->s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->s->org,self::MAIL_KEY]);
     }
@@ -2049,7 +2066,7 @@ final class PortalExamples {
             foreach(PortalStore::MODULES as $code)
                 $s->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,1) ON DUPLICATE KEY UPDATE enabled=1',[$org,$code]);
             $advisors=$topics=$types=$pages=$contacts=$emails=$questions=[];
-            foreach(['Lea Sommer','Niklas Winter'] as $i=>$name){
+            foreach(self::ADVISORS as $i=>$name){
                 $email='demo-'.$prefix.'-berater'.$i.'@example.invalid';
                 $advisor=$advisors[]=Users::create($s->db,$org,$email,bin2hex(random_bytes(28)),'advisor');
                 $s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,bio,published) VALUES(?,?,?,?,0)',[$advisor,'Demo · '.$name,$email,'Fiktives Beraterprofil für die Testinstallation']);
