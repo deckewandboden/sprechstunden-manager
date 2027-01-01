@@ -819,7 +819,13 @@ function reviewPublicTiles(label,reference,actual){
              }
            }
            if(adjusted.titleHeight>=320||live.titleHeight>=320)issues.push('fixed mobile title track');
-           if(r==='reports'||r.startsWith('reports/')||r==='users'||r==='topics'){
+           if(r==='modules'||r==='modules/new'){
+             const panelText=page=>page.locator('main .panel-header').first().evaluate(h=>h.innerText.replace(/\s+/g,' ').trim());
+             const [expected,observed]=await Promise.all([panelText(refContent),panelText(actualContent)]);
+             if(!expected||expected!==observed)issues.push({reason:'Module panel wording',expected,observed});
+             if(r==='modules'&&(!sample.field||!n.field||sample.field.top!==n.field.top))issues.push('Module filter position');
+           }
+           if(r==='reports'||r.startsWith('reports/')||r==='users'||r==='topics'||r==='modules'){
              const layout=await actualContent.locator('main .panel').evaluateAll(nodes=>nodes.slice(0,3).map(panel=>{
                const info=el=>{const rect=el.getBoundingClientRect(),cs=getComputedStyle(el);return [el.tagName,rect.x,rect.y,rect.width,rect.height,cs.rowGap,cs.padding,cs.lineHeight]};
                return Array.from(panel.querySelectorAll('.panel-header,.panel-header h2,.panel-header a,.dn-toolbar-fields>select'),info);
