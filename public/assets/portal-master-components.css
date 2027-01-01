@@ -3107,3 +3107,11 @@ html[data-portal-palette] body dialog.sm-picker input:focus-visible{
    padding-inline:2px!important;letter-spacing:-.4px;text-align:center;
  }
 }
+
+/* Allow just the space between UTC date and time to wrap on small displays.
+   The sortable header determines the column width in both log tables. */
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.data-cell.dn-chronology-cell.dn-utc-stamp{
+   white-space:normal!important;padding-inline:12px!important;
+ }
+}

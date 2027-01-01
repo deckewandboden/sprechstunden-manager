@@ -2041,7 +2041,22 @@ function reviewPublicTiles(label,reference,actual){
              console.log('MOBILE CELL BOUNDS '+JSON.stringify({key,...audit}));
              if(!audit.count||audit.bad.length)issues.push({reason:'Mobile colour, question or date bounds',audit});
            }
-           if(w===1920||w===390&&(mobileText||landingTextList&&key!=='landingpages')){
+           const utcList=['reminders','activities'].includes(key);
+           if(w===390&&utcList){
+             const stamps=await liveMain.evaluate(main=>[...main.querySelectorAll('.dn-data-table td.dn-utc-stamp')].filter(td=>td.getClientRects().length).map(td=>{
+               const box=td.getBoundingClientRect();
+               const tokens=[...td.querySelectorAll('.dn-time-token')];
+               const parts=tokens.map(token=>{
+                 const range=document.createRange();range.selectNodeContents(token);
+                 return [...range.getClientRects()].filter(r=>r.width>0);
+               });
+               return parts.length===2&&parts.every(rects=>rects.length===1&&rects[0].left>=box.left-1&&rects[0].right<=box.right+1)&&
+                 parts[0][0].bottom<=parts[1][0].top+1&&tokens.map(token=>token.textContent).join(' ')===td.textContent;
+             }));
+             console.log('MOBILE UTC RECORDS '+JSON.stringify({key,count:stamps.length,failed:stamps.filter(v=>!v).length}));
+             if(!stamps.length||!stamps.every(Boolean))issues.push({reason:'Complete UTC date and clock on separate lines',stamps});
+           }
+           if(w===1920||w===390&&(utcList||mobileText||landingTextList&&key!=='landingpages')){
              if(!sourceColumns.length||sourceColumns.length!==targetColumns.length)
                issues.push({reason:'Matching table column count',sourceColumns,targetColumns});
              sourceColumns.forEach((column,index)=>{

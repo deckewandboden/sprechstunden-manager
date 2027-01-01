@@ -142,6 +142,14 @@ final class PortalView {
                 if(preg_match('~^(?:(?:\\d{2}\\.\\d{2}\\.\\d{4}|\\d{4}-\\d{2}-\\d{2})(?:[ T,]+\\d{2}:\\d{2}(?::\\d{2})?)?|\\d{2}:\\d{2}(?::\\d{2})?(?:\\s*[–—-]\\s*\\d{2}:\\d{2}(?::\\d{2})?)?)(?:\\s*(?:Uhr|UTC|CET|CEST))?$~uD',$plain)){
                     $class.=' dn-chronology-cell';
                     if(preg_match('~^(?:\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})$~D',$plain))$class.=' dn-date-only';
+                    // UTC log cells may wrap at the single space, never inside
+                    // the date or clock. Keep the original text for filtering.
+                    if(in_array($headers[$i],['Zeit (UTC)','Fällig (UTC)'],true)
+                        &&strip_tags((string)$v)===(string)$v
+                        &&preg_match('~^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$~D',$plain,$stamp)){
+                        $class.=' dn-utc-stamp';
+                        $content='<span class="dn-time-token">'.self::e($stamp[1]).'</span> <span class="dn-time-token">'.self::e($stamp[2]).'</span>';
+                    }
                     // A long time range can wrap before the end time and before its unit.
                     // Preserve exact text and keep both numeric endpoints intact.
                     if(strip_tags((string)$v)===(string)$v&&preg_match('~^(\d{2}:\d{2}(?::\d{2})?\s*[–—-])(\s*)(\d{2}:\d{2}(?::\d{2})?)(\s*(?:Uhr|UTC|CET|CEST))?$~uD',$plain,$m)){

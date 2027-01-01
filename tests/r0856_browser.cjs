@@ -4008,7 +4008,7 @@ await check('Complete mobile date and time cells, local table scroll and no docu
  const ctx=await browser.newContext({viewport:{width:390,height:844},storageState:await page.context().storageState()}),tab=await ctx.newPage();
  tab.on('pageerror',err=>errors.push(err.message));
  try{
-  for(const route of ['sessions','bookings','reports&year=all&report_tab=sessions','audit','absences','my_absences','organization_calendar&year=2027','questions']){
+  for(const route of ['sessions','bookings','reports&year=all&report_tab=sessions','audit','reminders','absences','my_absences','organization_calendar&year=2027','questions']){
    await tab.goto(base+'?page='+route);
    for(const width of [768,390,320]){
     await tab.setViewportSize({width,height:844});
@@ -4017,7 +4017,11 @@ await check('Complete mobile date and time cells, local table scroll and no docu
      const bad=cells.map(e=>{
       const measure=n=>{const r=document.createRange();r.selectNodeContents(n);return [...r.getClientRects()].filter(x=>x.width>0&&x.height>0);};
       const rects=measure(e),b=e.getBoundingClientRect(),tokens=[...e.querySelectorAll('.dn-time-token')],range=e.classList.contains('dn-time-range'),unitOK=n=>new Set(measure(n).map(x=>Math.round(x.top))).size===1&&getComputedStyle(n).whiteSpace==='nowrap';
-      return {text:e.textContent.trim(),range,valid:range?tokens.length===2&&tokens.every(unitOK):unitOK(e),clipped:rects.some(x=>x.left<b.left-1||x.right>b.right+1)};
+      const stamp=e.classList.contains('dn-utc-stamp');
+      const intactStamp=stamp&&tokens.length===2&&tokens.every(unitOK)&&
+        /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(e.textContent)&&
+        tokens.map(t=>t.textContent).join(' ')===e.textContent;
+      return {text:e.textContent.trim(),range,valid:stamp?intactStamp:range?tokens.length===2&&tokens.every(unitOK):unitOK(e),clipped:rects.some(x=>x.left<b.left-1||x.right>b.right+1||x.top<b.top-1||x.bottom>b.bottom+1)};
      }).filter(x=>!x.valid||x.clipped);
      return {count:cells.length,bad,documentOverflow:document.documentElement.scrollWidth>innerWidth+1};
     });
