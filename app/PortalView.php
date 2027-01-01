@@ -17,6 +17,11 @@ final class PortalView {
     }
     public static function styleNonce(string $nonce):void{self::$styleNonce=$nonce;}
     public static function e(mixed $v):string{return htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
+    /** Both calendar views accept the same period. Browsers without a month
+     * widget fall back to text and use the pattern instead of min/max. */
+    public static function calendarMonth(string $month):string {
+        return '<label>Monat<input name="month" type="month" value="'.self::e($month).'" min="2000-01" max="2100-12" required pattern="(20[0-9]{2}|2100)-(0[1-9]|1[0-2])" placeholder="JJJJ-MM" title="Monat von 2000-01 bis 2100-12 im Format JJJJ-MM"></label>';
+    }
     public static function field(string $name,string $label,string $value='',string $type='text',bool $required=true):string {
         return '<label>'.self::e($label).'<input name="'.self::e($name).'" type="'.self::e($type).'" value="'.self::e($value).'"'.($type==='password'?' autocomplete="new-password"':'').''.($required?' required':'').'></label>';
     }

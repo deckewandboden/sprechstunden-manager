@@ -206,7 +206,7 @@ final class CalendarWorkspace {
         // Explicit day survives a filter submit. focusDay() discards it
         // when the requested month changes or the date is invalid.
         $keepDay=$focusDay!==''?'<input type="hidden" name="focus_day" value="'.V::e($focusDay).'">':'';
-        $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3>'.($unavailable?'':'<span class="muted">'.V::e($info).'</span>').'</div><form method="get" class="unified-month-filter"><input type="hidden" name="page" value="calendar">'.$keepOutlook.$keepDay.V::field('month','Monat',$m->format('Y-m'),'month').V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
+        $h='<div class="unified-month-toolbar"><div><h3>'.V::e($name).'</h3>'.($unavailable?'':'<span class="muted">'.V::e($info).'</span>').'</div><form method="get" class="unified-month-filter"><input type="hidden" name="page" value="calendar">'.$keepOutlook.$keepDay.V::calendarMonth($m->format('Y-m')).V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form></div>';
         if($unavailable)$h.=self::outlookWarning($info);
         $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions">';
         if($s->enabled('calendar')){

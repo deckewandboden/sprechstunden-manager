@@ -1404,6 +1404,13 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.getByRole('link',{name:'Monatskalender',exact:true}).click();
  assert.equal(new URL(page.url()).searchParams.get('outlook'),'1');
  const monthBar=page.locator('.unified-month-filter');
+ const monthValidation=await monthBar.locator('input[name=month]').evaluate(field=>{
+   const values=['1999-12','2000-01','2027-01','2100-12','2101-01','','2027-00','2027-13','2027-1','2027-01-01'];
+   const probe=input=>values.map(value=>{input.value=value;return input.checkValidity()});
+   const fallback=field.cloneNode();fallback.type='text';
+   return [probe(field.cloneNode()),probe(fallback)];
+ });
+ for(const states of monthValidation)assert.deepEqual(states,[false,true,true,true,false,false,false,false,false,false],'Calendar month bounds including text fallback');
  await monthBar.getByRole('button',{name:'Zeigen',exact:true}).click();
  await page.waitForURL(u=>u.searchParams.get('month')==='2027-01'&&u.searchParams.has('keep_outlook_for'));
  assert.equal(new URL(page.url()).searchParams.get('focus_day'),'2027-01-27');
