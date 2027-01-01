@@ -1957,19 +1957,51 @@ final class PortalExamples {
     private const MAIL_KEY='portal_examples_mail_v1';
     private const ADVISORS=['Lea Sommer','Niklas Winter'];
 
-    /** Reconstruct markers for existing installations too. Never reveal unpublished profile data. */
-    public function reportContext():array {
+    private const REPORT_KEY='portal_examples_reports_v1';
+
+    /** Keep only the report fingerprints, never copies of names or attendance. */
+    private static function fingerprints(string $prefix):array {
+        return array_map(static fn(int $i)=>hash('sha256',$prefix.'-report-'.$i),range(0,7));
+    }
+    private function storedReports():array {
+        $row=$this->s->one('SELECT setting_value FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->s->org,self::REPORT_KEY]);
+        if(!$row)return [];
+        $keys=json_decode($row['setting_value'],true,4,JSON_THROW_ON_ERROR);
+        if(!is_array($keys)||count($keys)!==8)throw new \RuntimeException('Ungültige Kennzeichnung der Demoberichte.');
+        foreach($keys as $key)if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \RuntimeException('Ungültiger Demobericht.');
+        return $keys;
+    }
+    /** Older demo installations may have renamed or removed the original account.
+     * Accept a candidate from attendance only if its actual report fingerprint matches. */
+    private function legacyPrefix():?string {
         $s=$this->s;
-        if(!self::available()||!$this->present())return [];
-        $context=['names'=>[],'reports'=>[]];
         $owner=$s->one("SELECT u.email FROM organization_settings os JOIN users u ON u.organization_id=os.organization_id AND u.id=CAST(os.setting_value AS UNSIGNED)
             WHERE os.organization_id=? AND os.setting_key=?",[$s->org,self::KEY]);
-        if(!preg_match('/^demo-([a-f0-9]{10})-berater0@example\.invalid$/D',$owner['email']??'',$match))return $context;
-        $prefix=$match[1];
-        foreach(range(0,7) as $i)$context['reports'][hash('sha256',$prefix.'-report-'.$i)]=true;
-        if($s->role('administrator'))foreach(self::ADVISORS as $i=>$name){
-            $row=$s->one('SELECT id FROM users WHERE organization_id=? AND email=?',[$s->org,'demo-'.$prefix.'-berater'.$i.'@example.invalid']);
-            if($row)$context['names'][(int)$row['id']]='Demo · '.$name;
+        if(preg_match('/^demo-([a-f0-9]{10})-berater0@example\.invalid$/D',$owner['email']??'',$match))return $match[1];
+        $rows=$s->rows("SELECT DISTINCT a.email,r.report_key FROM open_session_plans p
+            JOIN open_session_occurrences o ON o.plan_id=p.id
+            JOIN open_session_reports r ON r.occurrence_id=o.id
+            JOIN open_session_attendees a ON a.occurrence_id=o.id
+            WHERE p.organization_id=? AND a.email LIKE 'demo-%@example.invalid'",[$s->org]);
+        foreach($rows as $row){
+            if(preg_match('/^demo-([a-f0-9]{10})-[0-5]@example\.invalid$/D',$row['email'],$match)
+                &&in_array($row['report_key'],self::fingerprints($match[1]),true))return $match[1];
+        }
+        return null;
+    }
+    public function reportContext():array {
+        $s=$this->s;
+        if(!$this->present())return [];
+        $keys=$this->storedReports();
+        $staging=self::available();
+        $prefix=(!$keys||($staging&&$s->role('administrator')))?$this->legacyPrefix():null;
+        if(!$keys&&$prefix!==null)$keys=self::fingerprints($prefix);
+        $context=['staging'=>$staging,'names'=>[],'reports'=>array_fill_keys($keys,true)];
+        if($staging&&$s->role('administrator')&&$prefix!==null&&$keys===self::fingerprints($prefix)){
+            foreach(self::ADVISORS as $i=>$name){
+                $row=$s->one('SELECT id FROM users WHERE organization_id=? AND email=?',[$s->org,'demo-'.$prefix.'-berater'.$i.'@example.invalid']);
+                if($row)$context['names'][(int)$row['id']]='Demo · '.$name;
+            }
         }
         return $context;
     }
@@ -2021,7 +2053,10 @@ final class PortalExamples {
             $links='';
             foreach(['contacts'=>'Kontakte','questions'=>'Fragen','reports&year=all'=>'Auswertungen','reports&year=all&report_tab=participants'=>'Teilnehmer','sessions'=>'Sprechstunden','calendar'=>'Kalender','organization_calendar'=>'Feiertage & Ferien','bookings'=>'Beratungstermine','reminders'=>'Erinnerungen','mail'=>'E-Mail-Vorlagen'] as $path=>$title)
                 $links.='<a class="button" href="?page='.V::e($path).'">'.$title.'</a>';
-            if(!$this->hasMailExamples())$links.=V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> Nur stornierte Versandbeispiele zu vorhandenen Demobuchungen ergänzen. Kein Versand.</label>','Buchungsversand ergänzen');
+            $extras=[];
+            if(!$this->storedReports()&&$this->legacyPrefix()!==null)$extras[]='Herkunft der Demoberichte dauerhaft kennzeichnen';
+            if(!$this->hasMailExamples())$extras[]='stornierte Versandbeispiele zu vorhandenen Demobuchungen ergänzen';
+            if($extras)$links.=V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> '.V::e(implode(' und ',$extras)).'. Kein Versand.</label>','Demodaten ergänzen');
             return V::panel('Demodaten vorhanden','<p>Die Beispiele sind bereits in der Testdatenbank gespeichert. Für den gesamten Verlauf in den Auswertungen „Alle Jahre“ auswählen.</p><div class="actions">'.$links.'</div>');
         }
         return V::panel('Demodaten für die Testinstallation',
@@ -2058,7 +2093,13 @@ final class PortalExamples {
     public function apply():void {
         $this->guard();$s=$this->s;
         $s->transaction(function()use($s){
-            if($this->present()){$this->addMailHistory();return;}
+            if($this->present()){
+                if(!$this->storedReports()&&($prefix=$this->legacyPrefix())!==null){
+                    $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
+                    $s->audit('acceptance.report_sources','organization',$s->org);
+                }
+                $this->addMailHistory();return;
+            }
             $org=$s->org;$tz=new \DateTimeZone($s->organization()['timezone']);
             $today=new \DateTimeImmutable('today',$tz);
             $base=$today->modify('next monday');
@@ -2123,6 +2164,7 @@ final class PortalExamples {
                     $s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)',[$occ,hash('sha256',$prefix.'-'.$i.'-'.$n),hash('sha256',$emails[$j]),'Demo · '.$names[$j],$emails[$j],$seconds,$join,$leave,json_encode([['join'=>$join,'leave'=>$leave,'seconds'=>$seconds]],JSON_THROW_ON_ERROR)]);
                 }
             }
+            $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
             $s->setting(self::KEY,(string)$advisors[0]);$this->addMailHistory();$s->audit('acceptance.data_created','organization',$org);
         });
     }

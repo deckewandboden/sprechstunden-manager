@@ -4775,6 +4775,27 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    const history=await csv('person',query+'&report_person='+new URL(page.url()).searchParams.get('report_person'));
    assert.equal(history.length,visits[0]);
    assert(history.every(row=>row[2]===advisor&&row[10]==='Demodaten'));
+   if(name==='Lea Sommer'){
+     const identityUrl=base+'?page=users&edit='+aid;
+     const identityForm=page.locator('form:has(input[name=action][value=user_identity])');
+     const login=identityForm.locator('[name=email]');
+     await page.goto(identityUrl);
+     const originalEmail=await login.inputValue();
+     assert.match(originalEmail,/^demo-[a-f0-9]{10}-berater0@example\.invalid$/);
+     const editLogin=async email=>{
+       await login.fill(email);
+       await identityForm.locator('input[name=name]').fill('Interne Demo-Beratung');
+       await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),identityForm.getByRole('button',{name:'Speichern',exact:true}).click()]);
+       await page.goto(identityUrl);
+       assert.equal(await login.inputValue(),email);
+     };
+     await editLogin('ci-advisor-renamed@example.invalid');
+     assert.deepEqual(await csv('participants',query),rows,'stable attendance source after advisor login change');
+     const afterChange=await csv('sessions',query);
+     assert.equal(afterChange.filter(row=>row[6]==='Demodaten').length,4);
+     assert(!afterChange.some(row=>row.includes('Interne Demo-Beratung')),'no unpublished internal identity in session export');
+     await editLogin(originalEmail);
+   }
    await page.goto(base+'?page=reports');
  }
  await page.locator('.user-menu-trigger').click();

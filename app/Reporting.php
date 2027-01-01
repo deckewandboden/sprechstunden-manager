@@ -43,7 +43,7 @@ final class Reporting {
         $this->guard();$s=$this->s;$zone=CalendarRules::timezone($s->organization()['timezone']);$today=new \DateTimeImmutable('today',$zone);
         $get=static function(string $k,string $default)use($input):string{$v=$input[$k]??$default;if(!is_string($v))throw new \InvalidArgumentException('Ungültiger Filter.');return $v;};
         $anchor=$get('from','')!==''?$get('from',''):$get('until','');
-        $defaultYear=$anchor===''&&$s->role('administrator')&&$this->examples()?'all':$today->format('Y');
+        $defaultYear=$anchor===''&&$s->role('administrator')&&($this->examples()['staging']??false)?'all':$today->format('Y');
         $year=$get('year',preg_match('/^\d{4}-\d{2}-\d{2}$/D',$anchor)?substr($anchor,0,4):$defaultYear);if($year!=='all'&&!preg_match('/^(20[0-9]{2}|2100)$/D',$year))throw new \InvalidArgumentException('Ungültiges Auswertungsjahr.');
         $fromDefault=$year==='all'?'2000-01-01':$year.'-01-01';$untilDefault=$year==='all'?'2100-12-31':$year.'-12-31';
         $from=$this->date($get('from','')===''?$fromDefault:$get('from',''),$zone);
