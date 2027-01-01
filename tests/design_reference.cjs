@@ -797,6 +797,13 @@ function reviewPublicTiles(label,reference,actual){
        if(edges.length)console.log('ROUTE ONE PIXEL '+JSON.stringify({route:r,w,edges}));
        if(r==='activities'&&w===390){
          const auditSearch={route:r,width:w,component:'audit-search-width',reference:m.field?.width,production:n.field?.width};
+         const filterBoxes=await actualContent.locator('#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar) :is(.table-quick,button)').evaluateAll(elements=>elements.map(el=>{
+           const box=el.getBoundingClientRect();
+           return {left:box.left,right:box.right,top:box.top,clipped:el.tagName==='BUTTON'&&el.scrollWidth>el.clientWidth+1};
+         }));
+         auditSearch.controls=filterBoxes;
+         if(filterBoxes.length!==3||filterBoxes.some((box,i)=>box.clipped||box.right>390||box.left<0||(i&&box.left<filterBoxes[i-1].right)||Math.abs(box.top-filterBoxes[0].top)>1))
+           structuralGeometry.failures.push(auditSearch);
          structuralGeometry.cases.push(auditSearch);
          if(!(auditSearch.reference>0&&Math.abs(auditSearch.reference-auditSearch.production)<=1))structuralGeometry.failures.push(auditSearch);
        }
