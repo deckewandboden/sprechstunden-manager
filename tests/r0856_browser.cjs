@@ -4639,6 +4639,10 @@ await check('Personal Graph setup: validation and one-time transfer',async()=>{
  for(const name of ['tenant_id','client_id','mailboxes['+uid+']','client_secret'])assert.equal(await draft(name).inputValue(),'');
 });
 await check('Staging examples: linked portal pages, attendance and idempotent setup',async()=>{
+ const calendarDemo=base+'?page=organization_calendar&year=2097';
+ const sampleRows=page.locator('main tbody tr').filter({hasText:'Nur Vorschau'});
+ await page.goto(calendarDemo);
+ assert.equal(await sampleRows.count(),0,'no sample calendar rows before setup');
  await page.goto(base+'?page=dashboard');
  await page.locator('a[href="?portal_examples=1"]').click();
  const seed=page.locator('form:has(input[value=portal_examples_seed])');
@@ -4649,6 +4653,18 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  assert([302,303].includes(saved.status()),'Demo import '+saved.status()+' '+(await page.locator('body').innerText()).slice(-400));
  await page.getByText('Demodaten vorhanden',{exact:true}).waitFor();
  await page.reload();assert.equal(await seed.count(),0);
+ await page.getByRole('main').getByRole('link',{name:'Feiertage & Ferien',exact:true}).click();
+ await page.locator('#organization-calendar-year').waitFor();
+ await page.goto(calendarDemo);
+ assert.equal(await sampleRows.count(),3);
+ for(const label of ['Neujahr','Sommerferien','Jahreswechsel']){
+   const row=sampleRows.filter({hasText:'Demo · '+label});
+   assert.equal(await row.count(),1,label);
+   assert.match(await row.innerText(),/2097/);
+   assert.equal(await row.locator('form,button,a,input').count(),0,'read only '+label);
+ }
+ await page.reload();
+ assert.equal(await sampleRows.count(),3,'examples must not create persistent calendar entries');
  for(const route of ['dashboard','contacts','questions','sessions','bookings','calendar','types','topics','profiles','users','landing','hours','absences','organization_calendar','reminders','reports','reports&report_tab=sessions','reports&report_tab=participants','mail','privacy','audit','organization','portal_design','theme','integrations','modules','account','configuration','my_hours','my_absences','my_sessions']){
    const res=await page.goto(base+'?page='+route);
    assert.equal(res.status(),200,route+' '+(await page.locator('body').innerText()).slice(-155));
