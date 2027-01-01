@@ -2800,7 +2800,10 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-tab
  html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar){
    display:grid!important;grid-template-columns:minmax(0,1fr) 64px 108px!important;gap:8px!important;
  }
- html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields{display:contents!important}
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields{
+   display:grid!important;grid-area:1/1/3/-1!important;grid-template-columns:subgrid!important;
+   grid-template-rows:40px 40px!important;gap:8px!important;min-width:0!important;
+ }
  html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>.table-search-field{grid-area:1/1/2/-1!important;width:100%!important;min-width:0!important}
  html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>.table-quick{grid-area:2/1/3/2!important;width:100%!important;min-width:0!important;padding-inline:8px 26px!important;background-position:right 8px center!important}
  html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>button:nth-child(2){grid-area:2/2/3/3!important}
