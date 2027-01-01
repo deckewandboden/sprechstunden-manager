@@ -1772,7 +1772,8 @@ document.querySelectorAll('form:has(>input[name=action][value=organization])').f
  });};
  form.addEventListener('input',update);
  form.addEventListener('change',update);
- form.addEventListener('reset',()=>queueMicrotask(update));
+ // Native reset restores values after dispatch, which can outlast a microtask.
+ form.addEventListener('reset',()=>window.setTimeout(update,0));
  window.addEventListener('pageshow',update);
  update();
 });
