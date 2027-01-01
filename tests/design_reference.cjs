@@ -731,6 +731,16 @@ function reviewPublicTiles(label,reference,actual){
            return [e.querySelector('h2,h3')?.textContent?.trim().slice(0,36),box.top,box.height];
          }));
          console.log('REPORT PANEL FLOW',JSON.stringify({r,w,source:await blocks(refContent),target:await blocks(actualContent)}));
+         if(['reports','reports/sessions','reports/participants'].includes(r)){
+           const method=actualContent.locator('main details.report-method');
+           const summary=method.locator('summary');
+           await summary.focus();
+           await summary.press('Enter');
+           if(!await method.locator('p').first().isVisible()||!(await method.innerText()).includes('Lokale Zeitzone'))throw Error('Missing report scope '+r);
+           await summary.press('Enter');
+           if(await method.locator('p').first().isVisible())throw Error('Report method stayed open '+r);
+           await actualContent.evaluate(()=>{document.activeElement.blur();window.scrollTo(0,0)});
+         }
        }
        // Report single-pixel offsets separately from the established geometry and strict RGBA checks.
        const edges=[];

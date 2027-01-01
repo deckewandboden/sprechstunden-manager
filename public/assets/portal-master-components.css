@@ -2459,6 +2459,10 @@ html[data-portal-palette] .app-shell .workspace #profile-edit>.panel>fieldset.pr
 /* R08.61 report panels use normal line boxes and the same panel body inset. */
 html[data-portal-palette] .app-shell .workspace .report-data-basis{line-height:normal}
 html[data-portal-palette] .app-shell .workspace .report-data-basis p{margin:0 0 10px}
+html[data-portal-palette] .app-shell .workspace .report-data-basis details.report-method{display:inline-block;vertical-align:top;margin:0;padding:0;border:0;background:none;max-width:100%}
+html[data-portal-palette] .app-shell .workspace details.report-method>summary{display:list-item;cursor:pointer;color:var(--ref-primary, currentColor);text-decoration:underline;font:inherit;padding:0;margin:0}
+html[data-portal-palette] .app-shell .workspace details.report-method[open]{display:block}
+html[data-portal-palette] .app-shell .workspace details.report-method[open] p{margin:10px 0 0}
 html[data-portal-palette] .app-shell .workspace .report-history-note{margin:18px 0 0;line-height:normal}
 html[data-portal-palette] .app-shell .workspace .report-detail-info>.report-detail-extension{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-top:2px}
 html[data-portal-palette] .app-shell .workspace .report-detail-info>.report-detail-extension small{font-size:inherit}
