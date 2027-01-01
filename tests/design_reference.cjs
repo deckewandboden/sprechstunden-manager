@@ -2970,6 +2970,12 @@ function reviewPublicTiles(label,reference,actual){
      await Promise.all([original.waitFor(),production.waitFor()]);
      const measure=e=>{const root=e.getBoundingClientRect();return [...e.querySelectorAll('input[type=password],button')].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {name:n.name||n.textContent.trim(),height:r.height,width:r.width,x:r.x-root.x,y:r.y-root.y,fontSize:s.fontSize,radius:s.borderRadius,clipped:n.scrollWidth>n.clientWidth+3};});};
      const referenceLayout=await original.evaluate(measure),actualLayout=await production.evaluate(measure);
+     // Snapshot the untouched MFA state before adapting the separate no-MFA example.
+     const otp=await original.locator('input[name=otp]').evaluate(n=>{
+       const r=n.getBoundingClientRect(),b=n.closest('.panel').getBoundingClientRect(),s=getComputedStyle(n);
+       return {name:n.name,x:r.x-b.x,y:r.y-b.y,height:r.height,width:r.width,fontSize:s.fontSize,radius:s.borderRadius};
+     });
+     await fs.writeFile(out+'/mfa-source-'+w+'.json',JSON.stringify({sourceSHA256,controls:[...referenceLayout,otp]}));
      const panelGeometry=e=>{const root=e.getBoundingClientRect();return [...e.querySelectorAll('.panel-header,form,form>label,.form-field,form>.actions')].slice(0,12).map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,cls:n.className,x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,grid:s.gridTemplateColumns,gap:s.rowGap,display:s.display};});};
      console.log('ACCOUNT PASSWORD GEOMETRY',JSON.stringify({width:w,referenceLayout,actualLayout,referencePanel:await original.evaluate(panelGeometry),actualPanel:await production.evaluate(panelGeometry)}));
      assert.equal(actualLayout.filter(e=>['old','new','confirm'].includes(e.name)).length,3);

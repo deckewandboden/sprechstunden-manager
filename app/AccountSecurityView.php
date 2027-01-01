@@ -4,7 +4,7 @@ namespace SprechstundenManager;
 require_once __DIR__.'/PasswordRecovery.php';
 use SprechstundenManager\PortalView as V;
 final class AccountSecurityView {
-    public static function second():string{return '<label>Authenticator- oder Wiederherstellungscode<input name="second" type="text" autocomplete="one-time-code" pattern=".{1,17}" data-code-limit="17" required></label>';}
+    public static function second(string $label='Authenticator- oder Wiederherstellungscode'):string{return '<label>'.V::e($label).'<input name="second" type="text" autocomplete="one-time-code" pattern=".{1,17}" data-code-limit="17" required></label>';}
     public static function password(string $name='password',string $label='Ihr aktuelles Passwort'):string {
         return '<label>'.V::e($label).'<input name="'.V::e($name).'" type="password" autocomplete="current-password" required></label>';
     }
@@ -21,7 +21,7 @@ final class AccountSecurityView {
     }
     public static function account(PortalStore $s):string {
         $id=$s->actor();$enabled=AccountSecurity::enabled($s->db,$id);
-        $password=V::panel('Passwort ändern',V::form('password',self::password('old','Bisheriges Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>'.($enabled?self::second():''),'Passwort ändern'));
+        $password=V::panel('Kontosicherheit',V::form('password',self::password('old','Aktuelles Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>'.($enabled?self::second('Einmalcode / Wiederherstellung'):''),'Passwort ändern'));
         $h='';
         if($enabled){
             $remaining=AccountSecurity::remaining($s->db,$id);

@@ -4256,6 +4256,31 @@ await check('MFA browser lifecycle: setup, challenge, single-use recovery, renew
   await checkPasswordBytes(form('password'));
   await form('mfa_regenerate').waitFor();
   await geometry(guest.locator('.panel').filter({has:form('password')}),'password with second factor');
+  const mfaPanel=guest.locator('.panel').filter({has:form('password')});
+  for(const [w,h] of [[1920,1080],[390,844]]){
+   await guest.setViewportSize({width:w,height:h});
+   await guest.evaluate(()=>document.fonts.ready);
+   const dir='/tmp/sm-r0856-browser/design-reference';
+   const {sourceSHA256,controls}=JSON.parse(await fs.readFile(dir+'/mfa-source-'+w+'.json','utf8'));
+   assert.equal(sourceSHA256,'8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a');
+   const current=await mfaPanel.evaluate(e=>{
+    const b=e.getBoundingClientRect();
+    return [...e.querySelectorAll('input:not([type=hidden]),button')].filter(n=>n.getClientRects().length).map(n=>{
+     const r=n.getBoundingClientRect(),s=getComputedStyle(n);
+     return {name:n.name||n.textContent.trim(),x:r.x-b.x,y:r.y-b.y,height:r.height,width:r.width,fontSize:s.fontSize,radius:s.borderRadius};
+    });
+   });
+   const names={old_password:'old',new_password:'new',new_password_again:'confirm',otp:'second'};
+   const drift=[];
+   for(const original of controls){
+    const match=current.find(n=>n.name===(names[original.name]||original.name));
+    if(!match||['x','y','height','width'].some(k=>Math.abs(original[k]-match[k])>1)||original.fontSize!==match.fontSize||original.radius!==match.radius)drift.push({original,match});
+   }
+   await mfaPanel.screenshot({path:dir+'/account-password-mfa-'+w+'.png',animations:'disabled'});
+   console.log('LIVE MFA CONTROL COMPARISON '+JSON.stringify({w,controls:current.length,drift}));
+   assert.equal(controls.length,6);assert.equal(current.length,6);assert.deepEqual(drift,[]);
+  }
+  await guest.setViewportSize({width:1366,height:900});
   await submitSecond('mfa_regenerate',original[1]);
   const renewed=await recoveryCodes();assert(renewed.every(x=>!original.includes(x)),'previous codes replaced');
   await signIn();await guest.waitForURL(/mfa=1/);
