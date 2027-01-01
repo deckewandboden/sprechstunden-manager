@@ -1838,6 +1838,17 @@ await check('All template previews, selected session and aligned profile uploads
      assert.equal(await cards.count(),2);
      const coords=await cards.evaluateAll(cs=>cs.map(c=>['.image-preview-stage','.portal-dropzone','.dn-upload-actions'].map(q=>Math.round(c.querySelector(q).getBoundingClientRect().top))));
      assert.deepEqual(coords[0],coords[1],path+' upload alignment');
+     for(const width of [1920,1024,390,320]){
+       await page.setViewportSize({width,height:950});
+       const boxes=await cards.evaluateAll(list=>list.map(card=>{
+         const rect=q=>card.querySelector(q).getBoundingClientRect();
+         const preview=rect('.image-preview-stage'),drop=rect('.portal-dropzone'),actions=rect('.dn-upload-actions');
+         return {width:drop.width,deltaX:drop.x-preview.x,deltaW:drop.width-preview.width,actions:actions.right-preview.right,top:drop.top,card:card.getBoundingClientRect().top};
+       }));
+       for(const b of boxes)assert(b.width>0&&Math.abs(b.deltaW)<1&&Math.abs(b.deltaX)<1&&Math.abs(b.actions)<1,path+' upload width '+width+' '+JSON.stringify(b));
+       if(Math.abs(boxes[0].card-boxes[1].card)<1)assert(Math.abs(boxes[0].top-boxes[1].top)<1,path+' upload row '+width);
+     }
+     await page.setViewportSize({width:1920,height:950});
    }
  }finally{if(old)await page.setViewportSize(old);}
 });
