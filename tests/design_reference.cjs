@@ -102,6 +102,7 @@ function reviewPublicTiles(label,reference,actual){
  console.log('REPORT OVERVIEW RETURN PASS: both detail routes retain tab and filter values');
  }
  const approvedMobileHeadings=[];
+ const listColumnAudit=[];
  const results=[],recordLayouts=[],semanticActions=[],headerComponents=[],structuralGeometry={cases:[],failures:[]};
  const recordLayout=async(page,which)=>page.evaluate(which=>{
    const form=document.querySelector(which===0?'.r53-record-form':'.panel>.form:has(>fieldset.r52-section)');
@@ -2008,6 +2009,9 @@ function reviewPublicTiles(label,reference,actual){
            });
            const [sourceColumns,targetColumns]=await Promise.all([refMain.evaluate(columnMetrics),liveMain.evaluate(columnMetrics)]);
            console.log('SAME DATA COLUMNS '+JSON.stringify({route:composition,source:sourceColumns,target:targetColumns}));
+           const comparable=sourceColumns.length>0&&sourceColumns.length===targetColumns.length;
+           listColumnAudit.push({route:key,width:w,columns:sourceColumns.length,actualColumns:targetColumns.length,
+             maxWidthDifference:comparable?Math.max(...sourceColumns.map((col,i)=>Math.abs(col.w-targetColumns[i].w))):null});
            if(w===1920){
              if(!sourceColumns.length||sourceColumns.length!==targetColumns.length)
                issues.push({reason:'Matching table column count',sourceColumns,targetColumns});
@@ -2229,6 +2233,27 @@ function reviewPublicTiles(label,reference,actual){
  });
  console.log('TABLE KEYBOARD EDGES '+JSON.stringify(focusEdges));
  assert(focusEdges.every(x=>x?.focused&&x.inside&&x.stable)&&focusEdges[0].offset>focusEdges[1].offset,'Keyboard focus must reveal both table edges without moving the page');
+ // A focused row action stays focused through rotation. Do not generate
+ // another focus event after narrowing the viewport.
+ await actual.setViewportSize({width:1920,height:1080});
+ await actual.waitForFunction(el=>el.scrollWidth<=el.clientWidth+1,region,{timeout:3000});
+ const pinned=await region.evaluateHandle(el=>{
+   const actions=[...el.querySelectorAll('tbody tr:first-child td :is(a[href],button:enabled)')].filter(e=>e.getClientRects().length);
+   const last=actions.at(-1);
+   last.focus({preventScroll:true});
+   return last;
+ });
+ assert(await pinned.evaluate(e=>e.matches(':focus-visible')));
+ for(const width of [480,320,390]){
+   await actual.setViewportSize({width,height:844});
+   await actual.waitForFunction(({el,action})=>{
+     const left=el.getBoundingClientRect().left+el.clientLeft,box=action.getBoundingClientRect();
+     return el.tabIndex===0&&el.scrollLeft>0&&document.activeElement===action&&
+       box.left>=left-1&&box.right<=left+el.clientWidth+1&&window.scrollX===0;
+   },{el:region,action:pinned},{timeout:3000});
+ }
+ await pinned.dispose();
+ console.log('TABLE FOCUS AFTER RESIZE PASS');
  await region.focus();
  await region.evaluate(el=>{el.scrollLeft=0;el.blur();});
  await scroller.dispose();
@@ -3414,7 +3439,21 @@ function reviewPublicTiles(label,reference,actual){
    console.log('SYSTEM FIELD COMPARISON '+JSON.stringify({route,width:w,pixels,fields,additionalActual:actualLayout.fields.filter(e=>!sourceNames.has(e.name))}));
  };
  if(approvedMobileHeadings.length!==41)structuralGeometry.failures.push({route:'mobile-heading-coverage',width:390,count:approvedMobileHeadings.length});
- const report={approvedMobileHeadings,browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
+ // Preserve the unmodified route and screenshot verdicts. Separately expose
+ // comparisons with identical records and detect missing or duplicate lists.
+ const expectedLists='session-types topics landingpages profiles modules sessions my-sessions bookings questions contacts reminders users activities integrations hours absences my-hours my-absences organization-calendar reports/sessions reports/participants theme-designer branding'.split(' ');
+ for(const width of [390,1920]){
+   const sample=listColumnAudit.filter(row=>row.width===width);
+   for(const route of expectedLists){
+     const rows=sample.filter(row=>row.route===route);
+     if(rows.length!==1||!Number.isFinite(rows[0].maxWidthDifference))
+       structuralGeometry.failures.push({route,width,component:'list-column-coverage',rows});
+   }
+   console.log('LIST COLUMN COVERAGE '+JSON.stringify({width,count:sample.length,
+     withinLayoutUnit:sample.filter(x=>x.maxWidthDifference!==null&&x.maxWidthDifference<=1/64).length,
+     different:sample.filter(x=>x.maxWidthDifference>1/64).map(x=>x.route)}));
+ }
+ const report={listColumnAudit,approvedMobileHeadings,browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);

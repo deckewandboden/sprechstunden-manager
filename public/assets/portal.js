@@ -1644,9 +1644,8 @@ window.addEventListener('hashchange',revealPortalAnchor);
 
 // Keep keyboard focus rings inside the table viewport, even for partially
 // visible buttons. Never move the page or shift a pointer target on press.
-document.addEventListener('focusin',event=>{
- const target=event.target;
- if(!target.matches('.app-shell main table :is(a[href],button,input,select,textarea,summary):focus-visible'))return;
+function revealTableAction(target){
+ if(!target?.matches?.('.app-shell main table :is(a[href],button,input,select,textarea,summary):focus-visible'))return;
  for(let el=target.parentElement;el&&el.tagName!=='MAIN';el=el.parentElement){
    if(el.scrollWidth<=el.clientWidth+1||!['auto','scroll'].includes(getComputedStyle(el).overflowX))continue;
    const rect=target.getBoundingClientRect(),start=el.getBoundingClientRect().left+el.clientLeft;
@@ -1656,7 +1655,8 @@ document.addEventListener('focusin',event=>{
    if(delta)el.scrollBy({left:delta,behavior:'instant'});
    break;
  }
-});
+}
+document.addEventListener('focusin',event=>revealTableAction(event.target));
 
 // Make horizontally scrolling table wrappers reachable without a pointer.
 // Preserve author-defined roles, names and tab order.
@@ -1682,7 +1682,13 @@ document.addEventListener('focusin',event=>{
      }
    }
  };
- const observer=new ResizeObserver(measure);
+ // Rotation, zoom or a sidebar change can hide an already focused action.
+ // Only real layout changes should reveal it. Manual scrolling remains free.
+ const observer=new ResizeObserver(entries=>{
+   measure();
+   const active=document.activeElement;
+   if(active&&entries.some(({target})=>target.contains(active)))revealTableAction(active);
+ });
  for(const table of document.querySelectorAll('.app-shell main table')){
    for(let el=table.parentElement;el&&el.tagName!=='MAIN';el=el.parentElement){
      if(!['auto','scroll'].includes(getComputedStyle(el).overflowX))continue;
