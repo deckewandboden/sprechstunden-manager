@@ -535,6 +535,12 @@ await check('One organization logo workspace, independent dark logo and immutabl
   assert.equal(await displayInput.inputValue(),value);
   assert.equal(await companyInput.inputValue(),companyBefore);
  };
+ const resetCompany=orgForm.locator('button[type=reset]');
+ assert(await resetCompany.isHidden());
+ await companyInput.fill('Nur zum Zurücksetzen');
+ await resetCompany.click();
+ assert.equal(await companyInput.inputValue(),companyBefore);
+ await resetCompany.waitFor({state:'hidden'});
  await saveName('Anzeigename QA');
  await Promise.all([page.waitForNavigation(),orgForm.getByRole('button',{name:'Unternehmensdaten speichern'}).click()]);
  assert.equal(await displayInput.inputValue(),'Anzeigename QA');

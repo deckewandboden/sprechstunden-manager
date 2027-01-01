@@ -1760,3 +1760,19 @@ document.addEventListener('focusin',event=>revealTableAction(event.target));
  narrow.addEventListener('change',sync);
  sync();
 })();
+
+/* Make reset available as soon as company fields are edited. */
+document.querySelectorAll('form:has(>input[name=action][value=organization])').forEach(form=>{
+ const cancel=form.querySelector('.actions button[type=reset]');
+ if(!cancel)return;
+ const update=()=>{cancel.hidden=![...form.querySelectorAll('input:not([type=hidden]), select')].some(field=>{
+  if(field.tagName!=='SELECT')return field.value!==field.defaultValue;
+  const index=[...field.options].findIndex(option=>option.defaultSelected);
+  return field.selectedIndex!==Math.max(index,0);
+ });};
+ form.addEventListener('input',update);
+ form.addEventListener('change',update);
+ form.addEventListener('reset',()=>queueMicrotask(update));
+ window.addEventListener('pageshow',update);
+ update();
+});

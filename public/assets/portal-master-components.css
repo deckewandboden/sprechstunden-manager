@@ -2072,7 +2072,7 @@ html[data-portal-palette] .app-shell .workspace .kpi-grid{line-height:normal}
 html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section{padding-inline:14px;}
 html[data-portal-palette] .app-shell .workspace .form:has(>input[name=action][value=organization]) .structured-form-grid>label>select{height:40px;min-height:40px;}
 /* The company header contains only its title at every breakpoint. */
-html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization]){padding-block-start:26px!important;}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization]){padding-block-start:18px!important;}
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section{padding-inline:12px;}
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>legend{font-size:16px;line-height:normal;}
@@ -3160,4 +3160,25 @@ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[value=or
  html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[value=organization_display_name]){
   grid-template-columns:minmax(0,1fr);padding:12px 12px 0;
  }
+}
+
+/* R08.61 organization master form, including the select rows. */
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section{padding:17px 14px 14px!important}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>legend{font-size:13px;line-height:1.35;margin:0 0 11px!important;padding:0 8px}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>.structured-form-grid{gap:14px 16px!important;margin:0!important}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>.structured-form-grid>label:not(.check){gap:5px!important;line-height:16.2px!important}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>.structured-form-grid>label>select{height:36px!important;min-height:36px!important}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>.actions{padding:13px 0 0!important;gap:8px}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>.actions>.save{padding:7px 14px!important;border:0!important;min-height:36px}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>.actions>.cancel[hidden]{display:none!important}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization]){padding-block-start:12px!important;row-gap:20px!important}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section{padding:18px 12px 14px!important}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>legend{font-size:16px;line-height:1.1;margin-bottom:14px!important}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>.structured-form-grid{gap:18px 20px!important;margin-top:4px!important}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>.structured-form-grid>label:not(.check){gap:6px!important}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>fieldset.r52-section>.structured-form-grid>label>select{height:40px!important;min-height:40px!important}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>.actions{padding-top:16px!important;flex-wrap:wrap}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>.actions>.save{padding:0 17px!important;min-height:42px}
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=action][value=organization])>.actions:has(>.cancel[hidden])>.save{width:100%;flex:1 1 100%}
 }

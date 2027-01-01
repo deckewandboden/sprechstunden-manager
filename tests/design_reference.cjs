@@ -196,7 +196,10 @@ function reviewPublicTiles(label,reference,actual){
            const rect=n=>{const b=n.getBoundingClientRect(),s=getComputedStyle(n);return [b.x,b.y-form.closest('.panel').getBoundingClientRect().top,b.width,b.height,s.padding,s.gap,s.margin,s.lineHeight];};
            return [form.closest('.panel'),form,...form.querySelectorAll('fieldset,.structured-form-grid,input:not([type=hidden]),select,button')].map(n=>[n.name||n.tagName,...rect(n)]);
          });
-         console.log('COMPANY FIELD FLOW '+JSON.stringify({w,source:await companyFlow(ref),target:await companyFlow(actual)}));
+         const expectedFlow=await companyFlow(ref),realFlow=await companyFlow(actual);
+         const offsets=expectedFlow.flatMap((row,i)=>i===1?[]:row.slice(1,5).flatMap((value,j)=>Math.abs(realFlow[i]?.[j+1]-value)>1?[{name:row[0],dimension:j,reference:value,actual:realFlow[i]?.[j+1]}]:[]));
+         console.log('COMPANY FIELD FLOW '+JSON.stringify({w,source:expectedFlow,target:realFlow,offsets}));
+         if(offsets.length)issues.push({reason:'Organization panel, controls and submit alignment',offsets});
          if(source.length!==target.length||source.some((group,i)=>group.fields.length!==target[i]?.fields.length))issues.push({reason:'Company field count'});
          const brandBoxes=await actual.locator('form:has(input[value=organization_display_name])').evaluate(form=>{
            const items=[...form.querySelectorAll('input:not([type=hidden]),button')].map(n=>n.getBoundingClientRect());
