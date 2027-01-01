@@ -3163,7 +3163,9 @@ function reviewPublicTiles(label,reference,actual){
        const r=n.getBoundingClientRect(),b=n.closest('.panel').getBoundingClientRect(),s=getComputedStyle(n);
        return {name:n.name,x:r.x-b.x,y:r.y-b.y,height:r.height,width:r.width,fontSize:s.fontSize,radius:s.borderRadius};
      });
-     await fs.writeFile(out+'/mfa-source-'+w+'.json',JSON.stringify({sourceSHA256,controls:[...referenceLayout,otp]}));
+     await fs.writeFile(out+'/mfa-source-'+w+'.json',JSON.stringify({sourceSHA256,controls:[...referenceLayout,otp],panel:await original.evaluate(e=>{
+       const b=e.getBoundingClientRect();return {width:b.width,height:b.height,top:b.top+scrollY};
+     })}));
      const panelGeometry=e=>{const root=e.getBoundingClientRect();return [...e.querySelectorAll('.panel-header,form,form>label,.form-field,form>.actions')].slice(0,12).map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {tag:n.tagName,cls:n.className,x:r.x-root.x,y:r.y-root.y,w:r.width,h:r.height,padding:s.padding,margin:s.margin,grid:s.gridTemplateColumns,gap:s.rowGap,display:s.display};});};
      console.log('ACCOUNT PASSWORD GEOMETRY',JSON.stringify({width:w,referenceLayout,actualLayout,referencePanel:await original.evaluate(panelGeometry),actualPanel:await production.evaluate(panelGeometry)}));
      assert.equal(actualLayout.filter(e=>['old','new','confirm'].includes(e.name)).length,3);

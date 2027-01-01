@@ -1592,10 +1592,19 @@ document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach((c
  };
  let generation=0;
  const photoActions=card.classList.contains('account-profile-photo')?form.querySelector('.dn-upload-actions'):null;
- const syncPhotoActions=()=>{if(photoActions)photoActions.hidden=!input.files?.length;};
+ const deleteSaved=form.querySelector('button[name=action][value=image_remove]');
+ const syncPhotoActions=()=>{
+  const selected=!!input.files?.length;
+  if(photoActions)photoActions.hidden=!selected;
+  if(deleteSaved){
+   deleteSaved.disabled=selected;
+   if(selected)deleteSaved.title='Zuerst die neue Bildauswahl abbrechen, um das gespeicherte Bild zu entfernen.';
+   else deleteSaved.removeAttribute('title');
+  }
+ };
  syncPhotoActions();
- if(photoActions)window.addEventListener('pageshow',syncPhotoActions);
- const clear=()=>{generation++;if(photoActions)photoActions.hidden=true;canvas.hidden=true;existing.forEach(e=>e.hidden=false);input.setCustomValidity('');status.hidden=false;status.textContent='Keine neue Datei ausgewählt';if(remove)remove.hidden=true;};
+ if(photoActions||deleteSaved)window.addEventListener('pageshow',syncPhotoActions);
+ const clear=()=>{generation++;if(photoActions)photoActions.hidden=true;if(deleteSaved){deleteSaved.disabled=false;deleteSaved.removeAttribute('title');}canvas.hidden=true;existing.forEach(e=>e.hidden=false);input.setCustomValidity('');status.hidden=false;status.textContent='Keine neue Datei ausgewählt';if(remove)remove.hidden=true;};
  if(remove)remove.addEventListener('click',()=>{input.value='';clear();browse?.focus();});
  const show=message=>{status.hidden=false;status.textContent=message;};
  const select=async()=>{
@@ -1645,8 +1654,13 @@ document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach((c
  card.addEventListener('drop',event=>{
   if(!event.dataTransfer?.files?.length)return;
   event.preventDefault();card.classList.remove('is-dragover');
-  if(event.dataTransfer.files.length!==1){show('Bitte genau eine Bilddatei auswählen.');return;}
-  try{input.files=event.dataTransfer.files;void select();}catch{show('Bitte die Datei über das Dateiauswahlfeld auswählen.');}
+  // A rejected drop must not leave the previous file ready to submit.
+  const rejectDrop=message=>{
+   input.value='';clear();show(message);
+   if(input.required)input.setCustomValidity(message);
+  };
+  if(event.dataTransfer.files.length!==1){rejectDrop('Bitte genau eine Bilddatei auswählen.');return;}
+  try{input.files=event.dataTransfer.files;void select();}catch{rejectDrop('Bitte die Datei über das Dateiauswahlfeld auswählen.');}
  });
 });
 

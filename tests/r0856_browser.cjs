@@ -2315,6 +2315,28 @@ await check('User management: own and other accounts, identity, roles, images, p
  assert.equal(await pic.locator('input[type=file]').evaluate(e=>e.files.length),1);
  await pic.getByRole('button',{name:'Bild speichern'}).click();
  await pic.getByRole('button',{name:'Bild entfernen'}).waitFor();
+ const savedDelete=pic.getByRole('button',{name:'Bild entfernen'});
+ const fileField=pic.locator('input[type=file]');
+ const replacement={name:'ersatz.webp',mimeType:'image/webp',buffer:bytes};
+ await fileField.setInputFiles(replacement);
+ await imageCard.locator('canvas.local-image-preview').waitFor({state:'visible'});
+ assert(await savedDelete.isDisabled(),'cannot delete saved photo while previewing its replacement');
+ await imageCard.evaluate(card=>{
+   const transfer=new DataTransfer();
+   for(const name of ['a.png','b.png'])transfer.items.add(new File(['x'],name,{type:'image/png'}));
+   card.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+ });
+ assert.equal(await fileField.evaluate(input=>input.files.length),0,'discard stale selection on rejected drop');
+ assert.match(await pic.locator('.image-upload-status').innerText(),/genau eine Bilddatei/);
+ assert(!await imageCard.locator('canvas.local-image-preview').isVisible());
+ assert(await imageCard.locator('img.preview-image').isVisible());
+ assert(await savedDelete.isEnabled());
+ await fileField.setInputFiles(replacement);
+ await imageCard.locator('canvas.local-image-preview').waitFor({state:'visible'});
+ assert(await savedDelete.isDisabled());
+ await pic.getByRole('button',{name:'Abbrechen',exact:true}).click();
+ assert(await savedDelete.isEnabled());
+ assert.equal(await fileField.evaluate(input=>input.files.length),0);
  assert(await page.locator('.image-control:has(form input[name=kind][value=internal_avatar]) img.preview-image').evaluate(e=>e.complete&&e.naturalWidth>0));
  await page.goto(base+'?page=users');
  const avatarRow=page.locator('tbody tr').filter({hasText:'browser-crud@example.invalid'});
@@ -4511,7 +4533,7 @@ await check('MFA browser lifecycle: setup, challenge, single-use recovery, renew
    await guest.setViewportSize({width:w,height:h});
    await guest.evaluate(()=>document.fonts.ready);
    const dir='/tmp/sm-r0856-browser/design-reference';
-   const {sourceSHA256,controls}=JSON.parse(await fs.readFile(dir+'/mfa-source-'+w+'.json','utf8'));
+   const {sourceSHA256,controls,panel:referencePanel}=JSON.parse(await fs.readFile(dir+'/mfa-source-'+w+'.json','utf8'));
    assert.equal(sourceSHA256,'8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a');
    const current=await mfaPanel.evaluate(e=>{
     const b=e.getBoundingClientRect();
@@ -4528,6 +4550,9 @@ await check('MFA browser lifecycle: setup, challenge, single-use recovery, renew
    }
    // Reuse the untouched security panel captured before the no-MFA variant.
    const route='account-password-mfa-'+w;
+   const actualPanel=await mfaPanel.evaluate(e=>{
+     const b=e.getBoundingClientRect();return {width:b.width,height:b.height,top:b.top+scrollY};
+   });
    const screenshot=await mfaPanel.screenshot({path:dir+'/'+route+'.png',animations:'disabled'});
    const reference=await fs.readFile(dir+'/account-password-'+w+'-reference.png');
    const pixels=require('./rgba_difference.cjs')(reference,screenshot);
@@ -4537,11 +4562,12 @@ await check('MFA browser lifecycle: setup, challenge, single-use recovery, renew
    assert.equal(report.commit,process.env.GITHUB_SHA||null);
    assert(!report.componentResults.some(item=>item.route===route),'duplicate '+route);
    const status=pixels.status==='IDENTICAL'&&drift.length===0?'COMPONENT_MATCH':'DIFFERENT';
-   report.componentResults.push({route,width:w,status,pixels,referenceLayout:controls,actualLayout:current,drift});
+   report.componentResults.push({route,width:w,status,pixels,referenceLayout:controls,actualLayout:current,drift,referencePanel,actualPanel});
    if(status!=='COMPONENT_MATCH')report.exactPixelEquivalence='NOT CERTIFIED';
    await fs.writeFile(reportPath+'.tmp',JSON.stringify(report,null,2));
    await fs.rename(reportPath+'.tmp',reportPath);
-   console.log('LIVE MFA PANEL PIXELS '+JSON.stringify({route,pixels}));
+   console.log('LIVE MFA PANEL PIXELS '+JSON.stringify({route,pixels,referencePanel,actualPanel}));
+   for(const axis of ['width','height'])assert(Math.abs(referencePanel[axis]-actualPanel[axis])<0.1,'MFA panel '+axis+' '+w);
    console.log('LIVE MFA CONTROL COMPARISON '+JSON.stringify({w,controls:current.length,drift}));
    assert.equal(controls.length,6);assert.equal(current.length,6);assert.deepEqual(drift,[]);
   }
