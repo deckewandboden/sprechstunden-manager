@@ -102,7 +102,7 @@ function reviewPublicTiles(label,reference,actual){
  console.log('REPORT OVERVIEW RETURN PASS: both detail routes retain tab and filter values');
  }
  const approvedMobileHeadings=[];
- const listColumnAudit=[];
+ const listColumnAudit=[],listRowAudit=[];
  const results=[],recordLayouts=[],semanticActions=[],headerComponents=[],structuralGeometry={cases:[],failures:[]};
  const recordLayout=async(page,which)=>page.evaluate(which=>{
    const form=document.querySelector(which===0?'.r53-record-form':'.panel>.form:has(>fieldset.r52-section)');
@@ -2019,6 +2019,25 @@ function reviewPublicTiles(label,reference,actual){
            const comparable=sourceColumns.length>0&&sourceColumns.length===targetColumns.length;
            listColumnAudit.push({route:key,width:w,columns:sourceColumns.length,actualColumns:targetColumns.length,
              maxWidthDifference:comparable?Math.max(...sourceColumns.map((col,i)=>Math.abs(col.w-targetColumns[i].w))):null});
+           // Compare every visible body row relative to its own table. A
+           // differently sized heading must not hide a row-level regression.
+           const bodyMetrics=main=>{
+             const table=main.querySelector('.dn-data-table table');
+             const origin=table.getBoundingClientRect().top;
+             return [...table.querySelectorAll('tbody>tr')].filter(row=>row.getClientRects().length).map(row=>{
+               const b=row.getBoundingClientRect();return {top:b.top-origin,height:b.height};
+             });
+           };
+           const [beforeRows,afterRows]=await Promise.all([refMain.evaluate(bodyMetrics),liveMain.evaluate(bodyMetrics)]);
+           const changedRows=[];
+           for(let index=0;index<Math.max(beforeRows.length,afterRows.length);index++){
+             const a=beforeRows[index],b=afterRows[index];
+             if(!a||!b||Math.abs(a.top-b.top)>1||Math.abs(a.height-b.height)>1)
+               changedRows.push({index,reference:a,actual:b});
+           }
+           listRowAudit.push({route:key,width:w,referenceCount:beforeRows.length,actualCount:afterRows.length,changedRows});
+           if(key==='branding'&&(!beforeRows.length||changedRows.length))
+             issues.push({reason:'Palette table row height and position',changedRows});
            const landingTextList=['landingpages','theme-designer','sessions','my-sessions'].includes(key);
            if(w===390&&landingTextList){
              const cells=await liveMain.evaluate(main=>[...main.querySelectorAll('.dn-data-table table tbody td:is([data-label="Landingpage"],[data-label="Überschrift"],[data-label="Standardtyp (Formulare)"])')].filter(td=>td.getClientRects().length).map(td=>{
@@ -2039,7 +2058,7 @@ function reviewPublicTiles(label,reference,actual){
                  const range=document.createRange();range.selectNodeContents(node);
                  const boxes=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
                  const chips=[...node.querySelectorAll('.profile-list-swatches i')];
-                 if(node.matches('.profile-list-name')&&(chips.length!==4||chips.some(chip=>chip.getBoundingClientRect().width<10)))bad.push('palette');
+                 if(node.matches('.profile-list-name')&&(chips.length!==4||chips.some(chip=>{const b=chip.getBoundingClientRect();return b.width<10||b.height<6||b.top<node.firstElementChild.getBoundingClientRect().bottom+2;})))bad.push('palette');
                  if(node.matches('.dn-date-only')&&boxes.length!==1)bad.push('date');
                  if(boxes.some(r=>r.left<cell.left-1||r.right>cell.right+1||r.bottom>cell.bottom+1||r.top<cell.top-1))bad.push(node.className);
                }
@@ -3513,7 +3532,23 @@ function reviewPublicTiles(label,reference,actual){
      withinLayoutUnit:sample.filter(x=>x.maxWidthDifference!==null&&x.maxWidthDifference<=1/64).length,
      different:sample.filter(x=>x.maxWidthDifference>1/64).map(x=>x.route)}));
  }
- const report={listColumnAudit,approvedMobileHeadings,browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
+ // Supplemental counts never change the original screenshot or release verdict.
+ for(const width of [390,1920]){
+   const rows=listRowAudit.filter(x=>x.width===width);
+   const missing=expectedLists.filter(k=>rows.filter(x=>x.route===k).length!==1);
+   if(missing.length)structuralGeometry.failures.push({route:'body-row-coverage',width,missing});
+   console.log('LIST ROW COVERAGE '+JSON.stringify({width,lists:rows.length,
+     referenceRows:rows.reduce((n,x)=>n+x.referenceCount,0),actualRows:rows.reduce((n,x)=>n+x.actualCount,0),
+     changed:rows.filter(x=>x.changedRows.length).map(x=>[x.route,x.changedRows.length,x.changedRows[0]])}));
+ }
+ const mobileResidualAudit=approvedMobileHeadings.map(({route,residual,pixels})=>({
+   route,remainingGeometry:residual.length,changedPixels:pixels.changed,
+   attributes:[...new Set(residual.map(([component,attribute])=>component+'.'+attribute))]
+ }));
+ console.log('MOBILE RESIDUAL SUMMARY '+JSON.stringify({count:mobileResidualAudit.length,
+   geometryMatched:mobileResidualAudit.filter(r=>!r.remainingGeometry).map(r=>r.route),
+   pixelMatched:mobileResidualAudit.filter(r=>r.changedPixels===0).map(r=>r.route)}));
+ const report={mobileResidualAudit,listRowAudit,listColumnAudit,approvedMobileHeadings,browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
