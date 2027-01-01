@@ -1780,6 +1780,40 @@ await check('Sprechstundentyp reminder templates: edit, persistence, preview, si
  await row.waitFor({state:'detached'});
  await page.goto(base+'?page=reminders');assert(await page.getByText('Sprechstunden · Terminerinnerung',{exact:true}).isVisible());
 });
+await check('All template previews, selected session and aligned profile uploads',async()=>{
+ await page.goto(base+'?page=mail');
+ const previews=await page.locator('a[href*="edit="][href*="mail_preview_mode=1"]').evaluateAll(links=>links.map(a=>a.href));
+ assert.equal(new Set(previews).size,19);
+ for(const url of previews){
+   await page.goto(url);
+   const preview=page.locator('.sm-mail-html');
+   assert(await preview.isVisible(),url);
+   assert.equal(await preview.locator('a').count(),0);
+   assert(await preview.locator('.sm-mail-text').evaluate(el=>el.innerText.trim().length>0&&getComputedStyle(el).color==='rgb(23, 32, 51)'&&getComputedStyle(el.parentElement).backgroundColor==='rgb(255, 255, 255)'),url);
+ }
+ await page.goto(base+'?page=sessions');
+ const events=await page.locator('a[href*="preview_occurrence="]').evaluateAll(ls=>ls.map(a=>({url:a.href,date:a.closest('tr').querySelector('[id^="session-"]').textContent})));
+ assert(events.length>=2,'Recurring session fixture required');
+ for(const e of events.slice(0,2)){
+   await page.goto(e.url);
+   const id=new URL(e.url).searchParams.get('preview_occurrence');
+   const notice=page.locator('[data-preview-occurrence="'+id+'"]');
+   assert(await notice.isVisible(),e.url);
+   assert((await notice.innerText()).includes(e.date.trim()),e.date);
+   assert.equal(await page.locator('a[href*="meetup-join"]').count(),0);
+ }
+ const old=page.viewportSize();
+ try{
+   await page.setViewportSize({width:1920,height:950});
+   for(const path of ['users&edit='+f.admin,'profiles&advisor='+f.admin]){
+     await page.goto(base+'?page='+path);
+     const cards=page.locator('.image-grid>.image-control[data-image-kind$="_avatar"]');
+     assert.equal(await cards.count(),2);
+     const coords=await cards.evaluateAll(cs=>cs.map(c=>['.image-preview-stage','.portal-dropzone','.dn-upload-actions'].map(q=>Math.round(c.querySelector(q).getBoundingClientRect().top))));
+     assert.deepEqual(coords[0],coords[1],path+' upload alignment');
+   }
+ }finally{if(old)await page.setViewportSize(old);}
+});
 await check('Mail templates and contact history: edit, save, reset, modal, return',async()=>{
  await page.goto(base+'?page=mail&edit=confirmation');
  const form=page.locator('form:has(input[name=action][value=mail_template_save])');

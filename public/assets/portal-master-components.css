@@ -3250,3 +3250,39 @@ html[data-portal-palette] .app-shell .workspace .portal-profile-form .portal-pre
 html[data-portal-palette] .app-shell .workspace .portal-profile-form .portal-preset-group>h3{
  margin:1em 0;font-size:1.17em;line-height:normal;font-weight:bold;
 }
+
+/* User and advisor image pairs share the same row tracks even with
+   unequal image ratios, wrapped help text and file names. */
+html[data-portal-palette] .app-shell .workspace .image-grid:has(>[data-image-kind=internal_avatar]){
+ align-items:stretch;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));
+}
+html[data-portal-palette] .app-shell .workspace .image-grid>.image-control:is([data-image-kind=internal_avatar],[data-image-kind=public_avatar]):not(.dn-create-upload){
+ display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:12px;min-width:0;align-items:stretch;
+}
+html[data-portal-palette] .app-shell .workspace .image-grid>.image-control:is([data-image-kind=internal_avatar],[data-image-kind=public_avatar])>.image-preview-stage{
+ height:150px;min-height:150px;width:100%;margin:0;display:grid;place-items:center;overflow:hidden;padding:0;
+}
+html[data-portal-palette] .app-shell .workspace .image-grid .image-preview-stage :is(.preview-image,.local-image-preview):not([hidden]){
+ max-width:100%;max-height:148px;object-fit:contain;object-position:center;
+}
+html[data-portal-palette] .app-shell .workspace .image-grid .image-upload-form{display:flex;flex-direction:column;gap:12px;min-width:0}
+html[data-portal-palette] .app-shell .workspace .image-grid .image-upload-form>.dn-upload-actions{margin-top:auto}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel{
+ background:var(--ref-card,var(--tp-surface-card));color:var(--ref-ink);border:1px solid var(--ref-line);border-radius:10px;margin:20px 0;padding:0 20px 16px;min-width:0;
+}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel:not([open]){padding-bottom:0}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel summary{cursor:pointer;font-weight:600;line-height:1.45;padding:14px 0;min-height:44px;margin:0;}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel>summary{font-size:15px;padding:20px 0}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel[open]>summary{border-bottom:1px solid var(--ref-line)}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel>details{margin:12px 0 0;padding:0 14px}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel .theme-field-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:end}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel fieldset{margin-block:0;min-width:0}
+@media(max-width:600px){html[data-portal-palette] .app-shell .workspace .personal-layout-panel{padding-inline:12px}}
+/* The mail renderer's inline styles are blocked by the portal's CSP.
+   Match the actual outgoing HTML on a separate light paper surface. */
+html[data-portal-palette] .app-shell .workspace .sm-mail-html{background:#f2f6fa!important;color:#172033!important;padding:16px;border-radius:8px;overflow-wrap:anywhere;word-break:break-word;color-scheme:light}
+html[data-portal-palette] .app-shell .workspace .sm-mail-html>div{box-sizing:border-box;max-width:640px;margin:auto;background:#fff!important;border:1px solid #d7e1ee;border-top:4px solid #1769d2;border-radius:8px;padding:clamp(12px,3vw,24px)}
+html[data-portal-palette] .app-shell .workspace .sm-mail-html h2{color:#101828!important;font:700 22px/1.3 Arial,sans-serif;margin:0 0 18px}
+html[data-portal-palette] .app-shell .workspace .sm-mail-html .sm-mail-text{color:#172033!important;font:15px/1.6 Arial,sans-serif}
+html[data-portal-palette] .app-shell .workspace .sm-mail-text span{color:#1769d2!important;text-decoration:underline}
+html[data-portal-palette] .app-shell .workspace .mail-editor-grid>:is(label,.mail-editor-wide){grid-column:1/-1;width:100%}

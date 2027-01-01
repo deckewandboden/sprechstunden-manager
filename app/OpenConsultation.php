@@ -137,6 +137,7 @@ final class OpenConsultation {
     }
     public static function event(PortalStore $s,array $d,bool $preview=false):?array {
         $o=$d['open']??null;
+        if($preview&&isset($o['preview_state']))return ['start'=>CalendarRules::local($o['first'],$o['start'],$s->organization()['timezone']),'end'=>CalendarRules::local($o['last'],$o['end'],$s->organization()['timezone']),'join'=>false];
         return $o&&self::host($s,(int)$o['host'],!$preview)?self::next($o,$s->organization()['timezone']):null;
     }
     /** Identify the displayed occurrence even if the landing page is reused. */
@@ -154,7 +155,8 @@ final class OpenConsultation {
         if($o['place']!==''&&$o['format']!=='online')$h.='<div class="appt-time">'.PortalView::e($o['place']).'</div>';
         $remaining=max(0,$a->getTimestamp()-time());$days=intdiv($remaining,86400);$hours=intdiv($remaining%86400,3600);$mins=intdiv($remaining%3600,60);
         $count=$remaining===0?'Live':($days?$days.' T '.sprintf('%02d:%02d',$hours,$mins):sprintf('%02d:%02d:%02d',$hours,$mins,$remaining%60));
-        $h.='</div></div><div class="count" data-start="'.$a->getTimestamp().'" data-end="'.$b->getTimestamp().'" data-live="'.($a->getTimestamp()<=time()?'1':'0').'"'.($preview?' data-preview="1"':'').'><div class="count-label">'.($remaining===0?'Jetzt':'Noch').'</div><div class="count-value'.($remaining===0?' live':'').'">'.PortalView::e($count).'</div><div class="count-detail">'.($remaining===0?'Sprechstunde läuft':'bis zum Start').'</div></div></div><div class="actions">';
+        if($preview&&!empty($o['preview_state']))$h.='</div></div><div class="count"><div class="count-value">'.PortalView::e($o['preview_state']).'</div></div></div><div class="actions">';
+        else $h.='</div></div><div class="count" data-start="'.$a->getTimestamp().'" data-end="'.$b->getTimestamp().'" data-live="'.($a->getTimestamp()<=time()?'1':'0').'"'.($preview?' data-preview="1"':'').'><div class="count-label">'.($remaining===0?'Jetzt':'Noch').'</div><div class="count-value'.($remaining===0?' live':'').'">'.PortalView::e($count).'</div><div class="count-detail">'.($remaining===0?'Sprechstunde läuft':'bis zum Start').'</div></div></div><div class="actions">';
         $calendarUrl='?open_calendar='.$type.'&amp;appointment_stamp='.self::calendarStamp($d,$event);
         if(GroupRegistration::capacity($o)>0){$h.=$preview?'<button type="button" disabled class="btn btn-primary">Anmelden</button>':'<a class="btn btn-primary" href="#group-register">Anmeldung / Warteliste</a>';$h.=$preview?'<button type="button" disabled class="btn btn-secondary preview-appearance">'.$calendarLabel.'</button>':'<a class="btn btn-secondary" href="'.$calendarUrl.'">'.$calendarLabel.'</a>';return $h.'</div><p class="availability">Teilnahme nur mit bestätigter Anmeldung.</p>';}
         if($event['join']&&!$preview)$h.='<a class="btn btn-primary" href="'.PortalView::e(self::url($o['link'])).'" target="_blank" rel="noopener noreferrer">'.'<span class="action-label">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></span></a>';

@@ -60,9 +60,30 @@ final class MailWorkspace {
             if(!is_string($edit))throw new \InvalidArgumentException('Ungültige Vorlage.');
             $t=$templates->get($edit);if(is_array($filters['mail_draft']??null))foreach(['subject','body'] as $k)if(is_string($filters['mail_draft'][$k]??null))$t[$k]=$filters['mail_draft'][$k];
             $bookingTemplate=in_array($edit,DeliveryQueue::KINDS,true);
-            if($bookingTemplate&&in_array($filters['mail_preview_mode']??'', ['1','test'],true)){
+            if(in_array($filters['mail_preview_mode']??'', ['1','test'],true)){
                 $test=$filters['mail_preview_mode']==='test';$teams=($filters['calendar_attachment']??'')!=='1';
                 $url='?page=mail&amp;edit='.V::e($edit).'&amp;mail_preview_mode='.($test?'test':'1');
+                if(!$bookingTemplate){
+                    $example=match($edit){
+                        'consent_confirm'=>'Bitte bestätige deine Anmeldung für die Terminerinnerung.',
+                        'consent_ack'=>'Du erhältst künftig Erinnerungen an die offene KI-Sprechstunde.',
+                        'announcement'=>'Die nächste offene KI-Sprechstunde beginnt am Montag um 11 Uhr.',
+                        'question_reply'=>"Deine Frage: Wie starte ich mit KI?\nAntwort: Beginne mit einem klar abgegrenzten Anwendungsfall.",
+                        'password_reset'=>'Über den folgenden Link kannst du dein Passwort neu setzen.',
+                        'group_verify'=>'Bitte bestätige deine Teilnahme an der offenen KI-Sprechstunde.',
+                        'group_ack'=>'Deine Anmeldung ist eingegangen. Du stehst auf der Warteliste.',
+                        'group_promoted'=>'Ein Platz ist frei geworden. Deine Teilnahme ist jetzt bestätigt.',
+                        'group_cancelled'=>'Deine Teilnahme wurde storniert.',
+                        'group_event_cancelled'=>'Die Sprechstunde am Montag entfällt.',
+                        'booking_verify'=>'Bitte bestätige deine Einzelberatung am Dienstag um 10 Uhr.',
+                        'booking_access'=>'Hier kannst du deine Buchung einsehen und verwalten.',
+                        'booking_moved'=>'Deine Einzelberatung wurde auf Mittwoch um 14 Uhr verschoben.',
+                        'booking_cancelled'=>'Dein Beratungstermin wurde abgesagt.'
+                    };
+                    if(in_array($edit,['consent_confirm','group_verify','password_reset','booking_verify','booking_access'],true))$example.="\nhttps://portal.example.invalid/beispiel";
+                    $sample=new MailMessage('teilnehmer@example.invalid',MailTemplates::NAMES[$edit],"Hallo Alex,\n\n".$example."\n\nDein Beratungsteam");
+                    return $this->previewPanel($templates->apply($edit,$sample),$test,'<a class="button" href="?page=mail&amp;edit='.V::e($edit).'">Zurück zur Vorlage</a>');
+                }
                 $switch=match($edit){
                     'cancellation'=>$teams?'Mit Kalenderanhang':'Ohne Kalenderanhang (Graph-Absage)',
                     'advisor_reminder'=>$teams?'Ohne Teams-Link':'Mit Teams-Link',
@@ -72,14 +93,13 @@ final class MailWorkspace {
                 return $this->previewPanel((new DeliveryQueue($s))->previewTemplate($edit,$teams),$test,$back);
             }
             $form=V::editorForm('mail','mail_template_save','<div class="structured-form-grid mail-editor-grid">'.V::field('subject','Betreff',$t['subject']).'<div class="mail-editor-wide">'.V::area('body','Nachricht',$t['body']).'</div></div><p>Die Platzhalter <code>{{betreff}}</code> und <code>{{inhalt}}</code> werden beim Versand durch den fachlichen Betreff und Inhalt ersetzt. Termine und Sicherheitslinks bleiben erhalten.</p>','Speichern',['kind'=>$edit]);
-            $preview='';
-            if($bookingTemplate){$url='?page=mail&amp;edit='.V::e($edit).'&amp;mail_preview_mode=';$preview='<a class="button secondary-button" href="'.$url.'1">HTML-Vorschau</a><a class="button secondary-button" href="'.$url.'test">Testversand simulieren</a>';}
+            $url='?page=mail&amp;edit='.V::e($edit).'&amp;mail_preview_mode=';$preview='<a class="button secondary-button" href="'.$url.'1">HTML-Vorschau</a><a class="button secondary-button" href="'.$url.'test">Testversand simulieren</a>';
             $form=self::editorActions($form,$preview);
-            return V::panel($edit==='reminder'?'Beratungstermin · Erinnerungs-E-Mail':MailTemplates::NAMES[$edit],$form,'',$bookingTemplate?'Vorschau und Simulation verwenden die gespeicherte Vorlage.':'');
+            return V::panel($edit==='reminder'?'Beratungstermin · Erinnerungs-E-Mail':MailTemplates::NAMES[$edit],$form,'','Vorschau und Simulation verwenden die gespeicherte Vorlage.');
         }
         $cfg=$s->privateConfig();$dispatch=false;try{$dispatch=(bool)SmtpProbe::deliverySettings($cfg??[]);}catch(\Throwable){}
         $h=V::panel('Versandkonfiguration','<div class="record-context"><p>SMTP '.V::badge($dispatch?'active':'not_configured').'</p><p>Öffentliche Basisadresse '.V::badge(MessageOutbox::base($cfg)?'active':'not_configured').'</p></div><p>Der Versanddienst verarbeitet ausschließlich freigegebene Nachrichten. Die SMTP-Zugangsdaten und externe Freigabe werden in der privaten Betreiberkonfiguration eingerichtet.</p>');
-        $rows=[];foreach(MailTemplates::NAMES as $k=>$label){$t=$templates->get($k);$rows[]=[V::e($label),V::e($t['custom']?'Individuell':'Standard'),'<a class="button" href="?page=mail&amp;edit='.V::e($k).'">Bearbeiten</a>'.($t['custom']?V::form('mail_template_reset','','Zurücksetzen',['kind'=>$k],true,'Individuelle E-Mail-Vorlage entfernen und Standard wiederherstellen?'):'')];}
+        $rows=[];foreach(MailTemplates::NAMES as $k=>$label){$t=$templates->get($k);$rows[]=[V::e($label),V::e($t['custom']?'Individuell':'Standard'),'<a class="button" href="?page=mail&amp;edit='.V::e($k).'">Bearbeiten</a><a class="button" href="?page=mail&amp;edit='.V::e($k).'&amp;mail_preview_mode=1">Vorschau</a>'.($t['custom']?V::form('mail_template_reset','','Zurücksetzen',['kind'=>$k],true,'Individuelle E-Mail-Vorlage entfernen und Standard wiederherstellen?'):'')];}
         $h=$this->announcementList().$h;
         $h.=V::panel('E-Mail-Vorlagen',V::table(['Vorlage','Status','Aktionen'],$rows));
         $h.=$this->messageHistory($filters,'mail',true);

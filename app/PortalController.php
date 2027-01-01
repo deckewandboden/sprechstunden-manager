@@ -1434,7 +1434,7 @@ final class PortalController {
         $view='<div id="landing-preview-viewport" class="landing-inspection-viewport"><div class="landing-inspection-canvas"><iframe title="Landingpage – Vorschau" id="landing-preview-frame" sandbox="allow-same-origin" src="?preview_frame='.$id.'&amp;variant='.$variant.'"></iframe></div></div>';
         return V::shell($variant==='live'?'Landingpage – Veröffentlicht':'Landingpage – Entwurf',V::panel('Ansicht','<div class="landing-inspection">'.$controls.$view.'</div>'),$this->s,$this->nav(),'landing',headingActions:$buttons,description:($d['title']??'').' · Vorschau ohne Datenübermittlung.');
     }
-    public function publicPage(int $type,bool $preview=false,string $message='',bool $designer=false,string $inspection=''):string {
+    public function publicPage(int $type,bool $preview=false,string $message='',bool $designer=false,string $inspection='',int $occurrence=0):string {
         $s=$this->s;$pageId=$type;
         if($inspection!==''){
             if(!$pageId||$designer||!in_array($inspection,['draft','live'],true))throw new PortalDenied('Ungültige Vorschau.');
@@ -1450,8 +1450,12 @@ final class PortalController {
             else $d=['title'=>'Offene KI-Sprechstunde','lead'=>'Sie haben Fragen zu KI? Wir nehmen uns Zeit für Sie.','intro'=>'Stellen Sie Ihre Fragen rund um künstliche Intelligenz – von den ersten Schritten über den Einsatz im Unternehmen bis hin zur Automatisierung von Prozessen. Auch Unsicherheiten und Bedenken haben hier ihren Platz.','claim'=>'Kostenlos, unverbindlich und ohne Anmeldung.','question_label'=>'Was möchten Sie über KI wissen?','join_label'=>'Zur KI-Sprechstunde','sections'=>['appointment','advisors','questions'],'privacy'=>'','imprint'=>''];
         }elseif($preview){$this->guard('landing');$r=$s->landingRecord($pageId);$d=json_decode($r['draft_json'],true,16,JSON_THROW_ON_ERROR);}
         else $d=$s->publicLanding($type);
-        if($pageId&&!$publishedInspection&&($preview||$designer)){$d=(new OpenSessionPlans($s))->attach($d,$pageId,$type,true);$type=(int)($d['open']['type_id']??$type);}
+        if($pageId&&!$publishedInspection&&($preview||$designer)){$d=(new OpenSessionPlans($s))->attach($d,$pageId,$type,true,$occurrence);$type=(int)($d['open']['type_id']??$type);}
         $h=$preview&&!$designer&&$inspection===''?'<div class="notice" role="status">Entwurf (nicht öffentlich) – keine Übermittlung möglich.</div>':'';
+        if($occurrence&&isset($d['open'])) {
+            $chosen=$d['open'];
+            $h.='<div class="notice" data-preview-occurrence="'.$occurrence.'">'.V::e($chosen['preview_label']).'</div>';
+        }
         // Verified R02 landing design, 16 December 2026: asymmetric blue hero, portrait and question-first form.
         $profiles=[];
         if(in_array('advisors',LandingSections::get($d),true)){

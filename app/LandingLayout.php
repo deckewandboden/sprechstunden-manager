@@ -95,7 +95,7 @@ final class LandingLayout {
         });
     }
     public static function forms(PortalStore $s,int $id,string $return):string {
-        $h='<details class="theme-fields"><summary>Öffentliche Landingpage – persönliche Bausteine</summary><p>Standard übernimmt das Angebotsdesign. Individuell: nur gewählte Felder überschreiben. Angebote können eigene persönliche Ausnahmen erhalten. Bei veröffentlichtem Profil sofort wirksam.</p>';
+        $h='<details class="theme-fields personal-layout-panel"><summary>Öffentliche Landingpage – persönliche Bausteine</summary><p>Standard übernimmt das Angebotsdesign. Individuell: nur gewählte Felder überschreiben. Angebote können eigene persönliche Ausnahmen erhalten. Bei veröffentlichtem Profil sofort wirksam.</p>';
         foreach([0=>'Alle zugeordneten Angebote']+self::offers($s,$id) as $type=>$name){
             $values=self::preferences($s,$id,(int)$type);
             $fields='<fieldset class="theme-fields form-wide"><legend>Allgemein</legend><div class="theme-field-grid">'.V::select('layout_mode','Designmodus',['default'=>'Standard übernehmen','individual'=>'Individuell'],$values?'individual':'default')

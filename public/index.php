@@ -494,7 +494,7 @@ try {
         }
         if($export!=='contacts')throw new PortalDenied('Export nicht verfügbar.');$controller->export();exit;
     }
-    if(isset($_GET['preview'])){echo $controller->publicPage(PortalStore::positive($input($_GET,'preview')),true);exit;}
+    if(isset($_GET['preview'])){echo $controller->publicPage(PortalStore::positive($input($_GET,'preview')),true,occurrence:isset($_GET['preview_occurrence'])?PortalStore::positive($input($_GET,'preview_occurrence')):0);exit;}
     $page=$input($_GET,'page')?:'dashboard';$message=$_SESSION['notice']??'';unset($_SESSION['notice']);
     $filters=$_GET;
     // Retry values belong only to the validated POST error path. Never let

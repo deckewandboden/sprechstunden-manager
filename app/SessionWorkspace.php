@@ -15,7 +15,7 @@ final class SessionWorkspace {
         $record=$e['name'].' · '.self::displayDate($e['date']).' · '.$e['start'].' – '.$e['end'].' Uhr · '.$e['host'];
         $fields=['id'=>$e['id'],'occurrence'=>$e['occurrence_id'],'occurrence_revision'=>$e['occurrence_revision']];
         return '<div class="inline-actions"><a class="button" href="'.self::link($e,$s).($mine?'&amp;from_view=my_sessions':'').'">'.(!$e['future']||$e['status']==='Abgesagt'||!empty($e['change_block'])?'Öffnen':'Bearbeiten').'</a>'.
-            ($compact?'':'<a class="button" href="?preview='.(int)$e['page_id'].'" target="_blank" rel="noopener">Vorschau</a>').
+            ($compact?'':'<a class="button" href="?preview='.(int)$e['page_id'].'&amp;preview_occurrence='.(int)$e['occurrence_id'].'" target="_blank" rel="noopener">Vorschau</a>').
             ($e['future']&&$e['status']!=='Abgesagt'?V::form('session_cancel_occurrence','','Absagen',$fields,true,'Diesen Einzeltermin absagen? Weitere Termine der Serie bleiben bestehen.','button',$record):'').
             ($e['future']?V::form('session_occurrence_delete','','Löschen',$fields,true,confirmationRecord:$record,blockedReason:$e['change_block']??''):'').'</div>';
     }
