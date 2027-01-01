@@ -2164,6 +2164,12 @@ await check('User management: own and other accounts, identity, roles, images, p
  assert.equal(await graph.locator('input[name=return_page]').inputValue(),'users');
  assert.equal(await graph.locator('input[name="mailboxes['+id+']"]').count(),1);
  assert.equal(await graph.locator('input[name=client_secret]').inputValue(),'');
+ const accessNote=graph.locator('#graph-app-access');
+ assert(await accessNote.isVisible());
+ assert.match(await accessNote.innerText(),/Microsoft 365 Family/);
+ assert(await accessNote.evaluate(el=>!!(el.compareDocumentPosition(el.closest('form').querySelector('[name=tenant_id]'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+ assert.equal(await graph.locator('input[name=client_secret]').getAttribute('aria-describedby'),'graph-app-access graph-secret-help');
+ assert.match(await graph.locator('#graph-secret-help').innerText(),/niemals dein Microsoft-Passwort/);
  // Reject a malformed configuration locally; never send a live Microsoft request.
  await graph.locator('input[name=connection_name]').fill('CI invalid connection');
  await graph.locator('input[name=tenant_id]').fill('invalid-tenant');
@@ -4108,6 +4114,15 @@ await check('Complete mobile date and time cells, local table scroll and no docu
  try{
   for(const route of ['sessions','bookings','reports&year=all&report_tab=sessions','audit','reminders','absences','my_absences','organization_calendar&year=2027','questions']){
    await tab.goto(base+'?page='+route);
+   if(route==='audit'){
+    const first=tab.locator('td.dn-utc-stamp').first(),original=await first.textContent();
+    await tab.setViewportSize({width:1920,height:1080});
+    await tab.waitForFunction(()=>document.querySelector('td.dn-utc-stamp')?.childElementCount===0);
+    assert.equal(await first.textContent(),original);
+    await tab.setViewportSize({width:390,height:844});
+    await tab.waitForFunction(()=>document.querySelector('td.dn-utc-stamp')?.childElementCount===2);
+    assert.equal(await first.textContent(),original);
+   }
    for(const width of [768,390,320]){
     await tab.setViewportSize({width,height:844});
     const result=await tab.evaluate(()=>{

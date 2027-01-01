@@ -1854,3 +1854,29 @@ if(profileRetryNotice){
  profileRetryNotice.focus({preventScroll:true});
  profileRetryNotice.scrollIntoView({block:'center'});
 }
+
+// UTC values use one continuous text node on desktop so font shaping and
+// intrinsic table widths agree with ordinary timestamps. Retain the native
+// no-script markup on phones, where only the space may wrap.
+(()=>{
+ const cells=[...document.querySelectorAll('td.dn-utc-stamp')].filter(cell=>cell.querySelectorAll(':scope > .dn-time-token').length===2);
+ if(!cells.length)return;
+ const narrow=matchMedia('(max-width:850px)');
+ const sync=()=>{
+   for(const cell of cells){
+     const value=cell.textContent;
+     if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value))continue;
+     if(!narrow.matches){
+       if(cell.children.length)cell.textContent=value;
+     }else if(!cell.children.length){
+       const tokens=value.split(' ').map(text=>{
+         const part=document.createElement('span');
+         part.className='dn-time-token';part.textContent=text;return part;
+       });
+       cell.replaceChildren(tokens[0],' ',tokens[1]);
+     }
+   }
+ };
+ narrow.addEventListener('change',sync);
+ sync();
+})();
