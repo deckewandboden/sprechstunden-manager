@@ -123,3 +123,98 @@ final class AcceptanceSeed {
         });
     }
 }
+
+/** Separate optional data set for the staging portal. No external delivery jobs. */
+final class PortalExamples {
+    private const KEY='portal_examples_v1';
+    public function __construct(private PortalStore $s){}
+    public static function available():bool {
+        return strtolower($_SERVER['HTTP_HOST']??'')==='sprechstunde.decke-wand-boden.de'
+            || (PHP_SAPI==='cli-server'&&getenv('SM_TEST_HTTP')==='1'&&in_array($_SERVER['REMOTE_ADDR']??'',['127.0.0.1','::1'],true));
+    }
+    private function guard():void {
+        $this->s->requireRole('administrator');
+        if(!self::available()||!empty($this->s->user['mfa_setup_required']))throw new PortalDenied('Nur in der Testinstallation verfügbar.');
+    }
+    public function present():bool {
+        return (bool)$this->s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->s->org,self::KEY]);
+    }
+    public function page():string {
+        $this->guard();
+        if($this->present()){
+            $links='';
+            foreach(['contacts'=>'Kontakte','questions'=>'Fragen','reports&year=all'=>'Auswertungen','reports&year=all&report_tab=participants'=>'Teilnehmer','sessions'=>'Sprechstunden','calendar'=>'Kalender','bookings'=>'Beratungstermine','reminders'=>'Erinnerungen','mail'=>'E-Mail-Vorlagen'] as $path=>$title)
+                $links.='<a class="button" href="?page='.V::e($path).'">'.$title.'</a>';
+            return V::panel('Demodaten vorhanden','<p>Die Beispiele sind bereits in der Testdatenbank gespeichert. Für den gesamten Verlauf in den Auswertungen „Alle Jahre“ auswählen.</p><div class="actions">'.$links.'</div>');
+        }
+        return V::panel('Demodaten für die Testinstallation',
+            '<p>Ergänzt zwei Beispielberater, sechs Kontakte mit Fragen, vier Themen, zwei Landingpage-Entwürfe, Arbeitszeiten, Abwesenheiten, Beratungstermine und Sprechstunden mit Teilnahmehistorie.</p>'
+            .'<p>Die Datensätze bleiben in dieser Datenbank und zählen in Statistiken mit. Es werden keine E-Mails verschickt, keine Microsoft-Konten verbunden und keine Landingpages veröffentlicht. Vorher die Testdatenbank sichern. Die Wiederherstellung der Sicherung entfernt die Beispiele und spätere Änderungen.</p>'
+            .V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> Ich möchte die Beispiele dauerhaft ergänzen und alle acht Module in dieser Testinstallation aktivieren.</label>','Demodaten anlegen'));
+    }
+    public function apply():void {
+        $this->guard();$s=$this->s;
+        $s->transaction(function()use($s){
+            if($this->present())return;
+            $org=$s->org;$tz=new \DateTimeZone($s->organization()['timezone']);
+            $today=new \DateTimeImmutable('today',$tz);
+            $base=$today->modify('next monday');
+            $prefix=bin2hex(random_bytes(5));
+            foreach(PortalStore::MODULES as $code)
+                $s->run('INSERT INTO organization_modules(organization_id,module_code,enabled) VALUES(?,?,1) ON DUPLICATE KEY UPDATE enabled=1',[$org,$code]);
+            $advisors=$topics=$types=$pages=$contacts=$emails=[];
+            foreach(['Lea Sommer','Niklas Winter'] as $i=>$name){
+                $email='demo-'.$prefix.'-berater'.$i.'@example.invalid';
+                $advisor=$advisors[]=Users::create($s->db,$org,$email,bin2hex(random_bytes(28)),'advisor');
+                $s->run('INSERT INTO advisor_profiles(user_id,public_name,public_email,bio,published) VALUES(?,?,?,?,0)',[$advisor,'Demo · '.$name,$email,'Fiktives Beraterprofil für die Testinstallation']);
+                foreach(range(1,5) as $day)$s->run('INSERT INTO working_hours(organization_id,advisor_id,weekday,start_time,end_time) VALUES(?,?,?,?,?)',[$org,$advisor,$day,'08:00:00','17:00:00']);
+                $away=$base->modify('+'.(4+$i*7).' days');
+                $s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,'absence',?)",[$org,$advisor,PortalStore::utc($away),PortalStore::utc($away->modify('+1 day')),'Demo · Fortbildung']);
+            }
+            $s->run("INSERT INTO calendar_periods(organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?,?,?,'school',?,?,0)",[$org,PortalStore::utc($base),PortalStore::utc($base->modify('+5 days')),'Demo · Schulferien','Beispielregion']);
+            foreach(['KI im Büro','Datenschutz','Passwörter','Phishing'] as $title){
+                $s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,'Demo · '.$title]);$topics[]=$s->id();
+            }
+            foreach(['Offene KI-Sprechstunde','IT-Sicherheit'] as $i=>$title){
+                $title='Demo · '.$title;
+                $type=$types[]=ConsultationTypes::create($s->db,$org,$title,60);
+                foreach(array_slice($topics,2*$i,2) as $topic)$s->run('INSERT INTO type_topics(type_id,topic_id) VALUES(?,?)',[$type,$topic]);
+                $pages[]=$s->saveLandingLocked($type,['title'=>$title,'lead'=>'Ihre Fragen im direkten Gespräch','intro'=>'Gemeinsam besprechen wir Beispiele aus dem Arbeitsalltag.','sections'=>['appointment','advisors','questions']],false,0);
+                ThemeDesigner::insertLocked($s,['format'=>ThemeDesign::FORMAT,'name'=>$title.' – Design','design'=>ThemeDesign::DEFAULT]);
+            }
+            $names=['Mira Feld','Jan König','Emma Bauer','Paul Berg','Lina Wagner','Alex Sommer'];
+            $subjects=['Wie erstelle ich ein Protokoll mit KI?','Woran erkenne ich Phishing?','Welche Daten darf ich eingeben?','Wie sichere ich mein Konto?','Wie fasse ich Dokumente zusammen?','Wie melde ich verdächtige Links?'];
+            foreach($names as $i=>$name){
+                $t=$i%2;$email=$emails[]='demo-'.$prefix.'-'.$i.'@example.invalid';
+                $contact=$contacts[]=Contacts::createOrFind($s->db,$org,$email,'Demo · '.$name,'Demo · '.($t?'West':'Nord').' GmbH');
+                $question=Questions::create($s->db,$org,$contact,$types[$t],'Demo · '.$subjects[$i],$subjects[$i].' Bitte zeigen Sie ein praktisches Beispiel.');
+                $s->run('UPDATE questions SET status=? WHERE id=?',[['open','in_progress','closed'][$i%3],$question]);
+                $s->run('INSERT INTO question_assignments(question_id,advisor_id) VALUES(?,?)',[$question,$advisors[$t]]);
+                $s->audit('question.created','question',$question);
+                $s->run("INSERT INTO reminder_subscriptions(contact_id,type_id,status,token_hash) VALUES(?,?,'pending',?)",[$contact,$types[$t],hash('sha256',random_bytes(32))]);
+                $date=$base->modify((7*($i-3)+2).' days')->setTime(14,0);
+                $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$types[$t],$advisors[$t],PortalStore::utc($date),PortalStore::utc($date->modify('+1 hour'))]);
+                $slot=$s->id();$s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$booking=$s->id();
+                $s->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,30,0)',[$booking,$topics[2*$t],$t?'Demo · Passwörter':'Demo · KI im Büro']);
+                DeliveryQueue::identity($s,$booking);$s->audit('booking.created','booking',$booking);
+            }
+            foreach([-63,-56,-49,-42,-35,-28,-21,-14,0,7,14,21] as $i=>$offset){
+                $t=$i%2;$when=$base->modify($offset.' days')->setTime(11,0);
+                $date=$when->format('Y-m-d');$a=PortalStore::utc($when);$b=PortalStore::utc($when->modify('+1 hour'));
+                $cfg=OpenConsultation::validated($s,['enabled'=>'1','first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'onsite','place'=>'Demo · Raum 1','host'=>(string)$advisors[$t],'link'=>'','exceptions'=>'']);
+                $s->run('INSERT INTO open_session_plans(organization_id,type_id,page_id,advisor_id,status,config_json) VALUES(?,?,?,?,?,?)',[$org,$types[$t],$pages[$t],$advisors[$t],$offset<0?'planned':'draft',json_encode($cfg,JSON_THROW_ON_ERROR)]);
+                $plan=$s->id();
+                $s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$plan,$topics[2*$t+intdiv($i,2)%2]]);
+                $s->run('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?)',[$plan,$date,$a,$b]);
+                $occ=$s->id();
+                if($offset>=0)continue;
+                $s->run('INSERT INTO open_session_reports(occurrence_id,report_key,received_at,meeting_start,meeting_end) VALUES(?,?,?,?,?)',[$occ,hash('sha256',$prefix.'-report-'.$i),$b,$a,$b]);
+                foreach(range(0,1+$i%3) as $n){
+                    $j=($i+$n)%6;$join=PortalStore::utc($when->modify('+'.$n.' minutes'));$leave=PortalStore::utc($when->modify('+55 minutes'));$seconds=(55-$n)*60;
+                    $s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,?,?,?,?)',[$occ,hash('sha256',$prefix.'-'.$i.'-'.$n),hash('sha256',$emails[$j]),'Demo · '.$names[$j],$emails[$j],$seconds,$join,$leave,json_encode([['join'=>$join,'leave'=>$leave,'seconds'=>$seconds]],JSON_THROW_ON_ERROR)]);
+                }
+            }
+            $s->setting(self::KEY,gmdate('c'));$s->audit('acceptance.data_created','organization',$org);
+        });
+    }
+}

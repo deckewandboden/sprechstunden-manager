@@ -296,6 +296,14 @@ try {
         if($post||isset($_GET['export'])||isset($_GET['preview'])||isset($_GET['page'])||isset($_GET['mail_preview'])||isset($_GET['mail_ics'])||isset($_GET['calendar_export'])||isset($_GET['question_detail'])||isset($_GET['reset_user'])){http_response_code(401);echo $login($post?'Bitte erneut anmelden.':'');}
         else{if(PortalAuth::pending($db))$redirect('?mfa=1');echo $login();}exit;
     }
+    if((!$post&&isset($_GET['portal_examples']))||($post&&$action==='portal_examples_seed')){
+        $examples=new \SprechstundenManager\PortalExamples($s);
+        if($post){
+            if($input($_POST,'confirm')!=='1')throw new PortalDenied('Demodaten bitte bestätigen.');
+            $examples->apply();$redirect('?portal_examples=1');
+        }
+        echo PortalView::shell('Demodaten',$examples->page(),$s,$controller->nav());exit;
+    }
     if((!$post&&isset($_GET['acceptance_setup']))||($post&&$action==='acceptance_seed')){
         // Only the designated IONOS staging domain; not a normal menu or production installation.
         if(strtolower($_SERVER['HTTP_HOST']??'')!=='sprechstunde.decke-wand-boden.de'&&!$localTest)throw new PortalDenied('Abnahmedaten nur in der Testinstallation.');

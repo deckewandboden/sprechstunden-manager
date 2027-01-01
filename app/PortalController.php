@@ -10,6 +10,7 @@ require_once __DIR__.'/CalendarWorkspace.php';
 require_once __DIR__.'/QuestionWorkflow.php';
 require_once __DIR__.'/AccountSecurityView.php';
 require_once __DIR__.'/Reporting.php';
+require_once __DIR__.'/AcceptanceSeed.php';
 require_once __DIR__.'/WorkerMonitor.php';
 require_once __DIR__.'/ConfigurationTransfer.php';
 require_once __DIR__.'/ThemeDesigner.php';
@@ -87,6 +88,7 @@ final class PortalController {
         if($p==='landing_preview')return isset($filters['id'])?$this->landingPreview($filters):$this->page('landing',$message,$error);
         $org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
         $reporter=$p==='reports'?new Reporting($s):null;
+        if($reporter&&PortalExamples::available()&&$s->role('administrator')&&!isset($filters['year'])&&empty($filters['from'])&&empty($filters['until'])&&(new PortalExamples($s))->present())$filters['year']='all';
         $planContext='';
         $h=match($p){
             'dashboard'=>$this->dashboard($p),
@@ -309,7 +311,8 @@ final class PortalController {
             $smtp='Nicht freigegeben';try{if(SmtpProbe::deliverySettings($s->privateConfig()??[]))$smtp=$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND state='sent' LIMIT 1",[$s->org])||$s->one("SELECT j.id FROM delivery_transmissions d JOIN delivery_jobs j ON j.id=d.job_id WHERE j.organization_id=? AND d.state='sent' LIMIT 1",[$s->org])?'SMTP angenommen':'Konfiguriert';}catch(\Throwable){$smtp='Konfiguration prüfen';}
             $side.=V::panel('Systemstatus','<div class="dn-pad dn-system"><p>Microsoft 365 '.V::badge($graph).'</p><p>E-Mail-Versand '.V::badge($smtp).'</p><p>Datenspeicherung '.V::badge('Serverdaten').'</p><div class="dn-system-actions">'.$link('modules','Module verwalten').$link('integrations','Konnektoren').'</div></div>');
         }
-        return $h.'<div class="dashboard-main"><div class="dn-stack">'.$main.'</div><div class="dashboard-side dn-stack">'.$side.'</div></div>';
+        $demoLink=$admin&&PortalExamples::available()?'<p class="actions"><a class="button secondary-button" href="?portal_examples=1">Demodaten</a></p>':'';
+        return $h.'<div class="dashboard-main"><div class="dn-stack">'.$main.'</div><div class="dashboard-side dn-stack">'.$side.'</div></div>'.$demoLink;
     }
     private function organization(array $filters=[]):string{
         $s=$this->s;$o=$s->organization();$b=Organization::settings($s->db,$s->org);

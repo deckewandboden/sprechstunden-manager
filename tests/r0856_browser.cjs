@@ -4612,6 +4612,27 @@ await check('Personal Graph setup: validation and one-time transfer',async()=>{
  await page.goto(page.url().split('#')[0]+'&fresh=1');
  for(const name of ['tenant_id','client_id','mailboxes['+uid+']','client_secret'])assert.equal(await draft(name).inputValue(),'');
 });
+await check('Staging examples: linked portal pages, attendance and idempotent setup',async()=>{
+ await page.goto(base+'?page=dashboard');
+ await page.locator('a[href="?portal_examples=1"]').click();
+ const seed=page.locator('form:has(input[value=portal_examples_seed])');
+ await seed.locator('[name=confirm]').check();
+ const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('portal_examples'));
+ await seed.getByRole('button',{name:'Demodaten anlegen',exact:true}).click();
+ const saved=await response;
+ assert([302,303].includes(saved.status()),'Demo import '+saved.status()+' '+(await page.locator('body').innerText()).slice(-400));
+ await page.getByText('Demodaten vorhanden',{exact:true}).waitFor();
+ await page.reload();assert.equal(await seed.count(),0);
+ for(const route of ['dashboard','contacts','questions','sessions','bookings','calendar','types','topics','profiles','users','landing','hours','absences','organization_calendar','reminders','reports','reports&report_tab=sessions','reports&report_tab=participants','mail','privacy','audit','organization','portal_design','theme','integrations','modules','account','configuration','my_hours','my_absences','my_sessions']){
+   const res=await page.goto(base+'?page='+route);
+   assert.equal(res.status(),200,route+' '+(await page.locator('body').innerText()).slice(-155));
+   assert(await page.locator('main').isVisible(),route);
+   if(['contacts','questions','types','topics','landing','profiles','reports&report_tab=participants'].includes(route))
+     assert.match(await page.locator('main').innerText(),/Demo ·|demo-.*@example\.invalid/i,route);
+ }
+ console.log('STAGING EXAMPLES PAGE MATRIX PASS');
+});
+
 await fs.writeFile('/tmp/sm-r0856-browser/results.json',JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors,results},null,2));
 console.log(JSON.stringify({routes:routes.size,viewports:sizes.length,schemes:2,checks:results.length,failures,errors},null,2));
 await browser.close();
