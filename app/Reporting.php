@@ -316,7 +316,7 @@ final class Reporting {
         if($d['sessions']!==null){
             $tot=$d['sessions']['total'];
             $basis='<p class="muted">Microsoft Teams · Ohne Organisator · '.V::e($f['zone']).'. Abgelaufen ist nicht gleich durchgeführt.</p>'
-                .'<div>'.V::e($tot['reports']).' von '.V::e($tot['past']).' abgelaufenen Terminen mit Bericht · Nicht zugeordnete Teilnahmen: '.V::e($tot['unknown']).'. <details class="report-method"><summary>Wie werden Teilnahmen gezählt?</summary><p>Importierte Microsoft-Teams-Berichte ohne Organisator. Es erfolgt eine terminübergreifende Personenzuordnung nur über gemeldete E-Mail-Adressen. ≥ zeigt die Mindestdauer bei unvollständigen Intervallen an.</p><p>'. $scope .'</p></details></div>';
+                .'<div>'.V::e($tot['reports']).' von '.V::e($tot['past']).' abgelaufenen Terminen mit Anwesenheitsbericht · Nicht eindeutig zugeordnete Teilnahmen: '.V::e($tot['unknown']).'. <details class="report-method"><summary>Wie werden Teilnahmen gezählt?</summary><p>Importierte Microsoft-Teams-Berichte ohne Organisator. Es erfolgt eine terminübergreifende Personenzuordnung nur über gemeldete E-Mail-Adressen. ≥ zeigt die Mindestdauer bei unvollständigen Intervallen an.</p><p>'. $scope .'</p></details></div>';
         }
         if(!empty($d['sessions']['total']['deleted']))$basis.='<p class="muted">Bewusst gelöschte Anwesenheitsberichte: '.V::e($d['sessions']['total']['deleted']).'. Kein automatischer Wiederimport.</p>';
         if(!empty($d['sessions']['total']['redacted']))$basis.=OpenSessionAttendance::redactionNote($d['sessions']['total']['redacted']);

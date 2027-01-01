@@ -2457,7 +2457,9 @@ html[data-portal-palette] .app-shell .workspace #profile-edit>.panel>fieldset.pr
 
 
 /* R08.61 report panels use normal line boxes and the same panel body inset. */
-html[data-portal-palette] .app-shell .workspace .report-data-basis{line-height:normal}
+/* R08.61 keeps the reporting text at 13px even in mobile panels.
+   Form controls and the KPI values retain their own sizes. */
+html[data-portal-palette] .app-shell .workspace :is(.report-bars,.report-data-basis,.report-history-note){font-size:13px;line-height:normal}
 html[data-portal-palette] .app-shell .workspace .report-data-basis p{margin:0 0 10px}
 html[data-portal-palette] .app-shell .workspace .report-data-basis details.report-method{display:inline-block;font:inherit;line-height:normal;vertical-align:top;margin:0;padding:0;border:0;background:none;max-width:100%}
 html[data-portal-palette] .app-shell .workspace details.report-method>summary{display:block;cursor:pointer;color:var(--ref-primary, currentColor);text-decoration:underline;font:inherit;padding:0;margin:0}

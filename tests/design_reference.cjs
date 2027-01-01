@@ -731,6 +731,27 @@ function reviewPublicTiles(label,reference,actual){
            return [e.querySelector('h2,h3')?.textContent?.trim().slice(0,36),box.top,box.height];
          }));
          console.log('REPORT PANEL FLOW',JSON.stringify({r,w,source:await blocks(refContent),target:await blocks(actualContent)}));
+         if(r==='reports'){
+           const inspectReport=page=>page.evaluate(()=>{
+             const box=el=>{
+               const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+               return {width:r.width,height:r.height,font:s.fontSize,gap:s.gap,padding:s.padding,line:s.lineHeight};
+             };
+             const bars=document.querySelector('main .r60-bars, main .report-bars');
+             const basis=Array.from(document.querySelectorAll('main .panel')).find(n=>n.querySelector('h2,h3')?.textContent.trim()==='Datenbasis');
+             return {note:box(basis.querySelector('p')),bars:box(bars),rows:Array.from(bars.children,el=>[box(el),...Array.from(el.children,box)])};
+           });
+           const source=await inspectReport(refContent),target=await inspectReport(actualContent);
+           console.log('MONTHLY REPORT LAYOUT',JSON.stringify({w,source,target}));
+           const issues=[];
+           for(const item of ['note','bars']){
+             if(source[item].font!==target[item].font)issues.push(item+' font');
+           }
+           if(!target.rows.length||target.rows.some(row=>row.length!==5))issues.push('missing monthly values');
+           const result={route:r,width:w,component:'monthly-report-typography',source,target,issues};
+           structuralGeometry.cases.push(result);
+           if(issues.length)structuralGeometry.failures.push(result);
+         }
          if(['reports','reports/sessions','reports/participants'].includes(r)){
            const method=actualContent.locator('main details.report-method');
            const summary=method.locator('summary');
