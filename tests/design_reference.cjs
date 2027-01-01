@@ -2012,7 +2012,17 @@ function reviewPublicTiles(label,reference,actual){
            const comparable=sourceColumns.length>0&&sourceColumns.length===targetColumns.length;
            listColumnAudit.push({route:key,width:w,columns:sourceColumns.length,actualColumns:targetColumns.length,
              maxWidthDifference:comparable?Math.max(...sourceColumns.map((col,i)=>Math.abs(col.w-targetColumns[i].w))):null});
-           if(w===1920){
+           const landingTextList=['landingpages','theme-designer','sessions','my-sessions'].includes(key);
+           if(w===390&&landingTextList){
+             const cells=await liveMain.evaluate(main=>[...main.querySelectorAll('.dn-data-table table tbody td:is([data-label="Landingpage"],[data-label="Überschrift"],[data-label="Standardtyp (Formulare)"])')].filter(td=>td.getClientRects().length).map(td=>{
+               const css=getComputedStyle(td);
+               return {column:td.dataset.label,width:td.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight),overflow:td.scrollWidth-td.clientWidth,wrap:css.overflowWrap,whiteSpace:css.whiteSpace};
+             }));
+             const clipped=cells.filter(c=>c.width<52||c.overflow>1||c.wrap!=='anywhere'||c.whiteSpace==='nowrap');
+             if(!cells.length||clipped.length)issues.push({reason:'Landing text must fit the sortable column without clipping',cells:cells.length,clipped:clipped.slice(0,4)});
+             console.log('MOBILE LANDING CELLS '+JSON.stringify({route:key,count:cells.length,clipped:clipped.length}));
+           }
+           if(w===1920||w===390&&landingTextList){
              if(!sourceColumns.length||sourceColumns.length!==targetColumns.length)
                issues.push({reason:'Matching table column count',sourceColumns,targetColumns});
              sourceColumns.forEach((column,index)=>{
