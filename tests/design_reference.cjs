@@ -2118,6 +2118,12 @@ function reviewPublicTiles(label,reference,actual){
            if(!a||!b||!ah||!bh)issues.push({reason:'Shared list panel header missing',a,b,ah,bh});
            else{
              for(const property of ['fontSize','fontWeight','lineHeight'])if(a[property]!==b[property])issues.push({reason:'Original list panel title typography',property,reference:a[property],actual:b[property]});
+             if(w===390&&content.panel.actions.length===0){
+               const inset={route:composition,ref:a.y-ah.y,actual:b.y-bh.y,padding:[ah.padding,bh.padding],height:[ah.h,bh.h]};
+               console.log('MOBILE LIST TITLE '+JSON.stringify(inset));
+               if(Math.abs(inset.ref-inset.actual)>1/64||ah.padding!==bh.padding||Math.abs(ah.h-bh.h)>1/64)
+                 issues.push({reason:'Mobile title rail geometry',inset});
+             }
              if(w===1920&&Math.abs((a.y-ah.y)-(b.y-bh.y))>1.5)issues.push({reason:'Original desktop panel title vertical alignment',reference:a.y-ah.y,actual:b.y-bh.y});
              if(Math.abs((a.x-ah.x)-(b.x-bh.x))>1)issues.push({reason:'Original list panel title inset',reference:a.x-ah.x,actual:b.x-bh.x});
              // The source helper has a flexible 260px title rail. For

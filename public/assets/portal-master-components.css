@@ -1854,10 +1854,12 @@ html[data-portal-palette] .app-shell .workspace .booking-record-dialog .booking-
    continue to wrap and desktop keeps the measured reference gap. */
 @media(max-width:850px){
  html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:empty{display:none}
- /* The reference stacks the empty action rail below the description.
-    Preserve its vertical gap without taking width away from the title. */
- html[data-portal-palette] .app-shell .workspace .panel>.panel-header:has(>div>p):has(>.enterprise-list-heading-actions:empty):has(+.dn-data-table){
-   padding-bottom:30px;
+ /* R08.61 wraps the empty action group below the title. Use a zero-height
+    grid track for it so both tracks share the spare header height. Headers
+    with actions keep their wrapping controls. */
+ html[data-portal-palette] .app-shell .workspace .panel>.panel-header:has(>.enterprise-list-heading-actions:empty):has(+.dn-data-table){
+   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;
+   align-items:center;align-content:stretch;gap:12px;padding-block:18px;
  }
 }
 
