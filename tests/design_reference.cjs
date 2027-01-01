@@ -795,6 +795,11 @@ function reviewPublicTiles(label,reference,actual){
          }
        }
        if(edges.length)console.log('ROUTE ONE PIXEL '+JSON.stringify({route:r,w,edges}));
+       if(r==='activities'&&w===390){
+         const auditSearch={route:r,width:w,component:'audit-search-width',reference:m.field?.width,production:n.field?.width};
+         structuralGeometry.cases.push(auditSearch);
+         if(!(auditSearch.reference>0&&Math.abs(auditSearch.reference-auditSearch.production)<=1))structuralGeometry.failures.push(auditSearch);
+       }
        if(diffs.length)console.log('ROUTE STYLE DELTAS '+JSON.stringify({route:r,width:w,diffs}));
        results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,logicalViewports,logoPixels,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
        // The only approved mobile exception: the stacked title sizes to

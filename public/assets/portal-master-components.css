@@ -2781,12 +2781,10 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
    the single-column fallback, including dialogs. */
 html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table{container-name:record-list;container-type:inline-size}
 @container record-list (min-width:360px) and (max-width:440px){
- html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields,
- html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields{
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields{
    grid-template-columns:repeat(2,minmax(0,1fr))!important;
  }
- html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields>*,
- html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>*{
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields>*{
    grid-column:auto!important;min-width:0;
  }
  html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-advanced-toolbar>.dn-toolbar-fields>select.table-column{
@@ -2798,8 +2796,12 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-tab
  html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar:is(#server-table-audit,#server-table-reminders-delivery,#server-table-reminders-consents) .dn-date-filter input.r52-date-display{
    font-size:12px!important;
  }
- html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar#server-table-audit input.table-search::placeholder{
-   font-size:11px;
+ /* Keep the audit search as wide as the reference while retaining the event selector. */
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields{
+   grid-template-columns:minmax(0,1fr)!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .dn-data-table.r52-table.r53-table .dn-data-toolbar#server-table-audit .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields>*{
+   grid-column:1/-1!important;min-width:0;
  }
 }
 
