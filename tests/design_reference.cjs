@@ -2947,6 +2947,14 @@ function reviewPublicTiles(label,reference,actual){
            }
            if(['mode','colors','density'].includes(part)){
              const a=source.filter(e=>e.tag==='INPUT'),b=target.filter(e=>e.tag==='INPUT');
+             const titles=source.filter(e=>e.tag==='STRONG'),liveTitles=target.filter(e=>e.tag==='STRONG');
+             if(titles.length!==(part==='density'?2:3)||titles.length!==liveTitles.length||
+                titles.some((e,i)=>e.text!==liveTitles[i].text||['x','y','w','h'].some(k=>Math.abs(e[k]-liveTitles[i][k])>0.5)))
+               problems.push({reason:'Appearance choice title geometry',titles,liveTitles});
+             if(part==='colors'&&name.includes('dark-monochrome')){
+               const firstSample=source.find(e=>e.tag==='I'),actualSample=target.find(e=>e.tag==='I');
+               if(!firstSample||firstSample.background!==actualSample?.background)problems.push({reason:'Monochrome company sample',firstSample,actualSample});
+             }
              if(a.length!==b.length)problems.push({reason:'Appearance choice radio count',source:a.length,target:b.length});
              else for(let i=0;i<a.length;i++){
                if(['font','weight','background','color'].some(k=>a[i][k]!==b[i][k]))problems.push({reason:'Appearance radio typography or surface',source:a[i],target:b[i]});
