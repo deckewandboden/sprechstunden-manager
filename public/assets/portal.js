@@ -1702,7 +1702,8 @@ document.addEventListener('focusin',event=>revealTableAction(event.target));
 // Use the reference widths on phones. Preserve the wide, no-script layout
 // until the reader can actually switch modes. Keep text selectable.
 (()=>{
- const narrow=matchMedia('(max-width:850px)');
+ if(typeof window.matchMedia!=='function')return;
+ const narrow=window.matchMedia('(max-width:850px)');
  const groups=new Map();
  function sync(){
    if(!narrow.matches){
