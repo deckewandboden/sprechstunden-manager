@@ -377,7 +377,7 @@ final class PortalController {
             $name=PersonalPortal::displayName($s,$id)?:'–';
             $person=$this->personCell($id,$name);
             $rows[]=[$person,V::e($r['email']),V::e(implode(', ',array_intersect_key($roles,array_flip($rs)))),V::badge($r['active']?'Aktiv':'Inaktiv'),V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet'),$actions];}
-        return $this->list('Benutzer',['Name','E-Mail','Rollen','Status','Mehrfaktor','Aktionen'],$rows);
+        return $this->list('Benutzer',['Name','E-Mail','Rolle','Status','Mehrfaktor','Aktionen'],$rows);
     }
     private function typePage(array $filters=[]):string {
         $s=$this->s;$edit=$filters['edit']??'';
