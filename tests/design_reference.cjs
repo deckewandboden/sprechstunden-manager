@@ -162,6 +162,15 @@ function reviewPublicTiles(label,reference,actual){
            const extraHeight=actualLayout.panel.h-referenceLayout.panel.h;
            const issues=[];
            if(await more.count()!==1||await more.evaluate(e=>e.open)||extraHeight>100||extraHeight<0)issues.push('Additional landing controls');
+           if(w===1920){
+             const footer=await more.evaluate(el=>{
+               const summary=el.querySelector('summary').getBoundingClientRect();
+               const cancel=el.nextElementSibling.querySelector('.cancel').getBoundingClientRect();
+               return {top:summary.top-cancel.top,bottom:summary.bottom-cancel.bottom,gap:cancel.left-summary.right};
+             });
+             console.log('LANDING FOOTER '+JSON.stringify({r,w,extraHeight,footer}));
+             if(extraHeight>1||Math.abs(footer.top)>1||Math.abs(footer.bottom)>1||footer.gap<8)issues.push({footer,extraHeight});
+           }
            await more.locator('summary').click();
            const visible=await more.evaluate(el=>{
              const b=el.getBoundingClientRect();

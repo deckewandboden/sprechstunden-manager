@@ -3321,3 +3321,22 @@ html[data-portal-palette] .app-shell .workspace .demo-page-index>section{min-wid
 html[data-portal-palette] .app-shell .workspace .demo-page-index h3{margin:0 0 12px;font-size:14px}
 html[data-portal-palette] .app-shell .workspace .demo-page-index>section>div{display:flex;flex-wrap:wrap;gap:8px}
 html[data-portal-palette] .app-shell .workspace .demo-page-index a.button{margin:0;max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
+
+/* Use the free space on the left of the original action row. Expanded
+   settings keep a full-width grid row, as do narrow editors. */
+html[data-portal-palette] .workspace .landing-content-editor{container:landing-editor / inline-size}
+@container landing-editor (min-width:860px){
+ html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form:has(>details.landing-more:not([open])){
+  grid-template-columns:minmax(0,1fr) max-content;column-gap:0;
+ }
+ html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>fieldset.r52-section{grid-column:1/-1}
+ html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open]){
+  grid-column:1;align-self:stretch;border-top:1px solid var(--ref-line);border-radius:0;padding:16px 12px 0 0;
+ }
+ html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])>summary{
+  box-sizing:border-box;width:fit-content;max-width:100%;padding:0 14px;min-height:36px;line-height:34px;
+ }
+ html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])+.actions{
+  grid-column:2;align-self:stretch;
+ }
+}
