@@ -3202,3 +3202,20 @@ html[data-portal-palette] .app-shell .workspace #advisor-create .dn-create-uploa
 html[data-portal-palette] .app-shell .workspace #advisor-create .dn-create-upload[data-image-kind=internal_avatar] .dn-editor-image{
  height:150px;min-height:150px;
 }
+
+/* Keep the extra session status filter alongside the advisor on phones
+   that can fit both. The search and session type retain a full line. */
+@container record-list (min-width:360px) and (max-width:440px){
+ html[data-portal-palette] .app-shell .workspace .report-tabs~.panel .dn-data-table.r52-table.r53-table.q3 .dn-data-toolbar .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields:has(.table-status):has([aria-label="Berater"]){
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ html[data-portal-palette] .app-shell .workspace .report-tabs~.panel .dn-data-table.r52-table.r53-table.q3 .dn-data-toolbar .dn-aligned-toolbar:not(.dn-advanced-toolbar)>.dn-toolbar-fields:has(.table-status):has([aria-label="Berater"])>select:is(.table-status,[aria-label="Berater"]){
+   grid-column:auto!important;min-width:0;
+ }
+}
+@media(max-width:650px){
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-shell)>.panel-header:has(a[href*="from_report=1"]){
+   padding-block:18px;row-gap:24px;
+ }
+ html[data-portal-palette] .app-shell .workspace .panel:has(>.report-detail-shell)>.panel-header:has(a[href*="from_report=1"]) h2{line-height:18px}
+}
