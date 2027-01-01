@@ -3145,3 +3145,19 @@ html[data-portal-palette] .workspace .landing-more>summary{
 html[data-portal-palette] .workspace .landing-more>fieldset.r52-section{
  margin:16px 0 0;min-width:0;max-width:100%;box-sizing:border-box;
 }
+
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[value=organization_display_name]){
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;
+ gap:12px;padding:18px 21px 0;margin:0;
+}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[value=organization_display_name])>.actions{
+ grid-column:auto;display:flex;gap:8px;margin:0;padding:0;border:0;flex-wrap:wrap;
+}
+html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[value=organization_display_name])>label{
+ margin:0;min-width:0;
+}
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[value=organization_display_name]){
+  grid-template-columns:minmax(0,1fr);padding:12px 12px 0;
+ }
+}

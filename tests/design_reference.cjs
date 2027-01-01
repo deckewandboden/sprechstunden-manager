@@ -191,6 +191,18 @@ function reviewPublicTiles(label,reference,actual){
          });
          const [master,live]=await Promise.all([orgBoxes(ref),orgBoxes(actual)]);
          console.log('COMPANY PANEL METRICS '+JSON.stringify({w,master,live}));
+         const companyFlow=async page=>page.evaluate(()=>{
+           const form=document.querySelector('#organization-form,form:has(>input[name=action][value=organization])');
+           const rect=n=>{const b=n.getBoundingClientRect(),s=getComputedStyle(n);return [b.x,b.y-form.closest('.panel').getBoundingClientRect().top,b.width,b.height,s.padding,s.gap,s.margin,s.lineHeight];};
+           return [form.closest('.panel'),form,...form.querySelectorAll('fieldset,.structured-form-grid,input:not([type=hidden]),select,button')].map(n=>[n.name||n.tagName,...rect(n)]);
+         });
+         console.log('COMPANY FIELD FLOW '+JSON.stringify({w,source:await companyFlow(ref),target:await companyFlow(actual)}));
+         if(source.length!==target.length||source.some((group,i)=>group.fields.length!==target[i]?.fields.length))issues.push({reason:'Company field count'});
+         const brandBoxes=await actual.locator('form:has(input[value=organization_display_name])').evaluate(form=>{
+           const items=[...form.querySelectorAll('input:not([type=hidden]),button')].map(n=>n.getBoundingClientRect());
+           return items.length===3&&items.every((r,i)=>r.width>0&&r.left>=0&&r.right<=innerWidth&&items.slice(0,i).every(b=>b.right<=r.left||r.right<=b.left||b.bottom<=r.top||r.bottom<=b.top));
+         });
+         if(!brandBoxes)issues.push({reason:'Display name controls overlap or exceed viewport'});
          if(master.header!==live.header||Math.abs(master.fieldOffset-live.fieldOffset)>1)issues.push({reason:'Company title or first field offset',master,live});
          const controls=await actual.locator('.organization-design-links').evaluate(nav=>{
            const area=nav.getBoundingClientRect();

@@ -524,6 +524,23 @@ await check('Organization legal defaults are validated, exported and inherited o
 });
 await check('One organization logo workspace, independent dark logo and immutable asset versions',async()=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=organization');
+ const brandForm=page.locator('form:has(input[value=organization_display_name][name=action])');
+ const orgForm=page.locator('form:has(input[value=organization][name=action])');
+ const companyInput=orgForm.locator('[name=name]'),displayInput=brandForm.locator('[name=brand_name]');
+ const companyBefore=await companyInput.inputValue(),brandBefore=await displayInput.inputValue();
+ assert.equal(await orgForm.locator('[name=brand_name]').count(),0);
+ const saveName=async value=>{
+  await displayInput.fill(value);
+  await Promise.all([page.waitForNavigation(),brandForm.getByRole('button',{name:'Anzeigename speichern'}).click()]);
+  assert.equal(await displayInput.inputValue(),value);
+  assert.equal(await companyInput.inputValue(),companyBefore);
+ };
+ await saveName('Anzeigename QA');
+ await Promise.all([page.waitForNavigation(),orgForm.getByRole('button',{name:'Unternehmensdaten speichern'}).click()]);
+ assert.equal(await displayInput.inputValue(),'Anzeigename QA');
+ assert.equal(await companyInput.inputValue(),companyBefore);
+ await saveName(brandBefore);
+ console.log('ORGANIZATION INDEPENDENT NAME SAVE PASS');
  const cards=page.locator('#firm-logos .dn-upload-card');
  assert.equal(await cards.count(),2);
  const standard=cards.filter({has:page.locator('input[name=kind][value=organization_logo]')});

@@ -320,12 +320,13 @@ final class PortalController {
         $currentRegion=(string)($b['company_region']??'');if(!array_key_exists($currentRegion,$regions))$regions[$currentRegion]=$currentRegion;
         $regionField=str_replace(' required>','>',V::select('company_region','Bundesland',$regions,$currentRegion));
         $zones=[];foreach(array_unique(array_merge(['Europe/Berlin','Europe/Vienna','Europe/Zurich',$o['timezone']],\DateTimeZone::listIdentifiers())) as $zone)$zones[$zone]=$zone;
-        $company=$wide(V::field('name','Firmenname',$o['name'])).V::field('company_street','Straße',$b['company_street']??'','text',false).V::field('company_house_number','Hausnummer',$b['company_house_number']??'','text',false).V::field('company_postal_code','PLZ',$b['company_postal_code']??'','text',false).V::field('company_city','Ort',$b['company_city']??'','text',false).V::field('company_country','Land',$b['company_country']??'Deutschland','text',false).$regionField.$wide(V::field('brand_name','Anzeigename',$b['brand_name']??$o['name']));
+        $company=$wide(V::field('name','Firmenname',$o['name'])).V::field('company_street','Straße',$b['company_street']??'','text',false).V::field('company_house_number','Hausnummer',$b['company_house_number']??'','text',false).V::field('company_postal_code','PLZ',$b['company_postal_code']??'','text',false).V::field('company_city','Ort',$b['company_city']??'','text',false).V::field('company_country','Land',$b['company_country']??'Deutschland','text',false).$regionField;
+        $brand=V::form('organization_display_name',V::field('brand_name','Anzeigename',$b['brand_name']??$o['name']),'Anzeigename speichern');
         $contact=V::field('company_phone','Telefon',$b['company_phone']??'','tel',false).V::field('company_email','E-Mail',$b['company_email']??'','email',false).V::field('company_website','Website',$b['company_website']??'','url',false).V::field('company_imprint','Impressum (HTTPS)',$b['company_imprint']??'','url',false).V::field('company_privacy','Datenschutz (HTTPS)',$b['company_privacy']??'','url',false).V::select('timezone','Zeitzone',$zones,$o['timezone']);
         // One company record, one logo editor, one canonical color profile manager.
         // Old ?section=design deep links remain usable and render the same workspace.
         $logos='<div id="firm-logos" class="organization-logo-grid">'.PortalImages::form($s,'organization_logo',$s->org,'Standardlogo').PortalImages::form($s,'organization_logo_dark',$s->org,'Dark-Mode-Logo').'</div>';
-        return V::panel('Unternehmensdaten',V::form('organization','<fieldset class="r52-section"><legend>Unternehmen</legend><div class="structured-form-grid theme-field-grid">'.$company.'</div></fieldset><fieldset class="r52-section"><legend>Kontakt &amp; System</legend><div class="structured-form-grid theme-field-grid">'.$contact.'</div></fieldset>','Unternehmensdaten speichern')).V::panel('Design und Farben','<nav class="organization-design-links" aria-label="Design und Farben"><a class="button" href="?page=portal_design">Portal-Design &amp; Farbprofile</a>'.($this->allowed('theme')?'<a class="button secondary-button" href="?page=theme&amp;theme_type=0">Landingpage-Standarddesign</a>':'').'</nav>').V::panel('Firmenlogos',$logos);
+        return V::panel('Unternehmensdaten',V::form('organization','<fieldset class="r52-section"><legend>Unternehmen</legend><div class="structured-form-grid theme-field-grid">'.$company.'</div></fieldset><fieldset class="r52-section"><legend>Kontakt &amp; System</legend><div class="structured-form-grid theme-field-grid">'.$contact.'</div></fieldset>','Unternehmensdaten speichern')).V::panel('Design und Farben',$brand.'<nav class="organization-design-links" aria-label="Design und Farben"><a class="button" href="?page=portal_design">Portal-Design &amp; Farbprofile</a>'.($this->allowed('theme')?'<a class="button secondary-button" href="?page=theme&amp;theme_type=0">Landingpage-Standarddesign</a>':'').'</nav>').V::panel('Firmenlogos',$logos);
     }
     private function modules(array $filters=[]):string{
         $s=$this->s;$values=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');
@@ -1508,7 +1509,7 @@ final class PortalController {
     }
     public static function actionPage(string $action):string {
         return match($action){
-            'attendance_archive_enable','attendance_archive_disable'=>'reports','modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding'=>'organization','user_create','user_active','user_role','user_roles','user_identity','profile_user','user_advisor_grant','user_delete'=>'users',
+            'attendance_archive_enable','attendance_archive_disable'=>'reports','modules','module_toggle','module_add','module_delete'=>'modules','portal_design_save'=>'portal_design','organization','branding','organization_display_name'=>'organization','user_create','user_active','user_role','user_roles','user_identity','profile_user','user_advisor_grant','user_delete'=>'users',
             'offer_duplicate','offer_delete','type_create','type_update','type_active','type_delete','type_policy','landing_assign'=>'types','topic_create','topic_update','topic_delete','topic_active','topic_link','topic_unlink'=>'topics',
             'group_attendance','session_save','session_move','session_edit_occurrence','session_attendance','session_attendance_delete','session_occurrence_delete','session_delete','session_cancel','session_cancel_occurrence'=>'sessions','landing_save','landing_publish','landing_unpublish','landing_restore','landing_delete'=>'landing','advisor_create','advisor_grant','advisor_active','advisor_delete','profile_state','profile','public_layout_admin'=>'profiles','profile_self','public_layout_self','personal_preferences','personal_name'=>'account',
             'calendar_policy_save','calendar_period_save','calendar_period_delete','holiday_save'=>'organization_calendar','hours_org_save'=>'hours','hours_add','hours_remove','hours_profile_save','hours_profile_delete','block_add','block_remove','holidays_import'=>'calendar','slot_create','series_create','slot_cancel','slot_delete','slot_transfer','slot_reschedule','series_cancel','slots_generate','book_internal','booking_plan','booking_update'=>'bookings',
@@ -1546,6 +1547,12 @@ final class PortalController {
                 }
                 $s->audit('organization.updated','organization',$org);});break;
             case 'portal_design_save':(new PortalDesignWorkspace($s))->save($f);break;
+            case 'organization_display_name':
+                $s->transaction(function()use($s,$org,$str){
+                    Organization::saveBranding($s->db,$org,['brand_name'=>$str('brand_name')]);
+                    $s->audit('branding.updated','organization',$org);
+                });
+                break;
             case 'branding':$b=[];foreach(['brand_name','primary_color','secondary_color','theme','density'] as $k)$b[$k]=$str($k);$s->transaction(function()use($s,$org,$b){Organization::saveBranding($s->db,$org,$b);$s->audit('branding.updated','organization',$org);});break;
             case 'user_create':$s->transaction(function()use($s,$org,$str,$f){
                 $email=ContactInput::email($str('email'));$name=array_key_exists('name',$f)?ContactInput::name($str('name')):'';
