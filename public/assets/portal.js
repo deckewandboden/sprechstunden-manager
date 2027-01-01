@@ -964,14 +964,15 @@ document.addEventListener('DOMContentLoaded',()=>{
   feedback.textContent=!value?(times.length?'Bitte ein verfügbares Zeitfenster auswählen.':'Keine verfügbaren Zeitfenster für diese Auswahl.'):times.includes(value)?'Gewähltes Zeitfenster verfügbar.':(value.slice(-2)%15===0?'Gewähltes Zeitfenster nicht verfügbar.':'Uhrzeit außerhalb des Rasters – wird beim Speichern geprüft.');
  };
  const refresh=async()=>{
-  const version=++revision;request?.abort();request=new AbortController();checked=false;grid.replaceChildren();detail.textContent='';
+  const version=++revision;request?.abort();const controller=new AbortController();request=controller;checked=false;times=[];grid.replaceChildren();detail.textContent='';
   if(invalidDay()){feedback.textContent=dayMessage;return;}
   const data=new URLSearchParams({booking_availability:'1',advisor:form.elements.advisor.value,contact:form.elements.contact.value,type:form.elements.type.value,topic:form.elements.topic.value,date:form.elements.date.value});
   if(dialog.dataset.editBooking)data.set('slot',dialog.dataset.editBooking);
   if(!data.get('advisor')||!data.get('type')||!data.get('date')){feedback.textContent='Berater, Sprechstundentyp und Datum auswählen.';return;}
   feedback.textContent='Verfügbarkeit wird geprüft …';
+  const deadline=setTimeout(()=>controller.abort(),20000);
   try{
-   const response=await fetch('?'+data,{signal:request.signal,credentials:'same-origin',cache:'no-store'});
+   const response=await fetch('?'+data,{signal:controller.signal,credentials:'same-origin',cache:'no-store'});
    const result=await response.json();if(version!==revision)return;
    if(!response.ok)throw Error(result.error||'Verfügbarkeit konnte nicht geprüft werden.');
    if(!Array.isArray(result.times)||!result.times.every(t=>typeof t==='string'&&/^\d{2}:\d{2}$/.test(t)))throw Error('Ungültige Verfügbarkeitsantwort.');
@@ -980,7 +981,9 @@ document.addEventListener('DOMContentLoaded',()=>{
    times=result.times;checked=true;checkedDay=data.get('date');
    for(const time of times){const b=document.createElement('button');b.type='button';b.className='button';b.value=time;b.textContent=time;b.addEventListener('click',()=>{form.elements.time.value=time;showSelection();});grid.append(b);}
    showSelection();
-  }catch(e){if(version===revision&&e.name!=='AbortError')feedback.textContent=e.message||'Verfügbarkeit konnte nicht geprüft werden.';}
+  }catch(e){
+   if(version===revision)feedback.textContent=controller.signal.aborted?'Zeitüberschreitung. Bitte die Verfügbarkeit erneut prüfen.':(e instanceof SyntaxError||e instanceof TypeError?'Verfügbarkeit konnte nicht geprüft werden. Bitte erneut versuchen.':e.message||'Verfügbarkeit konnte nicht geprüft werden.');
+  }finally{clearTimeout(deadline);if(request===controller)request=null;}
  };
  const schedule=event=>{
   // The localized date emits input and change again on blur. Removing a
@@ -1126,6 +1129,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   previewTimer=setTimeout(async()=>{
    if(seq!==previewSequence||!form.isConnected)return;
    const controller=new AbortController();previewRequest=controller;
+   const deadline=setTimeout(()=>controller.abort(),20000);
    try{
     const response=await fetch(location.pathname,{method:'POST',body:query,credentials:'same-origin',cache:'no-store',signal:controller.signal});
     if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('preview unavailable');
@@ -1142,7 +1146,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       status.textContent=conflicts[d]||'Lokal frei';
      }
     }
-   }catch(error){if(error.name!=='AbortError')showError();}
+   }catch(error){showError();}
+   finally{clearTimeout(deadline);if(previewRequest===controller)previewRequest=null;}
   },220);
  };
  if(occurrence){

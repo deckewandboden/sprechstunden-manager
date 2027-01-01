@@ -2,6 +2,22 @@ const {chromium,firefox}=require('playwright'),fs=require('node:fs/promises'),as
 const base='http://127.0.0.1:8765/';
 const f=require('/tmp/sm-r0856-fixture.json');
 const sizes=[[1920,1080],[1366,900],[960,800],[768,800],[390,844],[320,760]];
+// Stall only the selected read-only preview until its real abort handler fires.
+// Compress that deadline locally. The retry uses the normal PHP endpoint.
+async function stallPreview(page,kind){
+ await page.evaluate(kind=>{
+   const nativeFetch=window.fetch,nativeTimer=window.setTimeout;
+   window.setTimeout=function(fn,ms,...args){
+     return nativeTimer.call(window,fn,ms===20000?100:ms,...args);
+   };
+   window.fetch=function(url,options){
+     const match=kind==='booking'?String(url).includes('booking_availability=1'):options?.body?.get?.('action')==='session_plan_preview';
+     if(!match)return nativeFetch.call(window,url,options);
+     window.fetch=nativeFetch;window.setTimeout=nativeTimer;
+     return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Timeout','AbortError')),{once:true}));
+   };
+ },kind);
+}
 (async()=>{
 const engine=process.env.QA_BROWSER||'chromium';
 const launchBrowser=()=>engine==='firefox'?firefox.launch({headless:true}):chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -999,6 +1015,12 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  const previousBookingDay=await visibleBookingDate.inputValue();
  const bookingRefresh=d.locator('[data-refresh-availability]');
  const bookingFeedback=d.locator('.booking-time-feedback');
+ await stallPreview(page,'booking');
+ await bookingRefresh.click();
+ await bookingFeedback.filter({hasText:'Zeitüberschreitung'}).waitFor({timeout:5000});
+ assert.equal(await d.locator('.booking-time-grid button').count(),0);
+ await bookingRefresh.click();
+ await d.locator('.booking-time-grid button[value="15:00"][aria-pressed=true]').waitFor();
  const staleRequests=[];
  const watchSlots=req=>{if(new URL(req.url()).searchParams.has('booking_availability'))staleRequests.push(req.url());};
  page.on('request',watchSlots);
@@ -2947,6 +2969,11 @@ await check('Independent session planning: conflict, input retention, single occ
  await form.locator('input[name=open_start]').fill('11:00');await form.locator('input[name=open_end]').fill('12:00');
  await form.locator('.session-plan-preview[data-preflight=complete]').getByText(/Berater belegt · Sprechstunde/).waitFor();
  const adjustStart=async time=>form.locator('input[name=open_start]').evaluate((el,time)=>{el.value=time;el.dispatchEvent(new Event('input',{bubbles:true}));},time);
+ await stallPreview(page,'session');
+ await adjustStart('11:01');
+ await form.locator('.session-plan-preview[data-preflight=error]').getByText(/Vorprüfung nicht möglich/).waitFor({timeout:5000});
+ await adjustStart('11:00');
+ await form.locator('.session-plan-preview[data-preflight=complete]').getByText(/Berater belegt · Sprechstunde/).waitFor();
  await adjustStart('12:00');
  assert.equal(await form.locator('.session-plan-preview[data-preflight=complete]').count(),0);
  assert.match(await form.locator('.session-plan-preview').innerText(),/Ende muss nach dem Beginn/);
