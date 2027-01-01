@@ -3053,3 +3053,10 @@ html[data-portal-palette][data-theme="system"][data-personal-colors="monochrome"
 /* Keep the template name and the return target clear of the sticky portal bar. */
 #design-template-name{scroll-margin-block-start:144px}
 #design-template-list{scroll-margin-block-start:96px}
+
+html[data-portal-palette] .app-shell .workspace .panel:has(>.organization-design-links)>.panel-header{margin:0}
+.organization-design-links{display:flex;flex-wrap:wrap;gap:8px;padding:18px 21px}
+@media(max-width:650px){
+ .organization-design-links{padding:12px}
+ .organization-design-links>a.button{flex:1 1 100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+}

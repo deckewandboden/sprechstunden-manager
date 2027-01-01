@@ -164,6 +164,19 @@ function reviewPublicTiles(label,reference,actual){
          },source);
          const [source,target]=await Promise.all([measure(ref,true),measure(actual,false)]);
          const issues=[];
+         const orgBoxes=p=>p.evaluate(()=>{
+           const form=document.querySelector('#organization-form,form:has(>input[name=action][value=organization])');
+           const head=form.closest('.panel').querySelector('.panel-header');
+           return {title:head.innerText,header:head.getBoundingClientRect().height,formPadding:getComputedStyle(form).paddingTop,fieldOffset:form.querySelector('input:not([type=hidden])').getBoundingClientRect().top-head.getBoundingClientRect().top};
+         });
+         const [master,live]=await Promise.all([orgBoxes(ref),orgBoxes(actual)]);
+         console.log('COMPANY PANEL METRICS '+JSON.stringify({w,master,live}));
+         const controls=await actual.locator('.organization-design-links').evaluate(nav=>{
+           const area=nav.getBoundingClientRect();
+           const boxes=[...nav.querySelectorAll('a')].map(e=>e.getBoundingClientRect());
+           return boxes.length===2&&boxes.every(b=>b.width>0&&b.height>0&&b.left>=area.left&&b.right<=area.right+0.5)&&(boxes[1].left>=boxes[0].right+7||boxes[1].top>=boxes[0].bottom+7);
+         });
+         if(!controls)issues.push({reason:'Organization design actions overlap, overflow or missing'});
          for(const [section,sourceName,targetName] of [[0,'region','company_region'],[1,'timezone','timezone']]){
            const a=source[section].fields.find(f=>f.name===sourceName),b=target[section].fields.find(f=>f.name===targetName);
            if(a?.tag!=='SELECT'||b?.tag!=='SELECT')issues.push({reason:'Missing original organization select',source:a,target:b});
