@@ -147,6 +147,7 @@ final class PortalController {
         if(in_array($p,['absences','my_absences'],true))$headingActions=$createAction($p,'Abwesenheit');
         if(in_array($p,['hours','my_hours'],true)&&is_string($filters['edit']??null)&&str_starts_with($filters['edit'],'profile-'))$headingActions=$createAction($p,'Arbeitszeitprofil','profile-new');
         if($p==='topics'&&!empty($filters['edit'])&&$filters['edit']!=='assign')$headingActions=$createAction('topics','Thema anlegen');
+        if($p==='bookings'&&($filters['edit']??'')==='series'&&($filters['view']??$filters['scope']??'')==='series')$headingActions='<a class="button secondary-button" href="?page=bookings&amp;view=series">‹ Zur Übersicht</a>';
         if($p==='modules'&&empty($filters['edit']))$headingActions=$createAction('modules','Modul hinzufügen');
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'':'<a class="button secondary-button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button secondary-button" href="?page=dashboard">‹ Zurück</a>';
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
@@ -1131,7 +1132,11 @@ final class PortalController {
             $base=V::select('type','Sprechstundentyp',$this->types(),$value('type')).V::select('advisor','Berater',$this->advisors(),$value('advisor'));
             $f=$base.V::field('start','Beginn',$value('start'),'datetime-local');
             if($edit==='new')return V::panel('Einzeltermin erstellen',V::editorForm('bookings','slot_create',$f));
-            if($edit==='series')return V::panel('Wiederkehrende Termine',str_replace('href="?page=bookings"','href="?page=bookings&amp;view=series"',V::editorForm('bookings','series_create',$f.V::field('until','Bis einschließlich',$value('until'),'date').V::field('weeks','Intervall (Wochen)',$value('weeks','1'),'number'))));
+            if($edit==='series'){
+                $form=V::editorForm('bookings','series_create',$f.V::field('until','Bis einschließlich',$value('until'),'date').V::field('weeks','Intervall (Wochen)',$value('weeks','1'),'number'));
+                if($view==='series')$form=str_replace('href="?page=bookings"','href="?page=bookings&amp;view=series"',$form);
+                return V::panel('Wiederkehrende Termine',$form);
+            }
             if($edit==='grid')return V::panel('Tagesraster erstellen',V::editorForm('bookings','slots_generate',$base.V::field('date','Datum',$value('date'),'date').V::field('from','Beginn',$value('from','09:00'),'time').V::field('to','Ende',$value('to','17:00'),'time').'<label class="check"><input type="checkbox" name="skip" value="1"'.($value('skip')==='1'?' checked':'').'> Konflikte überspringen, statt komplett abzubrechen</label>'));
             if($view==='series'){
                 [$seriesScope,$seriesArgs]=$s->scope('x.advisor_id');$p=new PortalTablePage($s);

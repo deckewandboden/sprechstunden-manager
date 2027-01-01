@@ -1085,6 +1085,26 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  });
  assert.equal(bookingHeaderInsets[0],bookingHeaderInsets[1],'booking header uses equal vertical insets');
  assert.equal(bookingHeaderInsets[2],bookingHeaderInsets[3],'booking header uses equal side insets');
+ for(const origin of ['Buchungen','Terminserien']){
+   if(origin==='Terminserien')await bookingNav.getByRole('link',{name:origin,exact:true}).click();
+   const target=origin==='Terminserien'?'?page=bookings&view=series':'?page=bookings';
+   const openSeries=page.locator('.panel-header a[href$="edit=series"]');
+   await openSeries.click();
+   const seriesForm=page.locator('form:has(input[name=action][value=series_create])');
+   const back=page.locator('.page-heading a.secondary-button');
+   assert.equal(await back.getAttribute('href'),target);
+   assert.equal(await seriesForm.locator('a.cancel').getAttribute('href'),target);
+   await back.click();
+   assert.equal(await bookingNav.locator('[aria-current=page]').innerText(),origin);
+   await openSeries.click();
+   const invalid=await seriesForm.evaluate(form=>Object.fromEntries(new FormData(form)));
+   const retry=await page.request.post(page.url(),{form:{...invalid,weeks:'0',start:''}});
+   assert.equal(retry.status(),422);
+   const links=await page.evaluate(html=>[...new DOMParser().parseFromString(html,'text/html').querySelectorAll('.page-heading a.secondary-button,form:has(input[name=action][value=series_create]) a.cancel')].map(e=>e.getAttribute('href')),await retry.text());
+   assert.deepEqual(links,[target,target]);
+   await seriesForm.locator('a.cancel').click();
+   assert.equal(await bookingNav.locator('[aria-current=page]').innerText(),origin);
+ }
  await bookingNav.getByRole('link',{name:'Terminänderungen'}).click();
  assert.equal(await bookingNav.locator('[aria-current=page]').innerText(),'Terminänderungen');
  await bookingNav.getByRole('link',{name:'Buchungen'}).click();
