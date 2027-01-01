@@ -1386,7 +1386,7 @@ function reviewPublicTiles(label,reference,actual){
              if(['retract-landing','publish-profile','retract-profile'].includes(c.id)){
                const [source,target]=await Promise.all([ref.locator('dialog[open]').first(),actualConfirm].map(d=>d.boundingBox()));
                if(!source||!target||['x','y','width','height'].some(k=>Math.abs(source[k]-target[k])>1))issues.push({reason:'Publication dialog geometry differs from R08.61',source,target});
-               if(!await actualConfirm.locator('.record-confirm-name').isVisible()||await actualConfirm.locator('#record-confirm-message').isVisible()||!(await actualConfirm.getAttribute('aria-describedby')||'').includes('record-confirm-name'))issues.push({reason:'Publication must identify its record visibly and in the accessible description'});
+               if(!await actualConfirm.locator('.record-confirm-name').isVisible()||await actualConfirm.locator('#record-confirm-message').isVisible()||await actualConfirm.getAttribute('aria-describedby')!=='record-confirm-name')issues.push({reason:'Publication must identify its record visibly and in the accessible description'});
                console.log('PUBLICATION DIALOG '+JSON.stringify({route:c.id,width:w,source,target,issues}));
              }
              if(c.id==='publish-profile'&&await actualConfirm.evaluate(e=>e.classList.contains('is-destructive')))issues.push({reason:'Publishing is not a destructive action'});
@@ -3567,10 +3567,28 @@ function reviewPublicTiles(label,reference,actual){
        await ref.evaluate(data=>{dialog(data.title,'<p class="form-field-full"><strong>'+e(data.name)+'</strong></p><p class="form-field-full">'+e(data.message)+'</p>',()=>{},data.action);},data);
        const original=ref.locator('dialog[open]').first();await original.waitFor();
        await compareComponent(title,w,original,production);
+       if(c.id==='delete-landingpage'){
+         const inspect=d=>[...d.querySelectorAll('button')].map(e=>{
+           const s=getComputedStyle(e),r=e.getBoundingClientRect();
+           return {label:e.innerText,background:s.backgroundColor,color:s.color,border:s.border,borderRadius:s.borderRadius,padding:s.padding,font:s.font,line:s.lineHeight,outline:s.outline,shadow:s.boxShadow,box:[r.x,r.y,r.width,r.height]};
+         });
+         console.log('CONFIRM BUTTON STYLES '+JSON.stringify({w,source:await original.evaluate(inspect),target:await production.evaluate(inspect)}));
+       }
        await production.locator('.cancel').click();await original.locator('[data-action="close"]').last().click();
+       const trigger=actual.locator(c.actualTrigger).first();
+       assert(await trigger.evaluate(b=>b===document.activeElement),'Cancel restores focus to '+title);
+       await trigger.press('Enter');
+       await production.waitFor();
+       assert(await production.locator('.cancel').evaluate(b=>b===document.activeElement),'Safe default focus on '+title);
+       await actual.keyboard.press('Escape');
+       await production.waitFor({state:'detached'});
+       assert(await trigger.evaluate(b=>b===document.activeElement),'Escape restores focus to '+title);
        assert.equal(await production.count(),0,'no deletion performed');
        assert.equal(await actual.locator(c.actualTrigger).count()>0,true,'record action remains after cancel');
-     }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});}
+     }catch(e){
+       componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});
+       structuralGeometry.failures.push({route:title,width:w,error:e.message});
+     }
    }
    const revokeTitle='consent-withdrawal-confirm-'+w;
    try{
