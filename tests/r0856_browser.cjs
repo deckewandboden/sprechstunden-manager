@@ -4627,6 +4627,11 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    const res=await page.goto(base+'?page='+route);
    assert.equal(res.status(),200,route+' '+(await page.locator('body').innerText()).slice(-155));
    assert(await page.locator('main').isVisible(),route);
+   // The pagination workflow has just created 55 CI topics before the Demo rows.
+   if(route==='topics'){
+     await page.locator('main .dn-data-table .table-search').first().fill('Demo ·');
+     assert.equal(await page.locator('main tbody tr:visible').filter({hasText:'Demo ·'}).count(),4);
+   }
    if(['contacts','questions','types','topics','landing','profiles','reports&report_tab=participants','my_hours','my_sessions','my_absences','integrations'].includes(route))
      assert.match(await page.locator('main').innerText(),/Demo ·|demo-.*@example\.invalid/i,route);
  }
