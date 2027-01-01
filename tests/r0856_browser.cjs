@@ -4843,7 +4843,10 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    const groupRows=page.locator('main tbody tr:has(a[href*="page=contacts&contact="])');
    assert.equal(await groupRows.count(),name==='Lea Sommer'?4:0);
    if(name==='Lea Sommer'){
-     const statuses=await groupRows.evaluateAll(rows=>rows.map(r=>r.cells[4].textContent.trim()).sort());
+     const statuses=await groupRows.evaluateAll(rows=>rows.map(r=>r.cells[5].textContent.trim()).sort());
+     const exported=await csv('groups',query);
+     assert.deepEqual(exported.map(row=>row[5]).sort(),statuses);
+     assert(exported.every(row=>row[4]==='Bestätigt'&&row[6]==='Manuelle Erfassung'));
      assert.deepEqual(statuses,['Nicht erfasst','Nicht erschienen','Teilgenommen','Teilgenommen']);
      const group=groupRows.filter({hasText:'Demo · Emma Bauer'});
      await group.getByRole('link',{name:'Kontaktakte'}).click();
