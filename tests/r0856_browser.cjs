@@ -4741,6 +4741,21 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    if(['contacts','questions','types','topics','landing','profiles','reports&report_tab=participants','my_hours','my_sessions','my_absences','integrations'].includes(route))
      assert.match(await page.locator('main').innerText(),/Demo ·|demo-.*@example\.invalid/i,route);
  }
+ for(const [subject,topic] of [
+   ['Wie erstelle ich ein Protokoll mit KI?','KI im Büro'],
+   ['Woran erkenne ich Phishing?','Phishing'],
+   ['Welche Daten darf ich eingeben?','Datenschutz'],
+   ['Wie sichere ich mein Konto?','Passwörter'],
+   ['Wie fasse ich Dokumente zusammen?','KI im Büro'],
+   ['Wie melde ich verdächtige Links?','Phishing']
+ ]){
+   await page.goto(base+'?page=questions&'+new URLSearchParams({scope:'inbox',q:'Demo · '+subject}));
+   const row=page.locator('.dn-data-table:has(#server-table-questions-inbox) tbody tr').filter({hasText:subject});
+   assert.equal(await row.count(),1,subject);
+   await row.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+   await page.locator('.question-body').waitFor();
+   assert((await page.locator('.dn-question-summary').innerText()).includes('Demo · '+topic),subject+' expected '+topic);
+ }
  // A staging example is never a credential, a mailbox mapping or a selectable connection.
  for(const path of ['integrations','account&section=profile','users&edit='+f.admin,'profiles&advisor='+f.admin]){
    await page.goto(base+'?page='+path);

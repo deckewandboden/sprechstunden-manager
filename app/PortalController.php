@@ -2116,7 +2116,11 @@ final class PortalExamples {
                 $s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,'absence',?)",[$org,$advisor,PortalStore::utc($away),PortalStore::utc($away->modify('+1 day')),'Demo · Fortbildung']);
             }
             $s->run("INSERT INTO calendar_periods(organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?,?,?,'school',?,?,0)",[$org,PortalStore::utc($base),PortalStore::utc($base->modify('+5 days')),'Demo · Schulferien','Beispielregion']);
-            foreach(['KI im Büro','Datenschutz','Passwörter','Phishing'] as $title){
+            $topicTitles=['KI im Büro','Datenschutz','Passwörter','Phishing'];
+            // Shared by question, individual booking and the matching open session.
+            // Two KI and two security topics, then repeat for the next four appointments.
+            $topicSequence=[0,3,1,2];
+            foreach($topicTitles as $title){
                 $s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,'Demo · '.$title]);$topics[]=$s->id();
             }
             foreach(['Offene KI-Sprechstunde','IT-Sicherheit'] as $i=>$title){
@@ -2129,13 +2133,13 @@ final class PortalExamples {
             $names=['Mira Feld','Jan König','Emma Bauer','Paul Berg','Lina Wagner','Alex Sommer'];
             $subjects=['Wie erstelle ich ein Protokoll mit KI?','Woran erkenne ich Phishing?','Welche Daten darf ich eingeben?','Wie sichere ich mein Konto?','Wie fasse ich Dokumente zusammen?','Wie melde ich verdächtige Links?'];
             foreach($names as $i=>$name){
-                $t=$i%2;$email=$emails[]='demo-'.$prefix.'-'.$i.'@example.invalid';
+                $t=$i%2;$topicIndex=$topicSequence[$i%4];$email=$emails[]='demo-'.$prefix.'-'.$i.'@example.invalid';
                 $contact=$contacts[]=Contacts::createOrFind($s->db,$org,$email,'Demo · '.$name,'Demo · '.($t?'West':'Nord').' GmbH');
                 $question=Questions::create($s->db,$org,$contact,$types[$t],'Demo · '.$subjects[$i],$subjects[$i].' Bitte zeigen Sie ein praktisches Beispiel.');
                 $s->run('UPDATE questions SET status=? WHERE id=?',[['open','in_progress','closed'][$i%3],$question]);
                 $s->run('INSERT INTO question_assignments(question_id,advisor_id) VALUES(?,?)',[$question,$advisors[$t]]);
                 $questions[]=$question;
-                $s->run('INSERT INTO question_topics(question_id,topic_id) VALUES(?,?)',[$question,$topics[2*$t+intdiv($i,2)%2]]);
+                $s->run('INSERT INTO question_topics(question_id,topic_id) VALUES(?,?)',[$question,$topics[$topicIndex]]);
                 // Only historical examples. No message content, retry or delivery.
                 if($i%3===2)$s->run("INSERT INTO message_outbox(organization_id,kind,entity_id,dedupe,recipient,subject,sealed_body,guard_hash,state) VALUES(?,'question_reply',?,?,?,?,NULL,?,'superseded')",
                     [$org,$question,hash('sha256',$prefix.'-mail-'.$i),$email,'Demo · Antwort auf '.$subjects[$i],hash('sha256',$prefix.'-guard-'.$i)]);
@@ -2144,7 +2148,7 @@ final class PortalExamples {
                 $date=$base->modify((7*($i-3)+2).' days')->setTime(14,0);
                 $s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$types[$t],$advisors[$t],PortalStore::utc($date),PortalStore::utc($date->modify('+1 hour'))]);
                 $slot=$s->id();$s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$booking=$s->id();
-                $s->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,30,0)',[$booking,$topics[2*$t],$t?'Demo · Passwörter':'Demo · KI im Büro']);
+                $s->run('INSERT INTO booking_details(booking_id,topic_id,topic_name,reminder_minutes,advisor_reminder) VALUES(?,?,?,30,0)',[$booking,$topics[$topicIndex],'Demo · '.$topicTitles[$topicIndex]]);
                 DeliveryQueue::identity($s,$booking);$s->audit('booking.created','booking',$booking);
             }
             foreach([-63,-56,-49,-42,-35,-28,-21,-14,0,7,14,21] as $i=>$offset){
@@ -2153,7 +2157,7 @@ final class PortalExamples {
                 $cfg=OpenConsultation::validated($s,['enabled'=>'1','first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'onsite','place'=>'Demo · Raum 1','host'=>(string)$advisors[$t],'link'=>'','exceptions'=>'']);
                 $s->run('INSERT INTO open_session_plans(organization_id,type_id,page_id,advisor_id,status,config_json) VALUES(?,?,?,?,?,?)',[$org,$types[$t],$pages[$t],$advisors[$t],$offset<0?'planned':'draft',json_encode($cfg,JSON_THROW_ON_ERROR)]);
                 $plan=$s->id();
-                $s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$plan,$topics[2*$t+intdiv($i,2)%2]]);
+                $s->run('INSERT INTO open_session_topics(plan_id,topic_id) VALUES(?,?)',[$plan,$topics[$topicSequence[$i%4]]]);
                 $s->run('INSERT INTO open_session_occurrences(plan_id,local_date,starts_at,ends_at) VALUES(?,?,?,?)',[$plan,$date,$a,$b]);
                 $occ=$s->id();
                 if($i<6)$s->run('INSERT INTO question_occurrences(question_id,occurrence_id) VALUES(?,?)',[$questions[$i],$occ]);
