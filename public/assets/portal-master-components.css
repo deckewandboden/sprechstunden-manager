@@ -2745,6 +2745,23 @@ html[data-portal-palette] .app-shell .workspace .panel-header .record-tabs[aria-
  }
 }
 
+/* Keep the three booking views and their creation controls aligned when
+   the sidebar or larger touch labels leave too little room for one row. */
+@media (650px < width <= 1200px){
+ html[data-portal-palette] .app-shell .workspace .panel-header:has(>.enterprise-list-heading-actions>.record-tabs[aria-label="Terminverwaltung"]~a[href$="edit=grid"]){
+   flex-direction:column;align-items:stretch;gap:12px;
+ }
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]~a[href$="edit=grid"]),
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>a[href$="edit=grid"])>.record-tabs[aria-label="Terminverwaltung"]{
+   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+   align-items:stretch;grid-column:1/-1;width:100%;margin-block-end:0;
+ }
+ html[data-portal-palette] .app-shell .workspace .panel-header>.enterprise-list-heading-actions:has(>.record-tabs[aria-label="Terminverwaltung"]~a[href$="edit=grid"]) a.secondary-button{
+   display:flex;align-items:center;justify-content:center;width:100%;min-width:0;
+   white-space:normal;overflow-wrap:anywhere;text-align:center;
+ }
+}
+
 /* Pair the additional production filters on phones wide enough for a
    complete German date and its calendar button. Smaller panels retain
    the single-column fallback, including dialogs. */

@@ -1085,15 +1085,26 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  const bookingNav=page.locator('.panel-header .record-tabs[aria-label="Terminverwaltung"]');
  assert.equal(await bookingNav.locator('a').count(),3);
  const savedBookingViewport=page.viewportSize();
- for(const width of [320,360,375,390,412,480,650]){
+ for(const width of [320,360,375,390,412,480,650,651,768,850,851,900,901,960,1024,1180,1200,1201,1280,1366,1920]){
    await page.setViewportSize({width,height:844});
    const issues=await bookingNav.evaluate(nav=>{
      const root=nav.parentElement,area=root.getBoundingClientRect();
      const links=[...root.querySelectorAll('a')];
      const boxes=links.map(a=>a.getBoundingClientRect());
+     const panel=nav.closest('.panel-header').getBoundingClientRect();
+     if(links.length!==6||area.left<panel.left-1||area.right>panel.right+1||area.right>innerWidth+1||area.left<0)
+       return ['booking action container',area.toJSON(),panel.toJSON(),links.length];
+     if(innerWidth>650&&innerWidth<=1200){
+       for(let i=0;i<3;i++){
+         const top=boxes[i],bottom=boxes[i+3];
+         if(Math.abs(top.left-bottom.left)>1||Math.abs(top.width-bottom.width)>1||
+           Math.abs(top.top-boxes[0].top)>1||Math.abs(bottom.top-boxes[3].top)>1||bottom.top-top.bottom<7)
+           return ['booking columns',boxes.map(b=>b.toJSON())];
+       }
+     }
      return links.filter((link,i)=>{
        const r=boxes[i],range=document.createRange();range.selectNodeContents(link);
-       return r.left<area.left-1||r.right>area.right+1||r.width<40||r.height<39||
+       return r.left<area.left-1||r.right>area.right+1||r.width<40||r.height<(innerWidth<=900?39:35)||
          [...range.getClientRects()].some(t=>t.left<r.left-1||t.right>r.right+1||t.top<r.top-1||t.bottom>r.bottom+1)||
          boxes.slice(i+1).some(b=>Math.min(r.right,b.right)>Math.max(r.left,b.left)+1&&Math.min(r.bottom,b.bottom)>Math.max(r.top,b.top)+1);
      }).map(a=>a.textContent);
