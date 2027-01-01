@@ -2316,6 +2316,43 @@ await check('Color profiles: editable presets, new, change, activate and confirm
  await importProfile({format:'invalid'});await form.locator('[data-profile-result]').filter({hasText:'Ungültiges Profilformat'}).waitFor();
  assert.equal(await color.inputValue(),'#234567','invalid import leaves current values unchanged');
  await importProfile(exported);await form.locator('[data-profile-result]').filter({hasText:'Profil geladen'}).waitFor();assert.equal(await color.inputValue(),originalColor);
+ console.log('STAGE color profiles: delayed import, newer file, manual override and submit guard');
+ await page.evaluate(()=>{
+   const original=File.prototype.text;
+   File.prototype.text=function(){
+     if(this.name!=='slow.json')return original.call(this);
+     const data=original.call(this);
+     return new Promise(resolve=>{window.releasePalette=async()=>{resolve(await data);await new Promise(r=>setTimeout(r,0));};});
+   };
+   window.restorePaletteReader=()=>{File.prototype.text=original;delete window.releasePalette;delete window.restorePaletteReader;};
+ });
+ try{
+   const slow=async()=>{
+     await importInput.setInputFiles({name:'slow.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(candidate))});
+     await form.locator('[data-profile-result]').filter({hasText:'wird geladen'}).waitFor();
+   };
+   await slow();
+   assert(await form.evaluate(f=>!f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))),'pending import blocks stale submission');
+   assert.match(await form.locator('[data-profile-result]').innerText(),/Bitte warte/);
+   await importProfile(exported);
+   await form.locator('[data-profile-result]').filter({hasText:'Profil geladen'}).waitFor();
+   await page.evaluate(()=>window.releasePalette());
+   assert.equal(await color.inputValue(),originalColor,'older file cannot replace the last selection');
+   await slow();
+   await color.evaluate(input=>{input.value='#123abc';input.dispatchEvent(new Event('input',{bubbles:true}));});
+   await page.evaluate(()=>window.releasePalette());
+   assert.equal(await color.inputValue(),'#123abc','later manual input wins over a pending import');
+   assert.match(await form.locator('[data-profile-result]').innerText(),/Import abgebrochen/);
+   await slow();
+   await form.locator('[data-profile-preset]').first().click();
+   const selectedColor=await color.inputValue();
+   await page.evaluate(()=>window.releasePalette());
+   assert.equal(await color.inputValue(),selectedColor,'preset wins over a pending import');
+   assert.match(await form.locator('[data-profile-result]').innerText(),/Import abgebrochen/);
+ }finally{await page.evaluate(()=>window.restorePaletteReader());}
+ await importProfile(exported);
+ await form.locator('[data-profile-result]').filter({hasText:'Profil geladen'}).waitFor();
+ assert.equal(await color.inputValue(),originalColor);
  console.log('STAGE color profiles: save, edit, activate and remove');
  await form.locator('input[name=profile_name]').fill('CI Browser Palette');
  await form.getByRole('button',{name:'Farbprofil speichern',exact:true}).click();

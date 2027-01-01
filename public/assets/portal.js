@@ -923,7 +923,44 @@ document.querySelectorAll('.portal-profile-form').forEach(form=>{
  const result=form.querySelector('[data-profile-result]');
  const settings=['portal_font_family','portal_font_size','portal_heading_size','theme','density','portal_palette'];
  const values=()=>Object.fromEntries([...settings,...colors.map(i=>i.name)].map(k=>[k,form.elements.namedItem(k).value]));
- form.querySelector('[data-profile-import]').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>65536)throw Error('Datei ist zu groß.');const doc=JSON.parse(await file.text()),current=values();if(doc.format!=='sprechstunden-manager/portal-palette/v1'||!doc.values||Object.keys(doc.values).length!==Object.keys(current).length)throw Error('Ungültiges Profilformat.');for(const k of Object.keys(current)){const v=doc.values[k],i=form.elements.namedItem(k);if(typeof v!=='string'||(i.type==='color'&&!/^#[0-9a-f]{6}$/i.test(v))||(i.tagName==='SELECT'&&![...i.options].some(o=>o.value===v))||(i.type==='number'&&(!/^\d+$/.test(v)||+v<+i.min||+v>+i.max))||(k==='portal_palette'&&!['legacy','custom'].includes(v)))throw Error('Ungültiger Profilwert: '+k);}for(const [k,v] of Object.entries(doc.values))form.elements.namedItem(k).value=v;individual=true;refresh();result.textContent='Profil geladen. Erst Speichern übernimmt das Unternehmensdesign.';}catch(err){result.textContent=err.message;}finally{e.target.value='';}});
+ // A slower file must never overwrite a later choice or a manual change.
+ const importer=form.querySelector('[data-profile-import]');
+ let pendingImport=null;
+ const cancelPending=()=>{
+   if(!pendingImport)return;
+   pendingImport=null;
+   result.textContent='Import abgebrochen. Die neueren Änderungen bleiben erhalten.';
+ };
+ form.addEventListener('input',e=>{if(e.target!==importer)cancelPending();},true);
+ form.addEventListener('change',e=>{if(e.target!==importer)cancelPending();},true);
+ form.addEventListener('click',e=>{
+   if(e.target.closest('[data-profile-preset],[data-profile-custom],[data-palette-contrast]'))cancelPending();
+ },true);
+ form.addEventListener('submit',e=>{
+   if(!pendingImport)return;
+   e.preventDefault();
+   e.stopImmediatePropagation();
+   result.textContent='Bitte warte, bis das Farbprofil geladen ist, und wiederhole den Vorgang.';
+ },true);
+ importer.addEventListener('change',async()=>{
+   const file=importer.files[0];
+   if(!file)return;
+   const request={};
+   pendingImport=request;
+   importer.value='';
+   result.textContent='Farbprofil wird geladen …';
+   try{
+     if(file.size>65536)throw Error('Datei ist zu groß.');
+     const raw=await file.text();
+     if(pendingImport!==request)return;
+     const doc=JSON.parse(raw),current=values();
+     if(!doc||doc.format!=='sprechstunden-manager/portal-palette/v1'||!doc.values||Object.keys(doc.values).length!==Object.keys(current).length)throw Error('Ungültiges Profilformat.');for(const k of Object.keys(current)){const v=doc.values[k],i=form.elements.namedItem(k);if(typeof v!=='string'||(i.type==='color'&&!/^#[0-9a-f]{6}$/i.test(v))||(i.tagName==='SELECT'&&![...i.options].some(o=>o.value===v))||(i.type==='number'&&(!/^\d+$/.test(v)||+v<+i.min||+v>+i.max))||(k==='portal_palette'&&!['legacy','custom'].includes(v)))throw Error('Ungültiger Profilwert: '+k);}for(const [k,v] of Object.entries(doc.values))form.elements.namedItem(k).value=v;individual=true;refresh();result.textContent='Profil geladen. Erst Speichern übernimmt das Unternehmensdesign.';
+   }catch(err){
+     if(pendingImport===request)result.textContent=err.message;
+   }finally{
+     if(pendingImport===request)pendingImport=null;
+   }
+ });
  refresh();
 });
 
