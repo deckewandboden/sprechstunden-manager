@@ -3188,3 +3188,11 @@ html[data-portal-palette] .app-shell .workspace .panel>.form:has(>input[name=act
 #advisor-create .advisor-graph-check [role=status]{flex:1;min-width:0;overflow-wrap:anywhere}
 @media(max-width:720px){#advisor-create .advisor-graph-check [role=status]{flex-basis:100%}}
 #advisor-create [data-advisor-graph] .form-field-full{grid-column:1/-1}
+
+/* Match both original image stages. Keep the portal image itself at
+   110px and leave the additional upload status in normal flow. */
+html[data-portal-palette] .app-shell .workspace #advisor-create .dn-create-upload{gap:9px}
+html[data-portal-palette] .app-shell .workspace #advisor-create .dn-create-upload .dn-create-image-fields{gap:3px}
+html[data-portal-palette] .app-shell .workspace #advisor-create .dn-create-upload[data-image-kind=internal_avatar] .dn-editor-image{
+ height:150px;min-height:150px;
+}

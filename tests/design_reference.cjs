@@ -155,7 +155,16 @@ function reviewPublicTiles(label,reference,actual){
              return [n.name||n.querySelector('legend')?.textContent||n.className,b.x-root.x,b.y-root.y,b.width,b.height,s.padding,s.gap];
             });
            });
-           console.log('ADVISOR SECTION FLOW '+JSON.stringify({w,source:await describe(ref,'.r53-record-form'),target:await describe(actual,'#advisor-create form'),panel:[referenceLayout.panel.h,actualLayout.panel.h]}));
+           const source=await describe(ref,'.r53-record-form'),target=await describe(actual,'#advisor-create form');
+           const issues=[];
+           if(source.length!==target.length||source.length!==12)issues.push('Missing advisor controls');
+           for(const [i,expected] of source.entries()){
+             const found=target[i];
+             if(!found||expected.slice(1,5).some((v,j)=>Math.abs(found[j+1]-v)>1))issues.push({i,expected,found});
+           }
+           if(Math.abs(referenceLayout.panel.h-actualLayout.panel.h)>1)issues.push('Advisor panel height');
+           console.log('ADVISOR SECTION FLOW '+JSON.stringify({w,source,target,panel:[referenceLayout.panel.h,actualLayout.panel.h],issues}));
+           if(issues.length)structuralGeometry.failures.push({route:r,width:w,component:'advisor-section-flow',issues});
          }
          if(r.startsWith('landingpages/')){
            const more=actual.locator('details.landing-more');
