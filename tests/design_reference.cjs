@@ -134,6 +134,10 @@ function reviewPublicTiles(label,reference,actual){
        }else await ref.locator('.page-heading h1').first().waitFor({state:'visible',timeout:3000});
        const res=await actual.goto(base+(a.startsWith('?')?a:'?page='+a));assert.equal(res.status(),200);
        await actual.locator(standalone?'#headline':'.app-shell').waitFor({timeout:4000});
+       await Promise.all([actual,ref].map(async p=>{
+         await p.mouse.move(1,1);
+         await p.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+       }));
        // New document/hash navigation must be compared from the same real
        // scroll location, not from a restored scroll position of a previous route.
        if(!standalone)await Promise.all([refContent,actualContent].map(p=>p.evaluate(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});if(document.scrollingElement){document.scrollingElement.scrollTop=0;document.scrollingElement.scrollLeft=0;}})));
@@ -866,6 +870,17 @@ function reviewPublicTiles(label,reference,actual){
          await actual.locator('tbody a[href="?page=landing&edit='+f.published+'"]').first().click();
          await actual.locator('.record-tabs a[href="?page=theme&theme_type='+f.published+'"]').click();
          await actual.locator('#theme-editor').waitFor({state:'visible'});
+         await Promise.all([[actual,'#theme-preview-frame'],[ref,'#approval-frame']].map(async ([p,selector])=>{
+           await p.mouse.move(1,1);
+           const headline=p.frameLocator(selector).locator('#headline');
+           await headline.waitFor({state:'attached',timeout:10000});
+           await headline.evaluate(async el=>{
+             const doc=el.ownerDocument;
+             if(doc.readyState!=='complete')await new Promise(resolve=>doc.defaultView.addEventListener('load',resolve,{once:true}));
+             await doc.fonts.ready;
+             await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+           });
+         }));
          assert.equal(await actual.locator('#theme-editor input[name=theme_type]').inputValue(),String(f.published));
          await Promise.all([ref,actual].map(p=>p.evaluate(async()=>{await document.fonts.ready;scrollTo({top:0,left:0,behavior:'instant'});})));
          const source=await measurements(ref,0),target=await measurements(actual,1);

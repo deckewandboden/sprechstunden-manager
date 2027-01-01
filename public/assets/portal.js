@@ -151,7 +151,13 @@ if(editor&&preview){
   const selectMode=()=>{mode.value=get('theme')==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):get('theme');};
   selectMode();editor.addEventListener('input',e=>{if(e.target.name==='theme')selectMode();render();});editor.addEventListener('change',render);
   mode.addEventListener('change',render);const resizeDesigner=()=>{render();alignDesignerContact();};
-  width.addEventListener('change',resizeDesigner);frame.addEventListener('load',render);window.addEventListener('resize',resizeDesigner);render();
+  width.addEventListener('change',resizeDesigner);frame.addEventListener('load',()=>{
+    render();
+    const doc=frame.contentDocument;
+    doc?.fonts?.ready.then(()=>{
+      if(frame.isConnected&&frame.contentDocument===doc)layout();
+    });
+  });window.addEventListener('resize',resizeDesigner);render();
 
 }
 {
