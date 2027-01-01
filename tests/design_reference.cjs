@@ -83,6 +83,24 @@ function reviewPublicTiles(label,reference,actual){
  const actual=await browser.newPage({viewport:{width:1920,height:1080}}),ref=await browser.newPage({viewport:{width:1920,height:1080}});
  const base='http://127.0.0.1:8765/';
  await actual.goto(base);await actual.locator('input[name=email]').fill('webadmin@example.invalid');await actual.locator('input[name=password]').fill('CI-web-only-password-123!');await actual.locator('form:has(input[name=action][value=login]) button.save').click();await actual.locator('.app-shell').waitFor();
+ // The historical seed includes both individual participants and meetings.
+ {
+ const page=actual;
+ await page.goto(base+'?page=reports&year=all');
+ const overviewFilters=await page.locator('.report-filter').evaluate(form=>Object.fromEntries(new FormData(form)));
+ for(const detail of ['report_session','report_person']){
+   const overviewRecord=page.locator('tbody a[href*="'+detail+'="]:visible').first();
+   await overviewRecord.click();
+   await page.locator('.report-detail-shell').waitFor();
+   assert.equal(new URL(page.url()).searchParams.get('via_overview'),'1');
+   await page.locator('.page-heading-actions').getByRole('link',{name:/Zur Übersicht/}).click();
+   await page.locator('.report-kpis').waitFor();
+   assert.equal(await page.locator('.report-tabs [aria-current=page]').innerText(),'Übersicht');
+   assert.deepEqual(await page.locator('.report-filter').evaluate(form=>Object.fromEntries(new FormData(form))),overviewFilters);
+ }
+
+ console.log('REPORT OVERVIEW RETURN PASS: both detail routes retain tab and filter values');
+ }
  const approvedMobileHeadings=[];
  const results=[],recordLayouts=[],semanticActions=[],headerComponents=[],structuralGeometry={cases:[],failures:[]};
  const recordLayout=async(page,which)=>page.evaluate(which=>{
