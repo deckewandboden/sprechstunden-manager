@@ -1889,6 +1889,29 @@ function reviewPublicTiles(label,reference,actual){
        const original=ref.locator('.dn-data-table').first();await original.waitFor();
        const read=el=>[...el.querySelectorAll('tbody tr:not([hidden])')].map(tr=>[...tr.cells].map(td=>(td.querySelector('.dn-usercell strong')?.textContent??td.innerText??td.textContent).trim().replace(/\s+/g,' ')));
        const [referenceRows,actualRows]=await Promise.all([original.evaluate(read),production.evaluate(read)]);
+       // Compare displayed sRGB channels, including colors expressed via color-mix().
+       // A canvas resolves both computed style syntaxes without modifying either page.
+       const statusPaint=root=>{
+         const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+         const rgb=value=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=value;ctx.fillRect(0,0,1,1);return Array.from(ctx.getImageData(0,0,1,1).data);};
+         return [...root.querySelectorAll('tbody tr:not([hidden]) :is(.status-badge,.badge)')].map(e=>{
+           const css=getComputedStyle(e);
+           return {label:e.textContent.trim(),bg:rgb(css.backgroundColor),fg:rgb(css.color)};
+         });
+       };
+       const [sourceBadges,liveBadges]=await Promise.all([original.evaluate(statusPaint),production.evaluate(statusPaint)]);
+       const checkedLabels=new Set(),badgeIssues=[];
+       for(const badge of liveBadges){
+         if(!['Abgelaufen','Läuft gerade','Verfügbar','Nicht eingerichtet','Importiert','Nicht vorgesehen','Demodaten','Inaktiv','Abgesagt','Entfällt','Storniert'].includes(badge.label))continue;
+         const expected=sourceBadges.find(b=>b.label===badge.label);
+         checkedLabels.add(badge.label);
+         if(!expected||expected.bg.some((channel,i)=>Math.abs(channel-badge.bg[i])>1))badgeIssues.push({expected,badge});
+       }
+       if(checkedLabels.size){
+         console.log('TABLE STATUS PAINT '+JSON.stringify({name,labels:[...checkedLabels],issues:badgeIssues.slice(0,3)}));
+         structuralGeometry.cases.push({route:name,component:'status-background',labels:[...checkedLabels],issues:badgeIssues});
+         if(badgeIssues.length)structuralGeometry.failures.push({route:name,component:'status-background',issues:badgeIssues});
+       }
        if(key==='profiles'){
          const initials=el=>[...el.querySelectorAll('.dn-usercell')].map(cell=>({name:cell.querySelector('strong')?.textContent.trim(),initials:cell.querySelector('.dn-mini-avatar img')?null:(cell.querySelector('.dn-mini-avatar').dataset.initials??cell.querySelector('.dn-mini-avatar').textContent.trim())}));
          const [sourceInitials,targetInitials]=await Promise.all([original.evaluate(initials),production.evaluate(initials)]);
