@@ -795,6 +795,7 @@ function reviewPublicTiles(label,reference,actual){
          }
        }
        if(edges.length)console.log('ROUTE ONE PIXEL '+JSON.stringify({route:r,w,edges}));
+       if(diffs.length)console.log('ROUTE STYLE DELTAS '+JSON.stringify({route:r,width:w,diffs}));
        results.push({route:r,actual:a,width:w,referenceTitle:refTitle,actualTitle,components:Object.keys(m).length,logicalViewports,logoPixels,differences:diffs,pixels:pixelDifference(refShot,actualShot),status:diffs.length?'DIFFERENT':'COMPONENT_MATCH'});
        // The only approved mobile exception: the stacked title sizes to
        // its text with 12px row spacing. Preserve the raw master, actual
