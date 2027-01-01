@@ -662,7 +662,7 @@ final class PortalController {
                     .V::field('graph_tenant','Tenant-ID (Verzeichnis)',$val('graph_tenant'),'text',false)
                     .V::field('graph_client','Client-ID (Anwendung)',$val('graph_client'),'text',false)
                     .'<label class="form-field-full">Client-Secret (nur Serveranwendung)<input disabled type="password" autocomplete="off" placeholder="Erst nach dem Speichern im Verbindungsschritt eingeben"></label>'
-                    .'<div class="form-field-full advisor-graph-check"><button type="button" class="button secondary-button" data-check-graph-input hidden>Eingaben prüfen</button><span role="status">Für eine vorhandene Verbindung alle drei Felder leer lassen. Angaben für eine neue Verbindung werden einmalig übernommen.</span></div></div></fieldset>';
+                    .'<div class="form-field-full advisor-graph-check"><span class="badge" data-graph-stage>Inaktiv</span><button type="button" class="button secondary-button" data-check-graph-input hidden>Eingaben prüfen</button><span role="status">Für eine vorhandene Verbindung alle drei Felder leer lassen. Angaben für eine neue Verbindung werden einmalig übernommen.</span></div></div></fieldset>';
             }
             $form=str_replace('<form method="post" class="form">','<form method="post" class="form" enctype="multipart/form-data">',V::editorForm('profiles','advisor_create',$create));
             return '<div id="advisor-create">'.V::panel('Beraterprofil',$form).'</div>';

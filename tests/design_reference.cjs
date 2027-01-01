@@ -147,6 +147,16 @@ function reviewPublicTiles(label,reference,actual){
          await Promise.all([ref.evaluate(()=>document.fonts.ready),actual.evaluate(()=>document.fonts.ready)]);
          const [referenceLayout,actualLayout]=await Promise.all([recordLayout(ref,0),recordLayout(actual,1)]);
          recordLayouts.push({route:r,width:w,referenceLayout,actualLayout});
+         if(r==='profiles/new'){
+           const describe=async (p,selector)=>p.locator(selector).first().evaluate(form=>{
+            const root=form.closest('.panel').getBoundingClientRect();
+            return [...form.querySelectorAll(':scope>fieldset,:scope>.actions,:scope>.r53-form-actions,.r53-graph-bar,.advisor-graph-check,fieldset:last-of-type input:not([type=hidden]),fieldset:last-of-type select')].map(n=>{
+             const b=n.getBoundingClientRect(),s=getComputedStyle(n);
+             return [n.name||n.querySelector('legend')?.textContent||n.className,b.x-root.x,b.y-root.y,b.width,b.height,s.padding,s.gap];
+            });
+           });
+           console.log('ADVISOR SECTION FLOW '+JSON.stringify({w,source:await describe(ref,'.r53-record-form'),target:await describe(actual,'#advisor-create form'),panel:[referenceLayout.panel.h,actualLayout.panel.h]}));
+         }
          if(r.startsWith('landingpages/')){
            const more=actual.locator('details.landing-more');
            const extraHeight=actualLayout.panel.h-referenceLayout.panel.h;

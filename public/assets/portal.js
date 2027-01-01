@@ -1790,7 +1790,8 @@ document.querySelectorAll('[data-advisor-graph]').forEach(group=>{
    const invalid=!field.disabled&&field.type!=='email'&&field.value.trim()&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(field.value.trim());
    field.setCustomValidity(invalid?'Bitte eine gültige GUID eingeben.':'');
   }
-  status.textContent=check.disabled?'Die persönliche Zuordnung kann später im Beraterprofil eingerichtet werden.':initial;
+  group.querySelector('[data-graph-stage]').textContent=check.disabled?'Inaktiv':'Entwurf';
+  status.textContent=check.disabled?'Später im Beraterprofil einrichten.':initial;
  };
  check.hidden=false;
  group.addEventListener('input',refresh);
