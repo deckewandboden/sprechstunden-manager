@@ -3076,3 +3076,15 @@ html[data-portal-palette] .app-shell .workspace .panel:has(>.organization-design
  .organization-design-links{padding:12px}
  .organization-design-links>a.button{flex:1 1 100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Keep keyboard focus visible on the fixed navy picker under every portal palette. */
+html[data-portal-palette] body dialog.sm-picker .cp-palette button:focus-visible,
+html[data-portal-palette] body dialog.sm-picker .cp-sv:focus-visible,
+html[data-portal-palette] body dialog.sm-picker input:focus-visible{
+ outline:2px solid #fff!important;outline-offset:2px;
+}
+@media(forced-colors:active){
+ html[data-portal-palette] body dialog.sm-picker :is(.cp-palette button,.cp-sv,input):focus-visible{
+   outline-color:Highlight!important;
+ }
+}

@@ -650,7 +650,16 @@ if(editor){
  x.setCustomValidity('');
  if(!x.validity.valid){x.setCustomValidity('Eine ganze Zahl von 0 bis 255 eingeben.');return;}
  readRGB();
-};});colors.forEach(c=>{let a=document.createElement('button');a.type='button';a.style.background=c;a.title=c;a.setAttribute('aria-label',c);a.setAttribute('aria-pressed',String(c===selected));a.onclick=()=>{from(c);hex.setCustomValidity('')};q('.cp-palette').append(a)});function close(){d.close();d.remove();modal=null;refresh();if(i.isConnected)controls.get(i)?.focus()}q('header button').onclick=close;q('footer button').onclick=close;q('footer button:last-child').onclick=()=>{if(!i.isConnected||i.matches(':disabled')){close();return}
+};});colors.forEach(c=>{let a=document.createElement('button');a.type='button';a.style.background=c;a.title=c;a.setAttribute('aria-label',c);a.setAttribute('aria-pressed',String(c===selected));a.onclick=()=>{from(c);hex.setCustomValidity('')};q('.cp-palette').append(a)});function close(){
+ if(modal!==d)return;
+ if(d.open)d.close();
+ d.remove();modal=null;refresh();
+ if(i.isConnected)controls.get(i)?.focus();
+}
+// Native close() also runs when the surrounding editor dismisses dialogs.
+// A delayed event from a previous picker must never clear a new instance.
+d.addEventListener('close',close,{once:true});
+q('header button').onclick=close;q('footer button').onclick=close;q('footer button:last-child').onclick=()=>{if(!i.isConnected||i.matches(':disabled')){close();return}
  if(i.value!==baseline){
    baseline=i.value;
    from(baseline);
@@ -681,11 +690,11 @@ if(editor){
   }
  }
  const touchesColor=r=>{
-  if(r.type==='attributes')return r.target.matches('input[type=color]')||(r.target.matches('fieldset')&&r.target.querySelector('input[type=color]'));
+  if(r.type==='attributes')return r.target.matches('input[type=color]')||(r.attributeName==='disabled'&&r.target.matches('fieldset')&&r.target.querySelector('input[type=color]'));
   return [...r.removedNodes].some(n=>n.nodeType===1&&n.matches('button.sm-color-trigger'))||[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches('input[type=color]')||n.querySelector('input[type=color]')));
  };
  if(records.some(touchesColor))refresh();
-}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','value']});
 document.addEventListener('reset',()=>requestAnimationFrame(refresh));
 let pending=false;
 function scheduleRefresh(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;refresh();});}

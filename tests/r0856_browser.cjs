@@ -3152,7 +3152,7 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  // Replace the input alone, leaving its former sibling in the live DOM.
  const oldTrigger=await cloned.locator('button.sm-color-trigger').elementHandle();
  await cloned.locator('input').evaluate(old=>{
-  const fresh=document.createElement('input');fresh.type='color';fresh.value='#654321';old.replaceWith(fresh);
+  const fresh=document.createElement('input');fresh.type='color';fresh.defaultValue='#654321';old.replaceWith(fresh);
  });
  assert.equal(await cloned.locator('button.sm-color-trigger').count(),1);
  assert.equal(await oldTrigger.evaluate(e=>e.isConnected),false);
@@ -3160,6 +3160,17 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert.equal(await page.locator('dialog.sm-picker[open]').count(),0);
  await cloned.getByRole('button',{name:'Farbe – Farbe wählen',exact:true}).click();
  assert.equal(await picker.locator('.cp-code').inputValue(),'#654321');
+ await picker.evaluate(dialog=>dialog.close());
+ await page.locator('dialog.sm-picker').waitFor({state:'detached',timeout:2500});
+ assert(await cloned.locator('button.sm-color-trigger').evaluate(b=>b===document.activeElement));
+ await cloned.locator('input').evaluate(input=>{
+   input.setAttribute('value','#abcdef');
+
+ });
+ assert.equal(await cloned.locator('input').inputValue(),'#abcdef');
+ await page.waitForFunction(()=>document.querySelector('#qa-color-copy button span')?.textContent==='#ABCDEF');
+ await cloned.locator('button.sm-color-trigger').click();
+ assert.equal(await picker.locator('.cp-code').inputValue(),'#ABCDEF');
  await picker.locator('.cp-code').fill('#203040');
  await picker.locator('.cp-code').press('Enter');
  assert.equal(await cloned.locator('input').inputValue(),'#203040');
@@ -3469,6 +3480,12 @@ await check('Date and color pickers: responsive bounds, legibility and actual se
    await group.locator('input[name=nameplate_bg]+button.sm-color-trigger').click();
    const color=page.locator('dialog.sm-picker[open]');await color.waitFor();
    measure=await pickerChecks('dialog.sm-picker[open]');assert(measure.bounds&&!measure.clipped.length&&measure.contrast.every(x=>x.ratio>=4.5),'color picker '+width+' '+scheme+' '+JSON.stringify(measure));
+   const lastChannel=color.locator('.cp-rgb input').last();
+   await lastChannel.focus();await lastChannel.press('Tab');
+   assert(await color.locator('.cp-palette button').first().evaluate(el=>{
+     const s=getComputedStyle(el);
+     return document.activeElement===el&&s.outlineStyle==='solid'&&parseFloat(s.outlineWidth)>=2&&s.outlineColor==='rgb(255, 255, 255)';
+   }),'Palette keyboard focus at '+width+' '+scheme);
    await color.locator('.cp-palette button[aria-label="#9254d4"]').click();await color.getByRole('button',{name:'Farbe übernehmen'}).click();
    assert.equal(await group.locator('input[name=nameplate_bg]').inputValue(),'#9254d4');
   }
