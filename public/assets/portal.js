@@ -1698,3 +1698,61 @@ document.addEventListener('focusin',event=>revealTableAction(event.target));
  }
  measure();
 })();
+
+// Use the reference widths on phones. Preserve the wide, no-script layout
+// until the reader can actually switch modes. Keep text selectable.
+(()=>{
+ const narrow=matchMedia('(max-width:850px)');
+ const groups=new Map();
+ function sync(){
+   if(!narrow.matches){
+     for(const [table,items] of groups){
+       table.classList.remove('dn-text-compact');
+       for(const item of items)if(item.isConnected)item.replaceWith(...item.childNodes);
+     }
+     groups.clear();return;
+   }
+   for(const table of document.querySelectorAll('.dn-data-table .workorder-table')){
+     if(groups.has(table))continue;
+     const selector=table.querySelector('td[data-label="Standardtyp (Formulare)"]')
+       ?'td[data-label="Landingpage"],td[data-label="Überschrift"],td[data-label="Standardtyp (Formulare)"]'
+       :'td[data-label="E-Mail"],td[data-label="Login-E-Mail"]';
+     const items=[];
+     const update=(wide,anchor)=>{
+       const y=anchor?.getBoundingClientRect().top;
+       table.classList.toggle('dn-text-compact',!wide);
+       for(const item of items){
+         item.setAttribute('aria-pressed',String(wide));
+         item.title=wide?'Spalten verkleinern':'Spalten zum Lesen verbreitern';
+       }
+       if(anchor){
+         const delta=anchor.getBoundingClientRect().top-y;
+         if(delta)window.scrollBy({top:delta,behavior:'instant'});
+         anchor.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+       }
+     };
+     for(const cell of table.querySelectorAll(selector)){
+       if(!cell.textContent.trim()||cell.querySelector('a,button,input,select,textarea,summary,[tabindex]'))continue;
+       const item=document.createElement('span');
+       item.className='dn-text-width';item.tabIndex=0;
+       item.setAttribute('role','button');
+       item.setAttribute('aria-description','Breite Lesespalten für diese Tabelle umschalten');
+       item.append(...cell.childNodes);cell.append(item);items.push(item);
+       const toggle=()=>update(table.classList.contains('dn-text-compact'),item);
+       item.addEventListener('click',()=>{
+         if(!getSelection()?.isCollapsed&&item.contains(getSelection()?.anchorNode))return;
+         toggle();
+       });
+       item.addEventListener('keydown',e=>{
+         if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)toggle();}
+         if(e.key==='Escape'&&!table.classList.contains('dn-text-compact')){
+           e.preventDefault();e.stopPropagation();update(false,item);
+         }
+       });
+     }
+     if(items.length){groups.set(table,items);update(false);}
+   }
+ }
+ narrow.addEventListener('change',sync);
+ sync();
+})();

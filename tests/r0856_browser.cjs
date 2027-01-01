@@ -595,7 +595,12 @@ await check('Mobile identity columns remain readable and role filter available',
  await page.setViewportSize({width:390,height:844});await page.goto(base+'?page=users');
  const table=page.locator('main .table-scroll').first();await table.waitFor();
  const email=table.locator('tbody td[data-label="E-Mail"]').first();const name=table.locator('tbody td[data-label="Name"]').first();
- assert.ok(await email.count(),'email field exists');assert.ok((await email.boundingBox()).width>=198,'mobile email column does not collapse');
+ assert.ok(await email.count(),'email field exists');const readEmail=email.locator('.dn-text-width');
+ await readEmail.press('Enter');
+ assert.equal(await readEmail.getAttribute('aria-pressed'),'true');
+ assert.ok((await email.boundingBox()).width>=198,'mobile email column does not collapse');
+ await readEmail.press('Escape');
+ assert.equal(await readEmail.getAttribute('aria-pressed'),'false');
  if(await name.count())assert.ok((await name.boundingBox()).width>=130,'mobile name column remains legible');
  assert.ok(await page.locator('select.table-quick option').filter({hasText:'Alle Rollen'}).count(),'role filter');
  assert.ok(await table.evaluate(e=>e.scrollWidth>e.clientWidth&&document.documentElement.scrollWidth<=innerWidth+2),'scroll local, not document');
@@ -607,6 +612,9 @@ await check('Mobile landing titles remain readable and profile shortcut opens us
  assert.equal(await page.locator('.page-heading p').innerText(),'Inhalte und Gestaltung unabhängig von der Terminplanung verwalten.');
  assert.equal(await page.locator('.panel-header h2').first().innerText(),'Landingpages');
  assert.equal(await page.locator('.workorder-table th.dn-action-col').first().innerText(),'AKTIONEN');
+ const readLanding=page.locator('td[data-label="Landingpage"] .dn-text-width').first();
+ await readLanding.click();
+ assert.equal(await readLanding.getAttribute('aria-pressed'),'true');
  for(const label of ['Landingpage','Überschrift','Standardtyp (Formulare)']){
   const cell=page.locator('.workorder-table tbody td[data-label="'+label+'"]').first();
   assert(await cell.count(),label+' column exists');

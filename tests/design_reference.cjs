@@ -1777,11 +1777,17 @@ function reviewPublicTiles(label,reference,actual){
          const left=headings(source),right=headings(target);
          const issues=[];
          if(!left.length||left.length!==right.length)issues.push('missing column');
-         // Keep the established mobile readability floor. Record the exact
-         // additional width; original full-page and raw cell checks still run.
+         // Measure the default reference view first. The same table also
+         // has a wide reading mode with the original 200px minimum.
+         const toggle=production.locator('td:is([data-label="E-Mail"],[data-label="Login-E-Mail"]) .dn-text-width:visible').first();
+         const expanded=await toggle.evaluate(el=>{
+           el.click();
+           return [...el.closest('table').querySelectorAll('thead tr:first-child th')].map(th=>({w:th.getBoundingClientRect().width,x:th.getBoundingClientRect().left-th.closest('table').getBoundingClientRect().left}));
+         });
          let emailExtra=0;
          for(const [index,column] of left.entries()){
-           const current=right[index],email=/E-Mail/.test(column.label);
+           const current=expanded[index],email=/E-Mail/.test(column.label);
+           if(!right[index]||Math.abs(column.w-right[index].w)>1/64)issues.push({index,column,compact:right[index]});
            const expectedWidth=email?Math.max(200,column.w):column.w;
            if(!current||Math.abs(expectedWidth-current.w)>1||Math.abs(column.x+emailExtra-current.x)>1)
              issues.push({index,column,current});
@@ -1789,6 +1795,7 @@ function reviewPublicTiles(label,reference,actual){
          }
          const cells=await production.evaluate(root=>[...root.querySelectorAll('td[data-label="E-Mail"],td[data-label="Login-E-Mail"]')].filter(el=>el.getClientRects().length).map(el=>({width:el.getBoundingClientRect().width,overflow:el.scrollWidth-el.clientWidth})));
          if(!cells.length||cells.some(cell=>cell.overflow>1||cell.width<198))issues.push({unreadable:cells});
+         await toggle.evaluate(el=>{el.click();el.closest('.table-scroll').scrollLeft=0;});
          const result={route:name,component:'mobile-identity-columns',emailExtra,columns:right.length,addresses:cells.length,issues};
          console.log('IDENTITY COLUMN CHECK '+JSON.stringify(result));
          structuralGeometry.cases.push(result);
@@ -2018,7 +2025,7 @@ function reviewPublicTiles(label,reference,actual){
                const css=getComputedStyle(td);
                return {column:td.dataset.label,outerWidth:td.getBoundingClientRect().width,width:td.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight),overflow:td.scrollWidth-td.clientWidth,wrap:css.overflowWrap,whiteSpace:css.whiteSpace};
              }));
-             const clipped=cells.filter(c=>(key==='landingpages'&&c.outerWidth<174)||c.width<52||c.overflow>1||c.wrap!==(key==='landingpages'?'break-word':'anywhere')||c.whiteSpace==='nowrap');
+             const clipped=cells.filter(c=>c.width<52||c.overflow>1||c.wrap!=='anywhere'||c.whiteSpace==='nowrap');
              if(!cells.length||clipped.length)issues.push({reason:'Landing text must fit the sortable column without clipping',cells:cells.length,clipped:clipped.slice(0,4)});
              console.log('MOBILE LANDING CELLS '+JSON.stringify({route:key,count:cells.length,clipped:clipped.length}));
            }
@@ -2056,7 +2063,16 @@ function reviewPublicTiles(label,reference,actual){
              console.log('MOBILE UTC RECORDS '+JSON.stringify({key,count:stamps.length,failed:stamps.filter(v=>!v).length}));
              if(!stamps.length||!stamps.every(Boolean))issues.push({reason:'Complete UTC date and clock on separate lines',stamps});
            }
-           if(w===1920||w===390&&(utcList||mobileText||landingTextList&&key!=='landingpages')){
+           if(w===390&&key==='landingpages'){
+             const expanded=await liveMain.evaluate(main=>{
+               const el=main.querySelector('td[data-label="Landingpage"] .dn-text-width');
+               el.click();
+               const widths=[...el.closest('table').querySelectorAll('td:has(>.dn-text-width)')].filter(td=>td.getClientRects().length).map(td=>td.getBoundingClientRect().width);
+               el.click();el.closest('.table-scroll').scrollLeft=0;return widths;
+             });
+             if(!expanded.length||expanded.some(x=>x<174))issues.push({reason:'Wide landing text',expanded});
+           }
+           if(w===1920||w===390){
              if(!sourceColumns.length||sourceColumns.length!==targetColumns.length)
                issues.push({reason:'Matching table column count',sourceColumns,targetColumns});
              sourceColumns.forEach((column,index)=>{

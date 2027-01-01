@@ -3115,3 +3115,12 @@ html[data-portal-palette] body dialog.sm-picker input:focus-visible{
    white-space:normal!important;padding-inline:12px!important;
  }
 }
+
+@media(max-width:850px){
+ html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table.dn-text-compact td.data-cell[data-label]:has(>.dn-text-width){
+   min-width:0!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ }
+ .workorder-table .dn-text-width{display:block;cursor:zoom-in;user-select:text}
+ .workorder-table .dn-text-width[aria-pressed=true]{cursor:zoom-out}
+ .workorder-table .dn-text-width:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+}
