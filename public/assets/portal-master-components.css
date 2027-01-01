@@ -3311,3 +3311,10 @@ html[data-portal-palette] .app-shell .workspace .dn-data-table .table-scroll th 
 html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="inaktiv"],[data-status="abgesagt"],[data-status="entfällt"],[data-status="storniert"],[data-status="cancelled"]){
  background:#edf1f6;color:#526176;
 }
+
+/* Staging-only navigation uses the portal's existing buttons and palette. */
+html[data-portal-palette] .app-shell .workspace .demo-page-index{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin-block:16px}
+html[data-portal-palette] .app-shell .workspace .demo-page-index>section{min-width:0;padding:16px;border:1px solid var(--ref-line);border-radius:8px}
+html[data-portal-palette] .app-shell .workspace .demo-page-index h3{margin:0 0 12px;font-size:14px}
+html[data-portal-palette] .app-shell .workspace .demo-page-index>section>div{display:flex;flex-wrap:wrap;gap:8px}
+html[data-portal-palette] .app-shell .workspace .demo-page-index a.button{margin:0;max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}

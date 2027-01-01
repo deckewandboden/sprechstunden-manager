@@ -4710,6 +4710,18 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  await page.getByText('Demodaten vorhanden',{exact:true}).waitFor();
  await page.reload();assert.equal(await seed.count(),0);
  const examplesHub=page.url();
+ const demoIndex=page.locator('main nav.demo-page-index');
+ const paths=await demoIndex.locator('a').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('href').replace(/^\?page=/,'')));
+ assert.equal(new Set(paths).size,34,'all authorized staging views are reachable');
+ const previousSize=page.viewportSize();
+ for(const width of [320,390,1280,1920]){
+   await page.setViewportSize({width,height:844});
+   assert.deepEqual(await demoIndex.locator('a').evaluateAll(nodes=>nodes.filter(el=>{
+     const b=el.getBoundingClientRect();
+     return b.left<0||b.right>innerWidth+1||b.height<1||el.scrollWidth>el.clientWidth+1;
+   }).map(el=>el.textContent)),[],'Demo navigation '+width);
+ }
+ await page.setViewportSize(previousSize);
  for(const [label,view,total] of [['Meine Beratungstermine','list',3],['Terminserien','series',2],['Terminänderungen','history',2]]){
    await page.getByRole('main').getByRole('link',{name:label,exact:true}).click();
    const preview=page.locator('main [data-booking-preview="'+view+'"]');
@@ -4737,6 +4749,7 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  await page.reload();
  assert.equal(await sampleRows.count(),3,'examples must not create persistent calendar entries');
  for(const route of ['dashboard','contacts','questions','sessions','bookings','calendar','types','topics','profiles','users','landing','hours','absences','organization_calendar','reminders','reports','reports&report_tab=sessions','reports&report_tab=participants','mail','privacy','audit','organization','portal_design','theme','integrations','modules','account','configuration','my_hours','my_absences','my_sessions']){
+   assert(paths.includes(route.replace(/^reports/,'reports&year=all')),'Demo index misses '+route);
    const res=await page.goto(base+'?page='+route);
    assert.equal(res.status(),200,route+' '+(await page.locator('body').innerText()).slice(-155));
    assert(await page.locator('main').isVisible(),route);

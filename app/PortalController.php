@@ -2059,14 +2059,34 @@ final class PortalExamples {
     public function page():string {
         $this->guard();
         if($this->present()){
-            $links='';
-            foreach(['contacts'=>'Kontakte','questions'=>'Fragen','reports&year=all'=>'Auswertungen','reports&year=all&report_tab=participants'=>'Teilnehmer','sessions'=>'Sprechstunden','calendar'=>'Kalender','organization_calendar'=>'Feiertage & Ferien','bookings'=>'Beratungstermine','bookings&mine=1'=>'Meine Beratungstermine','bookings&view=series'=>'Terminserien','bookings&view=history'=>'Terminänderungen','reminders'=>'Erinnerungen','mail'=>'E-Mail-Vorlagen'] as $path=>$title)
-                $links.='<a class="button" href="?page='.V::e($path).'">'.$title.'</a>';
+            $links='';$access=new PortalController($this->s);
+            $groups=[
+                'Termine'=>['dashboard','sessions','calendar','bookings','bookings&view=series','bookings&view=history'],
+                'Kontakte und Teilnahme'=>['contacts','questions','reminders','reports&year=all','reports&year=all&report_tab=sessions','reports&year=all&report_tab=participants'],
+                'Persönliche Ansichten'=>['account','my_sessions','bookings&mine=1','my_hours','my_absences'],
+                'Stammdaten und Gestaltung'=>['organization','types','topics','profiles','landing','theme','portal_design'],
+                'Verfügbarkeit'=>['hours','absences','organization_calendar'],
+                'Verwaltung'=>['users','modules','integrations','mail','privacy','audit','configuration'],
+            ];
+            $titles=['calendar'=>'Kalender','reports&year=all&report_tab=sessions'=>'Sprechstundenberichte',
+                'reports&year=all&report_tab=participants'=>'Teilnehmer','bookings&mine=1'=>'Meine Beratungstermine',
+                'bookings&view=series'=>'Terminserien','bookings&view=history'=>'Terminänderungen','mail'=>'E-Mail-Vorlagen'];
+            foreach($groups as $section=>$paths){
+                $items='';
+                foreach($paths as $path){
+                    $route=explode('&',$path,2)[0];
+                    if(!$access->allowed($route)||($path==='bookings&view=series'&&!$access->allowed('hours')))continue;
+                    $title=$titles[$path]??PortalController::PAGES[$route][0];
+                    $items.='<a class="button secondary-button" href="?page='.V::e($path).'">'.V::e($title).'</a>';
+                }
+                if($items!=='')$links.='<section><h3>'.V::e($section).'</h3><div>'.$items.'</div></section>';
+            }
+            $links='<nav class="demo-page-index" aria-label="Ansichten der Testinstallation">'.$links.'</nav>';
             $extras=[];
             if(!$this->storedReports()&&$this->legacyPrefix()!==null)$extras[]='Herkunft der Demoberichte dauerhaft kennzeichnen';
             if(!$this->hasMailExamples())$extras[]='stornierte Versandbeispiele zu vorhandenen Demobuchungen ergänzen';
             if($extras)$links.=V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> '.V::e(implode(' und ',$extras)).'. Kein Versand.</label>','Demodaten ergänzen');
-            return V::panel('Demodaten vorhanden','<p>Die Beispiele sind bereits in der Testdatenbank gespeichert. Für den gesamten Verlauf in den Auswertungen „Alle Jahre“ auswählen.</p><div class="actions">'.$links.'</div>');
+            return V::panel('Demodaten vorhanden','<p>Die Auswertungen öffnen sich mit allen Jahren. Tabellen mit der Überschrift „Beispielansicht“ sind nur zur Ansicht. Änderungen an anderen Datensätzen werden gespeichert.</p>'.$links);
         }
         return V::panel('Demodaten für die Testinstallation',
             '<p>Ergänzt zwei Beispielberater, sechs Kontakte mit Fragen, vier Themen, zwei Landingpage-Entwürfe, Arbeitszeiten, Abwesenheiten, Beratungstermine, stornierte Versandbeispiele und Sprechstunden mit Teilnahmehistorie.</p>'
