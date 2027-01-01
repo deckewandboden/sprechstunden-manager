@@ -2042,6 +2042,9 @@ function reviewPublicTiles(label,reference,actual){
              counts.set(pair,(counts.get(pair)||0)+1);
            }
          }
+         for(const role of ['search','select']){
+           if(left[role]?.shadow==='none'&&right[role]&&right[role].shadow!=='none')structuralGeometry.failures.push({route:name,component:role,issue:'Unexpected shadow on resting toolbar control',styles:styles[role]});
+         }
          const pairs=Object.fromEntries(Object.entries(regions).map(([k,v])=>[k,[...v].sort((a,b)=>b[1]-a[1]).slice(0,5)]));
          console.log('TABLE PAINT '+JSON.stringify({name,styles,pairs}));
        }

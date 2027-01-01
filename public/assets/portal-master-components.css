@@ -1057,7 +1057,7 @@ html[data-portal-palette][data-theme=dark]{--ref-progress-tint:15%}
 @media(prefers-color-scheme:dark){
  html[data-portal-palette][data-theme=system]{--ref-progress-tint:15%}
 }
-html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="in_progress"],[data-status="queued"],[data-status="sending"],[data-status="geplant"],[data-status="planned"],[data-status="scheduled"],[data-status="vorgemerkt"],[data-status="ausstehend"]){
+html[data-portal-palette][data-personal-colors=organization] .app-shell .workspace .badge:is([data-status="in_progress"],[data-status="queued"],[data-status="sending"],[data-status="geplant"],[data-status="planned"],[data-status="scheduled"],[data-status="vorgemerkt"],[data-status="ausstehend"],[data-status="nicht eingerichtet"],[data-status="verfügbar"]){
  background:color-mix(in srgb,var(--tp-accent,#4f8fdb) var(--ref-progress-tint),var(--ref-surface));color:var(--tp-progress-badge-text,#2465bd)
 }
 
@@ -3294,3 +3294,12 @@ html[data-portal-palette] .app-shell .workspace .sm-mail-html h2{color:#101828!i
 html[data-portal-palette] .app-shell .workspace .sm-mail-html .sm-mail-text{color:#172033!important;font:15px/1.6 Arial,sans-serif}
 html[data-portal-palette] .app-shell .workspace .sm-mail-text span{color:#1769d2!important;text-decoration:underline}
 html[data-portal-palette] .app-shell .workspace .mail-editor-grid:has(>label:only-of-type)>:is(label,.mail-editor-wide){grid-column:1/-1;width:100%}
+
+/* R08.61 table toolbars have flat fields. Keep the existing focus indicators
+   on both native controls and the composite search/date controls. */
+html[data-portal-palette] .app-shell .workspace .dn-data-table .dn-data-toolbar .dn-toolbar-fields :is(.table-search-field,.portal-input,.dn-date-filter,input,select):not(:focus-within):not([aria-invalid="true"]){
+ box-shadow:none!important;
+}
+html[data-portal-palette] .app-shell .workspace .dn-data-table .table-scroll th button.table-sort:not(:hover,:focus-visible,.is-active){
+ color:inherit!important;
+}
