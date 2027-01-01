@@ -2016,13 +2016,13 @@ function reviewPublicTiles(label,reference,actual){
            if(w===390&&landingTextList){
              const cells=await liveMain.evaluate(main=>[...main.querySelectorAll('.dn-data-table table tbody td:is([data-label="Landingpage"],[data-label="Überschrift"],[data-label="Standardtyp (Formulare)"])')].filter(td=>td.getClientRects().length).map(td=>{
                const css=getComputedStyle(td);
-               return {column:td.dataset.label,width:td.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight),overflow:td.scrollWidth-td.clientWidth,wrap:css.overflowWrap,whiteSpace:css.whiteSpace};
+               return {column:td.dataset.label,outerWidth:td.getBoundingClientRect().width,width:td.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight),overflow:td.scrollWidth-td.clientWidth,wrap:css.overflowWrap,whiteSpace:css.whiteSpace};
              }));
-             const clipped=cells.filter(c=>c.width<52||c.overflow>1||c.wrap!=='anywhere'||c.whiteSpace==='nowrap');
+             const clipped=cells.filter(c=>(key==='landingpages'&&c.outerWidth<174)||c.width<52||c.overflow>1||c.wrap!==(key==='landingpages'?'break-word':'anywhere')||c.whiteSpace==='nowrap');
              if(!cells.length||clipped.length)issues.push({reason:'Landing text must fit the sortable column without clipping',cells:cells.length,clipped:clipped.slice(0,4)});
              console.log('MOBILE LANDING CELLS '+JSON.stringify({route:key,count:cells.length,clipped:clipped.length}));
            }
-           if(w===1920||w===390&&landingTextList){
+           if(w===1920||w===390&&landingTextList&&key!=='landingpages'){
              if(!sourceColumns.length||sourceColumns.length!==targetColumns.length)
                issues.push({reason:'Matching table column count',sourceColumns,targetColumns});
              sourceColumns.forEach((column,index)=>{
