@@ -10,6 +10,11 @@ for(const image of document.querySelectorAll('.dn-mini-avatar[data-initials] > i
 }
 // The parent controls the sandboxed preview. Only closing is interactive.
 function prepareContactPreview(dialog,trigger){
+  const firstLabel=dialog.querySelector('.contact-grid label');
+  if(firstLabel){
+    firstLabel.tabIndex=-1;
+    firstLabel.setAttribute('autofocus','');
+  }
   // A modal inside an iframe cannot restore focus to its parent toolbar.
   if(!dialog.dataset.previewFocus){
     dialog.dataset.previewFocus='1';

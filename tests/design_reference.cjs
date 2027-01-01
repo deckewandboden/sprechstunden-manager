@@ -1802,9 +1802,32 @@ function reviewPublicTiles(label,reference,actual){
      assert(await ad.locator('button.save').isDisabled());
      assert(await privacy.locator('input[required][type=checkbox]').isVisible());
      assert(await privacy.evaluate(e=>{const box=e.getBoundingClientRect(),t=e.querySelector('span').getBoundingClientRect();return t.left>=box.left&&t.right<=box.right+1&&t.bottom<=box.bottom+1;}));
+     // A tall scaled iframe can leave a modal outside the visible preview.
+     // Scroll only, preserving the HTML, CSS and native controls on both sides.
+     const centerPreview=async(page,frameSelector,selector)=>{
+       await page.locator(frameSelector).evaluate(async (frame,selector)=>{
+         const box=frame.closest('#approval-viewport,#theme-preview-viewport');
+         const rect=()=>{const r=frame.getBoundingClientRect(),d=frame.contentDocument.querySelector(selector).getBoundingClientRect();return r.top+(d.top+d.height/2)*r.height/frame.offsetHeight;};
+         if(box&&box.scrollHeight>box.clientHeight){
+           const b=box.getBoundingClientRect();
+           box.scrollBy({top:rect()-b.top-b.height/2,behavior:'instant'});
+         }
+         window.scrollBy({top:rect()-innerHeight/2,behavior:'instant'});
+         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+       },selector);
+     };
+     await Promise.all([centerPreview(ref,'#approval-frame','#contact-dialog'),centerPreview(actual,'#theme-preview-frame','#theme-contact-preview')]);
+     assert(await ad.evaluate(el=>el.ownerDocument.activeElement===el.querySelector('.contact-grid label')),'Preview opens at the first contact field');
      const a=await rd.screenshot({path:out+'/'+id+'-reference.png',animations:'disabled'});
      const b=await ad.screenshot({path:out+'/'+id+'-actual.png',animations:'disabled'});
      const pixels=pixelDifference(a,b);
+     visualReview(id,a,b);
+     for(const [side,buffer] of [['reference',a],['actual',b]]){
+       const shot=PNG.sync.read(buffer);let ink=0;
+       for(let i=0;i<shot.data.length;i+=4)if(shot.data[i]<120&&shot.data[i+1]<150&&shot.data[i+2]<190)ink++;
+       console.log('CONTACT PREVIEW INK '+JSON.stringify({w,side,ink,width:shot.width,height:shot.height}));
+       if(ink<500)structuralGeometry.failures.push({route:id,side,issue:'Missing contact dialog pixels',ink});
+     }
      // The designer preview may expose editable-looking fields to demonstrate
      // appearance. It is never a submitting form: the sandbox, response CSP and
      // absence of executable scripts independently enforce that boundary.

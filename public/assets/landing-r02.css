@@ -735,11 +735,11 @@ body.landing-page .contact-dialog label.check.privacy input[type=checkbox]{flex:
 
 /* Use the public R08.61 typography instead of the administration form defaults. */
 body.landing-page .contact-dialog .contact-fallback>h2+p{
- font-size:16px;line-height:1.5;margin:0 0 18px;
+ max-width:none;font-size:16px;line-height:1.5;margin:0 0 18px;
 }
 body.landing-page .contact-dialog .contact-grid label{line-height:1.5}
 html:not([data-question-field-style=custom]) body.landing-page .contact-dialog .contact-grid input:not([type=hidden]):not([type=checkbox]):not([type=radio]){
- min-height:0;height:auto;font:inherit;padding:10px;margin-top:5px;
+ min-height:0;height:auto;font:inherit;padding:10px;margin-top:5px;box-shadow:none;
 }
 
 /* A narrow branded dialog can sit inside a wide preview or desktop page.
@@ -754,3 +754,8 @@ body.landing-page .contact-dialog .contact-grid :is(label,input){min-width:0;max
 @media(max-width:440px){
  body.landing-page .contact-dialog .contact-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Preview controls stay disabled. Focus the first field label so the
+   keyboard starts at the top and Tab reaches the close action. */
+body.landing-page #theme-contact-preview .contact-grid label[tabindex="-1"]:focus{outline:none}
+body.landing-page #theme-contact-preview .contact-grid label[tabindex="-1"]:focus input{outline:2px solid var(--ls-question-field-focus,#014ba4);outline-offset:0}
