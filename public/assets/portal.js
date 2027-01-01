@@ -1919,3 +1919,28 @@ if(profileRetryNotice){
  narrow.addEventListener('change',sync);
  sync();
 })();
+
+// Saved-template previews must not replace a draft, including a rejected POST.
+document.querySelectorAll('form.mail-template-editor').forEach(form=>{
+ const links=form.querySelectorAll('a[href*="mail_preview_mode="]');
+ const fields=[...form.querySelectorAll('[name=subject],[name=body],[name=send_at]')];
+ const note=document.createElement('p');
+ note.className='muted';
+ note.setAttribute('role','status');
+ note.hidden=true;
+ note.textContent='Ungespeicherte Änderungen bleiben hier erhalten. Vorschau und Simulation öffnen die gespeicherte Vorlage in einem neuen Tab.';
+ form.querySelector('.actions')?.before(note);
+ const update=()=>{
+   const dirty=form.dataset.mailRetry==='1'||fields.some(field=>field.value!==field.defaultValue);
+   note.hidden=!dirty;
+   for(const link of links){
+     if(dirty){link.target='_blank';link.rel='noopener noreferrer';link.title=note.textContent;}
+     else{link.removeAttribute('target');link.removeAttribute('rel');link.removeAttribute('title');}
+   }
+ };
+ for(const event of ['input','change'])form.addEventListener(event,update);
+ form.addEventListener('reset',()=>queueMicrotask(update));
+ window.addEventListener('pageshow',update);
+ for(const link of links)link.addEventListener('click',update);
+ update();
+});

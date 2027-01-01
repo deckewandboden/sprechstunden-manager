@@ -26,11 +26,11 @@ final class MailWorkspace {
         $fields='<div class="structured-form-grid mail-editor-grid"><label>Sprechstundentyp<input type="text" value="'.V::e($t['name']).'" readonly></label>'.V::field('subject','Betreff',$t['subject']).V::field('send_at','Versandzeit',$t['send_at'],'time').'<div class="mail-editor-wide">'.V::area('body','Nachricht',$t['body'],false).'</div></div><p class="muted">Versand am Termintag in der Organisationszeitzone, nur an bestätigte Empfänger und vor Terminbeginn. Liegt der Beginn vor oder auf der eingestellten Versandzeit, wird keine verspätete Erinnerung versendet. Termin, Landingpage und Widerrufslink werden automatisch ergänzt. Bereits vorgemerkte Nachrichten bleiben unverändert.</p>';
         $form=V::editorForm('mail','mail_announcement_save',$fields,'Speichern',['type'=>$id]);
         $preview='<a class="button secondary-button" href="?page=mail&amp;announcement='.$id.'&amp;mail_preview_mode=1">HTML-Vorschau</a><a class="button secondary-button" href="?page=mail&amp;announcement='.$id.'&amp;mail_preview_mode=test">Testversand simulieren</a>';
-        $form=self::editorActions($form,$preview);
+        $form=self::editorActions($form,$preview,is_array($filters['announcement_draft']??null));
         return V::panel('Sprechstunden · Terminerinnerung',$form,'','Vorschau und Simulation verwenden die gespeicherte Vorlage.');
     }
-    private static function editorActions(string $form,string $preview=''):string {
-        $form=str_replace('class="form"','class="form mail-template-editor"',$form);
+    private static function editorActions(string $form,string $preview='',bool $retry=false):string {
+        $form=str_replace('class="form"', 'class="form mail-template-editor"'.($retry?' data-mail-retry="1"':''),$form);
         return str_replace('<button class="save">Speichern</button>','<button class="save">Speichern</button>'.$preview,$form);
     }
     private function previewPanel(MailMessage $mail,bool $test,string $back):string {
@@ -94,7 +94,7 @@ final class MailWorkspace {
             }
             $form=V::editorForm('mail','mail_template_save','<div class="structured-form-grid mail-editor-grid">'.V::field('subject','Betreff',$t['subject']).'<div class="mail-editor-wide">'.V::area('body','Nachricht',$t['body']).'</div></div><p>Die Platzhalter <code>{{betreff}}</code> und <code>{{inhalt}}</code> werden beim Versand durch den fachlichen Betreff und Inhalt ersetzt. Termine und Sicherheitslinks bleiben erhalten.</p>','Speichern',['kind'=>$edit]);
             $url='?page=mail&amp;edit='.V::e($edit).'&amp;mail_preview_mode=';$preview='<a class="button secondary-button" href="'.$url.'1">HTML-Vorschau</a><a class="button secondary-button" href="'.$url.'test">Testversand simulieren</a>';
-            $form=self::editorActions($form,$preview);
+            $form=self::editorActions($form,$preview,is_array($filters['mail_draft']??null));
             return V::panel($edit==='reminder'?'Beratungstermin · Erinnerungs-E-Mail':MailTemplates::NAMES[$edit],$form,'','Vorschau und Simulation verwenden die gespeicherte Vorlage.');
         }
         $cfg=$s->privateConfig();$dispatch=false;try{$dispatch=(bool)SmtpProbe::deliverySettings($cfg??[]);}catch(\Throwable){}

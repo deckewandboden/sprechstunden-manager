@@ -17,16 +17,7 @@ const attrs=['fontFamily','fontSize','fontWeight','lineHeight','paddingTop','pad
 const measurements=async(page,which)=>page.evaluate(({selectors,attrs,which})=>{const out={};for(const [name,sel] of Object.entries(selectors)){const e=[...document.querySelectorAll(sel[which])].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');if(!e)continue;const s=getComputedStyle(e),r=e.getBoundingClientRect();out[name]={left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height)};for(const k of attrs)out[name][k]=s[k];}return out},{selectors,attrs,which});
 // Compare actual rendered RGBA values, not screenshot file bytes. Data and portrait
 // fixture differences are intentionally NOT ignored or counted as a pass.
-function pixelDifference(reference,actual){
- const a=PNG.sync.read(reference),b=PNG.sync.read(actual);
- if(a.width!==b.width||a.height!==b.height)return {status:'DIFFERENT_SIZE',reference:[a.width,a.height],actual:[b.width,b.height]};
- let changed=0,absolute=0;const bands=Array(10).fill(0);
- for(let i=0;i<a.data.length;i+=4){
-   let different=false;for(let j=0;j<4;j++){const v=Math.abs(a.data[i+j]-b.data[i+j]);different||=v!==0;absolute+=v;}
-   if(different){changed++;bands[Math.min(9,Math.floor(Math.floor(i/4/a.width)*10/a.height))]++;}
- }
- return {status:changed?'DIFFERENT':'IDENTICAL',pixels:a.width*a.height,changed,percent:Math.round(changed/(a.width*a.height)*10000)/100,meanAbsoluteChannelDifference:Math.round(absolute/a.data.length*1000)/1000,bands};
-}
+const pixelDifference=require('./rgba_difference.cjs');
 // Remote-only review: publish small, unmasked side-by-side crops of
 // explicitly selected synthetic fixture components. Original PNG evidence
 // remains intact in the artifact; these thumbnails are for human inspection

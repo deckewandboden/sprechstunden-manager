@@ -1780,6 +1780,7 @@ await check('Sprechstundentyp reminder templates: edit, persistence, preview, si
 
  await form.locator('input[name=subject]').fill('CI individuelle Erinnerung');
  await form.locator('input[name=send_at]').fill('08:15');
+ assert.equal(await form.locator('a[href*="mail_preview_mode="][target="_blank"]').count(),2);
  await form.locator('textarea[name=body]').fill('CI Typtext');
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),form.getByRole('button',{name:'Speichern',exact:true}).click()]);
  await page.waitForURL(/page=mail$/);
@@ -1845,6 +1846,20 @@ await check('Mail templates and contact history: edit, save, reset, modal, retur
  const form=page.locator('form:has(input[name=action][value=mail_template_save])');
  await form.locator('input[name=subject]').fill('CI {{betreff}}');
  await form.locator('textarea[name=body]').fill('Guten Tag,\n{{inhalt}}');
+ await form.getByRole('status').filter({hasText:'Ungespeicherte Änderungen'}).waitFor();
+ for(const label of ['HTML-Vorschau','Testversand simulieren']){
+   const link=form.getByRole('link',{name:label,exact:true});
+   assert.equal(await link.getAttribute('target'),'_blank');
+   const [tab]=await Promise.all([page.context().waitForEvent('page'),link.click()]);
+   try{
+     await tab.locator('.sm-mail-html').waitFor();
+     assert(!/^CI /.test((await tab.locator('.sm-mail-html').innerText()).trim()),'Preview must use the saved subject');
+     assert(!tab.url().includes('betreff'));
+     assert.equal(await tab.evaluate(()=>window.opener===null),true);
+   }finally{await tab.close();}
+   assert.equal(await form.locator('input[name=subject]').inputValue(),'CI {{betreff}}');
+   assert.equal(await form.locator('textarea[name=body]').inputValue(),'Guten Tag,\n{{inhalt}}');
+ }
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),form.getByRole('button',{name:'Speichern',exact:true}).click()]);
  await page.waitForURL(/page=mail$/);
  const row=page.locator('tbody tr').filter({hasText:'Buchungsbestätigung'}).filter({hasText:'Individuell'});
@@ -4511,7 +4526,22 @@ await check('MFA browser lifecycle: setup, challenge, single-use recovery, renew
     const match=current.find(n=>n.name===(names[original.name]||original.name));
     if(!match||['x','y','height','width'].some(k=>Math.abs(original[k]-match[k])>1)||original.fontSize!==match.fontSize||original.radius!==match.radius)drift.push({original,match});
    }
-   await mfaPanel.screenshot({path:dir+'/account-password-mfa-'+w+'.png',animations:'disabled'});
+   // Reuse the untouched security panel captured before the no-MFA variant.
+   const route='account-password-mfa-'+w;
+   const screenshot=await mfaPanel.screenshot({path:dir+'/'+route+'.png',animations:'disabled'});
+   const reference=await fs.readFile(dir+'/account-password-'+w+'-reference.png');
+   const pixels=require('./rgba_difference.cjs')(reference,screenshot);
+   const reportPath=dir+'/comparison.json';
+   const report=JSON.parse(await fs.readFile(reportPath,'utf8'));
+   assert.equal(report.browser,engine);
+   assert.equal(report.commit,process.env.GITHUB_SHA||null);
+   assert(!report.componentResults.some(item=>item.route===route),'duplicate '+route);
+   const status=pixels.status==='IDENTICAL'&&drift.length===0?'COMPONENT_MATCH':'DIFFERENT';
+   report.componentResults.push({route,width:w,status,pixels,referenceLayout:controls,actualLayout:current,drift});
+   if(status!=='COMPONENT_MATCH')report.exactPixelEquivalence='NOT CERTIFIED';
+   await fs.writeFile(reportPath+'.tmp',JSON.stringify(report,null,2));
+   await fs.rename(reportPath+'.tmp',reportPath);
+   console.log('LIVE MFA PANEL PIXELS '+JSON.stringify({route,pixels}));
    console.log('LIVE MFA CONTROL COMPARISON '+JSON.stringify({w,controls:current.length,drift}));
    assert.equal(controls.length,6);assert.equal(current.length,6);assert.deepEqual(drift,[]);
   }
