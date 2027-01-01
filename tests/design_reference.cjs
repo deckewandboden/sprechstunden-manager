@@ -2008,6 +2008,43 @@ function reviewPublicTiles(label,reference,actual){
        const a=await original.screenshot({path:out+'/'+name+'-reference.png',animations:'disabled'}),b=await production.screenshot({path:out+'/'+name+'-actual.png',animations:'disabled'});
        const pixels=pixelDifference(a,b);
        headerComponents.push({route:name,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
+       // Compare unmodified screenshots, keeping the dominant colour changes
+       // per table region separate from text and record-count differences.
+       if(['absences','sessions','modules','users','topics','questions','contacts','reports/sessions'].includes(key)){
+         const paint=root=>{
+           const origin=root.getBoundingClientRect();
+           const result={};
+           for(const [role,selector] of Object.entries({search:'input[type=search],.table-search,.dn-search input',select:'select',filter:'button[type=submit],.dn-filter-button',head:'thead tr',label:'thead th',row:'tbody tr:not([hidden])',cell:'tbody tr:not([hidden]) td',action:'tbody tr:not([hidden]) :is(button,a.button)',badge:'tbody .badge'})){
+             const node=root.querySelector(selector);
+             if(!node)continue;
+             const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
+             result[role]={x:rect.left-origin.left,y:rect.top-origin.top,w:rect.width,h:rect.height,bg:style.backgroundColor,fg:style.color,top:style.borderTop,bottom:style.borderBottom,left:style.borderLeft,shadow:style.boxShadow,font:style.fontSize,padding:style.padding,placeholder:node.tagName==='INPUT'?getComputedStyle(node,'::placeholder').color:''};
+           }
+           return result;
+         };
+         const [left,right]=await Promise.all([original.evaluate(paint),production.evaluate(paint)]);
+         const styles={};
+         for(const [role,props] of Object.entries(left)){
+           if(!right[role])continue;
+           for(const [prop,value] of Object.entries(props)){
+             const other=right[role][prop];
+             if(value!==other&&!([value,other].every(v=>typeof v==='string'&&v.startsWith('0px '))))(styles[role]??={})[prop]=[value,other];
+           }
+         }
+         const first=PNG.sync.read(a),second=PNG.sync.read(b),regions={};
+         for(let y=0;y<Math.min(first.height,second.height);y++){
+           const band=y<left.head?.y?'filters':y<left.row?.y?'head':'body';
+           const counts=regions[band]??=new Map();
+           for(let x=0;x<Math.min(first.width,second.width);x++){
+             const before=first.data.readUInt32BE((y*first.width+x)*4),after=second.data.readUInt32BE((y*second.width+x)*4);
+             if(before===after)continue;
+             const pair=before.toString(16).padStart(8,'0')+'>'+after.toString(16).padStart(8,'0');
+             counts.set(pair,(counts.get(pair)||0)+1);
+           }
+         }
+         const pairs=Object.fromEntries(Object.entries(regions).map(([k,v])=>[k,[...v].sort((a,b)=>b[1]-a[1]).slice(0,5)]));
+         console.log('TABLE PAINT '+JSON.stringify({name,styles,pairs}));
+       }
        // Whole-list composition with the same production records, heading
        // content and action labels. Render the original helpers together,
        // not a CSS clone. Keep all actual controls and visible content in
