@@ -3334,7 +3334,8 @@ html[data-portal-palette] .workspace .landing-content-editor{container:landing-e
   grid-column:1;align-self:stretch;border-top:1px solid var(--ref-line);border-radius:0;padding:16px 12px 0 0;
  }
  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])>summary{
-  box-sizing:border-box;width:fit-content;max-width:100%;padding:0 14px;min-height:36px;line-height:34px;
+  box-sizing:border-box;width:fit-content;max-width:100%;padding:0 14px;font-size:13px;
+  min-height:max(36px,2.8em);line-height:calc(2.8em - 2px);
  }
  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])+.actions{
   grid-column:2;align-self:stretch;
