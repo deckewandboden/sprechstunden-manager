@@ -2014,6 +2014,43 @@ final class PortalExamples {
         }
         return $context;
     }
+    /** Only the original, completed single demo appointment may become a sample group. */
+    private function groupExample(bool $write):bool {
+        $s=$this->s;
+        if(!$s->enabled('contacts')||$s->one("SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key='portal_examples_group_v1'",[$s->org]))return false;
+        $prefix=$this->legacyPrefix();
+        if($prefix===null)return false;
+        $lock=$write?' FOR UPDATE':'';
+        $row=$s->one("SELECT p.id,p.config_json,o.id occurrence_id,o.starts_at FROM open_session_plans p
+            JOIN open_session_occurrences o ON o.plan_id=p.id
+            JOIN open_session_reports r ON r.occurrence_id=o.id
+            JOIN users u ON u.id=p.advisor_id AND u.organization_id=p.organization_id
+            WHERE p.organization_id=? AND r.report_key=? AND u.email=? AND p.status='planned'
+            AND o.cancelled=0 AND o.ends_at<UTC_TIMESTAMP()
+            AND NOT EXISTS(SELECT 1 FROM open_session_occurrences other WHERE other.plan_id=p.id AND other.id<>o.id)
+            AND NOT EXISTS(SELECT 1 FROM group_registrations g WHERE g.occurrence_id=o.id)".$lock,
+            [$s->org,self::fingerprints($prefix)[6],'demo-'.$prefix.'-berater0@example.invalid']);
+        if(!$row)return false;
+        $cfg=OpenSessionPlans::config($row);
+        if(GroupRegistration::capacity($cfg)||$cfg['repeat']!=='once'||$cfg['place']!=='Demo · Raum 1')return false;
+        $people=[];
+        foreach(['Mira Feld','Jan König','Emma Bauer','Paul Berg'] as $i=>$name){
+            $c=$s->one('SELECT id,email,display_name FROM contacts WHERE organization_id=? AND email=?'.$lock,[$s->org,'demo-'.$prefix.'-'.$i.'@example.invalid']);
+            if(!$c||$c['display_name']!=='Demo · '.$name)return false;
+            $people[]=$c;
+        }
+        if(!$write)return true;
+        $cfg['capacity']=4;
+        $s->run('UPDATE open_session_plans SET config_json=? WHERE organization_id=? AND id=?',[json_encode($cfg,JSON_THROW_ON_ERROR),$s->org,$row['id']]);
+        foreach($people as $i=>$c){
+            $s->run("INSERT INTO group_registrations(occurrence_id,contact_id,email,display_name,status,hold_seat,manage_hash,requested_at,verified_at,privacy_url,attendance)
+                VALUES(?,?,?,?,'confirmed',0,?,DATE_SUB(?,INTERVAL 2 DAY),DATE_SUB(?,INTERVAL 1 DAY),'https://example.invalid/datenschutz',?)",
+                [$row['occurrence_id'],$c['id'],$c['email'],$c['display_name'],hash('sha256',random_bytes(32)),$row['starts_at'],$row['starts_at'],['present','present','absent','unknown'][$i]]);
+        }
+        $s->setting('portal_examples_group_v1','1');
+        $s->audit('acceptance.group_created','organization',$s->org);
+        return true;
+    }
     private function hasMailExamples():bool {
         return (bool)$this->s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->s->org,self::MAIL_KEY]);
     }
@@ -2085,11 +2122,12 @@ final class PortalExamples {
             $extras=[];
             if(!$this->storedReports()&&$this->legacyPrefix()!==null)$extras[]='Herkunft der Demoberichte dauerhaft kennzeichnen';
             if(!$this->hasMailExamples())$extras[]='stornierte Versandbeispiele zu vorhandenen Demobuchungen ergänzen';
+            if($this->groupExample(false))$extras[]='einen abgelaufenen KI-Demotermin auf vier Plätze begrenzen und vier Gruppenanmeldungen mit Anwesenheitsstatus ergänzen';
             if($extras)$links.=V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> '.V::e(implode(' und ',$extras)).'. Kein Versand.</label>','Demodaten ergänzen');
             return V::panel('Demodaten vorhanden','<p>Die Auswertungen öffnen sich mit allen Jahren. Tabellen mit der Überschrift „Beispielansicht“ sind nur zur Ansicht. Änderungen an anderen Datensätzen werden gespeichert.</p>'.$links);
         }
         return V::panel('Demodaten für die Testinstallation',
-            '<p>Ergänzt zwei Beispielberater, sechs Kontakte mit Fragen, vier Themen, zwei Landingpage-Entwürfe, Arbeitszeiten, Abwesenheiten, Beratungstermine, stornierte Versandbeispiele und Sprechstunden mit Teilnahmehistorie.</p>'
+            '<p>Ergänzt zwei Beispielberater, sechs Kontakte mit Fragen, vier Themen, zwei Landingpage-Entwürfe, Arbeitszeiten, Abwesenheiten, Beratungstermine, stornierte Versandbeispiele und Sprechstunden mit Teilnahmehistorie und vier Gruppenanmeldungen.</p>'
             .'<p>Die Datensätze bleiben in dieser Datenbank und zählen in Statistiken mit. Es werden keine E-Mails verschickt, keine Microsoft-Konten verbunden und keine Landingpages veröffentlicht. Vorher die Testdatenbank sichern. Die Wiederherstellung der Sicherung entfernt die Beispiele und spätere Änderungen.</p>'
             .V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> Ich möchte die Beispiele dauerhaft ergänzen und alle acht Module in dieser Testinstallation aktivieren.</label>','Demodaten anlegen'));
     }
@@ -2153,7 +2191,7 @@ final class PortalExamples {
                     $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
                     $s->audit('acceptance.report_sources','organization',$s->org);
                 }
-                $this->addMailHistory();return;
+                $this->addMailHistory();$this->groupExample(true);return;
             }
             $org=$s->org;$tz=new \DateTimeZone($s->organization()['timezone']);
             $today=new \DateTimeImmutable('today',$tz);
@@ -2224,7 +2262,7 @@ final class PortalExamples {
                 }
             }
             $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
-            $s->setting(self::KEY,(string)$advisors[0]);$this->addMailHistory();$s->audit('acceptance.data_created','organization',$org);
+            $s->setting(self::KEY,(string)$advisors[0]);$this->addMailHistory();$this->groupExample(true);$s->audit('acceptance.data_created','organization',$org);
         });
     }
 }

@@ -4840,7 +4840,18 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
    assert.deepEqual(await csv('participants',query+'&year=all'),rows);
    assert.equal((await csv('participants',query+'&year=2097')).length,0);
    await page.goto(base+'?page=reports&report_tab=participants'+query);
-   const visitor=page.locator('main tbody tr').filter({hasText:'Demo · Mira Feld'});
+   const groupRows=page.locator('main tbody tr:has(a[href*="page=contacts&contact="])');
+   assert.equal(await groupRows.count(),name==='Lea Sommer'?4:0);
+   if(name==='Lea Sommer'){
+     const statuses=await groupRows.evaluateAll(rows=>rows.map(r=>r.cells[4].textContent.trim()).sort());
+     assert.deepEqual(statuses,['Nicht erfasst','Nicht erschienen','Teilgenommen','Teilgenommen']);
+     const group=groupRows.filter({hasText:'Demo · Emma Bauer'});
+     await group.getByRole('link',{name:'Kontaktakte'}).click();
+     await page.waitForURL(/page=contacts&contact=/);
+     assert.match(await page.locator('main').innerText(),/Emma Bauer/);
+     await page.goto(base+'?page=reports&report_tab=participants'+query);
+   }
+   const visitor=page.locator('main tbody tr').filter({hasText:'Demo · Mira Feld'}).filter({hasText:'Verlauf öffnen'});
    await visitor.getByRole('link',{name:'Verlauf öffnen'}).click();
    await page.waitForURL(/report_person=/);
    assert.match(await page.locator('main').innerText(),/simulierte Teilnahmen/);
