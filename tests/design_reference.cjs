@@ -2147,6 +2147,32 @@ function reviewPublicTiles(label,reference,actual){
              return {w:rect.width,h:rect.height,min:css.minWidth,padding:css.padding,whiteSpace:css.whiteSpace};
            });
            const [sourceColumns,targetColumns]=await Promise.all([refMain.evaluate(columnMetrics),liveMain.evaluate(columnMetrics)]);
+           if(key==='activities'&&w===1920){
+             const measureDates=main=>{
+               const source=main.querySelector('.dn-data-table table'),copy=source.cloneNode(true);
+               const rows=Array.from(copy.tBodies[0].rows).filter(row=>row.cells.length>1);
+               const stamps=rows.map(row=>row.cells[0]);
+               copy.style.visibility='hidden';
+               copy.setAttribute('inert','');
+               source.after(copy);
+               const widths=()=>Array.from(copy.tHead.rows[0].cells,c=>c.getBoundingClientRect().width);
+               const snapshots=[];
+               try{
+                 for(const iso of ['2026-12-31 11:11:11','2027-08-08 08:08:08','2027-03-15 14:27:53']){
+                   const [date,clock]=iso.split(' ');
+                   for(const cell of stamps){
+                     const parts=cell.querySelectorAll('.dn-time-token');
+                     if(parts.length===2){parts[0].textContent=date;parts[1].textContent=clock;}
+                     else cell.textContent=iso;
+                   }
+                   snapshots.push(widths());
+                 }
+               }finally{copy.remove();}
+               return snapshots;
+             };
+             const [a,b]=await Promise.all([refMain.evaluate(measureDates),liveMain.evaluate(measureDates)]);
+             console.log('UTC WIDTHS',JSON.stringify({a,b}));
+           }
            console.log('SAME DATA COLUMNS '+JSON.stringify({route:composition,source:sourceColumns,target:targetColumns}));
            const comparable=sourceColumns.length>0&&sourceColumns.length===targetColumns.length;
            listColumnAudit.push({route:key,width:w,columns:sourceColumns.length,actualColumns:targetColumns.length,

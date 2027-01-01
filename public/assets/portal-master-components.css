@@ -3234,3 +3234,9 @@ html[data-portal-palette] .app-shell .workspace .landing-link-bar .landing-url-g
 }
 .copy-public-url[data-copy-caption]::before,.copy-public-url[data-copy-caption]>span{grid-area:1/1}
 .copy-public-url[data-copy-caption]::before{content:attr(data-copy-caption);visibility:hidden}
+
+/* Let desktop UTC cells use a single text run. On narrow screens the
+   separate inline boxes keep the date and time independently readable. */
+@media(min-width:851px){
+ html[data-portal-palette] .workspace td.dn-utc-stamp>.dn-time-token{display:contents}
+}
