@@ -862,6 +862,42 @@ await check('Organization work hours reference grid and responsive alignment',as
  assert(scrolling.rows.every(h=>Math.abs(h-74)<=1),'original row height');
  await page.setViewportSize({width:1920,height:1080});
 });
+await check('Localized worktime controls preserve editable time, padding and local overflow',async()=>{
+ for(const locale of ['de-DE','en-US']){
+   const context=await browser.newContext({locale,viewport:{width:390,height:844},storageState:await page.context().storageState()});
+   try{
+     const tab=await context.newPage();
+     await tab.goto(base+'?page=hours');
+     await tab.locator('.organization-hours-grid').waitFor();
+     await tab.evaluate(()=>document.fonts.ready);
+     for(const width of [320,390,768,1920]){
+       await tab.setViewportSize({width,height:844});
+       const result=await tab.locator('.organization-hours-grid').evaluate(grid=>{
+         const fields=[...grid.querySelectorAll('input[type=time]')];
+         const first=fields.find(input=>!input.disabled);
+         first.value='23:58';
+         first.focus();
+         const data=new FormData(first.form);
+         const half=parseFloat(getComputedStyle(first).getPropertyValue('--worktime-clock-half'))||50;
+         const measures=fields.map(input=>{
+           const css=getComputedStyle(input),pad=parseFloat(css.paddingLeft);
+           return {width:input.clientWidth,pad,space:input.clientWidth-pad-parseFloat(css.paddingRight)};
+         });
+         return {half,value:data.get(first.name),measures,overflow:document.documentElement.scrollWidth-innerWidth};
+       });
+       console.log('CLOCK INSET '+JSON.stringify({locale,width,half:result.half,field:result.measures[0]}));
+       assert.equal(result.value,'23:58');
+       assert.equal(result.measures.length,14);
+       assert(result.overflow<=1);
+       if(locale==='en-US')assert.equal(result.half,50);
+       for(const field of result.measures){
+         assert(field.space>=2*result.half-4,'native time space '+JSON.stringify(field));
+         if(field.width>=2*result.half+24)assert.equal(field.pad,12);
+       }
+     }
+   }finally{await context.close();}
+ }
+});
 await check('Organization calendar policy, annual filtering, school holiday CRUD and confirmation',async()=>{
  console.log('STAGE calendar policy: responsive annual filter and school holiday dialog');
  const year=f.date.slice(0,4);await page.setViewportSize({width:1920,height:1080});await page.goto(base+'?page=organization_calendar&year='+year);

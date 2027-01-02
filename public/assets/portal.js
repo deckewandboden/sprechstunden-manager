@@ -1680,7 +1680,33 @@ document.querySelectorAll('.dn-upload-card[data-image-upload-limit]').forEach((c
 // R08.61 weekly editor: disabled days are not editable. Restore their
 // initial values into native FormData so the server keeps its complete,
 // validated seven-day organization configuration without fake hidden fields.
+// Native time controls vary by browser, locale and operating system. Measure
+// the intrinsic control (including its clock affordance) outside the layout.
+// Unknown or 12-hour formats retain the larger CSS safety allowance.
+function sizeWorktimeClocks(form){
+ const field=form.querySelector('.organization-hours-grid input[type=time]');
+ if(!field||field.type!=='time'||typeof Intl==='undefined')return;
+ const cycle=new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hourCycle;
+ if(cycle!=='h23'&&cycle!=='h24')return;
+ const probe=document.createElement('input');
+ probe.type='time';probe.value='23:58';probe.tabIndex=-1;
+ probe.setAttribute('aria-hidden','true');
+ const measure=()=>{
+   if(!field.isConnected)return;
+   const style=getComputedStyle(field);
+   probe.style.cssText='all:revert!important;position:fixed!important;visibility:hidden!important;pointer-events:none!important;inset:0 auto auto 0!important;width:auto!important;padding:0!important;border:0!important';
+   for(const prop of ['font-size','font-weight','font-family','letter-spacing','color-scheme'])probe.style.setProperty(prop,style.getPropertyValue(prop),'important');
+   document.body.append(probe);
+   const width=Math.ceil(probe.getBoundingClientRect().width);
+   probe.remove();
+   if(width>0)form.style.setProperty('--worktime-clock-half',Math.max(39,Math.min(50,Math.ceil(width/2)+2))+'px');
+ };
+ measure();
+ document.fonts?.ready.then(measure);
+ window.addEventListener('resize',measure);
+}
 document.querySelectorAll('form:has(.organization-hours-grid)').forEach(form=>{
+ sizeWorktimeClocks(form);
  const mode=form.querySelector('select[name=mode]');
  const rows=[...form.querySelectorAll('.organization-hours-grid .organization-hours-row')].map(row=>({
   row,check:row.querySelector('input[type=checkbox]'),fields:[...row.querySelectorAll('input:not([type=checkbox])')]
