@@ -2307,6 +2307,15 @@ await check('User management: own and other accounts, identity, roles, images, p
        const row=await identityPanel.locator('.account-public-fields :is(input[name=name],input[name=company],select[name=show_contact],select[name=published])').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().bottom));
        assert(row.length===4&&Math.max(...row)-Math.min(...row)<1,'Public identity and publication controls share one baseline');
      }
+     if(width<=390){
+       const header=identityPanel.locator(':scope > .panel-header');
+       const title=await header.locator('h2').boundingBox();
+       const back=await header.locator('a[href="?page=account"]').boundingBox();
+       const hint=await header.locator('p').boundingBox();
+       assert(title.x+title.width<=back.x && title.y<back.y+back.height && back.y<title.y+title.height,'Account header action beside title '+width);
+       assert(hint.y>=back.y+back.height-1 && back.x+back.width<=headerBox.x+headerBox.width,'Profile controls and hint do not overlap '+width);
+       assert(headerBox.height<=96,'Mobile profile header avoids extra action row '+width+' '+headerBox.height);
+     }
      assert.equal(headerBox.x,panelBox.x+1,'profile header left edge '+width);
      assert.equal(headerBox.width,panelBox.width-2,'profile header right edge '+width);
      for(const part of ['.master-profile-grid','.account-public-fields']){
