@@ -693,7 +693,20 @@ function reviewPublicTiles(label,reference,actual){
            if(m[component]&&n[component]&&m[component].fontSize!==n[component].fontSize)structuralGeometry.failures.push({route:r,width:w,component,referenceFont:m[component].fontSize,actualFont:n[component].fontSize});
          }
          if(w===390&&['calendar','reports','reports/sessions','reports/participants'].includes(r)){
-           const a=m.field,b=n.field;
+           // The first production field is a month picker that R08.61 lacks.
+           // Check the equivalent advisor selectors and the full form edges;
+           // preserve the unmodified first-field deltas in the route report below.
+           const box=el=>{const r=el.getBoundingClientRect();return {width:r.width,left:r.left,height:r.height};};
+           const a=r==='calendar'?await refContent.locator('#calendar-person').evaluate(box):m.field;
+           const b=r==='calendar'?await actualContent.locator('.unified-month-filter select[name=advisor_filter]').evaluate(box):n.field;
+           if(r==='calendar'){
+             const form=await actualContent.locator('.unified-month-filter').evaluate(box);
+             const check={route:r,width:w,component:'month-filter-edges',reference:a,advisor:b,form,month:n.field};
+             structuralGeometry.cases.push(check);
+             if(Math.abs(form.left-a.left)>1||Math.abs(form.width-a.width)>1||Math.abs(a.height-b.height)>1||
+               n.field.width<160||Math.abs(n.field.left+n.field.width-a.left-a.width)>1||Math.abs(n.field.height-a.height)>1)
+               structuralGeometry.failures.push(check);
+           }
            if(!a||!b||Math.abs(a.width-b.width)>1||Math.abs(a.left-b.left)>1)structuralGeometry.failures.push({route:r,width:w,component:'mobile-filter-gutter',reference:a?{width:a.width,left:a.left}:null,actual:b?{width:b.width,left:b.left}:null});
          }
        }
@@ -3724,10 +3737,11 @@ function reviewPublicTiles(label,reference,actual){
          if(width>=390){
            const layout=await actual.locator('.unified-month-toolbar').evaluate(bar=>{
              const r=n=>n.getBoundingClientRect(),heading=r(bar.firstElementChild),month=r(bar.querySelector('input[type=month]').closest('label')),advisor=r(bar.querySelector('select')),grid=r(bar.closest('.month-body').querySelector('.unified-month-grid'));
-             return {gap:month.left-heading.right,overlap:Math.min(month.bottom,heading.bottom)-Math.max(month.top,heading.top),below:advisor.top-Math.max(month.bottom,heading.bottom),beforeGrid:grid.top-r(bar).top};
+             const input=bar.querySelector('input[type=month]'),field=input.getBoundingClientRect();
+             return {clipped:input.scrollWidth>input.clientWidth+1||field.left<month.left-1||field.right>month.right+1||heading.right>month.left,gap:month.left-heading.right,overlap:Math.min(month.bottom,heading.bottom)-Math.max(month.top,heading.top),below:advisor.top-Math.max(month.bottom,heading.bottom),beforeGrid:grid.top-r(bar).top};
            });
            console.log('COMPACT MONTH LAYOUT '+JSON.stringify({width,layout}));
-           assert(layout.gap>=7&&layout.overlap>0&&layout.below>=7,'Keep month selector alongside heading and above advisor '+JSON.stringify(layout));
+           assert(!layout.clipped&&layout.gap>=7&&layout.overlap>0&&layout.below>=7,'Keep month selector alongside heading and above advisor '+JSON.stringify(layout));
            if(shortcuts.length===3){
              assert(shortcuts.every(a=>Math.abs(a.y-shortcuts[0].y)<1&&a.height<=44),'Single line for the three standard shortcuts');
              assert(layout.beforeGrid<320,'Calendar visible above unnecessary wrapping '+layout.beforeGrid);
