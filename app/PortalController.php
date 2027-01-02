@@ -118,7 +118,7 @@ final class PortalController {
         };
         if($p==='integrations'&&empty($filters['graph_connection'])&&!isset($filters['sync_id'])){
             $mailPanel=(new PersonalMail($s))->providers($filters);
-            $h=!empty($filters['mail_provider'])?$mailPanel:(new PersonalConnections($s))->organization().$mailPanel.$h;
+            $h=!empty($filters['mail_provider'])?$mailPanel:$h.(new PersonalConnections($s))->organization().$mailPanel;
         }
         if($p==='bookings'&&empty($filters['edit'])&&PortalExamples::available()&&$s->role('administrator')){
             $sampleView=self::bookingView($filters);
@@ -140,7 +140,6 @@ final class PortalController {
             $mine=($filters['scope']??'')==='mine';
             $headingActions='<a class="button secondary-button" href="?page=audit&amp;scope=all"'.($mine?'':' aria-current="page"').'>Alle Aktivitäten</a><a class="button secondary-button" href="?page=audit&amp;scope=mine"'.($mine?' aria-current="page"':'').'>Meine Aktivitäten</a>';
         }
-        if($p==='organization')$headingActions='<a class="button secondary-button" href="?page=integrations">Anbieter &amp; Dienste</a>';
         if($p==='integrations'&&empty($filters['graph_connection'])&&!isset($filters['sync_id']))$headingActions='<a class="button primary-action" href="?page=profiles">Beraterprofile</a>';
         if(($p==='sessions'&&($s->role('administrator')||empty($filters['edit'])))||($p==='my_sessions'&&empty($filters['edit']))){
             $calendarFilter=$p==='my_sessions'?'&amp;advisor_filter='.$s->actor():'';
@@ -178,7 +177,7 @@ final class PortalController {
             if($connections){
                 $title='Meine Verbindungen';
                 $headingActions=$s->role('administrator')?'<a class="button secondary-button" href="?page=users&amp;edit='.$s->actor().'#user-shortcuts">‹ Benutzer bearbeiten</a>':'<a class="button secondary-button" href="?page=account&amp;section=profile">‹ Profil</a>';
-            }else $headingActions='<a class="button secondary-button" href="?page=account&amp;section=connections">Meine Verbindungen</a>'.$headingActions;
+            }elseif($accountProfile)$headingActions='<a class="button secondary-button" href="?page=account&amp;section=connections">Meine Verbindungen</a>'.$headingActions;
         }
         if($p==='landing'&&!empty($filters['edit']))$title=$filters['edit']==='new'?'Landingpage anlegen':'Landingpage bearbeiten';
         if($p==='theme'&&!empty($filters['theme_type']))$title='Landingpage bearbeiten';
@@ -189,7 +188,7 @@ final class PortalController {
             $title='Persönliche E-Mail-Konten';
             $description='E-Mail-Konten verbinden, testen und den Standardabsender festlegen.';
             $headingActions=$s->role('administrator')?'<a class="button secondary-button" href="?page=users&amp;edit='.$s->actor().'#user-shortcuts">‹ Benutzer bearbeiten</a>':'<a class="button secondary-button" href="?page=account&amp;section=profile">‹ Profil</a>';
-        }elseif($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions='<a class="button secondary-button" href="?page=account&amp;section=email">E-Mail-Konten</a>'.$headingActions;
+        }elseif(($accountProfile||$connections)&&empty($s->user['mfa_setup_required']))$headingActions='<a class="button secondary-button" href="?page=account&amp;section=email">E-Mail-Konten</a>'.$headingActions;
         if($connections)$description='Persönliche Räume, Kalenderzugriff und E-Mail-Versand.';
         if($p==='types'){
             $description='Bezeichnungen und Standarddauer verwalten.';

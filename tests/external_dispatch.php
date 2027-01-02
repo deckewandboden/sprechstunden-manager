@@ -26,6 +26,7 @@ $shared=\SprechstundenManager\OpenConsultation::validated($s,$existing);
 $dir=sys_get_temp_dir().'/sm-connections-'.bin2hex(random_bytes(10));
 mkdir($dir,0700);
 try{
+    file_put_contents($dir.'/config.json',json_encode(['mode'=>'staging','database'=>['dsn'=>'mysql:dbname=sm_test','username'=>'fixture','password'=>'fixture']],JSON_THROW_ON_ERROR));
     $other=Users::create($db,$org,'dispatch-viewer@example.invalid','CI-dispatch-password-123!','viewer');
     $selfStore=new PortalStore($db,$org,$s->user,$read,$dir.'/config.json');
     $otherStore=new PortalStore($db,$org,['id'=>$other,'organization_id'=>$org,'email'=>'dispatch-viewer@example.invalid','roles'=>PortalAuth::roles($db,$other)],null,$dir.'/config.json');
@@ -54,7 +55,7 @@ try{
     $mailAccounts->action('pm_remove',$account);
     $s->run('DELETE FROM mail_provider_settings WHERE organization_id=?',[$org]);
 }finally{
-    @unlink($dir.'/mfa.key');@rmdir($dir);
+    @unlink($dir.'/mfa.key');@unlink($dir.'/config.json');@rmdir($dir);
 }
 
 ck($shared['meeting_mode']==='manual'&&$shared['link']===$existing['link'],'existing series link preserves worker-compatible storage');
