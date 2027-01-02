@@ -3353,7 +3353,7 @@ html[data-portal-palette] .workspace .landing-content-editor{container:landing-e
    grid-column:1/-1;margin-bottom:8px!important;
   }
   html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form:has(>details.landing-more:not([open]))::after{
-   content:"";grid-row:4;grid-column:1/-1;border-top:1px solid var(--ref-line);margin-bottom:2px;
+   content:"";grid-row:4;grid-column:1/-1;border-top:1px solid var(--ref-line);margin-bottom:2.25px;
   }
   html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open]){
    grid-column:1;align-self:stretch;
