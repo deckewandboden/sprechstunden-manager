@@ -58,9 +58,25 @@ $c->act('attendance_archive_enable',[]);
 ck($archive->enabled(),'admin action enables archive');
 $s->setModule('reminders',false);
 ck($worker->run()['imported']===1,'first meeting archived independent of reminders');
+$archiveIds=[$first];
 for($i=1;$i<55;$i++){
     $last=$insert($i);
+    $archiveIds[]=$last;
+    if($i===2){
+        // Two simultaneous devices, followed by a separate five-minute visit.
+        // This report will rotate out of the provider window before the export.
+        $baseTime=new DateTimeImmutable($visible[$i]['meetingStartDateTime']);
+        $device=static function(string $id,int $start,int $minutes)use($baseTime):array{
+            $join=$baseTime->modify("+$start minutes");
+            return ['id'=>$id,'role'=>'Attendee','emailAddress'=>'history@example.invalid',
+                'identity'=>['displayName'=>'Archive History'],'totalAttendanceInSeconds'=>$minutes*60,
+                'attendanceIntervals'=>[['joinDateTime'=>$join->format(DATE_ATOM),
+                    'leaveDateTime'=>$join->modify("+$minutes minutes")->format(DATE_ATOM),'durationInSeconds'=>$minutes*60]]];
+        };
+        $response=['@odata.count'=>3,'value'=>[$device('desktop',0,10),$device('mobile',5,10),$device('rejoin',20,5)]];
+    }
     if($worker->run()['imported']!==1)throw new RuntimeException('FAIL automatic import '.$i);
+    $response=null;
 }
 ck(count(array_slice(array_reverse($visible),0,50))===50,'provider returns only latest 50 reports');
 $stored=fn()=>(int)$s->one('SELECT COUNT(*) n FROM open_session_reports r JOIN open_session_occurrences o ON o.id=r.occurrence_id WHERE o.plan_id=?',[$plan])['n'];
@@ -73,6 +89,21 @@ $data=(new Reporting($s))->data($f)['sessions'];
 ck($selects()-$before<55,'annual report avoids a separate SELECT for every archived meeting');
 ck($data['total']['reports']===55&&$data['total']['participations']===55&&$data['total']['identified']===1,'historical statistics use complete local report archive');
 ck(count($data['participants'])===1&&$data['participants'][0]['visits']===55,'participant history across all 55 occurrences');
+$historyReport=new Reporting($s);
+$historyFilter=$f+['report_tab'=>'participants','report_person'=>$data['participants'][0]['id']];
+$historyCalls=$calls;
+$historyHtml=$historyReport->render($historyFilter);
+preg_match_all('/[?&](?:amp;)?report_session=([0-9]+)&amp;via_person=/',$historyHtml,$historyLinks);
+$recentFirst=array_reverse($archiveIds);
+ck(array_map('intval',$historyLinks[1])===$recentFirst,'all 55 history links point to the exact archived occurrences in reverse order');
+$historyCsv=$historyReport->csv('person',$historyFilter);
+$visitLines=array_map(static fn($line)=>str_getcsv($line,';','"',''),preg_split('/\r?\n/',trim($historyCsv)));
+array_shift($visitLines);
+ck(count($visitLines)===55&&array_map('intval',array_column($visitLines,11))===$recentFirst,'CSV includes all visits in the same order as the participant view');
+ck(array_sum(array_column($visitLines,8))===66000&&$data['participants'][0]['seconds']===66000,'overlapping connections count once and a separate rejoin counts towards the duration');
+ck($visitLines[52][6]===PortalStore::utc($baseTime)&&$visitLines[52][7]===PortalStore::utc($baseTime->modify('+25 minutes'))&&(int)$visitLines[52][8]===1200,'archived rejoin retains first arrival, last departure and net attendance');
+$oldestCsv=$historyReport->csv('attendance',$f+['occurrence'=>(string)$first]);
+ck(substr_count($oldestCsv,'history@example.invalid')===1&&$calls===$historyCalls,'oldest attendance, participant history and CSV load without Graph access');
 $snapshot=fn()=>$s->one('SELECT r.*,a.* FROM open_session_reports r JOIN open_session_attendees a ON a.occurrence_id=r.occurrence_id WHERE r.occurrence_id=?',[$last]);
 $original=$snapshot();
 deny(fn()=>$archive->fetch($first),'refresh outside rotating Graph window rejected');
