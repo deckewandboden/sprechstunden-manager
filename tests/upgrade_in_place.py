@@ -80,9 +80,9 @@ with tempfile.TemporaryDirectory() as work:
         (root / folder).rename(backup / folder)
         shutil.copytree(package / folder, root / folder)
     cli("--check-files")
-    assert "Migrationen: 26" in cli("--check")
+    assert "Migrationen: 28" in cli("--check")
     cli("--backup-confirmed")
     assert "Migrationen: 0" in cli("--check")
     cli("--backup-confirmed")
     assert root.stat().st_ino == identity and fingerprint(root / "private") == private
-    print("PASS same root, reversible folder swap, restored 19-to-45 database and unchanged private files")
+    print("PASS same root, reversible folder swap, restored 19-to-47 database and unchanged private files")
