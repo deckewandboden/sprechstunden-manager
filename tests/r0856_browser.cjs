@@ -2850,6 +2850,25 @@ await check('Every management entry is a table, dedicated editors and actual typ
    assert.equal(await typedFirst.evaluate(el=>el.validity.valid),false);
    await typedFirst.fill(starting.split('-').reverse().join('.'));
    await plan.locator('[name=open_start]').fill('11:45');await type.selectOption(String(f.type));await type.selectOption(value);assert.equal(await plan.locator('[name=open_start]').inputValue(),'11:45');
+   const focus=new Date();
+   focus.setUTCDate(focus.getUTCDate()+35);
+   if(focus.getUTCDay()===1)focus.setUTCDate(focus.getUTCDate()+1);
+   const isoFocus=focus.toISOString().slice(0,10);
+   for(const period of ['week='+isoFocus,'month='+isoFocus.slice(0,7)+'&focus_day='+isoFocus]){
+    const dest=base+'?page=calendar&'+period+'&advisor_filter='+f.admin;
+    await page.goto(dest);
+    await page.locator('.page-heading-actions').getByRole('link',{name:'+ Sprechstunde planen',exact:true}).click();
+    await plan.waitFor();
+    assert.equal(await plan.locator('[name=open_first]').inputValue(),isoFocus);
+    await type.selectOption(value);
+    assert.equal(await plan.locator('[name=open_first]').inputValue(),isoFocus,'manual calendar day wins over Monday default');
+    assert.equal(await plan.locator('[name=open_last]').inputValue(),isoFocus);
+    assert.equal(await plan.locator('[name=open_start]').inputValue(),'11:30');
+    await plan.getByRole('link',{name:'Schließen',exact:true}).click();
+    await page.waitForURL(u=>u.searchParams.get('page')==='calendar');
+    for(const [key,val] of new URL(dest).searchParams)assert.equal(new URL(page.url()).searchParams.get(key),val);
+   }
+   console.log('CALENDAR SELECTED DATE AND TYPE DEFAULTS PASS');
    await page.goto(base+'?page=types');await row.waitFor();
   }
   if(route==='topics'){
