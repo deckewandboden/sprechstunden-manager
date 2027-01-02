@@ -97,7 +97,7 @@ final class Migrator {
         $versions=$db->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(\PDO::FETCH_COLUMN);
         if(($versions[0]??null)!=='001_core.sql')throw new \RuntimeException('Existing migration history required');
         $pending=self::pending($db);
-        if(count($versions)+count($pending)!==45)throw new \RuntimeException('Incomplete migration set for R08.74');
+        if(count($versions)+count($pending)!==47)throw new \RuntimeException('Incomplete migration set for R08.74');
         $orgs=$db->query('SELECT id FROM organizations LIMIT 2')->fetchAll(\PDO::FETCH_COLUMN);
         if(count($orgs)!==1)throw new \RuntimeException('Exactly one organization required');
         $admin=$db->prepare("SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.organization_id=? AND u.active=1 AND r.code='administrator' LIMIT 1");
@@ -119,6 +119,14 @@ final class Migrator {
         if(in_array('025_message_outbox.sql',$versions,true)){
             require_once __DIR__.'/MessageOutbox.php';
             MessageOutbox::checkUpgradeKey($db,(int)$orgs[0]);
+        }
+        if(in_array('046_personal_connections.sql',$versions,true)){
+            require_once __DIR__.'/PortalStore.php';
+            PersonalConnections::checkKeys($db,(int)$orgs[0]);
+        }
+        if(in_array('047_personal_mail.sql',$versions,true)){
+            require_once __DIR__.'/PortalStore.php';
+            PersonalMail::checkKeys($db,(int)$orgs[0]);
         }
         return $pending;
     }

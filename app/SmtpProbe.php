@@ -122,7 +122,16 @@ final class SmtpProbe {
         if($c['staging']&&strcasecmp($message->to,$c['test_recipient'])!==0)throw new SmtpFailure('recipient_not_approved');
         self::transmit($c,$message,$id,$connector,$tokenTransport);
     }
-    private static function transmit(array $c,MailMessage $message,string $id,?callable $connector,?callable $tokenTransport):void {
+    public static function personal(array $data,string $sender,MailMessage $message,string $key,?callable $channel=null):void{
+        $c=self::settings(['mode'=>'staging','smtp_test'=>['enabled'=>true,'sender'=>$sender,'test_recipient'=>$message->to]+$data],true);
+        self::transmit($c,$message,$key,$channel);
+    }
+    public static function sendMicrosoft(string $sender,string $token,MailMessage $message,string $id,?callable $connector=null):void {
+        $sender=ContactInput::email($sender);
+        if($token===''||preg_match('/[\x00-\x20\x7f]/',$token))throw new SmtpFailure('oauth_login_required');
+        self::transmit(['host'=>'smtp.office365.com','port'=>587,'sender'=>$sender,'username'=>$sender,'oauth_token'=>$token],$message,$id,$connector);
+    }
+    private static function transmit(array $c,MailMessage $message,string $id,?callable $connector,?callable $tokenTransport=null):void {
         // Validate the entire MIME payload before opening a connection.
         $mime=$message->mime($c['sender'],$id);
         $ch=$connector?$connector($c['host'],$c['port']):new StreamSmtpChannel($c['host'],$c['port']);
@@ -143,6 +152,10 @@ final class SmtpProbe {
                 $token=self::exchangeToken($c,$tokenTransport);
                 $payload=base64_encode('user='.$c['username']."\x01auth=Bearer ".$token."\x01\x01");
                 self::cmd($ch,'AUTH XOAUTH2 '.$payload,[235]);
+            }elseif(isset($c['oauth_token'])){
+                if(!in_array('XOAUTH2',$methods,true))throw new SmtpFailure('xoauth2_unavailable');
+                $auth='user='.$c['username'].chr(1).'auth=Bearer '.$c['oauth_token'].chr(1).chr(1);
+                self::cmd($ch,'AUTH XOAUTH2 '.base64_encode($auth),[235]);
             }elseif(in_array('PLAIN',$methods,true))self::cmd($ch,'AUTH PLAIN '.base64_encode("\0".$c['username']."\0".$c['password']),[235]);
             elseif(in_array('LOGIN',$methods,true)){
                 self::cmd($ch,'AUTH LOGIN',[334]);self::cmd($ch,base64_encode($c['username']),[334]);self::cmd($ch,base64_encode($c['password']),[235]);

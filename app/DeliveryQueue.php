@@ -149,7 +149,7 @@ final class DeliveryQueue {
                     if($latest!==null&&($latest['mode']??null)!==($config['mode']??null)){$mark('retry','configuration_changed',gmdate('Y-m-d H:i:s',time()+60));return false;}
                     $r=$this->job($id);if(($r['kind']==='cancellation'&&$r['status']!=='cancelled')||($r['kind']!=='cancellation'&&($r['status']!=='booked'||$r['starts_at']<=gmdate('Y-m-d H:i:s')))){$mark('superseded');return false;}
                     if($r['kind']!=='cancellation'&&BookingGraphSync::configuredFor($s,(int)$r['advisor_id'],$r['email'])&&BookingGraphSync::link($s,(int)$r['booking_id'])===''){$mark('retry','teams_link_pending',gmdate('Y-m-d H:i:s',time()+300));return false;}
-                    SmtpProbe::deliver($config,$this->render($r),hash('sha256',self::identity($s,(int)$r['booking_id']).':'.$r['kind'].':'.$gen),$connector);
+                    (new PersonalMail($s,new MailOAuth(),$connector===null?null:\Closure::fromCallable($connector)))->deliver($config,$r['kind']==='advisor_reminder'?0:(int)$r['advisor_id'],$this->render($r),hash('sha256',self::identity($s,(int)$r['booking_id']).':'.$r['kind'].':'.$gen));
                     $mark('sent');$s->run('UPDATE delivery_jobs SET processed_at=UTC_TIMESTAMP() WHERE id=? AND generation=?',[$id,$gen]);$s->audit('job.smtp_accepted','delivery_job',$id);return true;
                 }catch(SmtpFailure $e){
                     $code=$e->getMessage();$unknown=$code==='acceptance_unknown';$retry=!$unknown&&$attempt<3&&in_array($code,['connection_failed','response_unavailable','write_failed','command_rejected_421','command_rejected_450','command_rejected_451','command_rejected_452'],true);

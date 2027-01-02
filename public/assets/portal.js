@@ -1212,6 +1212,22 @@ document.addEventListener('DOMContentLoaded',()=>{
  if(dialog){const error=document.querySelector('.workspace .notice.error');if(error)dialog.querySelector('.plan-errors').append(error);dialog.showModal();dialog.addEventListener('cancel',e=>{e.preventDefault();location.href=dialog.querySelector('header a.cancel').href;});}
  // The same location and integration controls are used in new and existing plans.
  const syncLocation=(format,place,link,meetingMode)=>{
+  if(meetingMode?.dataset.personalRooms){
+   const host=meetingMode.form.elements.open_host?.value||'';
+   const scope=format.value==='onsite'?'onsite':host;
+   if(meetingMode.dataset.roomScope!==scope){
+    const first=meetingMode.dataset.roomScope===undefined;
+    const value=meetingMode.value;
+    const rooms=scope==='onsite'?{}:(JSON.parse(meetingMode.dataset.personalRooms)[host]||{});
+    for(const o of Array.from(meetingMode.options))if(o.value.startsWith('room:'))o.remove();
+    for(const [key,name] of Object.entries(rooms))meetingMode.add(new Option(name,key));
+    if(first&&rooms[value])meetingMode.value=value;
+    else if(meetingMode.dataset.newPlan==='1'&&(value==='manual'||value.startsWith('room:'))&&scope!=='onsite'){
+     meetingMode.value=Object.keys(rooms).find(k=>rooms[k].endsWith(' (Standard)'))||'manual';
+    }else if(value.startsWith('room:'))meetingMode.value='manual';
+    meetingMode.dataset.roomScope=scope;
+   }
+  }
   if(format.value!=='onsite'&&meetingMode?.dataset.restoreLink){
    if(meetingMode.value==='manual')meetingMode.value='existing';
    delete meetingMode.dataset.restoreLink;
@@ -1222,9 +1238,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   link.closest('label').hidden=hideLink;link.closest('label').style.display=hideLink?'none':'';link.disabled=hideLink;
   if(meetingMode){
    const label=meetingMode.closest('label'),text=[...label.childNodes].find(node=>node.nodeType===Node.TEXT_NODE);
-   if(text)text.textContent=onsite?'Outlook-Termin erstellen':'Teams-Link erstellen';
+   if(text)text.textContent=onsite?'Outlook-Termin erstellen':'Meeting auswählen';
    const manual=meetingMode.querySelector('option[value="manual"]');
-   if(manual)manual.textContent=onsite?'Keine automatische Anlage':'Teams-Link später ergänzen';
+   if(manual)manual.textContent=onsite?'Keine automatische Anlage':'Meeting-Link später ergänzen';
    const existing=meetingMode.querySelector('option[value="existing"]');
    if(existing){
     existing.disabled=existing.hidden=onsite;
@@ -1235,8 +1251,9 @@ document.addEventListener('DOMContentLoaded',()=>{
    const hint=meetingMode.form?.querySelector('.plan-meeting-hint');
    if(hint){
     const host=meetingMode.form.elements.open_host?.value||'',mapped=JSON.parse(hint.dataset.graphHosts||'[]');
-    if(meetingMode.value==='manual'&&!onsite)hint.textContent=(meetingMode.form.elements.open_repeat?.value||'once')==='once'?'Noch kein Teams-Link für diesen Termin. Ohne Link ist keine Online-Teilnahme möglich.':'Noch kein Teams-Link für diese Serie. Ohne Link ist keine Online-Teilnahme möglich.';
-    else if(meetingMode.value!=='graph')hint.textContent=onsite?'Keine automatische Outlook-Terminanlage.':((meetingMode.form.elements.open_repeat?.value||'once')==='once'?'Der Teams-Link wird nur für diesen Termin gespeichert. Ohne Link ist keine Online-Teilnahme möglich.':'Ein vorhandener Teams-Link gilt für alle Termine der Serie. Ohne Link ist keine Online-Teilnahme möglich.');
+    if(meetingMode.value==='manual'&&!onsite)hint.textContent=(meetingMode.form.elements.open_repeat?.value||'once')==='once'?'Noch kein Meeting-Link für diesen Termin. Ohne Link ist keine Online-Teilnahme möglich.':'Noch kein Meeting-Link für diese Serie. Ohne Link ist keine Online-Teilnahme möglich.';
+    else if(meetingMode.value.startsWith('room:'))hint.textContent='Der persönliche Teilnahme-Link wird beim Speichern für diesen Termin oder die gesamte Serie übernommen.';
+    else if(meetingMode.value!=='graph')hint.textContent=onsite?'Keine automatische Outlook-Terminanlage.':((meetingMode.form.elements.open_repeat?.value||'once')==='once'?'Der Meeting-Link wird nur für diesen Termin gespeichert. Ohne Link ist keine Online-Teilnahme möglich.':'Ein vorhandener Meeting-Link gilt für alle Termine der Serie. Ohne Link ist keine Online-Teilnahme möglich.');
     else if(hint.dataset.graphModule!=='1')hint.textContent='Das Integrationsmodul ist nicht aktiv. Microsoft Graph kann noch nicht verwendet werden.';
     else if(!host)hint.textContent='Bitte zuerst einen Berater auswählen.';
     else if(!mapped.includes(host))hint.textContent='Zuerst Microsoft Graph für diesen Berater einrichten.';
@@ -1272,7 +1289,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(link.disabled||!hint||!folded)return;
     wrapper.hidden=true;wrapper.style.display='none';
     const edit=document.createElement('button');edit.type='button';edit.className='edit-saved-link';
-    edit.textContent='Teams-Link anzeigen und bearbeiten';
+    edit.textContent='Meeting-Link anzeigen und bearbeiten';
     edit.addEventListener('click',()=>{reveal();link.focus();});
     hint.replaceChildren('Für diesen Einzeltermin ist ein Link hinterlegt. ',edit);
    };

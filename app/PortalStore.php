@@ -4,6 +4,7 @@ namespace SprechstundenManager;
 require_once __DIR__.'/GraphAvailability.php';
 require_once __DIR__.'/Config.php';
 require_once __DIR__.'/DeliveryQueue.php';
+require_once __DIR__.'/PersonalMail.php';
 require_once __DIR__.'/MessageOutbox.php';
 require_once __DIR__.'/LandingSections.php';
 require_once __DIR__.'/OpenConsultation.php';

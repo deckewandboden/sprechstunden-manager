@@ -268,7 +268,7 @@ final class GraphSetup {
         $personal=$inProfile&&$selected!=='new';
         $form='';
         if($personal){
-            $form='<p class="form-wide">Verbindung: <strong>'.V::e($val('name')?:'Microsoft Graph').'</strong>. Die gemeinsamen App-Zugangsdaten werden in <a href="?page=integrations&amp;graph_connection='.V::e($selected).'#graph-edit">Integrationen &amp; Konnektoren</a> verwaltet.</p>';
+            $form='<p class="form-wide">Verbindung: <strong>'.V::e($val('name')?:'Microsoft Graph').'</strong>. Die gemeinsamen App-Zugangsdaten werden in <a href="?page=integrations&amp;graph_connection='.V::e($selected).'#graph-edit">Organisation · Anbieter &amp; Dienste</a> verwaltet.</p>';
         }else{
             $form='<p class="form-wide" id="graph-app-access"><strong>Microsoft 365 für Organisationen</strong> · Diese Verbindung benötigt eine App-Registrierung in Microsoft Entra ID. Private Microsoft-Konten mit Microsoft 365 Family können hier nicht angemeldet werden.</p>';
             $form.='<details class="form-wide" id="graph-setup-guide"><summary>Wo finde ich die Zugangsdaten?</summary>'

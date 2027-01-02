@@ -3467,4 +3467,24 @@ html[data-portal-palette] .app-shell .workspace .panel>form.form.mail-template-e
  html[data-portal-palette] .app-shell .workspace .month-body .unified-month-controls>.inline-actions:has(>a:nth-child(3):last-child)>a.button{
    grid-column:auto;font-size:12px;padding-inline:4px;
  }
+
+/* Only the personal account list needs multiple per-row mail actions. */
+@media(max-width: 1000px){
+  #personal-mail-list table.workorder-table,
+  #personal-mail-list table.workorder-table tbody,
+  #personal-mail-list table.workorder-table tbody tr:not([hidden]),
+  #personal-mail-list table.workorder-table tbody tr td {
+    display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important;
+  }
+  #personal-mail-list table.workorder-table thead {display:none!important}
+  #personal-mail-list table.workorder-table tbody tr td {
+    text-align:left!important;padding:6px 12px!important;white-space:normal!important;border-bottom:none!important;
+  }
+  #personal-mail-list table.workorder-table tbody tr td:first-child {padding-top:16px!important;font-weight:600}
+  #personal-mail-list table.workorder-table tbody tr td:last-child {padding-bottom:16px!important;border-bottom:1px solid currentColor!important}
+  #personal-mail-list table.workorder-table tbody td.action-cell div {
+    display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;min-width:0!important;max-width:100%!important;height:auto!important;gap:6px!important;
+  }
+
+#account-password,#user-shortcuts,#room-editor{scroll-margin-block-start:96px}
 }

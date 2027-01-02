@@ -39,7 +39,7 @@ final class OpenSessionAttendance {
     }
     /** One consistent definition for reporting, session details and planned automatic meetings. */
     public static function expected(array $cfg):bool{
-        return ($cfg['format']??'')!=='onsite'&&(($cfg['meeting_mode']??'manual')==='graph'||!empty($cfg['link']));
+        return ($cfg['format']??'')!=='onsite'&&(($cfg['meeting_mode']??'manual')==='graph'||PersonalConnections::provider($cfg['link']??'')==='teams');
     }
     /** Keep raw Graph rows unchanged. Display a single participation per identified
      * account and meeting. For multiple connection records, union known time intervals
@@ -218,7 +218,7 @@ final class OpenSessionAttendance {
         // Refresh of an existing report would overwrite evidence. prepare() is
         // evaluated again under the organization lock immediately before commit.
         if(!$auto&&$this->imported($id))$this->assertReportMutable($id);
-        if($cfg['format']==='onsite'||$cfg['link']==='')throw new \InvalidArgumentException('Kein Teams-Link für diesen Termin vorhanden.');
+        if(!self::expected($cfg)||$cfg['link']==='')throw new \InvalidArgumentException('Kein Teams-Link für diesen Termin vorhanden.');
         $mapping=$s->graph?->attendanceIdentity((int)$r['advisor_id']);
         if($mapping===null)throw new \InvalidArgumentException('Microsoft Graph oder Entra-Objekt-ID für diesen Gastgeber fehlt.');
         return [$r,$cfg,$state,$mapping,$auto?$this->setting('attendance_archive'):''];
@@ -384,7 +384,7 @@ final class OpenSessionAttendance {
     /** Ended meetings with a currently usable join URL, not already stored or privacy-locked.
      * Keep the monitor and worker on the same definition; Graph mode uses the actual synced
      * per-occurrence URL and organizer, never a stale manually entered URL. */
-    private const MISSING_REPORTS=" FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR a.state<>'deleted') AND NOT EXISTS(SELECT 1 FROM privacy_attendance_locked l WHERE l.organization_id=p.organization_id AND l.occurrence_id=o.id) AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND ((COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.meeting_mode')),'manual')<>'graph' AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link'))<>'') OR (JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.meeting_mode'))='graph' AND EXISTS(SELECT 1 FROM open_session_graph_events g WHERE g.occurrence_id=o.id AND g.organization_id=p.organization_id AND g.advisor_id=p.advisor_id AND g.state='synced' AND g.join_url<>'')))";
+    private const MISSING_REPORTS=" FROM open_session_occurrences o JOIN open_session_plans p ON p.id=o.plan_id LEFT JOIN open_session_reports r ON r.occurrence_id=o.id LEFT JOIN open_session_attendance_state a ON a.occurrence_id=o.id WHERE p.organization_id=? AND p.status='planned' AND o.cancelled=0 AND o.ends_at<=UTC_TIMESTAMP()-INTERVAL 30 MINUTE AND r.occurrence_id IS NULL AND (a.state IS NULL OR a.state<>'deleted') AND NOT EXISTS(SELECT 1 FROM privacy_attendance_locked l WHERE l.organization_id=p.organization_id AND l.occurrence_id=o.id) AND JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.format'))<>'onsite' AND ((COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.meeting_mode')),'manual')<>'graph' AND LOWER(SUBSTRING_INDEX(SUBSTRING_INDEX(JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.link')),'/',3),'/',-1)) IN ('teams.microsoft.com','teams.live.com','teams.cloud.microsoft')) OR (JSON_UNQUOTE(JSON_EXTRACT(p.config_json,'$.meeting_mode'))='graph' AND EXISTS(SELECT 1 FROM open_session_graph_events g WHERE g.occurrence_id=o.id AND g.organization_id=p.organization_id AND g.advisor_id=p.advisor_id AND g.state='synced' AND g.join_url<>'')))";
     /** Filter before the batch limit so obsolete connections cannot starve valid meetings. */
     private function organizerFilter():array {
         $s=$this->s;$parts=[];$args=[];

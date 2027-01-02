@@ -332,7 +332,7 @@ final class OpenSessionPlans {
             $state=$r['cancelled']||$r['status']==='cancelled'?'Abgesagt':($end->getTimestamp()<=time()?'Beendet':(!$host?'Gastgeber inaktiv':''));
             $d['open']=array_replace($cfg,['first'=>$r['local_date'],'last'=>$r['local_date'],'start'=>$start->format('H:i'),'end'=>$end->format('H:i'),
                 'host'=>(int)$r['advisor_id'],'type_id'=>(int)$r['type_id'],'occurrence_id'=>$occurrence,'calendar_sequence'=>(int)$r['calendar_sequence'],
-                'exceptions'=>[],'series_repeat'=>$cfg['repeat']??'once','repeat'=>'once','link'=>'','preview_has_link'=>!empty($cfg['link']),'preview_state'=>$state,
+                'exceptions'=>[],'series_repeat'=>$cfg['repeat']??'once','repeat'=>'once','link'=>'','preview_has_link'=>!empty($cfg['link']),'preview_provider'=>PersonalConnections::provider($cfg['link']??''),'preview_state'=>$state,
                 'preview_label'=>$r['type_name'].' · '.$hostLabel.' · '.$start->format('d.m.Y H:i').' – '.$end->format('H:i').' Uhr'.($state?' · '.$state:'')]);
             return $d;
         }

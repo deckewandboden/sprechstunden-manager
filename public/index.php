@@ -319,6 +319,43 @@ try {
         header('Content-Disposition: attachment; filename="netstyle-farbprofil.json"');
         echo json_encode($document,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT);exit;
     }
+    if((!$post&&isset($_GET['mail_callback']))||($post&&in_array($action,['pm_provider','pm_connect','pm_test','pm_remove','pm_reset','pm_default'],true))){
+        $admin=$post&&$action==='pm_provider';
+        $page=$admin?'integrations':'account';
+        $controller->guard($page);
+        $mail=new \SprechstundenManager\PersonalMail($s);
+        $back=$admin?'?page=integrations':'?page=account&section=email';
+        try{
+            if(!$post){
+                $mail->callback($_GET);
+                $_SESSION['notice']='Konto verbunden. Bitte Testmail senden.';
+            }elseif($admin)$_SESSION['notice']=$mail->configure($_POST);
+            elseif($action==='pm_connect'){
+                $url=$mail->begin($_POST);
+                if($url!==null){
+                    $body=PortalView::panel('Anmeldung beim Anbieter','<a class="button" rel="noreferrer" href="'.PortalView::e($url).'">Weiter zu '.($input($_POST,'provider')==='google'?'Google':'Microsoft').'</a>');
+                    echo PortalView::shell('E-Mail-Konto verbinden',$body,$s,$controller->nav());exit;
+                }
+                $_SESSION['notice']='SMTP-Konto gespeichert. Bitte Testmail senden.';
+            }else $_SESSION['notice']=$mail->action($action,$_POST);
+        }catch(\SprechstundenManager\SmtpFailure|\InvalidArgumentException $e){
+            $_SESSION['notice']=$e instanceof \SprechstundenManager\SmtpFailure?$mail::explain($e->getMessage()):$e->getMessage();
+        }
+        $redirect($back);
+    }
+    if($post&&in_array($action,['room_save','room_remove','own_calendar_test','calendar_view_save','provider_policy'],true)){
+        $admin=$action==='provider_policy';$page=$admin?'integrations':'account';
+        $controller->guard($page);
+        $service=new \SprechstundenManager\PersonalConnections($s);
+        try{
+            $_SESSION['notice']=$action==='own_calendar_test'?$service->testCalendar():$service->save($action,$_POST);
+        }catch(\InvalidArgumentException $e){
+            http_response_code(422);
+            $edit=$action==='room_save'?($input($_POST,'revision')==='0'?'new':$input($_POST,'provider')):'';
+            echo $controller->page($page,$e->getMessage(),true,$admin?[]:['section'=>'connections','room'=>$edit]);exit;
+        }
+        $redirect($admin?'?page=integrations':'?page=account&section=connections');
+    }
     if($post&&$action==='session_plan_preview'){
         $controller->guard('sessions');$s->requireRole('administrator');
         $plan=$input($_POST,'id');$id=$plan==='0'?0:PortalStore::positive($plan);
@@ -337,6 +374,7 @@ try {
             $draft=$conflict?[]:array_intersect_key($_POST,array_flip(['revision','connection_name','tenant_id','client_id','mailboxes','mailbox_users']));
             echo $controller->page($target,$e->getMessage(),true,$targetFilters+['graph_connection'=>$input($_POST,'connection_id'),'graph_draft'=>$draft]);exit;
         }
+        if($target==='account')$targetFilters=['section'=>'connections'];
         $redirect('?'.http_build_query(['page'=>$target]+$targetFilters).($advisor?'#graph-assignment':''));
     }
     if($post&&in_array($action,['theme_font_upload','theme_font_remove'],true)){

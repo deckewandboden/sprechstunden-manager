@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace SprechstundenManager;
+require_once __DIR__.'/PersonalConnections.php';
 /** Editorial schedule for a public, unbooked event. No external writes or attendee registration.
  * Stored independently of landingpages; the Teams URL is emitted only in the participation window. */
 final class OpenConsultation {
@@ -46,11 +47,15 @@ final class OpenConsultation {
         if($start>=$end)throw new \InvalidArgumentException('Ende muss nach Beginn liegen.');
         $format=$f['format'];if(!in_array($format,['online','onsite','hybrid'],true))throw new \InvalidArgumentException('Ungültiges Format.');
         // Inactive fields must not leak a stale venue or join URL into the plan.
-        $place=$format==='online'?'':PortalStore::text($f['place'],300,true);$link=$format==='onsite'?'':self::url(trim($f['link']));
+        $place=$format==='online'?'':PortalStore::text($f['place'],300,true);$link=$format==='onsite'?'':PersonalConnections::join(trim($f['link']));
         $mode=$f['meeting_mode']??'manual';if($mode==='')$mode='manual';
+        if(is_string($mode)&&str_starts_with($mode,'room:')){
+            if($format==='onsite')throw new \InvalidArgumentException('Bitte einen Online- oder Hybridtermin wählen.');
+            $link=(new PersonalConnections($s))->resolve($host,$mode);$mode='existing';
+        }
         // Existing URLs keep the historical storage format for workers and exports.
         if($mode==='existing'){
-            if($format==='onsite'||$link==='')throw new \InvalidArgumentException('Bitte einen vorhandenen Teams-Link eingeben.');
+            if($format==='onsite'||$link==='')throw new \InvalidArgumentException('Bitte einen vorhandenen Meeting-Link eingeben.');
             $mode='manual';
         }
         if(!in_array($mode,['manual','graph'],true))throw new \InvalidArgumentException('Ungültige Microsoft-Verbindungsart.');
@@ -149,7 +154,7 @@ final class OpenConsultation {
         $label=($d['join_label']??'')?:'Zur Sprechstunde';$calendarLabel=PortalView::e(($d['calendar_label']??'')?:'Termin speichern');
         $h='<div class="appt landing-appointment"><div class="appt-main"><div class="calendar-icon" aria-hidden="true"><span>'.($event?$event['start']->format('d'):'–').'</span></div><div><p class="appt-label">'.($preview&&isset($o['preview_state'])?'Ausgewählter Termin':'Nächster Termin').'</p>';
         if(!$event)return $h.'<div class="appt-date">Der nächste Termin wird bekannt gegeben.</div></div></div></div><div class="actions"><button type="button" disabled class="btn btn-primary">'.PortalView::e($label).' →</button><button type="button" disabled class="btn btn-secondary">'.$calendarLabel.'</button></div><p class="availability">Die Teilnahme wird zur Sprechstunde freigeschaltet.</p>';
-        $teams=!empty($o['link'])||($preview&&!empty($o['preview_has_link']))||($o['meeting_mode']??'manual')==='graph';$format=['online'=>$teams?'Microsoft Teams':'Online','onsite'=>'Vor Ort','hybrid'=>$teams?'Hybrid · Microsoft Teams':'Hybrid'][$o['format']];
+        $provider=PersonalConnections::label($o);$format=['online'=>$provider,'onsite'=>'Vor Ort','hybrid'=>$provider==='Online'?'Hybrid':'Hybrid · '.$provider][$o['format']];
         $days=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];$months=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];$a=$event['start'];$b=$event['end'];
         $h.='<div class="appt-date">'.PortalView::e($days[(int)$a->format('N')-1].', '.$a->format('j').'. '.$months[(int)$a->format('n')-1].' '.$a->format('Y')).'</div><div class="appt-time">'.PortalView::e($a->format('H:i').'–'.$b->format('H:i').' Uhr · '.$format.' ('.$a->format('T').')').'</div>';
         if($o['place']!==''&&$o['format']!=='online')$h.='<div class="appt-time">'.PortalView::e($o['place']).'</div>';
@@ -168,7 +173,7 @@ final class OpenConsultation {
         if(GroupRegistration::capacity($o)>0){
             if(!$preview&&$remaining===0)return $h.'<button type="button" class="btn btn-primary" disabled>Anmeldung geschlossen</button></div><p class="availability">Für die Teilnahme nutzen Sie bitte den Link aus Ihrer Anmeldebestätigung.</p>';
             $h.=$preview?'<button type="button" disabled class="btn btn-primary">Anmelden</button>':'<a class="btn btn-primary" href="#group-register">Anmeldung / Warteliste</a>';$h.=$preview?'<button type="button" disabled class="btn btn-secondary preview-appearance">'.$calendarLabel.'</button>':'<a class="btn btn-secondary" href="'.$calendarUrl.'">'.$calendarLabel.'</a>';return $h.'</div><p class="availability">Teilnahme nur mit bestätigter Anmeldung.</p>';}
-        if($event['join']&&!$preview)$h.='<a class="btn btn-primary" href="'.PortalView::e(self::url($o['link'])).'" target="_blank" rel="noopener noreferrer">'.'<span class="action-label">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></span></a>';
+        if($event['join']&&!$preview)$h.='<a class="btn btn-primary" href="'.PortalView::e(PersonalConnections::join($o['link'])).'" target="_blank" rel="noopener noreferrer">'.'<span class="action-label">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></span></a>';
         elseif($o['format']!=='onsite')$h.='<button type="button" disabled class="btn btn-primary">'.'<span class="action-label">'.PortalView::e($label).' <span class="action-arrow" aria-hidden="true">→</span></span></button>';
         if(!$preview)$h.='<a class="btn btn-secondary" href="'.$calendarUrl.'">'.$calendarLabel.'</a>';else $h.='<button type="button" disabled class="btn btn-secondary preview-appearance">'.$calendarLabel.'</button>';
         return $h.'</div><p class="availability">'.($o['format']==='onsite'?'Teilnahme vor Ort ohne vorherige Buchung.':($event['join']&&!$preview?'Die Sprechstunde läuft.':'Die Teilnahme wird zur Sprechstunde freigeschaltet.')).'</p>';

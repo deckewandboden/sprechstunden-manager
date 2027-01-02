@@ -218,7 +218,7 @@ final class MessageOutbox {
                     return 0;
                 }
                 if($valid){
-                    try{$payload=$this->open($r['sealed_body'],$this->context($r['dedupe']));SmtpProbe::deliver($cfg,new MailMessage($r['recipient'],$r['subject'],$payload),$r['dedupe'],$connector);$state='sent';}
+                    try{$payload=$this->open($r['sealed_body'],$this->context($r['dedupe']));$mail=new PersonalMail($s,new MailOAuth(),$connector===null?null:\Closure::fromCallable($connector));$mail->deliver($cfg,$mail->owner($r),new MailMessage($r['recipient'],$r['subject'],$payload),$r['dedupe']);$state='sent';}
                     catch(SmtpFailure $e){$code=$e->getMessage();$state=$code==='acceptance_unknown'?'unknown':'failed';}
                     catch(\Throwable){$code='delivery_error';$state='unknown';}
                 }

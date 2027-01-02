@@ -52,7 +52,7 @@ final class PortalController {
         'modules'=>['Module','',['administrator']],
         'reminders'=>['Erinnerungen','reminders',['administrator']],
         'mail'=>['E-Mail-Versand','',['administrator']],
-        'integrations'=>['Integrationen & Konnektoren','',['administrator']],
+        'integrations'=>['Anbieter & Dienste','',['administrator']],
         'privacy'=>['Datenschutz & Aufbewahrung','',['administrator']],
         'audit'=>['Änderungsprotokoll','',['administrator']],
         'account'=>['Mein Konto','',['administrator','advisor','editor','viewer']]
@@ -86,6 +86,8 @@ final class PortalController {
         $this->guard($p);
         if($p==='landing_preview')return isset($filters['id'])?$this->landingPreview($filters):$this->page('landing',$message,$error);
         $org=$s->org;$accountProfile=$p==='account'&&(($filters['section']??'')==='profile'||!empty($s->user['mfa_setup_required']));
+        $emailAccounts=$p==='account'&&!$accountProfile&&($filters['section']??'')==='email';
+        $connections=$p==='account'&&!$accountProfile&&($filters['section']??'')==='connections';
         $reporter=$p==='reports'?new Reporting($s):null;
         $planContext='';
         $h=match($p){
@@ -112,8 +114,12 @@ final class PortalController {
             'integrations'=>(isset($filters['sync_kind'],$filters['sync_id'])?(new GraphRecovery($s))->editor(is_string($filters['sync_kind'])?$filters['sync_kind']:'',PortalStore::positive($filters['sync_id'])):($this->graphPath!==null?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',is_string($filters['graph_advisor']??null)?(int)$filters['graph_advisor']:0):V::panel('Microsoft Graph / SMTP',($s->graph?($s->graph->configurationError()?'<p class="notice error">Graph-Konfiguration ungültig oder cURL nicht verfügbar. Bei aktivem Integrationsmodul werden keine Termine als verfügbar angenommen. Korrigieren Sie die private Konfiguration oder deaktivieren Sie das Integrationsmodul.</p>':'<p>Graph-Leseadapter in privater Konfiguration aktiviert; '.V::e($s->graph->mappingCount()).' Postfachzuordnung(en). Verbindungsfehler sperren betroffene Zeitfenster. Live-Abnahme erforderlich.</p>'):'<p>Graph-Leseadapter nicht konfiguriert. Externe Belegung kann manuell als Sperre erfasst werden.</p>').'<p>Outlook-/Teams-Einladungsdaten können vorbereitet werden; externe Schreibzugriffe sind gesperrt. SMTP: separater TLS-Testadapter für ein freigegebenes Testpostfach per CLI, kein Versand aus dem Portal.</p>')) . (empty($filters['graph_connection'])?(new GraphRecovery($s))->render($filters):'')),
             'privacy'=>(new PrivacyRetention($s))->render($filters),
             'audit'=>$this->auditPage($filters),
-            'account'=>$accountProfile?AccountSecurityView::account($s,$filters['profile_retry']??[],$error&&is_array($filters['identity_retry']??null)?$filters['identity_retry']:[]).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s),
+            'account'=>$emailAccounts?(new PersonalMail($s))->renderMail($filters):($connections?(new PersonalConnections($s))->render(is_string($filters['room']??null)?$filters['room']:''):($accountProfile?AccountSecurityView::account($s,$filters['profile_retry']??[],$error&&is_array($filters['identity_retry']??null)?$filters['identity_retry']:[]).($this->graphPath!==null&&$s->role('administrator')&&empty($s->user['mfa_setup_required'])?(new GraphSetup($s,$this->graphPath))->render(is_array($filters['graph_draft']??null)?$filters['graph_draft']:[],is_string($filters['graph_connection']??null)?$filters['graph_connection']:'',$s->actor(),true,'account'):($s->role('advisor')?V::panel('Microsoft Graph','<p>Postfachzuordnung: '.V::badge($s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($s->actor())?'Zugeordnet':'Nicht zugeordnet').'. Verwaltung durch die Administration.</p>'):'')):PersonalPortal::render($s))),
         };
+        if($p==='integrations'&&empty($filters['graph_connection'])&&!isset($filters['sync_id'])){
+            $mailPanel=(new PersonalMail($s))->providers($filters);
+            $h=!empty($filters['mail_provider'])?$mailPanel:(new PersonalConnections($s))->organization().$mailPanel.$h;
+        }
         if($p==='bookings'&&empty($filters['edit'])&&PortalExamples::available()&&$s->role('administrator')){
             $sampleView=self::bookingView($filters);
             if($sampleView!=='list'||($filters['mine']??null)==='1')
@@ -134,6 +140,7 @@ final class PortalController {
             $mine=($filters['scope']??'')==='mine';
             $headingActions='<a class="button secondary-button" href="?page=audit&amp;scope=all"'.($mine?'':' aria-current="page"').'>Alle Aktivitäten</a><a class="button secondary-button" href="?page=audit&amp;scope=mine"'.($mine?' aria-current="page"':'').'>Meine Aktivitäten</a>';
         }
+        if($p==='organization')$headingActions='<a class="button secondary-button" href="?page=integrations">Anbieter &amp; Dienste</a>';
         if($p==='integrations'&&empty($filters['graph_connection'])&&!isset($filters['sync_id']))$headingActions='<a class="button primary-action" href="?page=profiles">Beraterprofile</a>';
         if(($p==='sessions'&&($s->role('administrator')||empty($filters['edit'])))||($p==='my_sessions'&&empty($filters['edit']))){
             $calendarFilter=$p==='my_sessions'?'&amp;advisor_filter='.$s->actor():'';
@@ -167,11 +174,23 @@ final class PortalController {
         if($p==='modules'&&empty($filters['edit']))$headingActions=$createAction('modules','Modul hinzufügen');
         if($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions=$accountProfile?'':'<a class="button secondary-button" href="?page=account&amp;section=profile">Mein Konto</a><a class="button secondary-button" href="?page=dashboard">‹ Zurück</a>';
         $title=$p==='account'&&!$accountProfile?'Meine Einstellungen':self::PAGES[$p][0];
+        if($p==='account'&&empty($s->user['mfa_setup_required'])){
+            if($connections){
+                $title='Meine Verbindungen';
+                $headingActions=$s->role('administrator')?'<a class="button secondary-button" href="?page=users&amp;edit='.$s->actor().'#user-shortcuts">‹ Benutzer bearbeiten</a>':'<a class="button secondary-button" href="?page=account&amp;section=profile">‹ Profil</a>';
+            }else $headingActions='<a class="button secondary-button" href="?page=account&amp;section=connections">Meine Verbindungen</a>'.$headingActions;
+        }
         if($p==='landing'&&!empty($filters['edit']))$title=$filters['edit']==='new'?'Landingpage anlegen':'Landingpage bearbeiten';
         if($p==='theme'&&!empty($filters['theme_type']))$title='Landingpage bearbeiten';
         if($p==='profiles'&&(!empty($filters['advisor'])||!$s->role('administrator')))$title='Beraterprofil bearbeiten';
         elseif($p==='profiles'&&($filters['edit']??'')==='new')$title='Berater anlegen';
         $description=$p==='account'&&empty($s->user['mfa_setup_required'])?($accountProfile?'Persönliches Profil, Arbeitszeiten und Portal-Darstellung.':'Persönliche Darstellung – unabhängig von administrativen Organisationsrechten.'):null;
+        if($emailAccounts){
+            $title='Persönliche E-Mail-Konten';
+            $description='E-Mail-Konten verbinden, testen und den Standardabsender festlegen.';
+            $headingActions=$s->role('administrator')?'<a class="button secondary-button" href="?page=users&amp;edit='.$s->actor().'#user-shortcuts">‹ Benutzer bearbeiten</a>':'<a class="button secondary-button" href="?page=account&amp;section=profile">‹ Profil</a>';
+        }elseif($p==='account'&&empty($s->user['mfa_setup_required']))$headingActions='<a class="button secondary-button" href="?page=account&amp;section=email">E-Mail-Konten</a>'.$headingActions;
+        if($connections)$description='Persönliche Räume, Kalenderzugriff und E-Mail-Versand.';
         if($p==='types'){
             $description='Bezeichnungen und Standarddauer verwalten.';
             if(!empty($filters['edit'])){$new=$filters['edit']==='new';$title=$new?'Sprechstundentyp anlegen':'Sprechstundentyp bearbeiten';$description=$new?'':$s->type(PortalStore::positive($filters['edit']))['name'];$headingActions='<a class="button secondary-button record-back" href="?page=types">‹ Zur Übersicht</a>';}
@@ -347,7 +366,7 @@ final class PortalController {
     }
     private function modules(array $filters=[]):string{
         $s=$this->s;$values=array_column($s->rows('SELECT module_code,enabled FROM organization_modules WHERE organization_id=?',[$s->org]),'enabled','module_code');
-        $names=['consultations'=>'Sprechstunden','appointments'=>'Beratungstermine','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen','integrations'=>'Integrationen & Konnektoren','reports'=>'Auswertungen'];$rows=[];$catalog=($filters['edit']??'')==='new';
+        $names=['consultations'=>'Sprechstunden','appointments'=>'Beratungstermine','contacts'=>'Kontakte','questions'=>'Fragen','calendar'=>'Kalender / Arbeitszeiten','reminders'=>'Erinnerungen','integrations'=>'Anbieter & Dienste','reports'=>'Auswertungen'];$rows=[];$catalog=($filters['edit']??'')==='new';
         foreach(PortalStore::MODULES as $m){
             if($catalog===array_key_exists($m,$values))continue;
             $configured=!empty($values[$m]);$effective=$s->enabled($m);$deps=Modules::DEPENDENCIES[$m]??[];
@@ -375,6 +394,7 @@ final class PortalController {
             $h=V::panel('Benutzerdaten',V::form('user_identity',V::field('name','Name (intern)',$retry?$val('name',$name):$name).V::field('email','Login-E-Mail',$retry?$val('email',$r['email']):$r['email'],'email').'<p class="form-wide muted">Bei einer Änderung der Login-E-Mail werden bestehende Sitzungen beendet.</p>','Speichern',['id'=>$id,'identity_revision'=>$revision]));
             $quick='';
             if($self){
+                $quick.='<a class="button secondary-button" href="?page=account&amp;section=connections">Kalender und Besprechungsräume</a><a class="button secondary-button" href="?page=account&amp;section=email">E-Mail-Konten</a>';
                 $quick.='<a class="button secondary-button" href="?page=account">Darstellung</a>';
                 $quick.='<a class="button secondary-button" href="?page=account&amp;section=profile#account-password">Passwort und Mehrfaktor-Anmeldung</a>';
                 if($this->allowed('my_hours'))$quick.='<a class="button secondary-button" href="?page=my_hours">Meine Arbeitszeiten</a><a class="button secondary-button" href="?page=my_absences">Abwesenheiten &amp; Vertretung</a>';
@@ -739,6 +759,9 @@ final class PortalController {
         if($edit==='hours')return $this->calendarRecords($s->role('administrator')?'hours':'my_hours',['edit'=>'new']);
         if($edit==='block')return $this->calendarRecords($s->role('administrator')?'absences':'my_absences',['edit'=>'new']);
         if($edit==='holidays'){$this->guard('organization_calendar');return $this->calendarRecords('organization_calendar',['edit'=>'import']);}
+        if(!array_intersect(['week','month','advisor_filter','outlook','edit','focus_day'],array_keys($filters))&&(new PersonalConnections($s))->showOutlook()){
+            $filters['outlook']='1';$filters['advisor_filter']=(string)$s->actor();
+        }
         $date=$filters['week']??'';$month=$filters['month']??'';$filter=$filters['advisor_filter']??'0';if(!is_string($date)||!is_string($month)||!is_string($filter))throw new \InvalidArgumentException('Ungültiger Kalenderfilter.');
         $advisor=$filter==='0'?0:PortalStore::positive($filter);
         $workspace=new CalendarWorkspace($s);
@@ -1559,7 +1582,7 @@ final class PortalController {
         $eyebrow='';
         if(isset($d['open'])&&in_array('appointment',LandingSections::get($d),true)){
             $o=$d['open'];$weekday=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][(int)(new \DateTimeImmutable($o['first']))->format('N')-1];
-            $eyebrow=(match($o['series_repeat']??$o['repeat']){'weekly'=>$weekday,'biweekly'=>'Alle zwei Wochen · '.$weekday,'monthly'=>'Monatlich',default=>'Einmaliger Termin'}).' · '.($o['format']==='online'?(!empty($o['link'])||($preview&&!empty($o['preview_has_link']))||($o['meeting_mode']??'manual')==='graph'?'Microsoft Teams':'Online'):($o['format']==='hybrid'?'Hybrid':'Vor Ort'));
+            $eyebrow=(match($o['series_repeat']??$o['repeat']){'weekly'=>$weekday,'biweekly'=>'Alle zwei Wochen · '.$weekday,'monthly'=>'Monatlich',default=>'Einmaliger Termin'}).' · '.($o['format']==='online'?PersonalConnections::label($o):($o['format']==='hybrid'?'Hybrid':'Vor Ort'));
         }
         $title=V::e($d['title']);
         if(preg_match('/^(Offene[rns]?) (.+)$/u',$d['title'],$parts))$title='<span>'.V::e($parts[1]).'</span><span>'.V::e($parts[2]).'</span>';

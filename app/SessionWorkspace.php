@@ -58,22 +58,25 @@ final class SessionWorkspace {
         return '<div class="plan-topics-control"><span class="plan-topics-label" id="plan-topics-label">Beratungsthemen (optional)</span><details class="plan-topic-picker"><summary aria-labelledby="plan-topics-label plan-topics-summary"><span id="plan-topics-summary">'.V::e($summary).'</span></summary><div class="plan-topic-list">'.($checks?:'<p>Keine aktiven Beratungsthemen.</p>').'</div></details></div>';
     }
     /** Readiness is only the current advisor mapping, not a claim of live Graph write permissions. */
-    private function meetingControls(string $host,string $format,string $mode,string $link,bool $series=false):string {
+    private function meetingControls(string $host,string $format,string $mode,string $link,bool $series=false,bool $newPlan=false):string {
         $onsite=$format==='onsite';
         if($mode==='manual'&&trim($link)!==''&&!$onsite)$mode='existing';
-        $options=['manual'=>$onsite?'Keine automatische Anlage':'Teams-Link später ergänzen',
+        $options=['manual'=>$onsite?'Keine automatische Anlage':'Meeting-Link später ergänzen',
             'graph'=>$onsite?'Outlook-Termin automatisch anlegen':'Neues Teams-Meeting je Termin',
-            'existing'=>'Bestehender Teams-Link'];
-        return V::select('open_meeting_mode',$onsite?'Outlook-Termin erstellen':'Teams-Link erstellen',$options,$mode)
+            'existing'=>'Bestehender Meeting-Link'];
+        $rooms=(new PersonalConnections($this->s))->options();
+        $available=$onsite?[]:($rooms[$host]??[]);
+        $data=V::e(json_encode($rooms,JSON_THROW_ON_ERROR));
+        return str_replace('<select ','<select data-personal-rooms="'.$data.'" data-new-plan="'.(int)$newPlan.'" ',V::select('open_meeting_mode',$onsite?'Outlook-Termin erstellen':'Meeting auswählen',$options+$available,$mode))
             .$this->meetingHint($host,$format,$mode,$series)
-            .V::field('open_link','Vorhandener Teams-Link',$link,'url',false);
+            .V::field('open_link','Vorhandener Meeting-Link',$link,'url',false);
     }
     private function meetingHint(string $host,string $format,string $mode,bool $series=false):string {
         $s=$this->s;$module=$s->enabled('integrations');$configured=$module&&$s->graph&&!$s->graph->configurationError();
         $mapped=[];if($configured)foreach(array_keys(OpenConsultation::hosts($s)) as $id)if($s->graph->mapped((int)$id))$mapped[]=(string)$id;
         $onsite=$format==='onsite';
-        if($mode==='manual'&&!$onsite)$hint=$series?'Noch kein Teams-Link für diese Serie. Ohne Link ist keine Online-Teilnahme möglich.':'Noch kein Teams-Link für diesen Termin. Ohne Link ist keine Online-Teilnahme möglich.';
-        elseif($mode!=='graph')$hint=$onsite?'Keine automatische Outlook-Terminanlage.':($series?'Ein vorhandener Teams-Link gilt für alle Termine der Serie. Ohne Link ist keine Online-Teilnahme möglich.':'Der Teams-Link wird nur für diesen Termin gespeichert. Ohne Link ist keine Online-Teilnahme möglich.');
+        if($mode==='manual'&&!$onsite)$hint=$series?'Noch kein Meeting-Link für diese Serie. Ohne Link ist keine Online-Teilnahme möglich.':'Noch kein Meeting-Link für diesen Termin. Ohne Link ist keine Online-Teilnahme möglich.';
+        elseif($mode!=='graph')$hint=$onsite?'Keine automatische Outlook-Terminanlage.':($series?'Ein vorhandener Meeting-Link gilt für alle Termine der Serie. Ohne Link ist keine Online-Teilnahme möglich.':'Der Meeting-Link wird nur für diesen Termin gespeichert. Ohne Link ist keine Online-Teilnahme möglich.');
         elseif(!$module)$hint='Das Integrationsmodul ist nicht aktiv. Microsoft Graph kann noch nicht verwendet werden.';
         elseif($host==='')$hint='Bitte zuerst einen Berater auswählen.';
         elseif(!$configured||!in_array($host,$mapped,true))$hint='Zuerst Microsoft Graph für diesen Berater einrichten.';
@@ -163,7 +166,7 @@ final class SessionWorkspace {
             if(!$oid)return V::panel('Termine der Sprechstunde',self::table($rows,$s));
             $event=array_values(array_filter($rows,fn($e)=>$e['occurrence_id']===$oid))[0]??throw new \InvalidArgumentException('Einzeltermin nicht gefunden.');
             $back=$calendar??'?page=my_sessions';
-            $format=match($event['format']){'onsite'=>'Vor Ort','hybrid'=>'Hybrid',default=>'Online · Microsoft Teams'};
+            $format=match($event['format']){'onsite'=>'Vor Ort','hybrid'=>'Hybrid',default=>PersonalConnections::label($cfg)};
             $facts=['Termin'=>self::displayDate($event['date']).' · '.$event['start'].' – '.$event['end'].' Uhr',
                 'Berater'=>$event['host'],'Landingpage'=>$event['landing'],'Wiederholung'=>$event['repeat'],'Veranstaltungsart'=>$format];
             if($event['format']!=='online')$facts['Veranstaltungsort']=$event['place'];
@@ -171,7 +174,7 @@ final class SessionWorkspace {
             foreach($facts as $label=>$value)$detail.='<p><strong>'.V::e($label).'</strong> '.V::e($value).'</p>';
             if($event['status']==='Geplant'&&$event['conflict']===null&&$event['format']!=='onsite'){
                 $join=OpenSessionGraphSync::link($s,$oid,$cfg);
-                if(str_starts_with($join,'https://')&&filter_var($join,FILTER_VALIDATE_URL))$detail.='<a class="button" rel="noopener noreferrer" target="_blank" href="'.V::e($join).'">Teams-Besprechung öffnen</a>';
+                if(str_starts_with($join,'https://')&&filter_var($join,FILTER_VALIDATE_URL))$detail.='<a class="button" rel="noopener noreferrer" target="_blank" href="'.V::e($join).'">Besprechung öffnen</a>';
             }
             $detail.='</section>';
             if(GroupRegistration::capacity($cfg)>0)$detail.=(new GroupRegistration($s))->adminTable($oid);
@@ -197,7 +200,7 @@ final class SessionWorkspace {
             $record=($types[$type]??'Sprechstunde').' · '.$stamp;
             $tools=$editable?'<div id="session-occurrence-fields" class="occurrence-tools"><span>Einzeltermin · '.V::e($stamp).'</span><div>'.$series.'<button type="submit" class="danger" form="cancel-this-occurrence" data-confirm="Nur diesen Einzeltermin absagen? Weitere Termine bleiben erhalten." data-confirm-record="'.V::e($record).'">Einzeltermin absagen</button></div></div>':'';
             $fields.='<fieldset class="plan-group"><legend>Termin</legend><div class="theme-field-grid">'.V::field('date','Datum',$value('date',$o['local_date']),'date').V::field('start','Beginn',$value('start',$a->format('H:i')),'time').V::field('end','Ende',$value('end',$b->format('H:i')),'time').$tools.'</div></fieldset>';
-            $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$value('open_format',$cfg['format'])).V::field('open_place','Veranstaltungsort',$value('open_place',$cfg['place']),'text',false).$this->meetingControls($value('open_host',$cfg['host']),$value('open_format',$cfg['format']),$value('open_meeting_mode',$cfg['meeting_mode']??'manual'),$value('open_link',$cfg['link']??'')).'<div class="plan-participation">'.V::field('open_capacity','Teilnehmerlimit (0 = offen)',$value('open_capacity',$cfg['capacity']??0),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$value('status',$r['status'])) .'</div></div></fieldset>';
+            $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$value('open_format',$cfg['format'])).V::field('open_place','Veranstaltungsort',$value('open_place',$cfg['place']),'text',false).$this->meetingControls($value('open_host',$cfg['host']),$value('open_format',$cfg['format']),$value('open_meeting_mode',$cfg['meeting_mode']??'manual'),$value('open_link',$cfg['link']??'')).'<div class="plan-participation">'.V::field('open_capacity','Teilnehmerlimit (0 = offen)',$value('open_capacity',$cfg['capacity']??0),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$value('status',$r['status'])) .'</div></div></fieldset>';
             $conflict=OpenConsultation::occurrenceConflict($s,array_replace($r,$o,['occurrence_id'=>$oid]));
             // The editor remains available to resolve conflicts without deleting the plan.
             if($conflict!==null)$fields='<p class="form-field-full notice error" role="alert">'.V::e($conflict).'. Bitte Termin oder Berater korrigieren. Die öffentliche Teilnahme ist bis dahin gesperrt.</p>'.$fields;
@@ -218,11 +221,11 @@ final class SessionWorkspace {
             if(!$future&&!$o['cancelled']&&$b->getTimestamp()<=time()&&$status==='planned'&&$s->enabled('reports')){
                 $report=$s->one('SELECT received_at FROM open_session_reports WHERE occurrence_id=?',[$oid]);
                 $archiveState=$s->one('SELECT state,revision,next_attempt_at FROM open_session_attendance_state WHERE occurrence_id=?',[$oid]);
-                $teams=$cfg['format']!=='onsite'&&OpenSessionGraphSync::link($s,$oid,$cfg)!=='';
+                $teams=OpenSessionAttendance::expected($cfg)&&OpenSessionGraphSync::link($s,$oid,$cfg)!=='';
                 $message=$report?'Anwesenheitsbericht lokal archiviert.':match(true){
                     ($archiveState['state']??'')==='deleted'=>'Bericht bewusst gelöscht. Kein automatischer Wiederimport.',
                     !OpenSessionAttendance::expected($cfg)=>'Kein Teams-Anwesenheitsbericht vorgesehen.',
-                    !$teams=>'Teams-Link ausstehend – noch kein Anwesenheitsbericht abrufbar.',
+                    !$teams=>'Meeting-Link ausstehend – noch kein Anwesenheitsbericht abrufbar.',
                     ($archiveState['state']??'')==='retry'=>'Bericht ausstehend. Nächster Abrufversuch: '.($archiveState['next_attempt_at']??'–').' UTC.',
                     default=>'Kein Anwesenheitsbericht vorhanden.'
                 };
@@ -286,7 +289,7 @@ final class SessionWorkspace {
         if(!$id&&!is_array($posted))foreach($types as $tid=>$name){$d=ConsultationTypes::defaults($s,(int)$tid);$defaults[$tid]=['weekday'=>$pickedDay!==''?null:$d['weekday'],'start'=>$d['start_time'],'end'=>$d['end_time'],'host'=>$cfg['host']??($d['advisor_id']&&OpenConsultation::host($s,$d['advisor_id'],false)?$d['advisor_id']:null)];}
         $defaultData=V::e(json_encode($defaults,JSON_THROW_ON_ERROR));
         $fields.='<fieldset class="plan-group"><legend>Termin &amp; Wiederholung</legend><div class="theme-field-grid">'.V::field('open_first','Datum / erster Termin',$v('first',$today),'date').V::select('open_repeat','Wiederholung',['once'=>'Einmalig','weekly'=>'Wöchentlich','biweekly'=>'Alle zwei Wochen','monthly'=>'Monatlich'],$v('repeat','once')).V::field('open_start','Beginn',$v('start','11:00'),'time').V::field('open_end','Ende',$v('end','12:00'),'time').V::field('open_last','Letzter Termin spätestens am',$v('last',$today),'date').'</div><input type="hidden" name="open_exceptions" value="'.V::e(implode("\n",$cfg['exceptions']??[])).'"><div class="session-plan-preview" data-type-defaults="'.$defaultData.'" data-first-date="'.V::e($today).'" aria-live="polite"></div></fieldset>';
-        $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).V::field('open_place','Veranstaltungsort',$v('place'),'text',false).$this->meetingControls($v('host'),$v('format','online'),$v('meeting_mode','manual'),$v('link'),$v('repeat','once')!=='once').'<div class="plan-participation">'.V::field('open_capacity','Teilnehmerlimit (0 = offen)',$v('capacity','0'),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$status) .'</div></div></fieldset>';
+        $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).V::field('open_place','Veranstaltungsort',$v('place'),'text',false).$this->meetingControls($v('host'),$v('format','online'),$v('meeting_mode','manual'),$v('link'),$v('repeat','once')!=='once',!$id&&!is_array($posted)).'<div class="plan-participation">'.V::field('open_capacity','Teilnehmerlimit (0 = offen)',$v('capacity','0'),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$status) .'</div></div></fieldset>';
         $canCancel=$id&&$r['status']!=='cancelled'&&$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=? AND starts_at>UTC_TIMESTAMP() AND cancelled=0 LIMIT 1',[$id]);
         $seriesBlock=$id?(new OpenSessionPlans($s))->planBlock($id):'';
         $editor=($past||$individual)?'<p>Begonnene oder einzeln bearbeitete Serien bleiben für Auswertungen erhalten.'.($canCancel?' Zukünftige Termine können unten abgesagt werden.':'').'</p>':V::dialogForm(substr($listBack,strlen('?page=')),'session_save',$fields,'Speichern',['id'=>$id,'plan_revision'=>$revision]);
