@@ -1805,6 +1805,9 @@ function revealPortalAnchor(){
   adjust();
   requestAnimationFrame(adjust);
 }
+// The deferred script runs after parsing and before DOMContentLoaded.
+ // Open nested profile sections immediately, even while images are loading.
+if(/^#profile-layout-\d+$/.test(location.hash))revealPortalAnchor();
 window.addEventListener('pageshow',event=>{if(!event.persisted)revealPortalAnchor();});
 window.addEventListener('hashchange',revealPortalAnchor);
 
