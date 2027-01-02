@@ -97,9 +97,15 @@ final class PersonalPortal {
             $s->audit('user.identity','user',$id);
         });
     }
-    public static function identity(PortalStore $s):string {
+    public static function identity(PortalStore $s,array $retry=[]):string {
         $name=self::displayName($s,$s->actor());
-        return V::form('personal_name',V::field('name','Name',$name).($s->role('administrator')?V::field('login_email','E-Mail-Adresse',$s->user['email'],'email'):'<label>E-Mail-Adresse<input type="email" value="'.V::e($s->user['email']).'" readonly></label>'),'Profil speichern',['identity_revision'=>self::identityRevision($s,$s->actor(),$name,$s->user['email'])]);
+        $email=$s->user['email'];
+        $revision=self::identityRevision($s,$s->actor(),$name,$email);
+        if(is_string($retry['identity_revision']??null)&&hash_equals($revision,$retry['identity_revision'])){
+            if(is_string($retry['name']??null))$name=$retry['name'];
+            if($s->role('administrator')&&is_string($retry['login_email']??null))$email=$retry['login_email'];
+        }
+        return V::form('personal_name',V::field('name','Name',$name).($s->role('administrator')?V::field('login_email','E-Mail-Adresse',$email,'email'):'<label>E-Mail-Adresse<input type="email" value="'.V::e($s->user['email']).'" readonly></label>'),'Profil speichern',['identity_revision'=>$revision]);
     }
     // Markup from the approved R08.61 settings component. The labels and
     // miniature previews describe the real, persisted personal preferences.

@@ -2227,6 +2227,18 @@ await check('User management: own and other accounts, identity, roles, images, p
      await own.locator('input[name=name]').fill(name);
      await own.getByRole('button',{name:'Speichern',exact:true}).click();
    };
+   const emailField=personal.locator('input[name=login_email]');
+   const originalEmail=await emailField.inputValue();
+   await emailField.fill('missing-domain');
+   await personal.evaluate(form=>form.noValidate=true);
+   const [invalidIdentity]=await Promise.all([
+     accountTab.waitForResponse(r=>r.request().method()==='POST'&&r.request().isNavigationRequest()),
+     savePersonal('CI Korrektur & Entwurf')
+   ]);
+   assert.equal(invalidIdentity.status(),422);
+   assert.equal(await personal.locator('input[name=name]').inputValue(),'CI Korrektur & Entwurf');
+   assert.equal(await emailField.inputValue(),'missing-domain');
+   await emailField.fill(originalEmail);
    await savePersonal('CI Aktuelles Profil');
    assert.equal(await personal.locator('input[name=name]').inputValue(),'CI Aktuelles Profil');
    await saveAdmin('CI Alte Verwaltung');
@@ -2235,6 +2247,7 @@ await check('User management: own and other accounts, identity, roles, images, p
    await saveAdmin('CI Eigenes Konto');
    await savePersonal('CI Altes Profil');
    await accountTab.getByText(staleNotice,{exact:false}).first().waitFor();
+   assert.equal(await personal.locator('input[name=name]').inputValue(),'CI Eigenes Konto');
    await accountTab.goto(base+'?page=account&section=profile');
    assert.equal(await personal.locator('input[name=name]').inputValue(),'CI Eigenes Konto');
  }finally{await accountContext.close();}

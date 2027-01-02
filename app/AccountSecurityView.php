@@ -19,7 +19,7 @@ final class AccountSecurityView {
         }
         return $p;
     }
-    public static function account(PortalStore $s,array $profileRetry=[]):string {
+    public static function account(PortalStore $s,array $profileRetry=[],array $identityRetry=[]):string {
         $id=$s->actor();$enabled=AccountSecurity::enabled($s->db,$id);
         $password=V::panel('Kontosicherheit',V::form('password',self::password('old','Aktuelles Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>'.($enabled?self::second('Einmalcode / Wiederherstellung'):''),'Passwort ändern'));
         $h='';
@@ -33,7 +33,7 @@ final class AccountSecurityView {
         }else $h.=V::panel('Mehrfaktor-Anmeldung',(!empty($s->user['mfa_setup_required'])?'<p class="notice error">Für Administratoren ist die Einrichtung verpflichtend. Bis dahin bleibt der übrige Arbeitsbereich gesperrt.</p>':'').'<p>Zusätzlicher Schutz mit einer Authenticator-App. Wir empfehlen die Aktivierung insbesondere für Administratoren.</p>'.V::form('mfa_begin',self::password(),'Einrichten'));
         if(empty($s->user['mfa_setup_required'])){
             $hasPublicProfile=$s->role('administrator','advisor');
-            $identity=V::panel('Mein Profil','<div class="master-profile-grid">'.PortalImages::form($s,'internal_avatar',$id,'Profilbild','account').'<div class="master-profile-identity">'.PersonalPortal::identity($s).'</div></div>'
+            $identity=V::panel('Mein Profil','<div class="master-profile-grid">'.PortalImages::form($s,'internal_avatar',$id,'Profilbild','account').'<div class="master-profile-identity">'.PersonalPortal::identity($s,$identityRetry).'</div></div>'
                 .($hasPublicProfile?'<div class="account-public-fields" id="account-public-fields">'.PortalController::profileFields($s,$id,'account',$profileRetry).'</div>':''),'<a class="button secondary-button" href="?page=account">‹ Meine Einstellungen</a>','Die E-Mail-Adresse dient zur Anmeldung.');
             $profile='';
             if($hasPublicProfile){

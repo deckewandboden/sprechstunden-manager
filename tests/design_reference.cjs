@@ -3949,7 +3949,20 @@ function reviewPublicTiles(label,reference,actual){
  console.log('MOBILE RESIDUAL SUMMARY '+JSON.stringify({count:mobileResidualAudit.length,
    geometryMatched:mobileResidualAudit.filter(r=>!r.remainingGeometry).map(r=>r.route),
    pixelMatched:mobileResidualAudit.filter(r=>r.changedPixels===0).map(r=>r.route)}));
- const report={mobileResidualAudit,listRowAudit,listColumnAudit,approvedMobileHeadings,browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
+ // Group raw measurements for triage only. Never exclude differences from the gate.
+ const routeBreakdown={};
+ for(const {route,width,differences} of results){
+   if(!differences?.length)continue;
+   const rest=differences.filter(d=>d.attribute!=='top');
+   const offsets=differences.map(d=>d.reference-d.actual);
+   let group='other';
+   if(!rest.length&&width===390&&Math.max(...offsets)-Math.min(...offsets)<=1)group='mobileOffset';
+   else if(rest.length&&rest.every(d=>['table','tableHeader'].includes(d.component)&&d.attribute==='width'))group='tableWidthAndOffsets';
+   else if(rest.length&&rest.every(d=>['table','tableHeader','panel'].includes(d.component)&&['height','width'].includes(d.attribute)))group='panelTableSizeAndOffsets';
+   (routeBreakdown[group]??=[]).push({route,width});
+ }
+ console.log('ROUTE DIFFERENCE BREAKDOWN '+JSON.stringify(routeBreakdown));
+ const report={routeBreakdown,mobileResidualAudit,listRowAudit,listColumnAudit,approvedMobileHeadings,browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
