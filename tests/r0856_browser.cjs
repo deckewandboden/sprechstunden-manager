@@ -2333,7 +2333,10 @@ await check('User management: own and other accounts, identity, roles, images, p
  assert.equal(await page.locator('select[name=graph_connection]').count(),0);
  await page.locator('#graph-edit').getByRole('link',{name:'Abbrechen'}).click();
  assert.equal(await page.locator('#graph-edit').count(),0);
- await Promise.all([page.waitForURL(/page=account&section=profile/),page.locator('nav a[href="?page=account&section=profile"]').click()]);
+ assert.equal(await page.locator('nav a[href^="?page=account"]').count(),0);
+ await page.locator('nav a[href="?page=users"]').click();
+ await self.getByRole('link',{name:'Bearbeiten',exact:true}).click();
+ await Promise.all([page.waitForURL(/page=account&section=profile#account-password/),page.locator('#user-shortcuts a[href$="#account-password"]').click()]);
  await page.locator('input[name=old]').waitFor({state:'visible'});
  assert.equal(await page.locator('form:has(input[name=action][value=personal_name]) input[name=name]').inputValue(),'CI Eigenes Konto');
  assert.equal(await page.locator('.master-profile-grid').count(),2);
