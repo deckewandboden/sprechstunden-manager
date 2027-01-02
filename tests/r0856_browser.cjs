@@ -3949,6 +3949,37 @@ await check('Landingpage preview navigation, saved snapshots, responsive viewpor
  const guest=await browser.newPage();const unauthorized=await guest.goto(base+'?preview_frame='+f.published+'&variant=draft');
  assert(!(await guest.locator('#headline').count()),'anonymous visitor cannot inspect a draft');await guest.close();
 });
+await check('Local session date ordering retains time across day and year boundaries',async()=>{
+ await page.goto(base+'?page=sessions');
+ const grid=page.locator('main .dn-data-table').filter({has:page.locator('td[data-label="Uhrzeit"]')}).first();
+ const table=grid.locator('table.workorder-table').first();
+ // Use transient rows in this page only, without modifying persistent test appointments.
+ await table.evaluate(t=>{
+   const body=t.tBodies[0],template=body.querySelector('tr:not([data-empty])').cloneNode(true);
+   body.replaceChildren();
+   for(const [id,date,time] of [['B','01.01.2028','15:00'],['A','01.01.2028','09:00'],['C','31.12.2027','23:59'],['D','01.01.2028','09:00'],['E','02.01.2028','00:00']]){
+     const row=template.cloneNode(true);
+     row.removeAttribute('hidden');row.dataset.testOrder=id;
+     row.querySelector('td[data-label="Datum"]').textContent=date;
+     row.querySelector('td[data-label="Uhrzeit"]').textContent=time+' Uhr';
+     row.querySelector('td[data-label="Berater"]').textContent=id;
+     row.querySelectorAll('td.action-cell').forEach(cell=>cell.replaceChildren());
+     body.append(row);
+   }
+ });
+ const order=()=>table.locator('tbody tr[data-test-order]:not([hidden])').evaluateAll(rows=>rows.map(r=>r.dataset.testOrder).join(''));
+ const sort=label=>table.locator('thead th button.sort').filter({hasText:label}).first().click();
+ await sort('Berater');await sort('Berater');
+ assert.equal(await order(),'EDCBA');
+ await sort('Datum');assert.equal(await order(),'CDABE');
+ await sort('Datum');assert.equal(await order(),'EBDAC');
+ for(const cls of ['.table-date-from','.table-date-to']){
+   await grid.locator(cls).evaluate(n=>{n.value='2028-01-01';n.dispatchEvent(new Event('change',{bubbles:true}));});
+ }
+ assert.equal(await order(),'BDA','inclusive local calendar date, both 09:00 starts retained');
+ await sort('Datum');assert.equal(await order(),'DAB');
+ await page.reload();
+});
 await check('Table search, clear, date validation, calendar picker and sort',async()=>{
  await page.goto(base+'?page=dashboard');
  const tools=page.locator('.table-tools').first(),table=page.locator('.table-scroll table').first();

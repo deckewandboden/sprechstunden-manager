@@ -442,7 +442,15 @@ function cellSortKey(cell){
     const day=weekdaySortOrder.indexOf(value);
     if(day>=0)return String(day+1);
   }
-  return cell.querySelector('time[data-scheduled-start]')?.dateTime || sortKey(value);
+  const scheduled=cell.querySelector('time[data-scheduled-start]')?.dateTime;
+  if(scheduled)return scheduled;
+  // Split date and time columns represent one local start. A preceding
+  // sort (e.g. by advisor) must not scramble the hours within each day.
+  if(cell.dataset.label==='Datum'&&cell.nextElementSibling?.dataset.label==='Uhrzeit'&&/^\d{2}\.\d{2}\.\d{4}$/.test(value)){
+    const start=cell.nextElementSibling.textContent.trim().match(/^([01]\d|2[0-3]):[0-5]\d\b/);
+    if(start)return sortKey(value+' '+start[0]);
+  }
+  return sortKey(value);
 }
 function sortKey(text){
   const m=text.match(/^(\d{2})\.(\d{2})\.(\d{4})(?:(?:,\s*|\s+·\s+|\s+)(\d{2}):(\d{2})(?::(\d{2}))?)?(?:$|\s)/);
