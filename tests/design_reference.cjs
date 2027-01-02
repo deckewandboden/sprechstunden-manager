@@ -84,6 +84,18 @@ function reviewPublicTiles(label,reference,actual){
    await overviewRecord.click();
    await page.locator('.report-detail-shell').waitFor();
    assert.equal(new URL(page.url()).searchParams.get('via_overview'),'1');
+   if(detail==='report_person'){
+     const original=new URL(page.url()).searchParams.get('report_person');
+     const heading=page.locator('.page-heading-actions');
+     await page.locator('tbody a[href*="report_session="]:visible').first().click();
+     const meeting=new URL(page.url()).searchParams.get('report_session');
+     assert.ok(meeting);
+     await page.locator('tbody a[href*="report_person="]:visible').first().click();
+     await heading.getByRole('link',{name:/Zur Sprechstunde/}).click();
+     assert.equal(new URL(page.url()).searchParams.get('report_session'),meeting);
+     await heading.getByRole('link',{name:/Zum Teilnehmerverlauf/}).click();
+     assert.equal(new URL(page.url()).searchParams.get('report_person'),original);
+   }
    await page.locator('.page-heading-actions').getByRole('link',{name:/Zur Übersicht/}).click();
    await page.locator('.report-kpis').waitFor();
    assert.equal(await page.locator('.report-tabs [aria-current=page]').innerText(),'Übersicht');

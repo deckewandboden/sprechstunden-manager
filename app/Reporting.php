@@ -266,14 +266,22 @@ final class Reporting {
             WHERE c.id=? AND c.organization_id=? AND a.occurrence_id=? LIMIT 1",[$viaContact,$this->s->org,$id]);
         return $contact&&!PrivacyRetention::placeholder($this->s,(int)$contact['id'])?(string)$contact['id']:'';
     }
-    private function personDetail(array $data,string $person,string $tabs,mixed $viaSession,bool $overview,mixed $viaContact):string {
+    private function personDetail(array $data,string $person,string $tabs,mixed $viaSession,bool $overview,mixed $viaContact,mixed $originalPerson):string {
         $this->s->requireRole('administrator');
         $x=$data['sessions']??throw new PortalDenied('Bericht nicht verfügbar.');$f=$data['filters'];
         $r=array_values(array_filter($x['participants'],fn($p)=>$p['id']===$person))[0]??throw new \InvalidArgumentException('Teilnehmer im gewählten Zeitraum nicht gefunden.');
         $q=V::e(self::query($f)).($overview?'&amp;via_overview=1':'');$back='<a class="button secondary-button" href="?page=reports&amp;report_tab='.($overview?'overview':'participants').'&amp;'.$q.'">‹ Zur Übersicht</a>';
         foreach($r['history'] as $visit)if((string)$visit['id']===$viaSession){
             $contact=$this->contactOrigin((int)$visit['id'],$viaContact);
-            $back='<a class="button secondary-button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$visit['id'].($contact!==''?'&amp;via_contact='.$contact:'').'&amp;'.$q.'">‹ Zur Sprechstunde</a>';
+            $returnPerson='';
+            foreach($x['participants'] as $candidate){
+                if($candidate['id']!==$originalPerson)continue;
+                if(in_array($visit['id'],array_column($candidate['history'],'id'),true)){
+                    $returnPerson='&amp;via_person='.V::e($candidate['id']);
+                }
+                break;
+            }
+            $back='<a class="button secondary-button" href="?page=reports&amp;report_tab=sessions&amp;report_session='.$visit['id'].$returnPerson.($contact!==''?'&amp;via_contact='.$contact:'').'&amp;'.$q.'">‹ Zur Sprechstunde</a>';
             break;
         }
         $csv='<a class="button secondary-button" href="?export=report_person&amp;report_person='.V::e($person).'&amp;'.$q.'">CSV exportieren</a>';
@@ -297,12 +305,13 @@ final class Reporting {
         $csv=self::attendanceExportAvailable($r)?'<a class="button secondary-button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $via='';
+        $returnPerson=is_string($viaPerson)&&preg_match('/^[a-f0-9]{64}$/D',$viaPerson)?'&amp;original_person='.$viaPerson:'';
         $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id){
             if($p['id']===$viaPerson){
                 $via='&amp;via_person='.V::e($p['id']);
                 $back='<a class="button secondary-button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;'.$q.'">‹ Zum Teilnehmerverlauf</a>';
             }
-            $rows[]=[V::e($e['name']),V::e($e['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;via_session='.$id.$contactSuffix.'&amp;'.$q.'">Verlauf öffnen</a>'];
+            $rows[]=[V::e($e['name']),V::e($e['email']??'Nicht identifizierbar'),V::e($date($e['first'])),V::e($date($e['last'])),V::e(OpenSessionAttendance::minutes($e['seconds'],$e['duration_lower_bound'])),'<a class="button" href="?page=reports&amp;report_tab=participants&amp;report_person='.V::e($p['id']).'&amp;via_session='.$id.$returnPerson.$contactSuffix.'&amp;'.$q.'">Verlauf öffnen</a>'];
         }
         $zone=new \DateTimeZone($f['zone']);$starts=PortalStore::fromUtc($r['starts_at'])->setTimezone($zone);$ends=PortalStore::fromUtc($r['ends_at'])->setTimezone($zone);
         $this->detailTitle=$r['type'];$this->detailDescription=$starts->format('d.m.Y · H:i').' – '.$ends->format($starts->format('Y-m-d')===$ends->format('Y-m-d')?'H:i':'d.m.Y H:i').' Uhr';$this->detailActions=$back.$csv;
@@ -336,7 +345,7 @@ final class Reporting {
         if(isset($input['report_person'],$input['report_session']))throw new \InvalidArgumentException('Nur eine Detailansicht auswählen.');
         if(isset($input['report_person'])){
             if(!is_string($input['report_person'])||$tab!=='participants')throw new \InvalidArgumentException('Ungültiger Teilnehmer.');
-            return $this->personDetail($d,$input['report_person'],$h,$input['via_session']??null,($input['via_overview']??null)==='1',$input['via_contact']??null);
+            return $this->personDetail($d,$input['report_person'],$h,$input['via_session']??null,($input['via_overview']??null)==='1',$input['via_contact']??null,$input['original_person']??null);
         }
         if(isset($input['report_session'])){
             if(!is_string($input['report_session'])||$tab!=='sessions')throw new \InvalidArgumentException('Ungültiger Termin.');
