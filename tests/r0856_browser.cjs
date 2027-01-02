@@ -4450,6 +4450,30 @@ await check('Graph navigation: empty state, new, cancel, existing connection, in
    await page.screenshot({path:'/tmp/sm-r0856-browser/graph-connections.png',fullPage:true});
  }finally{await fs.writeFile(configPath,original)}
 });
+await check('SMTP configuration distinguishes approval, staging and URL without Graph or live dispatch',async()=>{
+ const configPath='private/config.json',original=await fs.readFile(configPath,'utf8');
+ const cfg=JSON.parse(original);
+ cfg.mode='staging';delete cfg.graph;
+ const url='https://example.invalid/sm/';
+ const smtp={enabled:true,live_approved:true,host:'smtp.example.invalid',port:587,username:'fixture',password:'fake-secret-never-render',sender:'sender@example.invalid',test_recipient:'test@example.invalid'};
+ try{
+  for(const [delivery,address,label,baseLabel,dashboard] of [
+   [{enabled:false},url,'Nicht freigegeben','Konfiguriert','Nicht freigegeben'],
+   [{...smtp,live_approved:false},url,'Nicht freigegeben','Konfiguriert','Nicht freigegeben'],
+   [{...smtp,port:25},url,'Konfiguration prüfen','Konfiguriert','Konfiguration prüfen'],
+   [smtp,'http://example.invalid/','Nur Testempfänger','Adresse prüfen','Basisadresse prüfen'],
+   [smtp,url,'Nur Testempfänger','Konfiguriert','Nur Testempfänger']
+  ]){
+   await fs.writeFile(configPath,JSON.stringify({...cfg,smtp_delivery:delivery,public_base_url:address}));
+   await page.goto(base+'?page=mail');
+   const panel=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Versandkonfiguration',exact:true})});
+   assert.deepEqual(await panel.locator('.record-context .badge').allTextContents(),[label,baseLabel]);
+   assert(!(await page.content()).includes(smtp.password));
+   await page.goto(base+'?page=dashboard');
+   assert.equal(await page.locator('.dn-system p').filter({hasText:'E-Mail-Versand'}).locator('.badge').innerText(),dashboard);
+  }
+ }finally{await fs.writeFile(configPath,original)}
+});
 await check('Verified group reschedule through actual public form, confirmation and persisted history',async()=>{
  const configPath='private/config.json',original=await fs.readFile(configPath,'utf8');
  const cfg=JSON.parse(original);cfg.mode='staging';cfg.public_base_url='https://example.invalid/sm/';

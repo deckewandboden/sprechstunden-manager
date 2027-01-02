@@ -12,6 +12,10 @@ final class MessageOutbox {
     public static function base(?array $cfg):?string {
         if(!$cfg)return null;
         try{if(!SmtpProbe::deliverySettings($cfg))return null;}catch(\Throwable){return null;}
+        return self::validatedBaseUrl($cfg);
+    }
+    /** Configuration display only. All delivery paths still use base() with its approval guard. */
+    public static function validatedBaseUrl(?array $cfg):?string {
         $url=$cfg['public_base_url']??null;
         if(!is_string($url)||strlen($url)>500||!filter_var($url,FILTER_VALIDATE_URL)||preg_match('/[\x00-\x20\x7f]/',$url))return null;
         $p=parse_url($url);

@@ -322,7 +322,7 @@ final class PortalController {
         $side.=V::panel('Kalender & Vertretung',$absence.'</div>');
         if($admin){
             $graph=$s->graph&&!$s->graph->configurationError()&&$s->graph->mappingCount()>0?'Konfiguriert':'Nicht verbunden';
-            $smtp='Nicht freigegeben';try{if(SmtpProbe::deliverySettings($s->privateConfig()??[]))$smtp=$s->one("SELECT id FROM message_outbox WHERE organization_id=? AND state='sent' LIMIT 1",[$s->org])||$s->one("SELECT j.id FROM delivery_transmissions d JOIN delivery_jobs j ON j.id=d.job_id WHERE j.organization_id=? AND d.state='sent' LIMIT 1",[$s->org])?'SMTP angenommen':'Konfiguriert';}catch(\Throwable){$smtp='Konfiguration prüfen';}
+            $smtp=MailWorkspace::configuration($s->privateConfig())['status'];
             $side.=V::panel('Systemstatus','<div class="dn-pad dn-system"><p>Microsoft 365 '.V::badge($graph).'</p><p>E-Mail-Versand '.V::badge($smtp).'</p><p>Datenspeicherung '.V::badge('Serverdaten').'</p><div class="dn-system-actions">'.$link('modules','Module verwalten').$link('integrations','Konnektoren').'</div></div>');
         }
         $demoLink=$admin&&PortalExamples::available()?'<p class="actions"><a class="button secondary-button" href="?portal_examples=1">Demodaten</a></p>':'';

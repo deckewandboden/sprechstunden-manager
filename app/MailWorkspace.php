@@ -7,6 +7,23 @@ require_once __DIR__.'/PortalTablePage.php';
 use SprechstundenManager\PortalView as V;
 final class MailWorkspace {
     public function __construct(private PortalStore $s){}
+    /** Local configuration only. A past SMTP acceptance does not verify today's connection. */
+    public static function configuration(?array $cfg):array {
+        $url=MessageOutbox::validatedBaseUrl($cfg);
+        $base=$url?'Konfiguriert':(empty($cfg['public_base_url'])?'Nicht eingerichtet':'Adresse prüfen');
+        $smtp='Nicht freigegeben';
+        $settings=null;
+        try{
+            $settings=SmtpProbe::deliverySettings($cfg??[]);
+            if($settings){
+                $smtp=$settings['staging']?'Nur Testempfänger':'Konfiguriert';
+            }
+        }catch(SmtpFailure $e){
+            if($e->getMessage()!=='delivery_not_approved')$smtp='Konfiguration prüfen';
+        }catch(\Throwable){$smtp='Konfiguration prüfen';}
+        $status=$settings&&!$url?'Basisadresse prüfen':$smtp;
+        return compact('base','smtp','status');
+    }
     /** Shared table from the E-Mail-Versand and Erinnerungen views. */
     public function announcementList():string {
         $s=$this->s;$s->requireRole('administrator');$templates=new AnnouncementTemplates($s);$rows=[];
@@ -104,8 +121,8 @@ final class MailWorkspace {
             $form=self::editorActions($form,$preview,is_array($filters['mail_draft']??null));
             return V::panel($edit==='reminder'?'Beratungstermin · Erinnerungs-E-Mail':MailTemplates::NAMES[$edit],$form,'','Vorschau und Simulation verwenden die gespeicherte Vorlage.');
         }
-        $cfg=$s->privateConfig();$dispatch=false;try{$dispatch=(bool)SmtpProbe::deliverySettings($cfg??[]);}catch(\Throwable){}
-        $h=V::panel('Versandkonfiguration','<div class="record-context"><p>SMTP '.V::badge($dispatch?'active':'not_configured').'</p><p>Öffentliche Basisadresse '.V::badge(MessageOutbox::base($cfg)?'active':'not_configured').'</p></div><p>Der Versanddienst verarbeitet ausschließlich freigegebene Nachrichten. Die SMTP-Zugangsdaten und externe Freigabe werden in der privaten Betreiberkonfiguration eingerichtet.</p>');
+        $state=self::configuration($s->privateConfig());
+        $h=V::panel('Versandkonfiguration','<div class="record-context"><p>SMTP '.V::badge($state['smtp']).'</p><p>Öffentliche Basisadresse '.V::badge($state['base']).'</p></div><p>Die Angaben zeigen die lokale Konfiguration. Der Versandverlauf zeigt, welche Nachrichten der SMTP-Server angenommen hat. Zugangsdaten und Freigabe werden in der privaten Betreiberkonfiguration eingerichtet.</p>');
         $rows=[];foreach(MailTemplates::NAMES as $k=>$label){$t=$templates->get($k);$rows[]=[V::e($label),V::e($t['custom']?'Individuell':'Standard'),'<a class="button" href="?page=mail&amp;edit='.V::e($k).'">Bearbeiten</a><a class="button" href="?page=mail&amp;edit='.V::e($k).'&amp;mail_preview_mode=1">Vorschau</a>'.($t['custom']?V::form('mail_template_reset','','Zurücksetzen',['kind'=>$k],true,'Individuelle E-Mail-Vorlage entfernen und Standard wiederherstellen?'):'')];}
         $h=$this->announcementList().$h;
         $h.=V::panel('E-Mail-Vorlagen',V::table(['Vorlage','Status','Aktionen'],$rows));
