@@ -4952,12 +4952,27 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
        assert.equal(await report.count(),1);
        assert.equal(await report.locator('td').nth(4).innerText(),'60');
        const reportUrl=page.url();
+       const originContact=new URL(url).searchParams.get('contact');
+       assert(originContact);
+       await report.getByRole('link',{name:'Verlauf öffnen'}).click();
+       await page.getByRole('link',{name:'Zur Sprechstunde'}).click();
+       await page.waitForURL(u=>u.searchParams.get('report_session')===occurrence);
+       assert.equal(new URL(page.url()).searchParams.get('via_contact'),originContact);
+       await page.getByRole('link',{name:'Termin öffnen',exact:true}).first().click();
+       await page.locator('#session-plan-dialog[open]').waitFor();
+       await page.keyboard.press('Escape');
+       await page.locator('.report-detail-shell').waitFor();
+       const returnedReport=new URL(page.url());
+       assert.equal(returnedReport.searchParams.get('via_contact'),originContact);
+       assert.equal(returnedReport.searchParams.get('report_session'),occurrence);
+       assert.equal(returnedReport.searchParams.get('year'),'all');
        await page.getByRole('link',{name:'Zur Kontaktakte'}).click();
        await page.waitForURL(url);
        const invalid=new URL(reportUrl);
        invalid.searchParams.set('via_contact','0');
        await page.goto(invalid.href);
        assert.equal(await page.getByRole('link',{name:'Zur Kontaktakte'}).count(),0);
+       assert.equal(await page.locator('a[href*="via_contact="]').count(),0);
      }finally{fixtureTopics('leave-device');}
    }
    if(label==='Frage')assert.match(await page.locator('.dn-question-summary').innerText(),/Demo · KI im Büro/);
