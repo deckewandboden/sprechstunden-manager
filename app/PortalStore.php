@@ -1200,6 +1200,13 @@ final class PortalStore {
     // Resolve the currently published notice under the organization lock, before creating contacts.
     public function checkPublicNotice(int $type,string $section,?string $expected):void {
         $d=$this->publicSection($type,$section);
+        if($section==='questions'){
+            // Use the published snapshot, or the current organization design for
+            // an inheriting page. Personal layout overrides exclude these controls.
+            $design=isset($d['design'])?ThemeDesign::validated($d['design']):ThemeDesign::fromSettings(Organization::settings($this->db,$this->org));
+            if(!ThemeDesign::questionFormVisible($design))
+                throw new \InvalidArgumentException('Das Frageformular ist nicht mehr verfügbar. Bitte laden Sie die Seite neu.');
+        }
         if($expected!==null&&!hash_equals(self::noticeRevision((int)$this->publicPageId,$type,$section,$d['privacy']),$expected))
             throw new \InvalidArgumentException('Die Datenschutzhinweise haben sich geändert. Bitte laden Sie die Seite neu und prüfen Sie die Hinweise erneut.');
     }

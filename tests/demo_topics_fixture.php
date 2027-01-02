@@ -32,8 +32,26 @@ if($state==='question-visibility'){
     $portal=new \SprechstundenManager\PortalController(new PortalStore($db,$org,$admin));
     $db->beginTransaction();
     try{
-        $page=$s->one('SELECT l.id,l.draft_json FROM landing_page_records l JOIN open_session_plans p ON p.page_id=l.id AND p.organization_id=l.organization_id WHERE p.id=? AND l.organization_id=? FOR UPDATE',[$rows[0]['pid'],$org]);
+        $page=$s->one('SELECT l.id,l.type_id,l.draft_json FROM landing_page_records l JOIN open_session_plans p ON p.page_id=l.id AND p.organization_id=l.organization_id WHERE p.id=? AND l.organization_id=? FOR UPDATE',[$rows[0]['pid'],$org]);
         $draft=json_decode($page['draft_json'],true,32,JSON_THROW_ON_ERROR);
+        $pageId=(int)$page['id'];$typeId=(int)$page['type_id'];
+        $s->publicPageId=$pageId;
+        $draft['privacy']='https://example.invalid/datenschutz';
+        $draft['imprint']='https://example.invalid/impressum';
+        $notice=PortalStore::noticeRevision($pageId,$typeId,'questions',$draft['privacy']);
+        $publish=function(array $landing)use($s,$org,$pageId,$typeId){
+            $s->run('UPDATE landing_page_records SET published_json=?,published_type_id=?,published_at=UTC_TIMESTAMP() WHERE organization_id=? AND id=?',[json_encode($landing,JSON_THROW_ON_ERROR),$typeId,$org,$pageId]);
+        };
+        $accepts=function()use($s,$typeId,$notice){
+            try{$s->checkPublicNotice($typeId,'questions',$notice);return true;}
+            catch(InvalidArgumentException $e){
+                if(!str_contains($e->getMessage(),'Frageformular ist nicht mehr verfügbar'))throw $e;
+                return false;
+            }
+        };
+        $enabled=$draft;
+        $enabled['design']=\SprechstundenManager\ThemeDesign::DEFAULT;
+        $publish($enabled);
         $visible=[];
         foreach(['message_align','question_button_align','message_label_align','question_text_align'] as $key){
             $draft['design']=\SprechstundenManager\ThemeDesign::DEFAULT;
@@ -42,7 +60,18 @@ if($state==='question-visibility'){
             $html=$portal->publicPage((int)$page['id'],true);
             $visible[]=str_contains($html,'id="reference-question"');
             if(end($visible)!==str_contains($html,'id="theme-contact-preview"'))throw new RuntimeException('Orphan contact dialog');
+            if(!$accepts())throw new RuntimeException('Draft affected published submission');
+            $publish($draft);
+            if($accepts()!==end($visible))throw new RuntimeException('Submission does not match published visibility: '.$key);
+            $publish($enabled);
         }
+        $inherited=$enabled;unset($inherited['design']);
+        $s->run("INSERT INTO organization_settings(organization_id,setting_key,setting_value) VALUES(?,'theme_design',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)",[$org,json_encode(['question_button_align'=>'off'],JSON_THROW_ON_ERROR)]);
+        if(!$accepts())throw new RuntimeException('Global design overrode an independent landing page');
+        $publish($inherited);
+        if($accepts())throw new RuntimeException('Inherited hidden form still accepts stale submissions');
+        $publish($enabled);
+        if(!$accepts())throw new RuntimeException('Re-enabled form still blocked');
         echo json_encode($visible,JSON_THROW_ON_ERROR);
     }finally{$db->rollBack();}
     exit;

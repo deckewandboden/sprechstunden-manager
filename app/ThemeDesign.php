@@ -79,6 +79,10 @@ final class ThemeDesign {
         if(!isset($extra['button_color']))$extra['button_color']=$base['primary_color']??self::DEFAULT['primary_color'];
         return self::validated($base+$extra+self::DEFAULT);
     }
+    /** Both controls are required for a usable two-step question form. */
+    public static function questionFormVisible(array $design):bool {
+        return ($design['message_align']??'original')!=='off'&&($design['question_button_align']??'original')!=='off';
+    }
     public static function extended(array $design):array{return array_diff_key(self::validated($design),array_flip(self::BASE));}
     public static function json(array $design):string{return json_encode(self::validated($design),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);}
     public static function luminance(string $hex):float {

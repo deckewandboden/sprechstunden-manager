@@ -1584,7 +1584,7 @@ final class PortalController {
                 $h.=V::panel('Erinnern Sie mich an die Sprechstunde','<p>Freiwillig und unabhängig von Buchung oder Frage. '.((new MessageOutbox($s))->configured()?'Bestätigen Sie Ihre Einwilligung über den Link in der Bestätigungsmail.':'Der E-Mail-Versand ist noch nicht freigegeben.'). ' <a href="?consent=revoke">Einwilligung widerrufen</a>.</p>'.V::form('public_subscribe',$contact.'<label class="check"><input type="checkbox" name="consent" value="1" required> Ich möchte Terminankündigungen per E-Mail erhalten.</label>','Einwilligung anfragen',['type'=>$pageId,'offer_type'=>$type,'notice_revision'=>PortalStore::noticeRevision($pageId,$type,'reminders',$d['privacy'])]));
             }elseif($section==='questions'&&($preview||$type)&&($sampleOnly||$s->enabled('questions'))){
                 // The live editor needs the markup to toggle visibility without reloading.
-                if(!$designer&&($design['message_align']==='off'||$design['question_button_align']==='off'))continue;
+                if(!$designer&&!ThemeDesign::questionFormVisible($design))continue;
                 $topic=$topics?V::select('topic','Beratungsthema',[0=>'Ohne Zuordnung']+V::options($topics),disabled:$preview):'';
                 $h.=LandingReference::question($pageId,$d,$topic,$preview,$type);
             }elseif($preview){
