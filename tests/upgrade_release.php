@@ -90,7 +90,7 @@ if($mode==='pending'){
     }
     $out=[];$code=1;
     exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg($root.'/bin/update.php').' --check',$out,$code);
-    ck($code===0&&count($out)===28&&str_contains($out[0],'26'),'read-only CLI identifies all pending steps');
+    ck($code===0&&count($out)===30&&str_contains($out[0],'28'),'read-only CLI identifies all pending steps');
     $db->beginTransaction();
     try{
         $db->exec('UPDATE users SET active=0');
@@ -117,12 +117,12 @@ if($mode==='pending'){
     $copyConfig=$c['database'];$copyConfig['dsn']=str_replace('dbname=sm_upgrade_test;', 'dbname=sm_upgrade_restore;', $copyConfig['dsn']);
     $copy=SprechstundenManager\database($copyConfig);
     ck(snapshots($copy)===$e['snapshot']&&!Migrator::pending($copy),'in-place upgrade retains 16 business table fingerprints');
-    ck(count(Migrator::pending($db))===26,'migration gate detects all twenty-six pending migrations');
+    ck(count(Migrator::pending($db))===28,'migration gate detects all twenty-eight pending migrations');
     ck(snapshots($db)===$e['snapshot'],'pre-update requests left existing business records unchanged');
     exit;
 }
 if($mode!=='verify')throw new RuntimeException('Unknown test mode');
-ck(!Migrator::pending($db)&&(int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===45,'all 45 migrations valid and applied');
+ck(!Migrator::pending($db)&&(int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===47,'all 47 migrations valid and applied');
 ck((int)$db->query('SELECT COUNT(*) FROM question_occurrences')->fetchColumn()===0,'upgrade does not fabricate session assignments for historic questions');
 ck((int)$db->query('SELECT COUNT(*) FROM consultation_type_defaults')->fetchColumn()===0,'new type defaults do not infer standards from existing scheduled records');
 ck((int)$db->query('SELECT COUNT(*) FROM absence_details')->fetchColumn()===0,'new absence metadata does not modify existing calendar blocks');
@@ -158,44 +158,44 @@ Migrator::apply($db);ck((int)$db->query('SELECT COUNT(*) FROM open_session_occur
 $db->exec("ALTER TABLE calendar_periods ADD CONSTRAINT sm_ci_legacy_period_kind CHECK (kind IN ('school','special','company'))");
 $db->exec('ALTER TABLE calendar_periods DROP CONSTRAINT sm_calendar_period_kind_v2');
 $db->exec('ALTER TABLE calendar_periods DROP COLUMN notes');
-$db->exec("DELETE FROM schema_migrations WHERE version IN ('043_calendar_period_details.sql','044_contact_details.sql','045_occurrence_calendar_sequence.sql')");
+$db->exec("DELETE FROM schema_migrations WHERE version IN ('043_calendar_period_details.sql','044_contact_details.sql','045_occurrence_calendar_sequence.sql','046_personal_connections.sql','047_personal_mail.sql')");
 $s->run("INSERT INTO calendar_periods(organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?, '2027-05-17 22:00:00','2027-05-19 22:00:00','school','Existing school','Existing region',0)",[$org]);$oldPeriod=$s->id();
 $s->run("INSERT INTO calendar_periods(organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?, '2027-05-20 22:00:00','2027-05-21 22:00:00','special','Existing special','',1)",[$org]);$oldSpecial=$s->id();
 $beforePeriods=$db->query('SELECT id,organization_id,starts_at,ends_at,kind,label,region,closed FROM calendar_periods ORDER BY id')->fetchAll();
-ck(count(Migrator::pending($db))===3,'42-to-45 migration gate detects exactly three pending migrations');
+ck(count(Migrator::pending($db))===5,'42-to-47 migration gate detects exactly five pending migrations');
 Migrator::apply($db);
 ck($beforePeriods===$db->query('SELECT id,organization_id,starts_at,ends_at,kind,label,region,closed FROM calendar_periods ORDER BY id')->fetchAll(),'42-to-43 calendar records retain exact previous fields');
 ck((int)$db->query("SELECT COUNT(*) FROM calendar_periods WHERE notes<>''")->fetchColumn()===0,'preexisting periods receive empty notes only');
 $s->run("UPDATE calendar_periods SET kind='bridge',notes='CI saved note' WHERE id=?",[$oldSpecial]);
 $afterPeriods=$db->query('SELECT * FROM calendar_periods ORDER BY id')->fetchAll();
 // Simulate committed DDL with an interrupted ledger write.
-$db->exec("DELETE FROM schema_migrations WHERE version IN ('043_calendar_period_details.sql','044_contact_details.sql','045_occurrence_calendar_sequence.sql')");
+$db->exec("DELETE FROM schema_migrations WHERE version IN ('043_calendar_period_details.sql','044_contact_details.sql','045_occurrence_calendar_sequence.sql','046_personal_connections.sql','047_personal_mail.sql')");
 Migrator::apply($db);
 ck($afterPeriods===$db->query('SELECT * FROM calendar_periods ORDER BY id')->fetchAll(),'restart-safe 043 retains completed calendar changes');
 $rejected=false;try{$s->run("UPDATE calendar_periods SET closed=1 WHERE id=?",[$oldPeriod]);}catch(PDOException){$rejected=true;}
 ck($rejected,'school period cannot become a blocking period even at database level');
 $s->run('DELETE FROM calendar_periods WHERE id IN (?,?)',[$oldPeriod,$oldSpecial]);
-ck(!Migrator::pending($db)&&(int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===45,'migration ledger complete after restart test');
+ck(!Migrator::pending($db)&&(int)$db->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn()===47,'migration ledger complete after restart test');
 // The new optional fields must not infer identity or assignment for existing contacts.
 ck((int)$db->query("SELECT COUNT(*) FROM contacts WHERE first_name<>'' OR last_name<>'' OR source<>'unknown' OR owner_user_id IS NOT NULL OR notes IS NOT NULL")->fetchColumn()===0,'44 added no inferred names or assignments');
 $db->exec("ALTER TABLE contacts DROP FOREIGN KEY sm_contact_owner");
 $db->exec("ALTER TABLE contacts DROP COLUMN first_name,DROP COLUMN last_name,DROP COLUMN source,DROP COLUMN owner_user_id,DROP COLUMN notes");
-$db->exec("DELETE FROM schema_migrations WHERE version IN ('044_contact_details.sql','045_occurrence_calendar_sequence.sql')");
+$db->exec("DELETE FROM schema_migrations WHERE version IN ('044_contact_details.sql','045_occurrence_calendar_sequence.sql','046_personal_connections.sql','047_personal_mail.sql')");
 $beforeContacts=$db->query('SELECT id,organization_id,email,display_name,company FROM contacts ORDER BY id')->fetchAll();
-ck(count(Migrator::pending($db))===2,'43-to-45 migration gate detects exactly two pending migrations');
+ck(count(Migrator::pending($db))===4,'43-to-47 migration gate detects exactly four pending migrations');
 Migrator::apply($db);
 ck($beforeContacts===$db->query('SELECT id,organization_id,email,display_name,company FROM contacts ORDER BY id')->fetchAll(),'43-to-44 contacts retain all legacy fields');
 $cid=(int)$beforeContacts[0]['id'];
 Contacts::details($db,$org,$cid,'Existing','customer','CI company','manual',$e['advisor'],'CI note');
 $afterContacts=$db->query('SELECT * FROM contacts ORDER BY id')->fetchAll();
-$db->exec("DELETE FROM schema_migrations WHERE version IN ('044_contact_details.sql','045_occurrence_calendar_sequence.sql')");
+$db->exec("DELETE FROM schema_migrations WHERE version IN ('044_contact_details.sql','045_occurrence_calendar_sequence.sql','046_personal_connections.sql','047_personal_mail.sql')");
 Migrator::apply($db);
 ck($afterContacts===$db->query('SELECT * FROM contacts ORDER BY id')->fetchAll(),'interrupted ledger write preserves saved contact metadata');
 $beforeOccurrences=$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll();
 ck(count($beforeOccurrences)===13&&array_sum(array_column($beforeOccurrences,'calendar_sequence'))===0,'initial calendar revision is zero for all legacy occurrences');
 $db->exec('ALTER TABLE open_session_occurrences DROP COLUMN calendar_sequence');
-$db->exec("DELETE FROM schema_migrations WHERE version='045_occurrence_calendar_sequence.sql'");
-ck(count(Migrator::pending($db))===1,'44-to-45 upgrade detects missing revision column migration');
+$db->exec("DELETE FROM schema_migrations WHERE version IN ('045_occurrence_calendar_sequence.sql','046_personal_connections.sql','047_personal_mail.sql')");
+ck(count(Migrator::pending($db))===3,'44-to-47 upgrade detects missing revision column migration');
 // The oldest fixture predates Teams attendance. Also exercise a populated
 // revision-44 database with legal holds and irreversible redaction markers.
 foreach(array_slice($beforeOccurrences,0,2) as $index=>$event){
@@ -278,19 +278,19 @@ ck(!Migrator::pending($restored)&&$beforeArchive===$archiveSnapshot($restored),'
 ck($beforeOccurrences===$restored->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'restored calendar retains all occurrence identities and revisions');
 
 Migrator::apply($db);
-ck($beforeOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'44-to-45 upgrade preserves occurrence identities, dates and status');
-ck($beforeArchive===$archiveSnapshot($db),'44-to-45 preserves reports, attendance intervals, hold, deleted state and reimport lock');
+ck($beforeOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'44-to-47 upgrade preserves occurrence identities, dates and status');
+ck($beforeArchive===$archiveSnapshot($db),'44-to-47 preserves reports, attendance intervals, hold, deleted state and reimport lock');
 $db->exec('UPDATE open_session_occurrences SET calendar_sequence=7 ORDER BY id LIMIT 1');
 $afterOccurrences=$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll();
-$db->exec("DELETE FROM schema_migrations WHERE version='045_occurrence_calendar_sequence.sql'");
+$db->exec("DELETE FROM schema_migrations WHERE version IN ('045_occurrence_calendar_sequence.sql','046_personal_connections.sql','047_personal_mail.sql')");
 Migrator::apply($db);
 ck(!Migrator::pending($db)&&$afterOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'interrupted calendar revision migration preserves existing revisions');
 ck($beforeArchive===$archiveSnapshot($db),'migration restart retains all archive fields and privacy protections');
-$db->exec("DELETE FROM schema_migrations WHERE version='045_occurrence_calendar_sequence.sql'");
+$db->exec("DELETE FROM schema_migrations WHERE version IN ('045_occurrence_calendar_sequence.sql','046_personal_connections.sql','047_personal_mail.sql')");
 $db->exec('ALTER TABLE open_session_occurrences MODIFY calendar_sequence INT UNSIGNED NULL DEFAULT 0');
 $denied=false;
 try{Migrator::apply($db,true);}catch(RuntimeException $ex){$denied=$ex->getMessage()==='Unexpected calendar revision column.';}
-ck($denied&&count(Migrator::pending($db))===1,'unexpected calendar revision column cannot be marked migrated');
+ck($denied&&count(Migrator::pending($db))===3,'unexpected calendar revision column cannot be marked migrated');
 $db->exec('ALTER TABLE open_session_occurrences MODIFY calendar_sequence INT UNSIGNED NOT NULL DEFAULT 0');
 Migrator::apply($db,true);
 ck(!Migrator::checkUpgrade($db)&&$afterOccurrences===$db->query('SELECT * FROM open_session_occurrences ORDER BY id')->fetchAll(),'validated revision repair retains calendar data');

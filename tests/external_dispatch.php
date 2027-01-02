@@ -19,10 +19,44 @@ $page=$s->saveLanding(0,['title'=>'Dispatch page','intro'=>'CI','privacy'=>'http
 $date=(new DateTimeImmutable('next monday',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
 $fields=['host'=>(string)$admin,'first'=>$date,'last'=>$date,'start'=>'11:00','end'=>'12:00','repeat'=>'once','format'=>'online','place'=>'','link'=>'','exceptions'=>'','meeting_mode'=>'graph'];
 $existing=['enabled'=>'1','meeting_mode'=>'existing']+$fields;
-try{\SprechstundenManager\OpenConsultation::validated($s,$existing);throw new RuntimeException('missing Teams link accepted');}catch(InvalidArgumentException $e){ck(str_contains($e->getMessage(),'Teams-Link'),'explicit existing link required');}
+try{\SprechstundenManager\OpenConsultation::validated($s,$existing);throw new RuntimeException('missing Teams link accepted');}catch(InvalidArgumentException $e){ck(str_contains($e->getMessage(),'Meeting-Link'),'explicit existing link required');}
 $existing['link']='https://teams.microsoft.com/l/meetup-join/shared-test';
 $existing['repeat']='weekly';$existing['last']=$s->local($date.'T11:00')->modify('+7 days')->format('Y-m-d');
 $shared=\SprechstundenManager\OpenConsultation::validated($s,$existing);
+$dir=sys_get_temp_dir().'/sm-connections-'.bin2hex(random_bytes(10));
+mkdir($dir,0700);
+try{
+    $other=Users::create($db,$org,'dispatch-viewer@example.invalid','CI-dispatch-password-123!','viewer');
+    $selfStore=new PortalStore($db,$org,$s->user,$read,$dir.'/config.json');
+    $otherStore=new PortalStore($db,$org,['id'=>$other,'organization_id'=>$org,'email'=>'dispatch-viewer@example.invalid','roles'=>PortalAuth::roles($db,$other)],null,$dir.'/config.json');
+    $rooms=new \SprechstundenManager\PersonalConnections($selfStore);
+    $room=['provider'=>'meet','favorite'=>'yes','revision'=>'0','room_url'=>'https://meet.google.com/abc-defg-hij'];
+    $rooms->save('room_save',$room);
+    $mode=array_key_first($rooms->options()[$admin]);
+    $captured=\SprechstundenManager\OpenConsultation::validated($selfStore,['meeting_mode'=>$mode,'enabled'=>'1']+$fields);
+    ck($captured['link']===$room['room_url']&&$captured['meeting_mode']==='manual','meeting room copied into independent plan');
+    $rooms->save('room_save',['revision'=>substr($mode,5),'room_url'=>'https://meet.google.com/klm-nopq-rst']+$room);
+    $blocked=static function(callable $fn,string $label){
+        try{$fn();}catch(PortalDenied|InvalidArgumentException){ck(true,$label);return;}
+        throw new RuntimeException('Unexpected access: '.$label);
+    };
+    $blocked(fn()=>$rooms->resolve($admin,$mode),'old meeting choice must be reselected');
+    $token=array_key_first($rooms->options()[$admin]);
+    $blocked(fn()=>(new \SprechstundenManager\PersonalConnections($otherStore))->resolve($admin,$token),'viewer cannot read another advisor room');
+    $rooms->save('room_remove',['revision'=>substr($token,5),'provider'=>'meet']);
+    ck(!$rooms->options()&&$captured['link']===$room['room_url'],'removing changed room keeps previous plan link');
+    $mailAccounts=new \SprechstundenManager\PersonalMail($selfStore);
+    $mailAccounts->configure(['provider'=>'smtp','enabled'=>'yes','hosts'=>'smtp.example.invalid','revision'=>'0']);
+    $mailAccounts->begin(['provider'=>'smtp','label'=>'CI','sender'=>'sender@example.invalid','username'=>'sender','password'=>'fixture-password','host'=>'smtp.example.invalid','port'=>'587']);
+    $account=$s->one('SELECT id,revision FROM personal_mail_accounts WHERE organization_id=? AND user_id=?',[$org,$admin]);
+    $blocked(fn()=>(new \SprechstundenManager\PersonalMail($otherStore))->action('pm_remove',$account),'viewer cannot delete administrator mailbox');
+    $blocked(fn()=>$mailAccounts->action('pm_default',$account),'untested mailbox cannot be made default');
+    $mailAccounts->action('pm_remove',$account);
+    $s->run('DELETE FROM mail_provider_settings WHERE organization_id=?',[$org]);
+}finally{
+    @unlink($dir.'/mfa.key');@rmdir($dir);
+}
+
 ck($shared['meeting_mode']==='manual'&&$shared['link']===$existing['link'],'existing series link preserves worker-compatible storage');
 $plans=new OpenSessionPlans($s);$plan=$plans->save(0,$type,$page,$fields,'planned');$oid=(int)$s->one('SELECT id FROM open_session_occurrences WHERE plan_id=?',[$plan])['id'];
 $cfg=OpenSessionPlans::config($plans->find($plan));ck(OpenSessionGraphSync::link($s,$oid,$cfg)==='','no fake Teams link before synchronization');
