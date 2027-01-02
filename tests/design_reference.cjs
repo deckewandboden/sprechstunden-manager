@@ -3546,6 +3546,17 @@ function reviewPublicTiles(label,reference,actual){
        return {width:box.width,height:box.height};
      });
      console.log('CALENDAR HOST FIELD '+JSON.stringify({w,reference:hostBox,actual:toolbar.advisor}));
+     const calendarGeometry=async (root,reference)=>root.evaluate((el,ref)=>{
+       const panel=(el.closest('.panel')||el.ownerDocument.body).getBoundingClientRect();
+       const selectors=ref?['.dn-calendar-toolbar','.dn-calendar-toolbar h3','#calendar-person','.dn-calendar-legend','.dn-calendar']:['.unified-month-toolbar','.unified-month-toolbar h3','.unified-month-filter select','.unified-month-legend','.unified-month-grid'];
+       return selectors.map(selector=>{
+         const item=(el.closest('.panel')||el.ownerDocument.body).querySelector(selector);
+         if(!item)return null;
+         const box=item.getBoundingClientRect(),css=getComputedStyle(item);
+         return [selector,box.left-panel.left,box.top-panel.top,box.width,box.height,css.fontSize,css.lineHeight];
+       });
+     },reference);
+     console.log('CALENDAR PANEL INSETS '+JSON.stringify({w,reference:await calendarGeometry(ref.locator('#calendar-person'),true),actual:await calendarGeometry(actual.locator('.unified-month-filter select'),false)}));
      for(const dimension of ['width','height'])
        assert.ok(Math.abs(toolbar.advisor[dimension]-hostBox[dimension])<=1,'Calendar host field '+dimension+' at '+w);
      const gridBox=loc=>loc.evaluate(el=>{

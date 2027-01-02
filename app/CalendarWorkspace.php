@@ -87,6 +87,16 @@ final class CalendarWorkspace {
         $starts=array_filter([$session['starts_at']??null,$slot['starts_at']??null]);
         return $starts?PortalStore::fromUtc(min($starts))->setTimezone($zone)->format('Y-m-d'):null;
     }
+    private function calendarOptions():array {
+        $s=$this->s;
+        $me=$s->actor();
+        $hosts=$s->role('administrator')?OpenConsultation::hosts($s):V::options($s->rows(
+            "SELECT u.id,COALESCE(p.public_name,u.email) name FROM users u LEFT JOIN advisor_profiles p ON p.user_id=u.id WHERE u.organization_id=? AND u.id=? AND u.active=1",[$s->org,$me]
+        ));
+        if(isset($hosts[$me]))$hosts[$me].=' (mein Kalender)';
+        return $s->role('administrator')?[0=>'Alle Berater']+$hosts:$hosts;
+    }
+
     private static function bufferLabel(array $slot,\DateTimeZone $zone):string {
         $minutes=(int)$slot['buffer'];
         if($minutes<=0||$slot['status']==='cancelled')return '';
@@ -139,7 +149,7 @@ final class CalendarWorkspace {
             }
         }
         $m=$w['monday'];$selected=$w['advisor'];$dayNames=['Mo','Di','Mi','Do','Fr','Sa','So'];
-        $options=$s->role('administrator')?[0=>'Alle Gastgeber']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
+        $options=$this->calendarOptions();
         $outlook=$outlook&&$selected>0;
         [$info,$external,$unavailable]=$this->availability($w,$outlook);
         $flag=$outlook?'&amp;outlook=1':'';
@@ -151,7 +161,7 @@ final class CalendarWorkspace {
         $prev=$m>$first?'<a class="button" href="'.$url(max($first,$m->modify('-7 days'))).'">← Vorwoche</a>':'';
         $next=$w['end']<=$last?'<a class="button" href="'.$url($w['end']).'">Folgewoche →</a>':'';
         $h='<div class="calendar-toolbar"><a class="button" href="?page=calendar&amp;month='.$focus->format('Y-m').'&amp;advisor_filter='.$selected.$flag.'&amp;focus_day='.$focus->format('Y-m-d').'">Monatskalender</a>'.$prev.'<a class="button secondary-button" href="?page=calendar&amp;week='.(new \DateTimeImmutable('today',$m->getTimezone()))->format('Y-m-d').'&amp;advisor_filter='.$selected.$flag.'">Heute</a>'.$next.'<strong>KW '.V::e($m->format('W / o')).' · '.V::e($m->format('d.m.').'–'.$w['end']->modify('-1 day')->format('d.m.Y')).'</strong></div>';
-        $h.='<form method="get" class="form calendar-week-filter"><input type="hidden" name="page" value="calendar">'.($outlook?'<input type="hidden" name="keep_outlook_for" value="'.$selected.'">':'').'<label>Datum in der Woche<input name="week" type="date" value="'.$focus->format('Y-m-d').'" min="2000-01-01" max="2100-12-31" required></label>'.V::select('advisor_filter','Berater',$options,$selected).'<button>Zeigen</button></form>';
+        $h.='<form method="get" class="form calendar-week-filter"><input type="hidden" name="page" value="calendar">'.($outlook?'<input type="hidden" name="keep_outlook_for" value="'.$selected.'">':'').'<label>Datum in der Woche<input name="week" type="date" value="'.$focus->format('Y-m-d').'" min="2000-01-01" max="2100-12-31" required></label>'.V::select('advisor_filter','Kalender von',$options,$selected).'<button>Zeigen</button></form>';
         if($outlook)$h.='<div class="inline-actions"><a class="button secondary-button" href="'.str_replace('&amp;outlook=1','',$url($focus)).'">Outlook ausblenden</a></div>';
         elseif($selected&&$s->enabled('integrations')&&$s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($selected))$h.='<div class="inline-actions"><a class="button secondary-button" href="'.$url($focus).'&amp;outlook=1">Outlook-Belegung laden</a></div>';
         if($w['truncated'])$h.='<p class="notice error">Zu viele Einträge. Bitte einen einzelnen Berater auswählen.</p>';
@@ -206,7 +216,7 @@ final class CalendarWorkspace {
         if($focusDay!=='')$weekFocus=new \DateTimeImmutable($focusDay,$m->getTimezone());
         $monthNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
         $name=$monthNames[(int)$m->format('n')-1].' '.$m->format('Y');
-        $options=$s->role('administrator')?[0=>'Alle Berater']+OpenConsultation::hosts($s):V::options(array_values(array_filter($s->advisors(),fn($r)=>(int)$r['id']===$s->actor())));
+        $options=$this->calendarOptions();
         $url=static fn(\DateTimeImmutable $d)=>'?page=calendar&amp;month='.$d->format('Y-m').'&amp;advisor_filter='.$selected;
         $monthLink=static fn(\DateTimeImmutable $day)=>$url($day).($outlook&&$selected?'&amp;outlook=1':'');
         $keepOutlook=$outlook&&$selected?'<input type="hidden" name="keep_outlook_for" value="'.$selected.'">':'';

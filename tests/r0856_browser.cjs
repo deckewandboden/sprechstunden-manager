@@ -1457,6 +1457,14 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await page.getByRole('link',{name:'Monatskalender',exact:true}).click();
  assert.equal(new URL(page.url()).searchParams.get('outlook'),'1');
  const monthBar=page.locator('.unified-month-filter');
+ const verifyOwnCalendar=async toolbar=>{
+   const picker=toolbar.getByRole('combobox',{name:'Kalender von'});
+   assert.equal(await picker.inputValue(),String(f.admin));
+   assert.match(await picker.locator('option:checked').textContent(),/ \(mein Kalender\)$/);
+   assert.equal(await picker.locator('option').filter({hasText:'(mein Kalender)'}).count(),1);
+   assert.equal(await picker.locator('option[value="0"]').textContent(),'Alle Berater');
+ };
+ await verifyOwnCalendar(monthBar);
  const monthValidation=await monthBar.locator('input[name=month]').evaluate(field=>{
    const values=['1999-12','2000-01','2027-01','2100-12','2101-01','','2027-00','2027-13','2027-1','2027-01-01'];
    const probe=input=>values.map(value=>{input.value=value;return input.checkValidity()});
@@ -1479,6 +1487,7 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  assert.equal(new URL(await page.getByRole('link',{name:'Wochenansicht',exact:true}).getAttribute('href'),base).searchParams.get('outlook'),'1');
  await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
  assert.equal(new URL(page.url()).searchParams.get('week'),'2027-01-27','calendar round trip retains a manually selected week');
+ await verifyOwnCalendar(page.locator('.calendar-week-filter'));
  await page.locator('.calendar-week-filter select').selectOption('0');
  await page.locator('.calendar-week-filter').getByRole('button',{name:'Zeigen',exact:true}).click();
  await page.waitForURL(u=>u.searchParams.get('advisor_filter')==='0');
@@ -4753,6 +4762,9 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
      assert.equal(slot.after,false);
      for(const period of ['week='+slot.date,'month='+slot.date.slice(0,7)]){
        await page.goto(base+'?page=calendar&'+period+'&advisor_filter='+slot.advisor);
+       const picker=page.locator(':is(.unified-month-filter,.calendar-week-filter) select[name=advisor_filter]');
+       assert.equal(await picker.inputValue(),String(slot.advisor));
+       assert.doesNotMatch(await picker.locator('option:checked').textContent(),/mein Kalender/);
        const event=page.locator('a.calendar-event[href$="slot_edit='+slot.id+'"]').first();
        assert.equal(await event.count(),1,period+' demo appointment '+slot.id);
        const label=await event.textContent();
