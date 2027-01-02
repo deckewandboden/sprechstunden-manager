@@ -81,13 +81,21 @@ if(editor&&preview){
   const contactStatus=document.getElementById('designer-contact-status');
   const syncContactState=()=>{
     const doc=frame.contentDocument;
-    const available=!!doc?.getElementById('theme-contact-preview');
+    const dialog=doc?.getElementById('theme-contact-preview');
+    const hiddenBy=[];
+    if(dialog){
+      if(doc.documentElement.dataset.messageAlign==='off')hiddenBy.push('„Nachrichtenfeld“');
+      if(doc.documentElement.dataset.questionButtonAlign==='off')hiddenBy.push('„Button – Frage versenden“');
+    }
+    const available=!!dialog&&!hiddenBy.length;
+    if(!available&&dialog?.open)dialog.close();
     const blocked=doc?.querySelector('[data-unavailable-section="questions"]');
-    const message=available?'':blocked?'Frageformular: '+blocked.textContent:doc?.getElementById('headline')?
+    const message=available?'':hiddenBy.length?
+      'Das Frageformular ist ausgeblendet. Wähle unter '+hiddenBy.join(' und ')+' eine sichtbare Position.':blocked?'Frageformular: '+blocked.textContent:doc?.getElementById('headline')?
       'Der Fragebereich ist ausgeblendet. Unter „Inhalte“ im Abschnitt „Formularzuordnung und öffentliche Module“ kannst du ihn einblenden.':
       'Die Vorschau konnte nicht geladen werden. Bitte lade die Seite erneut.';
     designerContact.disabled=!available;
-    contactStatus.textContent=message;
+    if(contactStatus.textContent!==message)contactStatus.textContent=message;
     contactStatus.hidden=available;
   };
   if(frame.contentDocument?.readyState==='complete'&&frame.contentDocument.URL!=='about:blank')syncContactState();
@@ -146,6 +154,7 @@ if(editor&&preview){
         effective[k]=v;
       }
       root.dataset.adjust=Object.keys(style.extended).filter(k=>effective[k]!==style.extended[k]).join(' ');
+      syncContactState();
       for(const [bg,ink] of Object.entries(style.hovers||{}))props['--ls-'+bg.replaceAll('_','-')+'-ink']=readable(effective[bg],effective[ink]);
 
       const note=document.getElementById('layout-override-note');if(note)note.hidden=!root.dataset.userLayoutKeys;

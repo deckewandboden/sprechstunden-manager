@@ -552,7 +552,7 @@ html:root:root:root[data-adjust~="question_text_y"] body.landing-page .ask-inner
 html:root:root:root[data-message-align=left] body.landing-page .ask-form .field{text-align:left!important;justify-self:left!important;align-self:flex-start!important;grid-column:1/-1!important}
 html:root:root:root[data-message-align=center] body.landing-page .ask-form .field{text-align:center!important;justify-self:center!important;align-self:center!important;grid-column:1/-1!important}
 html:root:root:root[data-message-align=right] body.landing-page .ask-form .field{text-align:right!important;justify-self:right!important;align-self:flex-end!important;grid-column:1/-1!important}
-html:root:root:root[data-message-align=off] body.landing-page .ask-form .field{display:none!important}
+html:is([data-message-align=off],[data-question-button-align=off]) body.landing-page #frage.ask{display:none!important}
 html:root:root:root[data-adjust~="message_width"] body.landing-page .ask-form .field{width:var(--ls-message-width)!important;max-width:100%!important;box-sizing:border-box!important}
 html:root:root:root[data-message-label-align=left] body.landing-page .ask-form .field label[for="reference-question"]{text-align:left!important;display:block!important}
 html:root:root:root[data-message-label-align=center] body.landing-page .ask-form .field label[for="reference-question"]{text-align:center!important;display:block!important}
@@ -575,7 +575,7 @@ html:root:root:root[data-adjust~="privacy_y"] body.landing-page .ask-form .form-
 html:root:root:root[data-question-button-align=left] body.landing-page .ask-form .form-submit{text-align:left!important;justify-self:left!important;align-self:flex-start!important;grid-column:1/-1!important}
 html:root:root:root[data-question-button-align=center] body.landing-page .ask-form .form-submit{text-align:center!important;justify-self:center!important;align-self:center!important;grid-column:1/-1!important}
 html:root:root:root[data-question-button-align=right] body.landing-page .ask-form .form-submit{text-align:right!important;justify-self:right!important;align-self:flex-end!important;grid-column:1/-1!important}
-html:root:root:root[data-question-button-align=off] body.landing-page .ask-form .form-submit{display:none!important}
+
 html:root:root:root[data-adjust~="question_button_width"] body.landing-page .ask-form .form-submit{width:var(--ls-question-button-width)!important;max-width:100%!important;box-sizing:border-box!important;grid-column:1/-1!important}
 html:root:root:root[data-adjust~="footer_height"] body.landing-page .footer-inner{min-height:var(--ls-footer-height)!important;height:auto!important}
 html:root:root:root[data-adjust~="footer_text_size"] body.landing-page .footer-text{font-size:var(--ls-footer-text-size)!important}

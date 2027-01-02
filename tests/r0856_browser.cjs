@@ -3586,6 +3586,29 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  assert.equal(await frame.locator('html').getAttribute('data-theme'),'dark');
  await page.locator('#theme-preview-dialog:enabled').waitFor();
  assert(await page.locator('#designer-contact-status').isHidden());
+ {
+   const trigger=page.locator('#theme-preview-dialog'),status=page.locator('#designer-contact-status');
+   const area=frame.locator('#frage'),dialog=frame.locator('#theme-contact-preview');
+   const change=(name,value)=>studio.locator('select[name='+name+']').evaluate((el,v)=>{
+     el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}));
+   },value);
+   const fields=['message_align','question_button_align'];
+   const prior=await Promise.all(fields.map(name=>studio.locator('select[name='+name+']').inputValue()));
+   await trigger.click();
+   assert(await dialog.evaluate(el=>el.open));
+   await change(fields[0],'off');
+   assert(await area.isHidden()&&await trigger.isDisabled()&&!(await dialog.evaluate(el=>el.open)));
+   assert.match(await status.textContent(),/Nachrichtenfeld/);
+   await change(fields[1],'off');
+   assert.match(await status.textContent(),/Nachrichtenfeld.*Frage versenden/);
+   await change(fields[0],prior[0]);
+   assert(await area.isHidden()&&await trigger.isDisabled());
+   assert.doesNotMatch(await status.textContent(),/Nachrichtenfeld/);
+   assert.match(await status.textContent(),/Frage versenden/);
+   await change(fields[1],prior[1]);
+   assert(await area.isVisible()&&await trigger.isEnabled()&&await status.isHidden());
+   console.log('QUESTION DESIGN VISIBILITY ROUND TRIP PASS');
+ }
  const previewFields=frame.locator('#theme-contact-preview input');
  assert.equal(await previewFields.count(),5);
  assert.equal(await frame.locator('#theme-contact-preview :is(input,button.save):enabled').count(),0);
@@ -4801,6 +4824,7 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  const examplesHub=page.url();
  const fixtureTopics=state=>require('node:child_process').execFileSync('php',['tests/demo_topics_fixture.php',state],{encoding:'utf8'});
  const originalTopics=JSON.parse(fixtureTopics('inspect'));
+ assert.deepEqual(JSON.parse(fixtureTopics('question-visibility')),[false,false,true,true],'required controls toggle the entire form while optional labels can be hidden separately');
  assert.deepEqual(originalTopics.map(t=>t.topic_name),['KI im Büro','Phishing','Datenschutz','Passwörter','KI im Büro','Phishing'].map(n=>'Demo · '+n));
  assert(originalTopics.every(t=>t.qtopic===t.ptopic&&t.qtopic===t.btopic));
  fixtureTopics('legacy');

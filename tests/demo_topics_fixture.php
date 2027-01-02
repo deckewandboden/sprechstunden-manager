@@ -26,6 +26,27 @@ foreach($rows as $i=>$v){
     if($v['email']!==$match[1].$i.'@example.invalid')throw new RuntimeException('Wrong fixture');
     $map[[0,3,1,2][$i%4]]=$v['qtopic'];
 }
+if($state==='question-visibility'){
+    $admin=$s->one("SELECT * FROM users WHERE organization_id=? AND email='webadmin@example.invalid'",[$org]);
+    $admin['roles']=['administrator'];
+    $portal=new \SprechstundenManager\PortalController(new PortalStore($db,$org,$admin));
+    $db->beginTransaction();
+    try{
+        $page=$s->one('SELECT l.id,l.draft_json FROM landing_page_records l JOIN open_session_plans p ON p.page_id=l.id AND p.organization_id=l.organization_id WHERE p.id=? AND l.organization_id=? FOR UPDATE',[$rows[0]['pid'],$org]);
+        $draft=json_decode($page['draft_json'],true,32,JSON_THROW_ON_ERROR);
+        $visible=[];
+        foreach(['message_align','question_button_align','message_label_align','question_text_align'] as $key){
+            $draft['design']=\SprechstundenManager\ThemeDesign::DEFAULT;
+            $draft['design'][$key]='off';
+            $s->run('UPDATE landing_page_records SET draft_json=? WHERE id=? AND organization_id=?',[json_encode($draft,JSON_THROW_ON_ERROR),$page['id'],$org]);
+            $html=$portal->publicPage((int)$page['id'],true);
+            $visible[]=str_contains($html,'id="reference-question"');
+            if(end($visible)!==str_contains($html,'id="theme-contact-preview"'))throw new RuntimeException('Orphan contact dialog');
+        }
+        echo json_encode($visible,JSON_THROW_ON_ERROR);
+    }finally{$db->rollBack();}
+    exit;
+}
 if(in_array($state,['buffer-active','buffer-cancelled','buffer-cleanup'],true)){
     $slot=$s->one("SELECT sl.* FROM consultation_slots sl JOIN bookings b ON b.slot_id=sl.id WHERE b.id=? AND sl.organization_id=?",[$rows[0]['bid'],$org]);
     $id=(int)$slot['id'];$advisor=(int)$slot['advisor_id'];
