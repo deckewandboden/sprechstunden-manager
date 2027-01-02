@@ -1999,7 +1999,7 @@ final class PortalExamples {
         $s=$this->s;
         $design=array_replace(ThemeDesign::DEFAULT,[
             'primary_color'=>'#00675f','secondary_color'=>'#073343','button_color'=>'#00675f',
-            'hero_background'=>'gradient','hero_color'=>'#075e58','hero_end_color'=>'#102a48',
+            'hero_background'=>'gradient','hero_gradient_direction'=>'right','hero_color'=>'#075e58','hero_end_color'=>'#102a48',
             'portrait_background'=>'gradient','portrait_color'=>'#ecfdf5','portrait_end_color'=>'#cce8eb'
         ]);
         $id=ThemeDesigner::insertLocked($s,['format'=>ThemeDesign::FORMAT,'name'=>self::DESIGN_NAME,'design'=>$design]);

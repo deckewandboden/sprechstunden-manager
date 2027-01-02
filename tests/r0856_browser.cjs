@@ -5018,7 +5018,8 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
      assert.equal(await editor.locator('[name=hero_background]').inputValue(),'gradient');
      await page.waitForFunction(()=>{
        const hero=document.querySelector('#theme-preview-frame')?.contentDocument?.querySelector('.landing-hero');
-       return hero&&hero.ownerDocument.defaultView.getComputedStyle(hero).backgroundImage.includes('linear-gradient');
+       const fill=hero&&hero.ownerDocument.defaultView.getComputedStyle(hero).backgroundImage;
+       return fill&&fill.includes('linear-gradient(to right')&&fill.includes('rgb(7, 94, 88)')&&fill.includes('rgb(16, 42, 72)');
      },null,{polling:100,timeout:10000});
      await loader.locator('select').selectOption('0');
      await name.fill('Ungespeicherte Testvorlage');
