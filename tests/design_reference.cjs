@@ -3485,6 +3485,41 @@ function reviewPublicTiles(label,reference,actual){
    const pixels=pixelDifference(refShot,actualShot);
    componentResults.push({route:title,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,source,target});
  };
+ // The shipping mail workspace is table-first. Retain the raw mail route
+ // result and compare the actual reminder editors separately with R08.61.
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   for(const [key,selector,query] of [['announcement','#mail-form','announcement='+f.type],['reminder','#booking-mail-form','edit=reminder']]){
+     const title='mail-editor-'+key+'-'+w;
+     try{
+       await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+       await ref.goto('file://'+file+'#mail');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
+       await actual.goto(base+'?page=mail&'+query);
+       const original=ref.locator(selector+' .structured-form-grid');
+       const production=actual.locator('form.mail-template-editor .mail-editor-grid');
+       await Promise.all([original.waitFor(),production.waitFor()]);
+       const fields=root=>root.evaluate(grid=>{
+         const rect=grid.getBoundingClientRect();
+         return [...grid.querySelectorAll('input:not([type=hidden]),select,textarea')].map(n=>{
+           const b=n.getBoundingClientRect(),css=getComputedStyle(n);
+           return {name:n.name,type:n.type,x:b.x-rect.x,y:b.y-rect.y,w:b.width,h:b.height,font:css.fontSize,padding:css.padding,radius:css.borderRadius};
+         });
+       });
+       const left=await fields(original),right=await fields(production);
+       console.log('MAIL EDITOR FIELDS '+JSON.stringify({title,left,right}));
+       assert.equal(left.length,key==='announcement'?4:2);
+       assert.equal(left.length,right.length);
+       assert.deepEqual(right.map(n=>n.name),key==='announcement'?['','subject','send_at','body']:['subject','body']);
+       for(const action of ['HTML-Vorschau','Testversand simulieren']){
+         assert(await actual.locator('form.mail-template-editor').getByRole('link',{name:action,exact:true}).isVisible());
+       }
+       await compareComponent(title,w,original,production);
+       Object.assign(componentResults.at(-1),{left,right});
+     }catch(e){
+       componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});
+       structuralGeometry.failures.push({route:title,width:w,error:e.message});
+     }
+   }
+ }
  // The four dashboard metrics have the same renderer structure in R08.61.
  // Compare actual fixture text in that unchanged component, rather than
  // treating differing sample counts/dates as styling defects.
