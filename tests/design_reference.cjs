@@ -3721,6 +3721,18 @@ function reviewPublicTiles(label,reference,actual){
            });
          });
          console.log('MONTH SHORTCUTS '+JSON.stringify({width,shortcuts}));
+         if(width>=390){
+           const layout=await actual.locator('.unified-month-toolbar').evaluate(bar=>{
+             const r=n=>n.getBoundingClientRect(),heading=r(bar.firstElementChild),month=r(bar.querySelector('input[type=month]').closest('label')),advisor=r(bar.querySelector('select')),grid=r(bar.closest('.month-body').querySelector('.unified-month-grid'));
+             return {gap:month.left-heading.right,overlap:Math.min(month.bottom,heading.bottom)-Math.max(month.top,heading.top),below:advisor.top-Math.max(month.bottom,heading.bottom),beforeGrid:grid.top-r(bar).top};
+           });
+           console.log('COMPACT MONTH LAYOUT '+JSON.stringify({width,layout}));
+           assert(layout.gap>=7&&layout.overlap>0&&layout.below>=7,'Keep month selector alongside heading and above advisor '+JSON.stringify(layout));
+           if(shortcuts.length===3){
+             assert(shortcuts.every(a=>Math.abs(a.y-shortcuts[0].y)<1&&a.height<=44),'Single line for the three standard shortcuts');
+             assert(layout.beforeGrid<320,'Calendar visible above unnecessary wrapping '+layout.beforeGrid);
+           }
+         }
          assert.ok(shortcuts.length>=3&&shortcuts.every(a=>a.height>=42&&!a.clipped),'Month action sizing at '+width);
          for(let i=1;i<shortcuts.length;i++){
            const a=shortcuts[i-1],b=shortcuts[i];

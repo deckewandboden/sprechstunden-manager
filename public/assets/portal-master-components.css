@@ -3439,3 +3439,32 @@ html[data-portal-palette] .app-shell .workspace .panel>form.form.mail-template-e
  html[data-portal-palette] .app-shell .workspace .panel:has(>form.mail-template-editor){padding-inline:12px}
  html[data-portal-palette] .app-shell .workspace .panel:has(>form.mail-template-editor)>.panel-header{margin-inline:-12px;padding-inline:12px}
 }
+
+/* Mobile calendar: reserve the first row for the title and month field.
+   The advisor selector retains its full width, even with long names. */
+@supports (grid-template-rows:subgrid){
+ @media(min-width:380px) and (max-width:520px){
+  html[data-portal-palette] .app-shell .workspace .month-body .unified-month-toolbar{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,48%);
+    grid-template-rows:auto auto auto;gap:8px;align-items:center;
+  }
+  html[data-portal-palette] .app-shell .workspace .month-body .unified-month-toolbar>div:first-child{
+    grid-area:1/1;min-width:0;overflow-wrap:anywhere;z-index:1;
+  }
+  html[data-portal-palette] .app-shell .workspace .month-body .unified-month-toolbar>.unified-month-filter{
+    grid-area:1/1/4/3;grid-template-columns:subgrid;grid-template-rows:subgrid;
+    align-self:stretch;min-width:0;gap:8px;
+  }
+  html[data-portal-palette] .app-shell .workspace .month-body .unified-month-filter>label:first-of-type{grid-area:1/2}
+  html[data-portal-palette] .app-shell .workspace .month-body .unified-month-filter>label:nth-of-type(2){grid-area:2/1/3/3}
+  html[data-portal-palette] .app-shell .workspace .month-body .unified-month-filter>button{grid-area:3/1/4/3}
+ }
+}
+@media(min-width:390px) and (max-width:520px){
+ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-controls>.inline-actions:has(>a:nth-child(3):last-child){
+   grid-template-columns:1.04fr .92fr 1.04fr;
+ }
+ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-controls>.inline-actions:has(>a:nth-child(3):last-child)>a.button{
+   grid-column:auto;font-size:12px;padding-inline:4px;
+ }
+}
