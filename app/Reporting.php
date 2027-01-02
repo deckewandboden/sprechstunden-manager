@@ -305,7 +305,15 @@ final class Reporting {
         $csv=self::attendanceExportAvailable($r)?'<a class="button secondary-button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $via='';
-        $returnPerson=is_string($viaPerson)&&preg_match('/^[a-f0-9]{64}$/D',$viaPerson)?'&amp;original_person='.$viaPerson:'';
+        $returnPerson='';
+        // Only propagate a participant who is still visible in this meeting after retention.
+        foreach($x['participants'] as $candidate){
+            if($candidate['id']!==$viaPerson)continue;
+            if(in_array($id,array_column($candidate['history'],'id'),true)){
+                $returnPerson='&amp;original_person='.V::e($candidate['id']);
+            }
+            break;
+        }
         $rows=[];foreach($x['participants'] as $p)foreach($p['history'] as $e)if($e['id']===$id){
             if($p['id']===$viaPerson){
                 $via='&amp;via_person='.V::e($p['id']);
