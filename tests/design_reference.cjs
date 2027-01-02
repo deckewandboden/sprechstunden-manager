@@ -1762,14 +1762,14 @@ function reviewPublicTiles(label,reference,actual){
            const filters=page=>page.locator('dialog[open] .dn-date-filter').evaluateAll(labels=>labels.map(el=>{
              const box=el.getBoundingClientRect(),outer=getComputedStyle(el),inner=getComputedStyle(el.querySelector('.r52-date-control')),input=getComputedStyle(el.querySelector('.r52-date-display'));
              const button=el.querySelector('.r52-date-toggle'),b=button.getBoundingClientRect();
-             return {label:el.querySelector('span:first-child')?.textContent,height:box.height,outerRadius:outer.borderRadius,outerBorder:outer.borderTopWidth,outerPadding:outer.padding,innerBorder:inner.borderTopWidth,inputBorder:input.borderTopWidth,innerShadow:inner.boxShadow,buttonWidth:b.width,buttonHeight:b.height,buttonInside:b.left>=box.left&&b.right<=box.right+1};
+             return {label:el.querySelector('span:first-child')?.textContent,height:box.height,outerRadius:outer.borderRadius,outerBorder:outer.borderTopWidth,outerPadding:outer.padding,innerBorder:inner.borderTopWidth,inputFontSize:input.fontSize,inputBorder:input.borderTopWidth,innerShadow:inner.boxShadow,buttonWidth:b.width,buttonHeight:b.height,buttonInside:b.left>=box.left&&b.right<=box.right+1};
            }));
            const [sourceDates,targetDates]=await Promise.all([filters(ref),filters(actual)]);
            const dateIssues=[];
            if(sourceDates.length!==targetDates.length||targetDates.length!==2)dateIssues.push('date filter count');
            for(const [i,a] of sourceDates.entries()){
              const b=targetDates[i];if(!b){dateIssues.push('missing '+a.label);continue;}
-             for(const key of ['label','outerRadius','outerBorder','outerPadding','innerBorder','inputBorder','innerShadow','buttonWidth','buttonHeight','height'])if(typeof a[key]==='number'?Math.abs(a[key]-b[key])>1:a[key]!==b[key])dateIssues.push({label:a.label,key,reference:a[key],actual:b[key]});
+             for(const key of ['label','outerRadius','outerBorder','outerPadding','innerBorder','inputFontSize','inputBorder','innerShadow','buttonWidth','buttonHeight','height'])if(typeof a[key]==='number'?Math.abs(a[key]-b[key])>1:a[key]!==b[key])dateIssues.push({label:a.label,key,reference:a[key],actual:b[key]});
              if(!b.buttonInside)dateIssues.push('date control is clipped: '+b.label);
            }
            structuralGeometry.cases.push({route:c.id,width:w,component:'table-date-filters',source:sourceDates,target:targetDates,issues:dateIssues});
@@ -2314,6 +2314,15 @@ function reviewPublicTiles(label,reference,actual){
              maxWidthDifference:comparable?Math.max(...sourceColumns.map((col,i)=>Math.abs(col.w-targetColumns[i].w))):null});
            // Compare every visible body row relative to its own table. A
            // differently sized heading must not hide a row-level regression.
+           const dateTypography=main=>[...main.querySelectorAll('.dn-data-table .dn-date-filter .r52-date-display')].filter(el=>el.getClientRects().length).slice(0,2).map(el=>{
+             const style=getComputedStyle(el);
+             return [style.fontSize,style.fontWeight,style.lineHeight];
+           });
+           const [dateSource,dateTarget]=await Promise.all([refMain.evaluate(dateTypography),liveMain.evaluate(dateTypography)]);
+           if(dateSource.length&&dateTarget.length){
+             console.log('DATE TYPOGRAPHY '+JSON.stringify({key,w,dateSource,dateTarget}));
+             if(JSON.stringify(dateSource)!==JSON.stringify(dateTarget))issues.push({reason:'Date filter typography',dateSource,dateTarget});
+           }
            const bodyMetrics=main=>{
              const table=main.querySelector('.dn-data-table table');
              const origin=table.getBoundingClientRect().top;
