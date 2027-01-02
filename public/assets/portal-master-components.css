@@ -3391,3 +3391,9 @@ html[data-portal-palette] .workspace .landing-content-editor{container:landing-e
 html[data-portal-palette] .app-shell .workspace .personal-layout-panel>details[id]{scroll-margin-top:84px}
 html[data-portal-palette] .app-shell .workspace .personal-layout-panel .layout-mode-note{margin:10px 0 0;line-height:1.5}
 html[data-portal-palette] .app-shell .workspace .personal-layout-panel .theme-field-grid :is(input,select):disabled{cursor:not-allowed}
+
+html[data-portal-palette] .app-shell .workspace .dn-data-table .workorder-table td.action-cell .r52-inline-actions button[data-copy-live][data-copy-caption]{
+ display:inline-grid!important;place-items:center;
+}
+html[data-portal-palette] body dialog.live-address-dialog .record-confirm-copy{min-width:0}
+html[data-portal-palette] body dialog.live-address-dialog input.portal-input{display:block;width:100%;min-width:0;box-sizing:border-box;margin:8px 0}

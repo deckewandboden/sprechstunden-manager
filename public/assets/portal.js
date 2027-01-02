@@ -759,9 +759,25 @@ document.addEventListener('change',scheduleRefresh);document.addEventListener('c
 document.querySelectorAll('.public-url').forEach(input=>{
   try{input.value=new URL(input.value,location.href).href;}catch{}
 });
+function showLiveAddress(value){
+ const dialog=document.createElement('dialog');
+ dialog.className='record-confirm-dialog live-address-dialog';
+ dialog.setAttribute('aria-labelledby','live-address-title');
+ dialog.innerHTML='<header><h2 id="live-address-title">Live-URL kopieren</h2></header><div class="record-confirm-body"><div class="record-confirm-copy"><label>Öffentliche URL<input class="portal-input" readonly></label><p>Automatisches Kopieren ist gesperrt. Kopiere die markierte Adresse über das Kontextmenü oder die Tastatur.</p></div><footer><button type="button" class="cancel">Schließen</button></footer></div>';
+ const field=dialog.querySelector('input');
+ field.value=value;
+ dialog.querySelector('button').onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);
+ dialog.showModal();
+ field.focus();
+ field.select();
+}
 document.querySelectorAll('.copy-public-url').forEach(button=>{
  const input=button.closest('.landing-link-bar')?.querySelector('.public-url');
- if(!input)return;
+ const live=button.hasAttribute('data-copy-live')?button.closest('tr')?.querySelector('a[href^="?public="]'):null;
+ if(!input&&!live)return;
+ const address=()=>live?live.href:input.value;
  const label=button.textContent;
  const message=document.createElement('span');
  message.textContent=label;
@@ -771,15 +787,20 @@ document.querySelectorAll('.copy-public-url').forEach(button=>{
  button.replaceChildren(message);
  let sequence=0,timeout;
  button.addEventListener('click',async()=>{
-   const request=++sequence,value=input.value,focus=document.activeElement;
+   const request=++sequence,value=address(),focus=document.activeElement;
    clearTimeout(timeout);
    message.textContent=label;
    let copied=false;
    try{await navigator.clipboard.writeText(value);copied=true;}catch{}
-   if(request!==sequence||!button.isConnected||!input.isConnected||input.value!==value)return;
+   if(request!==sequence||!button.isConnected||!(live||input).isConnected||address()!==value)return;
    if(!copied){
      // A delayed permission response must not take focus away from another field.
      if(document.activeElement!==focus&&document.activeElement!==button)return;
+     if(live){
+       if(!button.getClientRects().length||document.querySelector('.live-address-dialog[open]'))return;
+       showLiveAddress(value);
+       return;
+     }
      input.focus({preventScroll:true});
      input.select();
    }
