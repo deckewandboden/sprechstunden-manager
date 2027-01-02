@@ -162,6 +162,20 @@ function reviewPublicTiles(label,reference,actual){
            const extraHeight=actualLayout.panel.h-referenceLayout.panel.h;
            const issues=[];
            if(await more.count()!==1||await more.evaluate(e=>e.open)||extraHeight>100||extraHeight<0)issues.push('Additional landing controls');
+           if(w===390){
+             for(const width of [320,390]){
+               await actual.setViewportSize({width,height:h});
+               const footer=await more.evaluate(el=>[el.querySelector('summary'),...el.nextElementSibling.querySelectorAll('a,button')].map(e=>{
+                 const b=e.getBoundingClientRect();
+                 return [e.innerText,b.left,b.right,b.top,b.bottom,e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight];
+               }));
+               console.log('MOBILE LANDING FOOTER '+JSON.stringify({r,width,extraHeight,footer}));
+               if(footer.length!==4||footer.some(([,l,x,t,b,dx,dy])=>l<0||x>width||b-t<41||dx>1||dy>1)
+                 ||footer[0][2]>footer[1][1]||footer[2][2]>footer[3][1]||footer[0][4]>footer[2][3]
+                 ||Math.abs(footer[0][3]-footer[1][3])>1||Math.abs(footer[2][3]-footer[3][3])>1)issues.push({width,footer});
+             }
+             if(Math.abs(extraHeight)>1)issues.push({extraHeight});
+           }
            if(w===1920){
              const footer=await more.evaluate(el=>{
                const summary=el.querySelector('summary').getBoundingClientRect();

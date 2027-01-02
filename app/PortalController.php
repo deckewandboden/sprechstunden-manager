@@ -576,7 +576,7 @@ final class PortalController {
         $assign=V::select('type','Standardtyp für Formulare',$types,$type).'<p class="form-wide">Reihenfolge der öffentlichen Module. Nicht benötigte Positionen auf „Ausblenden“ setzen. Jedes Modul höchstens einmal.</p>';
         for($i=0;$i<count(LandingSections::LABELS);$i++)$assign.=V::select('section_'.$i,'Position '.($i+1),['none'=>'Ausblenden']+LandingSections::LABELS,$ordered[$i]??'none');
         $extra.=$section('Formularzuordnung und öffentliche Module',$assign);
-        $fields.='<details class="landing-more"'.(is_array($submitted)?' open':'').'><summary>Vorlage, Formularzuordnung und Module</summary>'.$extra.'</details>';
+        $fields.='<details class="landing-more"'.(is_array($submitted)?' open':'').'><summary><span class="landing-full-label">Vorlage, Formularzuordnung und Module</span><span class="landing-short-label">Einstellungen</span></summary>'.$extra.'</details>';
         $h.=V::landingTabs($id,'content',$s->role('administrator'));
         if($id)$h.=V::panel('Veröffentlichung & Vorschau','<div class="dn-pad landing-publication-body">'.$links.'</div>').$history;
         $save=$id&&!empty($r['published_json'])?'Entwurf speichern':'Speichern';

@@ -3340,3 +3340,38 @@ html[data-portal-palette] .workspace .landing-content-editor{container:landing-e
   grid-column:2;align-self:stretch;
  }
 }
+
+/* Compact editor footer. Keep disclosure, cancel, save and publish
+   in DOM order. Once expanded, the settings use the full form width. */
+.landing-more .landing-short-label{display:none}
+@media(max-width:720px){
+ @container landing-editor (max-width:680px){
+  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form:has(>details.landing-more:not([open])){
+   grid-template-columns:minmax(0,42fr) minmax(0,58fr);gap:8px;
+  }
+  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form:has(>details.landing-more:not([open]))>fieldset.r52-section{
+   grid-column:1/-1;margin-bottom:8px;
+  }
+  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form:has(>details.landing-more:not([open]))::after{
+   content:"";grid-row:4;grid-column:1/-1;border-top:1px solid var(--ref-line);margin-bottom:8px;
+  }
+  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open]){
+   grid-column:1;align-self:stretch;
+  }
+  .landing-more:not([open]) .landing-short-label{display:inline}
+  .landing-more:not([open]) .landing-full-label{display:none}
+  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])+.actions{
+   display:contents;
+  }
+  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])>summary,
+  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])+.actions>:is(a,button){
+   min-width:0;width:100%;height:100%;min-height:42px;padding:6px 5px;
+   align-self:stretch;box-sizing:border-box;font-size:13px;line-height:1.3;
+   white-space:normal;overflow-wrap:anywhere;text-align:center;
+  }
+  html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])>summary{
+   display:flex;align-items:center;justify-content:center;gap:4px;
+  }
+  .landing-more:not([open])>summary::before{content:"▸"}
+ }
+}
