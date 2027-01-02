@@ -21,7 +21,7 @@ final class AccountSecurityView {
     }
     public static function account(PortalStore $s,array $profileRetry=[],array $identityRetry=[]):string {
         $id=$s->actor();$enabled=AccountSecurity::enabled($s->db,$id);
-        $password=V::panel('Kontosicherheit',V::form('password',self::password('old','Aktuelles Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>'.($enabled?self::second('Einmalcode / Wiederherstellung'):''),'Passwort ändern'));
+        $password=V::panel('Kontosicherheit',V::form('password',self::password('old','Aktuelles Passwort').self::newPassword('new','Neues Passwort (14–72 Byte)').self::newPassword('confirm','Passwort bestätigen').'<p class="r52-field-error" data-password-error role="alert" hidden></p>'.($enabled?self::second('Einmalcode / Wiederherstellung'):''),'Passwort ändern'),anchor:'account-password');
         $h='';
         if($enabled){
             $remaining=AccountSecurity::remaining($s->db,$id);

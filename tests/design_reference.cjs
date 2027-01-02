@@ -74,6 +74,18 @@ function reviewPublicTiles(label,reference,actual){
  const actual=await browser.newPage({viewport:{width:1920,height:1080}}),ref=await browser.newPage({viewport:{width:1920,height:1080}});
  const base='http://127.0.0.1:8765/';
  await actual.goto(base);await actual.locator('input[name=email]').fill('webadmin@example.invalid');await actual.locator('input[name=password]').fill('CI-web-only-password-123!');await actual.locator('form:has(input[name=action][value=login]) button.save').click();await actual.locator('.app-shell').waitFor();
+ {
+   await actual.goto(base+'?page=users');
+   assert.equal(await actual.locator('.navigation a[href^="?page=account"]').count(),0);
+   const own=actual.locator('tbody tr:not(:has(a[href*="reset_user="])) a[href^="?page=users&edit="]').first();
+   await own.click();
+   const shortcuts=actual.locator('#user-shortcuts');
+   assert.equal(await shortcuts.locator('a[href="?page=account"]').count(),1);
+   await shortcuts.locator('a[href$="#account-password"]').click();
+   await actual.locator('#account-password input[name="old"]').waitFor();
+   assert.equal(await actual.locator('.navigation [aria-current=page]').innerText().then(x=>x.includes('Benutzer & Rollen')),true);
+   console.log('USER SETTINGS PASS: personal access via users, no duplicate sidebar item');
+ }
  // The historical seed includes both individual participants and meetings.
  {
  const page=actual;

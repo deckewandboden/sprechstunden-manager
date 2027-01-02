@@ -373,6 +373,16 @@ final class PortalController {
             // Never stamp a stale retry with the latest revision.
             $retry=$val('identity_revision')===$revision;
             $h=V::panel('Benutzerdaten',V::form('user_identity',V::field('name','Name (intern)',$retry?$val('name',$name):$name).V::field('email','Login-E-Mail',$retry?$val('email',$r['email']):$r['email'],'email').'<p class="form-wide muted">Bei einer Änderung der Login-E-Mail werden bestehende Sitzungen beendet.</p>','Speichern',['id'=>$id,'identity_revision'=>$revision]));
+            $quick='';
+            if($self){
+                $quick.='<a class="button secondary-button" href="?page=account">Darstellung</a>';
+                $quick.='<a class="button secondary-button" href="?page=account&amp;section=profile#account-password">Passwort und Mehrfaktor-Anmeldung</a>';
+                if($this->allowed('my_hours'))$quick.='<a class="button secondary-button" href="?page=my_hours">Meine Arbeitszeiten</a><a class="button secondary-button" href="?page=my_absences">Abwesenheiten &amp; Vertretung</a>';
+            }
+            if($r['active']&&in_array('advisor',$rs,true)&&$s->enabled('calendar')&&$this->allowed('calendar')){
+                $quick.='<a class="button secondary-button" href="?page=calendar&amp;advisor_filter='.$id.'">Kalender öffnen</a>';
+            }
+            if($quick!=='')$h.=V::panel('Persönliche Einstellungen','<div class="profile-section-actions" id="user-shortcuts">'.$quick.'</div>');
             $roleFields='';foreach($roles as $code=>$label)$roleFields.='<label class="check"><input type="checkbox" name="roles[]" value="'.$code.'"'.(in_array($code,$rs,true)?' checked':'').'> '.V::e($label).'</label>';
             $h.=V::panel('Rollen und Berechtigungen',$self?'<p>'.V::e(implode(', ',array_intersect_key($roles,array_flip($rs)))).'</p><p>Die eigene Administratorrolle ist geschützt.</p>'.(in_array('advisor',$rs,true)?'':V::form('user_advisor_grant','','Beraterrolle ergänzen',['id'=>$id])):V::form('user_roles',$roleFields,'Rollen speichern',['id'=>$id]));
             $public=(bool)array_intersect(['administrator','advisor'],$rs);
@@ -385,7 +395,7 @@ final class PortalController {
                 elseif(!$r['active'])$h.=V::panel('Microsoft Graph','<p>Zur Postfachzuordnung das Benutzerkonto zuerst aktivieren.</p>');
             }else $h.=V::panel('Beraterprofil und Microsoft Graph','<p>Für öffentliche Profile und Kalenderzuordnungen muss das Konto aktiv sein und die Beraterrolle besitzen (öffentliches Profil auch für Administratoren).</p>');
             if(!$self)$h.=V::panel('Kontostatus','<div class="profile-section-actions">'.V::badge($r['active']?'Aktiv':'Inaktiv').V::form('user_active','',$r['active']?'Deaktivieren':'Aktivieren',['id'=>$id,'active'=>$r['active']?0:1],(bool)$r['active'],$r['active']?'Das Benutzerkonto deaktivieren? Bestehende Daten bleiben erhalten.':'',confirmationRecord:$name).'</div>');
-            $h.=V::panel('Kontosicherheit','<p>Mehrfaktor-Anmeldung: '.V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet').'</p>'.($self?'<a class="button" href="?page=account&amp;section=profile">Passwort und Mehrfaktor-Anmeldung verwalten</a>':($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'')));
+            $h.=V::panel('Kontosicherheit','<p>Mehrfaktor-Anmeldung: '.V::badge(AccountSecurity::enabled($s->db,$id)?'Aktiv':'Nicht eingerichtet').'</p>'.($self?'<a class="button" href="?page=account&amp;section=profile#account-password">Passwort und Mehrfaktor-Anmeldung verwalten</a>':($r['active']?'<a class="button" href="?reset_user='.$id.'">Wiederherstellungscode</a>':'')));
             return $h;
         }
         $rows=[];foreach($people as $r){$id=(int)$r['id'];$rs=PortalAuth::roles($s->db,$id,false);

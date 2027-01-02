@@ -59,13 +59,13 @@ final class PortalView {
     public static function dialogForm(string $page,string $action,string $fields,string $button='Speichern',array $hidden=[],string $saveLabel=''):string {
         return self::editorForm($page,$action,$fields,$button,$hidden,$saveLabel);
     }
-    public static function panel(string $title,string $body,string $actions='',string $description=''):string {
+    public static function panel(string $title,string $body,string $actions='',string $description='',string $anchor=''):string {
         // Use the reference header hierarchy; keep the body as direct children so forms and existing handlers remain intact.
         // Move only a leading, non-nested action bar, preserving every action verbatim.
         if($actions===''&&preg_match('~^<div class="panel-actions">((?:(?!<div\b).)*?)</div>(?=<div class="(?:table-tools(?: r55-table-tools)?|dn-data-table[^"]*)">)~s',$body,$m)){
             $actions=$m[1];$body=substr($body,strlen($m[0]));
         }
-        return '<section class="panel"><div class="panel-header"><div><h2>'.self::e($title).'</h2>'.($description!==''?'<p>'.self::e($description).'</p>':'').'</div><div class="enterprise-list-heading-actions">'.$actions.'</div></div>'.$body.'</section>';
+        return '<section class="panel"'.($anchor!==''?' id="'.self::e($anchor).'"':'').'><div class="panel-header"><div><h2>'.self::e($title).'</h2>'.($description!==''?'<p>'.self::e($description).'</p>':'').'</div><div class="enterprise-list-heading-actions">'.$actions.'</div></div>'.$body.'</section>';
     }
     /** Shared reference tabs for one specific landingpage, with a real route per tab. */
     public static function landingTabs(int $id,string $active,bool $canDesign):string {
@@ -84,10 +84,15 @@ final class PortalView {
         if($active==='theme')$active='landing';
         $items=[];foreach($nav as $group)$items+=$group;
         if(isset($items['organization']))unset($items['my_hours'],$items['my_absences']);
+        // Keep the self-service route for restricted roles without granting the users list.
+        $selfOnly=isset($items['account'])&&!isset($items['users']);
+        if($selfOnly)$items['account']='Benutzer & Rollen';
+        else unset($items['account']);
+        if($active==='account'&&!$selfOnly)$active='users';
         $h='';$emit=static function(string $k)use(&$items,$active):string{if(!isset($items[$k]))return '';$v=self::navItem($k,$items[$k],$active);unset($items[$k]);return $v;};
         $h.=$emit('dashboard').'<div class="nav-divider"></div>';
         foreach(['sessions','bookings','calendar','my_hours','my_absences','questions','contacts','reminders'] as $k)$h.=$emit($k);
-        $h.='<div class="nav-divider"></div>'.$emit('users');
+        $h.='<div class="nav-divider"></div>'.$emit($selfOnly?'account':'users');
         $children=['types','topics','landing','hours','absences','organization_calendar','profiles','theme','modules','configuration'];
         if(isset($items['organization'])){
             $expanded=in_array($active,$children,true)||in_array($active,['organization','theme'],true);
@@ -95,7 +100,7 @@ final class PortalView {
             foreach($children as $k)if(isset($items[$k])){$h.=self::navItem($k,$items[$k],$active,true);unset($items[$k]);}
             $h.='</div></div>';
         }else foreach($children as $k)$h.=$emit($k);
-        foreach(['audit','mail','integrations','portal_design','reports','privacy','account'] as $k)$h.=$emit($k);
+        foreach(['audit','mail','integrations','portal_design','reports','privacy'] as $k)$h.=$emit($k);
         foreach(array_keys($items) as $k)$h.=$emit($k);
         return $h;
     }
