@@ -4297,13 +4297,36 @@ await check('Own sessions exposes the approved planning shortcut to administrato
  await page.goto(base+'?page=my_sessions');
  const buttons=page.locator('.page-heading-actions');
  assert.deepEqual(await buttons.locator('a').allTextContents(),['Kalender','＋ Sprechstunde planen']);
+ const personalCalendar=buttons.getByRole('link',{name:'Kalender',exact:true});
+ assert.equal(new URL(await personalCalendar.getAttribute('href'),base).searchParams.get('advisor_filter'),String(f.admin));
+ await personalCalendar.click();
+ await page.locator('.unified-month-filter select[name=advisor_filter]').waitFor();
+ assert.equal(await page.locator('.unified-month-filter select[name=advisor_filter]').inputValue(),String(f.admin));
+ await page.goto(base+'?page=my_sessions');
  await buttons.getByRole('link',{name:'+ Sprechstunde planen',exact:true}).click();
  await page.locator('#session-plan-dialog[open]').waitFor();
  assert.match(page.url(),/page=sessions&edit=new/);
  assert.equal(await page.locator('#session-plan-dialog select[name=open_host]').count(),1);
+ assert.equal(await page.locator('#session-plan-dialog select[name=open_host]').inputValue(),String(f.admin),'own sessions preselects the signed-in planner');
+ const ownPlan=page.locator('#session-plan-dialog');
+ await ownPlan.locator('select[name=type]').selectOption({index:1});
+ assert.equal(await ownPlan.locator('select[name=open_host]').inputValue(),String(f.admin),'type selection retains own calendar');
+ const otherHost=await ownPlan.locator('select[name=open_host] option').evaluateAll((opts,id)=>opts.find(o=>o.value&&o.value!==id)?.value,String(f.admin));
+ if(otherHost){
+   await ownPlan.locator('select[name=open_host]').selectOption(otherHost);
+   await ownPlan.locator('select[name=type]').selectOption({index:0});
+   assert.equal(await ownPlan.locator('select[name=open_host]').inputValue(),otherHost,'manual choice wins');
+ }
  assert.equal(new URL(page.url()).searchParams.get('from_view'),'my_sessions');
  await page.locator('#session-plan-dialog [aria-label="Schließen"]').first().click();
  await page.waitForURL(u=>u.searchParams.get('page')==='my_sessions'&&!u.searchParams.has('edit'));
+ await page.goto(base+'?page=sessions');
+ assert.equal(new URL(await buttons.getByRole('link',{name:'Kalender',exact:true}).getAttribute('href'),base).searchParams.has('advisor_filter'),false);
+ await buttons.getByRole('link',{name:'+ Sprechstunde planen',exact:true}).click();
+ await page.locator('#session-plan-dialog[open]').waitFor();
+ assert.equal(await page.locator('#session-plan-dialog select[name=open_host]').inputValue(),'','general planner keeps free choice');
+ await page.keyboard.press('Escape');
+ await page.waitForURL(u=>u.searchParams.get('page')==='sessions'&&!u.searchParams.has('edit'));
 });
 await check('Complete mobile date and time cells, local table scroll and no document overflow',async()=>{
  const ctx=await browser.newContext({viewport:{width:390,height:844},storageState:await page.context().storageState()}),tab=await ctx.newPage();

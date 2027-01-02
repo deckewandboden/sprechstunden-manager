@@ -143,6 +143,7 @@ final class SessionWorkspace {
         }
         $calendar=self::calendarReturn($filters);
         $ownList=$calendar==='?page=my_sessions';
+        if($ownList&&!$id&&!is_array($posted))$cfg['host']=$s->actor();
         $originSuffix=$ownList?'&amp;from_view=my_sessions':'';
         $listBack=$calendar??'?page=sessions';
         if($calendar!==null&&!$ownList){
@@ -271,7 +272,7 @@ final class SessionWorkspace {
         $today=(new \DateTimeImmutable('tomorrow',new \DateTimeZone($s->organization()['timezone'])))->format('Y-m-d');
         $fields='<input type="hidden" name="open_enabled" value="1"><fieldset class="plan-group"><legend>Zuordnung</legend><div class="theme-field-grid">'.V::select('type','Sprechstundentyp',[''=>'Bitte Sprechstundentyp auswählen']+$types,$type).V::select('landing_id','Landingpage',[''=>'Bitte Landingpage auswählen']+$pages,$page).V::select('open_host','Berater / Gastgeber',[''=>'Bitte Berater auswählen']+OpenConsultation::hosts($s),$v('host')).$this->topicControl($id,$selected).'</div></fieldset>';
         $defaults=[];
-        if(!$id&&!is_array($posted))foreach($types as $tid=>$name){$d=ConsultationTypes::defaults($s,(int)$tid);$defaults[$tid]=['weekday'=>$d['weekday'],'start'=>$d['start_time'],'end'=>$d['end_time'],'host'=>$d['advisor_id']&&OpenConsultation::host($s,$d['advisor_id'],false)?$d['advisor_id']:null];}
+        if(!$id&&!is_array($posted))foreach($types as $tid=>$name){$d=ConsultationTypes::defaults($s,(int)$tid);$defaults[$tid]=['weekday'=>$d['weekday'],'start'=>$d['start_time'],'end'=>$d['end_time'],'host'=>$cfg['host']??($d['advisor_id']&&OpenConsultation::host($s,$d['advisor_id'],false)?$d['advisor_id']:null)];}
         $defaultData=V::e(json_encode($defaults,JSON_THROW_ON_ERROR));
         $fields.='<fieldset class="plan-group"><legend>Termin &amp; Wiederholung</legend><div class="theme-field-grid">'.V::field('open_first','Datum / erster Termin',$v('first',$today),'date').V::select('open_repeat','Wiederholung',['once'=>'Einmalig','weekly'=>'Wöchentlich','biweekly'=>'Alle zwei Wochen','monthly'=>'Monatlich'],$v('repeat','once')).V::field('open_start','Beginn',$v('start','11:00'),'time').V::field('open_end','Ende',$v('end','12:00'),'time').V::field('open_last','Letzter Termin spätestens am',$v('last',$today),'date').'</div><input type="hidden" name="open_exceptions" value="'.V::e(implode("\n",$cfg['exceptions']??[])).'"><div class="session-plan-preview" data-type-defaults="'.$defaultData.'" data-first-date="'.V::e($today).'" aria-live="polite"></div></fieldset>';
         $fields.='<fieldset class="plan-group"><legend>Veranstaltungsort &amp; Teilnahme</legend><div class="theme-field-grid">'.V::select('open_format','Veranstaltungsart',['online'=>'Online · Microsoft Teams','onsite'=>'Vor Ort','hybrid'=>'Hybrid'],$v('format','online')).V::field('open_place','Veranstaltungsort',$v('place'),'text',false).$this->meetingControls($v('host'),$v('format','online'),$v('meeting_mode','manual'),$v('link'),$v('repeat','once')!=='once').'<div class="plan-participation">'.V::field('open_capacity','Teilnehmerlimit (0 = offen)',$v('capacity','0'),'number').V::select('status','Planungsstatus',['planned'=>'Geplant','draft'=>'Entwurf'],$status) .'</div></div></fieldset>';
