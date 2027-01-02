@@ -26,8 +26,8 @@ final class PortalView {
         return '<label>'.self::e($label).'<input name="'.self::e($name).'" type="'.self::e($type).'" value="'.self::e($value).'"'.($type==='password'?' autocomplete="new-password"':'').''.($required?' required':'').'></label>';
     }
     public static function area(string $name,string $label,string $value='',bool $required=true):string{return '<label>'.self::e($label).'<textarea name="'.self::e($name).'" rows="4"'.($required?' required':'').'>'.self::e($value).'</textarea></label>';}
-    public static function select(string $name,string $label,array $options,string|int $selected=''):string{
-        $h='<label>'.self::e($label).'<select name="'.self::e($name).'" required>';
+    public static function select(string $name,string $label,array $options,string|int $selected='',bool $disabled=false):string{
+        $h='<label>'.self::e($label).'<select name="'.self::e($name).'"'.($disabled?' disabled':' required').'>';
         foreach($options as $id=>$v)$h.='<option value="'.self::e($id).'"'.((string)$id===(string)$selected?' selected':'').'>'.self::e($v).'</option>';
         return $h.'</select></label>';
     }

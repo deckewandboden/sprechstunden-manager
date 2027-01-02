@@ -4875,7 +4875,34 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
      assert.equal(new URL(page.url()).searchParams.get('focus_day'),day.split('.').reverse().join('-'));
      assert(await page.locator('a.calendar-event.status-session[href*="occurrence='+occurrence+'&"]').first().isVisible());
    }
-   if(label==='Terminvorschau')assert((await page.locator('[data-preview-occurrence="'+occurrence+'"]').innerText()).includes(day));
+   if(label==='Terminvorschau'){
+     assert((await page.locator('[data-preview-occurrence="'+occurrence+'"]').innerText()).includes(day));
+     const topic=page.locator('.ask-form select[name=topic]');
+     assert.equal(await topic.count(),1);
+     assert(await topic.isDisabled(),'read-only appointment preview');
+     assert.deepEqual((await topic.locator('option').allTextContents()).sort(),['Demo · Datenschutz','Demo · KI im Büro','Ohne Zuordnung']);
+     const size=page.viewportSize();
+     try{
+       for(const width of [320,390,1920]){
+         await page.setViewportSize({width,height:844});
+         for(const mode of ['light','dark']){
+           await page.evaluate(theme=>{
+             const root=document.documentElement;
+             root.dataset.theme=theme;
+             root.dataset.messageLabelAlign='off';
+             root.dataset.adjust='message_label_x message_label_y message_label_width';
+           },mode);
+           assert(await page.locator('label[for=reference-question]').isHidden());
+           assert(await page.locator('#reference-question').evaluate(el=>!!document.getElementById(el.getAttribute('aria-labelledby'))?.textContent.trim()));
+           assert(await topic.isVisible(),'hiding the question label must preserve topics');
+           assert(await topic.evaluate(el=>{
+             const box=el.getBoundingClientRect(),field=el.closest('.field').getBoundingClientRect();
+             return box.height>=44&&box.left>=field.left-1&&box.right<=field.right+1&&box.right<=innerWidth+1;
+           }),'topic fits question at '+width+' '+mode);
+         }
+       }
+     }finally{await page.setViewportSize(size);}
+   }
    if(label==='Teilnahmebericht'){
      assert.equal(new URL(page.url()).searchParams.get('report_session'),occurrence);
      assert.match(await page.locator('main tbody').first().innerText(),/Demo · Mira Feld/);
