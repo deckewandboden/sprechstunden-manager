@@ -177,7 +177,9 @@ final class PortalController {
             if($connections){
                 $title='Meine Verbindungen';
                 $headingActions=$s->role('administrator')?'<a class="button secondary-button" href="?page=users&amp;edit='.$s->actor().'#user-shortcuts">‹ Benutzer bearbeiten</a>':'<a class="button secondary-button" href="?page=account&amp;section=profile">‹ Profil</a>';
-            }elseif($accountProfile)$headingActions='<a class="button secondary-button" href="?page=account&amp;section=connections">Meine Verbindungen</a>'.$headingActions;
+            }elseif($accountProfile){
+                $h.=V::panel('Persönliche Verbindungen','<div class="profile-section-actions"><a class="button secondary-button" href="?page=account&amp;section=connections">Kalender und Besprechungsräume</a><a class="button secondary-button" href="?page=account&amp;section=email">E-Mail-Konten</a></div>');
+            }
         }
         if($p==='landing'&&!empty($filters['edit']))$title=$filters['edit']==='new'?'Landingpage anlegen':'Landingpage bearbeiten';
         if($p==='theme'&&!empty($filters['theme_type']))$title='Landingpage bearbeiten';
@@ -188,7 +190,7 @@ final class PortalController {
             $title='Persönliche E-Mail-Konten';
             $description='E-Mail-Konten verbinden, testen und den Standardabsender festlegen.';
             $headingActions=$s->role('administrator')?'<a class="button secondary-button" href="?page=users&amp;edit='.$s->actor().'#user-shortcuts">‹ Benutzer bearbeiten</a>':'<a class="button secondary-button" href="?page=account&amp;section=profile">‹ Profil</a>';
-        }elseif(($accountProfile||$connections)&&empty($s->user['mfa_setup_required']))$headingActions='<a class="button secondary-button" href="?page=account&amp;section=email">E-Mail-Konten</a>'.$headingActions;
+        }elseif($connections&&empty($s->user['mfa_setup_required']))$headingActions='<a class="button secondary-button" href="?page=account&amp;section=email">E-Mail-Konten</a>'.$headingActions;
         if($connections)$description='Persönliche Räume, Kalenderzugriff und E-Mail-Versand.';
         if($p==='types'){
             $description='Bezeichnungen und Standarddauer verwalten.';
