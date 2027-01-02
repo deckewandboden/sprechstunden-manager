@@ -3347,13 +3347,13 @@ html[data-portal-palette] .workspace .landing-content-editor{container:landing-e
 @media(max-width:720px){
  @container landing-editor (max-width:680px){
   html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form:has(>details.landing-more:not([open])){
-   grid-template-columns:minmax(0,42fr) minmax(0,58fr);gap:8px;
+   grid-template-columns:minmax(0,42fr) minmax(0,58fr)!important;gap:8px!important;
   }
   html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form:has(>details.landing-more:not([open]))>fieldset.r52-section{
-   grid-column:1/-1;margin-bottom:8px;
+   grid-column:1/-1;margin-bottom:8px!important;
   }
   html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form:has(>details.landing-more:not([open]))::after{
-   content:"";grid-row:4;grid-column:1/-1;border-top:1px solid var(--ref-line);margin-bottom:8px;
+   content:"";grid-row:4;grid-column:1/-1;border-top:1px solid var(--ref-line);margin-bottom:2px;
   }
   html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open]){
    grid-column:1;align-self:stretch;
@@ -3365,8 +3365,8 @@ html[data-portal-palette] .workspace .landing-content-editor{container:landing-e
   }
   html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])>summary,
   html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])+.actions>:is(a,button){
-   min-width:0;width:100%;height:100%;min-height:42px;padding:6px 5px;
-   align-self:stretch;box-sizing:border-box;font-size:13px;line-height:1.3;
+   min-width:0;width:100%;height:100%;min-height:42px;padding:4px 5px!important;
+   align-self:stretch;box-sizing:border-box;font-size:13px;line-height:1.2;
    white-space:normal;overflow-wrap:anywhere;text-align:center;
   }
   html[data-portal-palette] .app-shell .workspace .landing-content-editor .panel>.form>details.landing-more:not([open])>summary{
