@@ -658,8 +658,7 @@ final class PortalController {
     /** Shared reference identity cell for advisor and account tables. */
     private function personCell(int $id,string $name):string {
         $s=$this->s;
-        $words=preg_split('/\s+/u',trim($name),-1,PREG_SPLIT_NO_EMPTY)?:[];
-        $initials=mb_strtoupper(mb_substr($words[0]??'–',0,1,'UTF-8').(count($words)>1?mb_substr($words[1],0,1,'UTF-8'):''),'UTF-8');
+        $initials=V::initials($name);
         $avatar=PortalImages::exists($s,'internal_avatar',$id)?'<img alt="" loading="lazy" src="?image=internal_avatar&amp;owner='.$id.'">':'';
         return '<div class="dn-usercell"><span class="dn-mini-avatar" aria-hidden="true" data-initials="'.V::e($initials).'">'.$avatar.'</span><strong>'.V::e($name).'</strong></div>';
     }

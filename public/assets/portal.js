@@ -2,10 +2,18 @@
 // Let the existing initials show when a private portrait cannot be decoded.
 // Capture also covers lazy images and rows added after filtering.
 function restorePortraitInitials(image){
-  if(image instanceof HTMLImageElement&&image.matches('.dn-mini-avatar[data-initials] > img'))image.remove();
+  if(!(image instanceof HTMLImageElement))return;
+  if(image.matches('.dn-mini-avatar[data-initials] > img'))image.remove();
+  if(image.matches('img.account-avatar[data-initials]')){
+    const fallback=document.createElement('span');
+    fallback.className='avatar account-avatar';
+    fallback.setAttribute('aria-hidden','true');
+    fallback.textContent=image.dataset.initials;
+    image.replaceWith(fallback);
+  }
 }
 document.addEventListener('error',event=>restorePortraitInitials(event.target),true);
-for(const image of document.querySelectorAll('.dn-mini-avatar[data-initials] > img')){
+for(const image of document.querySelectorAll('.dn-mini-avatar[data-initials] > img,img.account-avatar[data-initials]')){
   if(image.complete&&!image.naturalWidth)restorePortraitInitials(image);
 }
 // The parent controls the sandboxed preview. Only closing is interactive.
