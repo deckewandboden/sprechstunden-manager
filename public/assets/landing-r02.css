@@ -189,7 +189,10 @@ dialog p{margin:0 0 18px;color:var(--muted)}
 .landing-page .contact-dialog{background:var(--panel);color:var(--text)}
 .landing-page .contact-dialog h2,.landing-page .contact-dialog p{color:var(--text)}
 .landing-page .contact-grid input{background:var(--panel);color:var(--text)}
-.landing-page .contact-dialog .contact-fallback{padding:0;border:0}
+.landing-page .contact-dialog .contact-fallback{padding:0;border:0;background:transparent;color:inherit}
+html:not([data-dialog-style=custom]) body.landing-page .contact-dialog .contact-fallback h2{color:var(--contact-title-ink,var(--text))}
+html:not([data-dialog-style=custom]) body.landing-page .contact-dialog .contact-fallback :is(p,.privacy){color:var(--contact-note-ink,var(--text))}
+html:not([data-dialog-style=custom]) body.landing-page .contact-dialog .contact-grid label{color:var(--contact-label-ink,var(--text))}
 .landing-page .contact-dialog .dialog-actions{justify-content:flex-end}
 .landing-page .footer-inner{flex-direction:row;align-items:center;color:var(--footer-ink)}
 .landing-page .footer-inner nav a{color:inherit}

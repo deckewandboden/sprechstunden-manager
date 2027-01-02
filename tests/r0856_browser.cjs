@@ -3609,6 +3609,24 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
    assert(await area.isVisible()&&await trigger.isEnabled()&&await status.isHidden());
    console.log('QUESTION DESIGN VISIBILITY ROUND TRIP PASS');
  }
+ {
+   const dialog=frame.locator('#theme-contact-preview');
+   const controls=['dialog_style','dialog_bg','dialog_ink'];
+   const change=async(name,value)=>studio.locator('[name='+name+']').evaluate((el,v)=>{
+     const previous=el.value;
+     el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));return previous;
+   },value);
+   const previous=[];
+   for(const [index,name] of controls.entries())previous.push(await change(name,['custom','#142944','#ffffff'][index]));
+   await page.locator('#theme-preview-dialog').click();
+   try{
+     const colors=await dialog.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el.querySelector('.contact-fallback')).backgroundColor,...['h2','p','.contact-grid label','.privacy'].map(sel=>getComputedStyle(el.querySelector(sel)).color)]);
+     assert.deepEqual(colors,['rgb(20, 41, 68)','rgba(0, 0, 0, 0)',...Array(4).fill('rgb(255, 255, 255)')]);
+   }finally{
+     await dialog.locator('button.step-back').click();
+     for(const [index,name] of controls.entries())await change(name,previous[index]);
+   }
+ }
  const previewFields=frame.locator('#theme-contact-preview input');
  assert.equal(await previewFields.count(),5);
  assert.equal(await frame.locator('#theme-contact-preview :is(input,button.save):enabled').count(),0);

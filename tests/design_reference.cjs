@@ -1811,6 +1811,15 @@ function reviewPublicTiles(label,reference,actual){
         buttons:buttons.map(b=>({text:b.textContent.trim(),height:b.getBoundingClientRect().height,clipped:b.scrollWidth>b.clientWidth+3}))};
      });
      const [referenceLayout,actualLayout]=await Promise.all([geometry(rd),geometry(ad)]);
+     const paint=dialog=>dialog.evaluate(el=>{
+       const root=el.ownerDocument.documentElement;
+       const colors=['h2','p','.contact-grid label','.contact-grid input','.privacy','.dialog-actions button:first-child','.dialog-actions button:last-child'].map(selector=>{
+         const css=getComputedStyle(el.querySelector(selector));return [selector,css.color,css.backgroundColor];
+       });
+       return {colors,palette:root.dataset.r02Palette,mode:root.dataset.theme,ink:getComputedStyle(el).getPropertyValue('--text').trim()};
+     });
+     const referencePaint=await paint(rd),actualPaint=await paint(ad);
+     console.log('CONTACT DIALOG PAINT '+JSON.stringify({w,referencePaint,actualPaint}));
      const id=w+'-dialog-contact-preview';
      console.log('CONTACT PREVIEW SIZE '+JSON.stringify({w,referenceLayout,actualLayout}));
      const issues=[];

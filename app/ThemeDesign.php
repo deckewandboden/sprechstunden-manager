@@ -110,7 +110,8 @@ final class ThemeDesign {
         $header=match($d['header_surface']){'custom'=>$d['header_color'],'panel'=>$panel,default=>$d['secondary_color']};
         $footer=match($d['footer_surface']){'sidebar'=>$d['secondary_color'],'custom'=>$d['footer_color'],default=>$panel};
         // Use the original R02 footer typography only for its unchanged light palette.
-        $originalFooter=$mode==='light'&&$d['primary_color']==='#014ba4'&&$d['secondary_color']==='#041b4a'&&$d['footer_surface']==='panel'&&$panel==='#ffffff'&&$text==='#081b35';
+        $originalPanel=$mode==='light'&&$d['primary_color']==='#014ba4'&&$d['secondary_color']==='#041b4a'&&$panel==='#ffffff'&&$text==='#081b35';
+        $originalFooter=$originalPanel&&$d['footer_surface']==='panel';
         $sideInk=self::ink($d['secondary_color'],'#ffffff');
         return [
             '--hero-end'=>self::heroColor($d['primary_color']),
@@ -121,6 +122,9 @@ final class ThemeDesign {
             '--primary'=>$d['primary_color'],'--primary-ink'=>self::ink($d['primary_color'],'#ffffff'),
             '--sidebar'=>$d['secondary_color'],'--sidebar-ink'=>$sideInk,'--sidebar-hover'=>$sideInk==='#ffffff'?'#ffffff24':'#00000014',
             '--background'=>$bg,'--panel'=>$panel,'--text'=>self::ink($panel,$text),'--body-ink'=>self::ink($bg,$text),
+            '--contact-title-ink'=>self::ink($panel,$originalPanel?'#0c3265':$text),
+            '--contact-note-ink'=>self::ink($panel,$originalPanel?'#52647a':$text),
+            '--contact-label-ink'=>self::ink($panel,$originalPanel?'#29425e':$text),
             '--muted'=>self::ink($panel,$mode==='dark'?'#b3c2d6':'#52647a'),
             '--line'=>self::ink($panel,$mode==='dark'?'#304760':'#dce4ef').'40',
             '--link'=>self::ink($panel,$d['primary_color']),'--body-link'=>self::ink($bg,$d['primary_color']),
