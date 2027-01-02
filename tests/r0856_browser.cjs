@@ -1011,6 +1011,16 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  console.log("STAGE booking: populate inputs and wait for availability");
  await fill();await d.locator('.booking-time-grid button[value="15:00"]').waitFor();
  assert.equal(await d.locator('.booking-time-grid button[value="11:00"]').count(),0,'open session prevents simultaneous consultation');
+ const gridBefore=await d.locator('.booking-time-grid button').allTextContents();
+ for(const [time,free] of [['11:07',false],['15:07',true]]){
+   const pending=page.waitForResponse(r=>new URL(r.url()).searchParams.get('requested_time')===time);
+   await d.locator('[name=time]').fill(time);
+   const preview=await (await pending).json();
+   assert.equal(preview.requested_available,free,time);
+   assert.deepEqual(preview.times,gridBefore,'typed time must not shift the grid');
+   await d.locator('.booking-time-feedback').filter({hasText:free?/^Gewähltes Zeitfenster verfügbar\.$/:/^Gewähltes Zeitfenster nicht verfügbar\.$/}).waitFor();
+ }
+ await d.locator('[name=time]').fill('15:00');
  const originalViewport=page.viewportSize();
  console.log("STAGE booking: responsive time choices");
  for(const width of [1920,1366,1024,768,390,320]){

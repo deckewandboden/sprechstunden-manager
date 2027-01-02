@@ -1055,18 +1055,21 @@ document.addEventListener('DOMContentLoaded',()=>{
  // The localized editor retains its last valid ISO date during partial edits.
  const invalidDay=()=>!(day.r52Display||day).validity.valid||!day.value;
  const dayMessage='Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.';
- let timer,request,revision=0,times=[],checked=false,checkedDay='';
+ let timer,request,revision=0,times=[],checked=false,checkedDay='',requestedTime='',requestedFree=false;
+ const customTime=()=>/^\d{2}:\d{2}$/.test(form.elements.time.value)&&Number(form.elements.time.value.slice(-2))%15!==0?form.elements.time.value:'';
  const showSelection=()=>{
   grid.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===form.elements.time.value)));
   if(!checked)return;
   const value=form.elements.time.value;
-  feedback.textContent=!value?(times.length?'Bitte ein verfügbares Zeitfenster auswählen.':'Keine verfügbaren Zeitfenster für diese Auswahl.'):times.includes(value)?'Gewähltes Zeitfenster verfügbar.':(value.slice(-2)%15===0?'Gewähltes Zeitfenster nicht verfügbar.':'Uhrzeit außerhalb des Rasters – wird beim Speichern geprüft.');
+  feedback.textContent=!value?(times.length?'Bitte ein verfügbares Zeitfenster auswählen.':'Keine verfügbaren Zeitfenster für diese Auswahl.'):(times.includes(value)||(value===requestedTime&&requestedFree))?'Gewähltes Zeitfenster verfügbar.':'Gewähltes Zeitfenster nicht verfügbar.';
  };
  const refresh=async()=>{
   const version=++revision;request?.abort();const controller=new AbortController();request=controller;checked=false;times=[];grid.replaceChildren();detail.textContent='';
   if(invalidDay()){feedback.textContent=dayMessage;return;}
   const data=new URLSearchParams({booking_availability:'1',advisor:form.elements.advisor.value,contact:form.elements.contact.value,type:form.elements.type.value,topic:form.elements.topic.value,date:form.elements.date.value});
   if(dialog.dataset.editBooking)data.set('slot',dialog.dataset.editBooking);
+  const typed=customTime();
+  if(typed)data.set('requested_time',typed);
   if(!data.get('advisor')||!data.get('type')||!data.get('date')){feedback.textContent='Berater, Sprechstundentyp und Datum auswählen.';return;}
   feedback.textContent='Verfügbarkeit wird geprüft …';
   const deadline=setTimeout(()=>controller.abort(),20000);
@@ -1077,6 +1080,8 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(!Array.isArray(result.times)||!result.times.every(t=>typeof t==='string'&&/^\d{2}:\d{2}$/.test(t)))throw Error('Ungültige Verfügbarkeitsantwort.');
    detail.textContent='Dauer: '+(result.duration_label||result.duration+' Min.')+' · Terminpuffer: '+result.buffer+' Min. · '+result.graph;
    if(!result.available){feedback.textContent='Verfügbarkeit konnte nicht sicher geprüft werden.';return;}
+   if(typed&&typeof result.requested_available!=='boolean')throw Error('Uhrzeit konnte nicht geprüft werden.');
+   requestedTime=typed;requestedFree=result.requested_available===true;
    times=result.times;checked=true;checkedDay=data.get('date');
    for(const time of times){const b=document.createElement('button');b.type='button';b.className='button';b.value=time;b.textContent=time;b.addEventListener('click',()=>{form.elements.time.value=time;showSelection();});grid.append(b);}
    showSelection();
@@ -1109,7 +1114,10 @@ document.addEventListener('DOMContentLoaded',()=>{
  const defaultOption=form.elements.reminder.querySelector('option[value="default"]');
  if(defaultOption&&initial.reminder!=null)defaultOption.textContent=initial.reminder===0?'Themenvorgabe: keine Erinnerung':'Themenvorgabe: '+initial.reminder+' Min. vorher';
  for(const name of ['advisor','contact','type','topic','date']){form.elements[name].addEventListener('change',schedule);form.elements[name].addEventListener('input',schedule);}
- form.elements.time.addEventListener('input',showSelection);refreshButton.addEventListener('click',()=>{clearTimeout(timer);refresh();});schedule();
+ form.elements.time.addEventListener('input',()=>{
+  if(customTime()&&(!checked||requestedTime!==customTime()))schedule();
+  else showSelection();
+ });refreshButton.addEventListener('click',()=>{clearTimeout(timer);refresh();});schedule();
  dialog.addEventListener('cancel',e=>{e.preventDefault();location.href=dialog.dataset.return||'?page=bookings';});
 });
 

@@ -432,7 +432,7 @@ try {
         if(!PortalAuth::rate($db,'booking-availability:'.$s->actor(),90,60)){http_response_code(429);echo json_encode(['error'=>'Bitte kurz warten und erneut prüfen.']);exit;}
         try{
             $topic=$input($_GET,'topic');$contact=$input($_GET,'contact');$slot=$input($_GET,'slot');
-            $result=$s->bookingAvailability(PortalStore::positive($input($_GET,'type')),PortalStore::positive($input($_GET,'advisor')),$input($_GET,'date'),$topic==='0'||$topic===''?null:PortalStore::positive($topic),$contact==='0'||$contact===''?0:PortalStore::positive($contact),$slot===''?0:PortalStore::positive($slot));
+            $result=$s->bookingAvailability(PortalStore::positive($input($_GET,'type')),PortalStore::positive($input($_GET,'advisor')),$input($_GET,'date'),$topic==='0'||$topic===''?null:PortalStore::positive($topic),$contact==='0'||$contact===''?0:PortalStore::positive($contact),$slot===''?0:PortalStore::positive($slot),$input($_GET,'requested_time'));
             echo json_encode($result,JSON_THROW_ON_ERROR);
         }catch(\InvalidArgumentException $e){http_response_code(422);echo json_encode(['error'=>$e->getMessage()],JSON_THROW_ON_ERROR);}
         exit;

@@ -782,8 +782,10 @@ final class PortalStore {
         $original=self::fromUtc($row['starts_at'])->setTimezone(CalendarRules::timezone($this->organization()['timezone']));
         return $original->format('Y-m-d\TH:i')===$requested?$original:$this->local($requested);
     }
-    /** Read-only selectable 15-minute starts. Saving always checks again under the organization lock. */
-    public function bookingAvailability(int $type,int $advisor,string $date,?int $topic=null,int $contact=0,int $slot=0):array {
+    /** Quarter-hour grid and optional typed start. Saving rechecks under the organization lock. */
+    public function bookingAvailability(int $type,int $advisor,string $date,?int $topic=null,int $contact=0,int $slot=0,string $requestedTime=''):array {
+        if($requestedTime!==''&&!preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D',$requestedTime))
+            throw new \InvalidArgumentException('Ungültige Uhrzeit.');
         $this->requireModule('appointments');$this->requireModule('calendar');$this->requireModule('contacts');
         $this->advisorScope($advisor);
         if($slot){
@@ -799,9 +801,14 @@ final class PortalStore {
         $policy=new BookingPolicy($this);$buffer=$slot?$policy->minutes($slot):$policy->get($type)['buffer_minutes'];
         $original=$slot?self::fromUtc($row['starts_at'])->setTimezone($day->getTimezone()):null;
         $originalMinute=$original?->format('Y-m-d\TH:i');
-        $enumerate=function()use($original,$originalMinute,$date,$seconds,$policy,$advisor,$buffer,$slot,$contact){
+        $starts=range(0,1425,15);
+        if($requestedTime!==''){
+            $minute=(int)substr($requestedTime,0,2)*60+(int)substr($requestedTime,3);
+            if($minute%15!==0)$starts[]=$minute;
+        }
+        $enumerate=function()use($original,$originalMinute,$date,$seconds,$policy,$advisor,$buffer,$slot,$contact,$starts){
             $times=[];
-            for($minute=0;$minute<1440;$minute+=15){
+            foreach($starts as $minute){
                 $time=sprintf('%02d:%02d',intdiv($minute,60),$minute%60);
                 try{$requested=$date.'T'.$time;$a=$requested===$originalMinute?$original:$this->local($requested);}catch(\InvalidArgumentException){continue;}
                 if($a->getTimestamp()<=time()||$a->getTimestamp()>time()+366*86400)continue;
@@ -824,7 +831,12 @@ final class PortalStore {
             $graph='Outlook-Belegung geprüft';
         }
         $times??=$enumerate();
-        return ['times'=>$times,'duration'=>$duration,'duration_label'=>self::durationLabel($seconds),'buffer'=>$buffer,'graph'=>$graph,'available'=>true];
+        $result=[];
+        if($requestedTime!==''){
+            $result['requested_available']=in_array($requestedTime,$times,true);
+            if((int)substr($requestedTime,3)%15!==0)$times=array_values(array_diff($times,[$requestedTime]));
+        }
+        return $result+['times'=>$times,'duration'=>$duration,'duration_label'=>self::durationLabel($seconds),'buffer'=>$buffer,'graph'=>$graph,'available'=>true];
     }
     /** Create the slot, booking, calendar identity and delivery jobs as one atomic operation. */
     public function planBooking(int $type,int $advisor,string $start,int $contact,string $email,string $name,?int $topic=null,?int $reminder=null):int {
