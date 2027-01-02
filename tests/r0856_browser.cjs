@@ -4933,7 +4933,7 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  const day=(await example.innerText()).match(/\d{2}\.\d{2}\.\d{4}/)[0];
  const occurrence=new URL(await example.getByRole('link',{name:'Terminvorschau'}).getAttribute('href'),base).searchParams.get('preview_occurrence');
  assert(occurrence);
- for(const label of ['Kontaktakte','Frage','Kalendereintrag','Beispielwoche','Terminvorschau','Teilnahmebericht']){
+ for(const label of ['Kontaktakte','Frage','Kalendereintrag','Beispielwoche','Terminvorschau','Designbeispiel','Teilnahmebericht']){
    await example.getByRole('link',{name:label,exact:true}).click();
    await page.waitForLoadState('domcontentloaded');
    if(label==='Kontaktakte'){
@@ -5008,6 +5008,29 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
          }
        }
      }finally{await page.setViewportSize(size);}
+   }
+   if(label==='Designbeispiel'){
+     const editor=page.locator('#theme-editor');
+     const name=page.locator('#design-template-name');
+     const loader=page.locator('#design-template-loader form.inline-select-action');
+     const loadButton=loader.getByRole('button',{name:'Laden',exact:true});
+     assert.equal(await name.inputValue(),'Demo · Petrol mit Farbverlauf');
+     assert.equal(await editor.locator('[name=hero_background]').inputValue(),'gradient');
+     await page.waitForFunction(()=>{
+       const hero=document.querySelector('#theme-preview-frame')?.contentDocument?.querySelector('.landing-hero');
+       return hero&&hero.ownerDocument.defaultView.getComputedStyle(hero).backgroundImage.includes('linear-gradient');
+     },null,{polling:100,timeout:10000});
+     await loader.locator('select').selectOption('0');
+     await name.fill('Ungespeicherte Testvorlage');
+     await loadButton.click();
+     const prompt=page.locator('dialog.record-confirm-dialog[open]');
+     await prompt.getByRole('button',{name:'Abbrechen',exact:true}).click();
+     assert.equal(await name.inputValue(),'Ungespeicherte Testvorlage');
+     await loadButton.click();
+     await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),prompt.getByRole('button',{name:'Änderungen verwerfen',exact:true}).click()]);
+     assert.equal(await name.inputValue(),'');
+     assert.equal(new URL(page.url()).searchParams.get('theme_template'),'0');
+     assert.equal(await loader.locator('option').filter({hasText:'Demo · Petrol mit Farbverlauf'}).count(),1);
    }
    if(label==='Teilnahmebericht'){
      assert.equal(new URL(page.url()).searchParams.get('report_session'),occurrence);

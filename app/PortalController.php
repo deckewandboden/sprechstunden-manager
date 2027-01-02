@@ -1986,6 +1986,26 @@ final class PortalExamples {
     private const KEY='portal_examples_v1';
     private const MAIL_KEY='portal_examples_mail_v1';
     private const TOPIC_KEY='portal_examples_topics_v2';
+    private const DESIGN_KEY='portal_examples_design_v1';
+    private const DESIGN_NAME='Demo · Petrol mit Farbverlauf';
+    private function designAvailable():bool {
+        $s=$this->s;
+        return !$s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,self::DESIGN_KEY])
+            && !$s->one('SELECT id FROM theme_templates WHERE organization_id=? AND name=?',[$s->org,self::DESIGN_NAME])
+            && (int)$s->one('SELECT COUNT(*) n FROM theme_templates WHERE organization_id=?',[$s->org])['n']<ThemeDesigner::LIMIT;
+    }
+    private function addDesign():void {
+        if(!$this->designAvailable())return;
+        $s=$this->s;
+        $design=array_replace(ThemeDesign::DEFAULT,[
+            'primary_color'=>'#00675f','secondary_color'=>'#073343','button_color'=>'#00675f',
+            'hero_background'=>'gradient','hero_color'=>'#075e58','hero_end_color'=>'#102a48',
+            'portrait_background'=>'gradient','portrait_color'=>'#ecfdf5','portrait_end_color'=>'#cce8eb'
+        ]);
+        $id=ThemeDesigner::insertLocked($s,['format'=>ThemeDesign::FORMAT,'name'=>self::DESIGN_NAME,'design'=>$design]);
+        $s->setting(self::DESIGN_KEY,(string)$id);
+        $s->audit('acceptance.design_created','organization',$s->org);
+    }
     private const SUBJECTS=['Wie erstelle ich ein Protokoll mit KI?','Woran erkenne ich Phishing?','Welche Daten darf ich eingeben?','Wie sichere ich mein Konto?','Wie fasse ich Dokumente zusammen?','Wie melde ich verdächtige Links?'];
     private const TOPICS=['KI im Büro','Datenschutz','Passwörter','Phishing'];
     private const SEQUENCE=[0,3,1,2];
@@ -2203,6 +2223,7 @@ final class PortalExamples {
             $extras=[];
             $repair=$this->legacyTopics(false)?'<label><input type="checkbox" name="repair_topics" value="1"> Themen alter Demofragen, Demotermine und Demobuchungen abgleichen</label>':'';
             if(!$this->storedReports()&&$this->legacyPrefix()!==null)$extras[]='Herkunft der Demoberichte dauerhaft kennzeichnen';
+            if($this->designAvailable())$extras[]='eine zusätzliche Designvorlage in Petrol anlegen';
             if(!$this->hasMailExamples())$extras[]='stornierte Versandbeispiele zu vorhandenen Demobuchungen ergänzen';
             if($this->groupExample(false))$extras[]='einen abgelaufenen KI-Demotermin auf vier Plätze begrenzen und vier Gruppenanmeldungen mit Anwesenheitsstatus ergänzen';
             if(!$extras&&$repair!=='')$repair=str_replace('name="repair_topics"','name="repair_topics" required',$repair);
@@ -2210,7 +2231,7 @@ final class PortalExamples {
             return V::panel('Demodaten vorhanden','<p>Die Auswertungen öffnen sich mit allen Jahren. Tabellen mit der Überschrift „Beispielansicht“ sind nur zur Ansicht. Änderungen an anderen Datensätzen werden gespeichert.</p>'.$links);
         }
         return V::panel('Demodaten für die Testinstallation',
-            '<p>Ergänzt zwei Beispielberater, sechs Kontakte mit Fragen, vier Themen, zwei Landingpage-Entwürfe, Arbeitszeiten, Abwesenheiten, Beratungstermine, stornierte Versandbeispiele und Sprechstunden mit Teilnahmehistorie und vier Gruppenanmeldungen.</p>'
+            '<p>Ergänzt zwei Beispielberater, sechs Kontakte mit Fragen, vier Themen, zwei Landingpage-Entwürfe, Designvorlagen, Arbeitszeiten, Abwesenheiten, Beratungstermine, stornierte Versandbeispiele und Sprechstunden mit Teilnahmehistorie und vier Gruppenanmeldungen.</p>'
             .'<p>Die Datensätze bleiben in dieser Datenbank und zählen in Statistiken mit. Es werden keine E-Mails verschickt, keine Microsoft-Konten verbunden und keine Landingpages veröffentlicht. Vorher die Testdatenbank sichern. Die Wiederherstellung der Sicherung entfernt die Beispiele und spätere Änderungen.</p>'
             .V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> Ich möchte die Beispiele dauerhaft ergänzen und alle acht Module in dieser Testinstallation aktivieren.</label>','Demodaten anlegen'));
     }
@@ -2250,6 +2271,10 @@ final class PortalExamples {
                 $links['Beispielwoche']='?page=calendar&week='.$when->format('Y-m-d').'&advisor_filter='.$advisor;
             }
             if($item['page_id']&&$access->allowed('landing'))$links['Terminvorschau']='?preview='.(int)$item['page_id'].'&preview_occurrence='.$id;
+            if($item['page_id']&&$access->allowed('theme')){
+                $sample=$s->one('SELECT t.id FROM theme_templates t JOIN organization_settings os ON os.organization_id=t.organization_id AND os.setting_key=? AND os.setting_value=CAST(t.id AS CHAR) WHERE t.organization_id=? AND t.name=?',[self::DESIGN_KEY,$s->org,self::DESIGN_NAME]);
+                if($sample)$links['Designbeispiel']='?page=theme&theme_type='.(int)$item['page_id'].'&theme_template='.(int)$sample['id'];
+            }
             $links['Teilnahmebericht']='?page=reports&report_tab=sessions&year=all&report_session='.$id.'&advisor_filter='.$advisor;
             $html='';
             foreach($links as $title=>$url)$html.='<a class="button secondary-button" href="'.V::e($url).'">'.$title.'</a>';
@@ -2318,7 +2343,7 @@ final class PortalExamples {
                     $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
                     $s->audit('acceptance.report_sources','organization',$s->org);
                 }
-                $this->addMailHistory();$this->groupExample(true);return;
+                $this->addMailHistory();$this->groupExample(true);$this->addDesign();return;
             }
             $org=$s->org;$tz=new \DateTimeZone($s->organization()['timezone']);
             $today=new \DateTimeImmutable('today',$tz);
@@ -2390,7 +2415,7 @@ final class PortalExamples {
             }
             $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
             $s->setting(self::TOPIC_KEY,'1');
-            $s->setting(self::KEY,(string)$advisors[0]);$this->addMailHistory();$this->groupExample(true);$s->audit('acceptance.data_created','organization',$org);
+            $s->setting(self::KEY,(string)$advisors[0]);$this->addMailHistory();$this->groupExample(true);$this->addDesign();$s->audit('acceptance.data_created','organization',$org);
         });
     }
 }

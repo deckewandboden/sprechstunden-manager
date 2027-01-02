@@ -178,6 +178,19 @@ if(editor&&preview){
     if(contrastNote.textContent!==warning)contrastNote.textContent=warning;
   };
   const selectMode=()=>{mode.value=get('theme')==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):get('theme');};
+  const loader=document.querySelector('#design-template-loader form.inline-select-action');
+  if(loader){
+    const snapshot=()=>JSON.stringify([...new FormData(editor)]);
+    const saved=snapshot();
+    loader.addEventListener('submit',event=>{
+      if(event.defaultPrevented||saved===snapshot())return;
+      event.preventDefault();
+      const choice=loader.elements.namedItem('theme_template');
+      portalConfirm('Beim Laden gehen deine ungespeicherten Änderungen an diesem Design verloren.','Änderungen verwerfen',()=>{
+        HTMLFormElement.prototype.submit.call(loader);
+      },event.submitter||choice,choice.selectedOptions[0]?.textContent||'');
+    });
+  }
   selectMode();editor.addEventListener('input',e=>{if(e.target.name==='theme')selectMode();render();});editor.addEventListener('change',render);
   mode.addEventListener('change',render);const resizeDesigner=()=>{render();alignDesignerContact();};
   width.addEventListener('change',resizeDesigner);frame.addEventListener('load',()=>{
