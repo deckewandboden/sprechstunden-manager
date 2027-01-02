@@ -1774,10 +1774,15 @@ for(const link of document.querySelectorAll('.page-heading-actions a:is(.dn-plan
 // Correct only covered management targets, leaving restored scroll positions alone.
 function revealPortalAnchor(){
   const hash=location.hash;
-  if(!/^#(?:profile-edit|profile-design|graph-assignment|graph-edit|user-images|firm-logos|reminder-monitor|landing-edit|advisor-create|open-session-fields)$/.test(hash))return;
+  if(!/^#(?:profile-edit|profile-design|profile-layout-\d+|graph-assignment|graph-edit|user-images|firm-logos|reminder-monitor|landing-edit|advisor-create|open-session-fields)$/.test(hash))return;
   const target=document.getElementById(hash.slice(1));
   const header=document.querySelector('.workspace .topbar');
   if(!target||!header||target.closest('dialog'))return;
+  if(target.matches('.personal-layout-panel > details')){
+    target.parentElement.open=true;
+    target.open=true;
+    target.scrollIntoView({block:'start',behavior:'instant'});
+  }
   const adjust=()=>{
     if(location.hash!==hash||!target.isConnected||!target.getClientRects().length)return;
     const top=target.getBoundingClientRect().top;
@@ -2006,4 +2011,29 @@ document.querySelectorAll('form.mail-template-editor').forEach(form=>{
  window.addEventListener('pageshow',update);
  for(const link of links)link.addEventListener('click',update);
  update();
+});
+
+document.querySelectorAll('.personal-layout-panel select[name="layout_mode"]').forEach(mode=>{
+  const form=mode.form;
+  if(!form)return;
+  const fields=[...form.querySelectorAll('.theme-field-grid :is(input,select,textarea)')].filter(el=>el!==mode&&!el.disabled);
+  const hint=document.createElement('p');
+  hint.className='layout-mode-note muted';
+  hint.id=mode.closest('details').id+'-note';
+  hint.setAttribute('role','status');
+  mode.setAttribute('aria-describedby',hint.id);
+  mode.closest('fieldset').append(hint);
+  const sync=()=>{
+    const inherited=mode.value==='default';
+    for(const field of fields)field.disabled=inherited;
+    hint.textContent=inherited
+      ? (mode.querySelector('option[value="individual"]').defaultSelected
+        ? 'Beim Speichern werden die individuellen Einstellungen für diesen Bereich entfernt.'
+        : 'Wähle „Individuell“, um eigene Einstellungen vorzunehmen.')
+      : 'Nur geänderte Felder überschreiben die übergeordneten Einstellungen.';
+  };
+  mode.addEventListener('change',sync);
+  form.addEventListener('reset',()=>queueMicrotask(sync));
+  window.addEventListener('pageshow',sync);
+  sync();
 });

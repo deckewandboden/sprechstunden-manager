@@ -103,7 +103,7 @@ final class LandingLayout {
             $groups=['Avatar und Namensschild'=>array_slice(self::PERSONAL_KEYS,0,6),'Hauptinhalt und Texte'=>array_slice(self::PERSONAL_KEYS,6,6),'Termin und Fragebereich'=>array_slice(self::PERSONAL_KEYS,12,5),'Header und Footer'=>array_slice(self::PERSONAL_KEYS,17)];
             foreach($groups as $title=>$part){$fields.='<fieldset class="theme-fields form-wide"><legend>'.V::e($title).'</legend><div class="theme-field-grid">';foreach($part as $k)$fields.=V::select($k,self::LABELS[$k],['inherit'=>'Standard übernehmen']+self::OPTIONS[$k],$values[$k]??'inherit');$fields.='</div></fieldset>';}
             foreach(LandingStyle::GROUPS as $group=>$keys){$fields.='<details class="theme-fields form-wide"><summary>'.V::e($group).'</summary><div class="theme-field-grid">';foreach($keys as $k=>$label)$fields.=LandingStyle::field($k,$label,$values[$k]??'inherit',true);$fields.='</div></details>';}
-            $h.='<details class="theme-fields"><summary>'.V::e($name).'</summary>'.V::form($return==='account'?'public_layout_self':'public_layout_admin',$fields,'Speichern',['id'=>$id,'offer'=>$type]).'</details>';
+            $h.='<details class="theme-fields" id="profile-layout-'.(int)$type.'"><summary>'.V::e($name).'</summary>'.V::form($return==='account'?'public_layout_self':'public_layout_admin',$fields,'Speichern',['id'=>$id,'offer'=>$type]).'</details>';
         }
         return $h.'</details>';
     }

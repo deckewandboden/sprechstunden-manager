@@ -3387,3 +3387,7 @@ html[data-portal-palette] .workspace .landing-content-editor{container:landing-e
   .landing-more:not([open])>summary::before{content:"▸"}
  }
 }
+
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel>details[id]{scroll-margin-top:84px}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel .layout-mode-note{margin:10px 0 0;line-height:1.5}
+html[data-portal-palette] .app-shell .workspace .personal-layout-panel .theme-field-grid :is(input,select):disabled{cursor:not-allowed}
