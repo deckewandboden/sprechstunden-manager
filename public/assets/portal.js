@@ -1238,7 +1238,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   link.closest('label').hidden=hideLink;link.closest('label').style.display=hideLink?'none':'';link.disabled=hideLink;
   if(meetingMode){
    const label=meetingMode.closest('label'),text=[...label.childNodes].find(node=>node.nodeType===Node.TEXT_NODE);
-   if(text)text.textContent=onsite?'Outlook-Termin erstellen':'Meeting auswählen';
+   if(text)text.textContent=onsite?'Outlook-Termin erstellen':(meetingMode.querySelector('option[value^="room:"]')?'Meeting auswählen':'Teams-Link erstellen');
    const manual=meetingMode.querySelector('option[value="manual"]');
    if(manual)manual.textContent=onsite?'Keine automatische Anlage':'Meeting-Link später ergänzen';
    const existing=meetingMode.querySelector('option[value="existing"]');

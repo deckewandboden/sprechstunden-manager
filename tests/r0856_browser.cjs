@@ -3601,7 +3601,7 @@ await check('Independent session planning: conflict, input retention, single occ
  await edit.locator('input[name=open_place]').fill('CI old meeting room');
  await format.selectOption('online');assert(!(await edit.locator('input[name=open_place]').isVisible()));assert(!(await edit.locator('input[name=open_place]').evaluate(e=>e.required)));
  assert(await edit.locator('input[name=open_place]').isDisabled());
- assert.equal(await edit.locator('select[name=open_meeting_mode]').evaluate(e=>e.labels[0].firstChild.textContent),'Meeting auswählen');
+ assert.equal(await edit.locator('select[name=open_meeting_mode]').evaluate(e=>e.labels[0].firstChild.textContent),'Teams-Link erstellen');
  assert.equal(await edit.locator('select[name=open_meeting_mode] option[value=graph]').textContent(),'Neues Teams-Meeting je Termin');
  assert.equal(await edit.evaluate(e=>new FormData(e).has('open_place')),false,'hidden venue is never submitted');
  await format.selectOption(previousFormat);await page.locator('#session-plan-dialog').getByRole('heading',{name:'Gruppenanmeldungen'}).waitFor();await edit.locator('input[name=start]').fill('13:00');await edit.locator('input[name=end]').fill('14:00');await edit.getByRole('button',{name:'Einzeltermin speichern'}).click();

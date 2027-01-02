@@ -67,7 +67,7 @@ final class SessionWorkspace {
         $rooms=(new PersonalConnections($this->s))->options();
         $available=$onsite?[]:($rooms[$host]??[]);
         $data=V::e(json_encode($rooms,JSON_THROW_ON_ERROR));
-        return str_replace('<select ','<select data-personal-rooms="'.$data.'" data-new-plan="'.(int)$newPlan.'" ',V::select('open_meeting_mode',$onsite?'Outlook-Termin erstellen':'Meeting auswählen',$options+$available,$mode))
+        return str_replace('<select ','<select data-personal-rooms="'.$data.'" data-new-plan="'.(int)$newPlan.'" ',V::select('open_meeting_mode',$onsite?'Outlook-Termin erstellen':($available?'Meeting auswählen':'Teams-Link erstellen'),$options+$available,$mode))
             .$this->meetingHint($host,$format,$mode,$series)
             .V::field('open_link','Vorhandener Meeting-Link',$link,'url',false);
     }
