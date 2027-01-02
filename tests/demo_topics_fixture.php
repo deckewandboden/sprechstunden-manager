@@ -26,6 +26,27 @@ foreach($rows as $i=>$v){
     if($v['email']!==$match[1].$i.'@example.invalid')throw new RuntimeException('Wrong fixture');
     $map[[0,3,1,2][$i%4]]=$v['qtopic'];
 }
+if(in_array($state,['buffer-active','buffer-cancelled','buffer-cleanup'],true)){
+    $slot=$s->one("SELECT sl.* FROM consultation_slots sl JOIN bookings b ON b.slot_id=sl.id WHERE b.id=? AND sl.organization_id=?",[$rows[0]['bid'],$org]);
+    $id=(int)$slot['id'];$advisor=(int)$slot['advisor_id'];
+    $policy=new \SprechstundenManager\BookingPolicy($s);
+    if($state==='buffer-active'){
+        if($slot['status']!=='booked'||$policy->minutes($id)!==0)throw new RuntimeException('Unexpected demo slot');
+        $s->run('INSERT INTO slot_buffers(slot_id,minutes) VALUES(?,15)',[$id]);
+    }elseif($state==='buffer-cleanup'){
+        $s->run("UPDATE consultation_slots SET status='booked' WHERE id=?",[$id]);
+        $s->run('DELETE FROM slot_buffers WHERE slot_id=? AND minutes=15',[$id]);
+        exit;
+    }else{
+        $s->run("UPDATE consultation_slots SET status='cancelled' WHERE id=?",[$id]);
+    }
+    $end=PortalStore::fromUtc($slot['ends_at']);$release=$end->modify('+15 minutes');
+    $zone=new DateTimeZone($s->organization()['timezone']);
+    echo json_encode(['id'=>$id,'advisor'=>$advisor,'date'=>PortalStore::fromUtc($slot['starts_at'])->setTimezone($zone)->format('Y-m-d'),
+        'end'=>$end->setTimezone($zone)->format('H:i'),'release'=>$release->setTimezone($zone)->format('H:i'),
+        'blocked'=>$policy->slotOverlap($advisor,$end,$release),'after'=>$policy->slotOverlap($advisor,$release,$release->modify('+1 minute'))],JSON_THROW_ON_ERROR);
+    exit;
+}
 if(in_array($state,['join-device','leave-device'],true)){
     $e=$s->one("SELECT o.id,o.starts_at,o.ends_at,a.participant_key,a.email,a.display_name
         FROM open_session_occurrences o JOIN open_session_attendees a ON a.occurrence_id=o.id

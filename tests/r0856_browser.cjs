@@ -4746,6 +4746,26 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),seed.getByRole('button',{name:'Demodaten ergänzen'}).click()]);
  assert.equal(await seed.count(),0,'repair runs only once');
  assert.deepEqual(JSON.parse(fixtureTopics('inspect')),originalTopics,'restore all links with identical record IDs');
+ try{
+   for(const active of [true,false]){
+     const slot=JSON.parse(fixtureTopics(active?'buffer-active':'buffer-cancelled'));
+     assert.equal(slot.blocked,active);
+     assert.equal(slot.after,false);
+     for(const period of ['week='+slot.date,'month='+slot.date.slice(0,7)]){
+       await page.goto(base+'?page=calendar&'+period+'&advisor_filter='+slot.advisor);
+       const event=page.locator('a.calendar-event[href$="slot_edit='+slot.id+'"]').first();
+       assert.equal(await event.count(),1,period+' demo appointment '+slot.id);
+       const label=await event.textContent();
+       assert(label.includes('–'+slot.end),label);
+       assert.equal(label.includes('Puffer'),active,label);
+       if(active)assert(label.includes('+15 Min. Puffer bis '+slot.release+' Uhr'),label);
+     }
+     await page.goto(base+'?page=bookings&scope=list&q=Mira');
+     const row=page.locator('tr:has(#slot-'+slot.id+')').first();
+     assert.equal(await row.count(),1,'Mira demo appointment '+slot.id);
+     assert.equal((await row.textContent()).includes('Puffer'),active);
+   }
+ }finally{fixtureTopics('buffer-cleanup');await page.goto(examplesHub);}
  const demoIndex=page.getByRole('navigation',{name:'Ansichten der Testinstallation'});
  const example=page.getByRole('navigation',{name:'Beispielfall'});
  assert.match(await example.innerText(),/Mira Feld/);
