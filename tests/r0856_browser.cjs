@@ -3031,7 +3031,18 @@ await check('Independent landing creation in designer',async()=>{
  assert.equal(await page.locator('#session-plan-dialog select[name=landing_id] option[value="'+pageId+'"]').innerText(),'Browser eigenständige Landingpage · intern');
  // Independent content can be published, changed and restored without touching planning or the live version.
  const editorUrl=base+'?page=landing&edit='+pageId;
+ const banner=base+'?public='+pageId;
+ const visitor=await browser.newPage();
+ const verifyBanner=async title=>{
+  const response=await visitor.goto(banner);
+  assert.equal(visitor.url(),banner);
+  if(!title){assert.notEqual(response.status(),200);assert.equal(await visitor.locator('#headline').count(),0);return;}
+  assert.equal(response.status(),200);
+  assert.equal((await visitor.locator('#headline').innerText()).replace(/\s+/g,' '),title);
+ };
+ await verifyBanner(null);
  await page.goto(editorUrl);
+ assert.equal(await page.locator('.landing-link-bar .copy-public-url').count(),0);
  const editor=page.locator('form:has(input[name=action][value=landing_save])');
  await editor.locator('details.landing-more>summary').click();
  await editor.locator('select[name=section_2]').selectOption('questions');
@@ -3040,6 +3051,8 @@ await check('Independent landing creation in designer',async()=>{
  await editor.locator('input[name=imprint]').fill('https://example.invalid/impressum');
  await Promise.all([page.waitForNavigation(),editor.getByRole('button',{name:'Veröffentlichen',exact:true}).click()]);
  await page.goto(editorUrl);
+ await verifyBanner('Browser eigenständige Landingpage');
+ assert.equal(await page.locator('#landing-public-url').inputValue(),banner);
  const history=page.locator('details').filter({has:page.locator('summary',{hasText:'Veröffentlichte Versionen'})});
  await history.locator('summary').click();
  const firstVersion=await history.locator('input[name=version]').first().inputValue();
@@ -3081,6 +3094,18 @@ await check('Independent landing creation in designer',async()=>{
  assert.equal(await editor.locator('input[name=title]').inputValue(),'Browser eigenständige Landingpage','restored first version as draft');
  await page.goto(base+'?preview_frame='+pageId+'&variant=live');
  assert.equal((await page.locator('#headline').innerText()).replace(/\s+/g,' '),'Zweite veröffentlichte Fassung','restoring a draft must not change the live landing page');
+ await verifyBanner('Zweite veröffentlichte Fassung');
+ await page.goto(editorUrl);
+ const bar=page.locator('.landing-link-bar');
+ await bar.locator('form:has(input[value=landing_unpublish]) button').click();
+ await Promise.all([page.waitForNavigation(),confirmation.getByRole('button',{name:'Zurückziehen',exact:true}).click()]);
+ await verifyBanner(null);
+ await page.goto(editorUrl);
+ assert.equal(await bar.locator('.copy-public-url').count(),0);
+ await Promise.all([page.waitForNavigation(),bar.locator('form:has(input[value=landing_publish]) button').click()]);
+ await verifyBanner('Browser eigenständige Landingpage');
+ await visitor.close();
+ console.log('ANONYMOUS BANNER LIFECYCLE PASS');
 
 });
 await check('Landingpage designer sections and original reset safety dialog',async()=>{
