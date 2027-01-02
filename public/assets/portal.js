@@ -943,7 +943,7 @@ function r52UpgradeDates(){
   display.addEventListener('change',()=>{update();if(display.validity.valid&&n.value)display.value=r52DateLabel(n.value);});display.addEventListener('input',()=>{if(display.value===''||r52DateParse(display.value))update();else {display.dataset.rangeError='';display.setCustomValidity('Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.');display.setAttribute('aria-invalid','true');}});
   display.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&n.closest('.table-tools')){ev.preventDefault();update();if(display.reportValidity())n.closest('.table-tools').querySelector('.table-apply')?.click();}});
   b.onclick=()=>r52DatePicker(n,display,b);
-  n.r52Sync=(force=false)=>{if(force||last!==n.value){last=n.value;display.value=r52DateLabel(last);display.setCustomValidity('');display.setAttribute('aria-invalid',String(display.required&&!last));}display.disabled=n.disabled;b.disabled=n.disabled;};
+  n.r52Sync=(force=false)=>{if(force||last!==n.value){last=n.value;display.value=r52DateLabel(last);display.setCustomValidity('');display.setAttribute('aria-invalid',String(display.required&&!last));}display.disabled=b.disabled=n.disabled||n.dataset.dateInactive==='1';};
  });
  document.querySelectorAll('input[type=date][data-r52-date]').forEach(n=>n.r52Sync?.());
 }
@@ -1377,7 +1377,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   repeat.setCustomValidity('');
   repeat.removeAttribute('aria-invalid');
   const endLabel=last.closest('label');if(endLabel){endLabel.hidden=single;endLabel.style.display=single?'none':'';}
-  if(last.r52Display){last.r52Display.required=!single;last.r52Display.disabled=single;}
+  if(last.r52Display){last.r52Display.required=!single;last.dataset.dateInactive=single?'1':'0';last.r52Sync();}
   else last.required=!single;
   syncLocation(format,place,link,meetingMode);
   if(!preview)return;
