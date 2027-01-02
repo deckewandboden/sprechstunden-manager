@@ -4736,13 +4736,34 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),seed.getByRole('button',{name:'Demodaten ergänzen'}).click()]);
  assert.equal(await seed.count(),0,'repair runs only once');
  assert.deepEqual(JSON.parse(fixtureTopics('inspect')),originalTopics,'restore all links with identical record IDs');
- const demoIndex=page.locator('main nav.demo-page-index');
+ const demoIndex=page.getByRole('navigation',{name:'Ansichten der Testinstallation'});
+ const example=page.getByRole('navigation',{name:'Beispielfall'});
+ assert.match(await example.innerText(),/Mira Feld/);
+ const day=(await example.innerText()).match(/\d{2}\.\d{2}\.\d{4}/)[0];
+ const occurrence=new URL(await example.getByRole('link',{name:'Terminvorschau'}).getAttribute('href'),base).searchParams.get('preview_occurrence');
+ assert(occurrence);
+ for(const label of ['Kontaktakte','Frage','Kalendereintrag','Terminvorschau','Teilnahmebericht']){
+   await example.getByRole('link',{name:label,exact:true}).click();
+   await page.waitForLoadState('domcontentloaded');
+   if(label==='Kontaktakte')assert.match(await page.locator('main').innerText(),/Demo · Mira Feld/);
+   if(label==='Frage')assert.match(await page.locator('.dn-question-summary').innerText(),/Demo · KI im Büro/);
+   if(label==='Kalendereintrag'){
+     assert.equal(new URL(page.url()).searchParams.get('focus_day'),day.split('.').reverse().join('-'));
+     assert(await page.locator('a.calendar-event.status-session[href*="occurrence='+occurrence+'&"]').first().isVisible());
+   }
+   if(label==='Terminvorschau')assert((await page.locator('[data-preview-occurrence="'+occurrence+'"]').innerText()).includes(day));
+   if(label==='Teilnahmebericht'){
+     assert.equal(new URL(page.url()).searchParams.get('report_session'),occurrence);
+     assert.match(await page.locator('main tbody').first().innerText(),/Demo · Mira Feld/);
+   }
+   await page.goto(examplesHub);
+ }
  const paths=await demoIndex.locator('a').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('href').replace(/^\?page=/,'')));
  assert.equal(new Set(paths).size,34,'all authorized staging views are reachable');
  const previousSize=page.viewportSize();
  for(const width of [320,390,1280,1920]){
    await page.setViewportSize({width,height:844});
-   assert.deepEqual(await demoIndex.locator('a').evaluateAll(nodes=>nodes.filter(el=>{
+   assert.deepEqual(await page.locator('main nav.demo-page-index a').evaluateAll(nodes=>nodes.filter(el=>{
      const b=el.getBoundingClientRect();
      return b.left<0||b.right>innerWidth+1||b.height<1||el.scrollWidth>el.clientWidth+1;
    }).map(el=>el.textContent)),[],'Demo navigation '+width);

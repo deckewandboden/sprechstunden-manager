@@ -2178,7 +2178,7 @@ final class PortalExamples {
                 }
                 if($items!=='')$links.='<section><h3>'.V::e($section).'</h3><div>'.$items.'</div></section>';
             }
-            $links='<nav class="demo-page-index" aria-label="Ansichten der Testinstallation">'.$links.'</nav>';
+            $links=$this->linkedExample($access).'<nav class="demo-page-index" aria-label="Ansichten der Testinstallation">'.$links.'</nav>';
             $extras=[];
             $repair=$this->legacyTopics(false)?'<label><input type="checkbox" name="repair_topics" value="1"> Themen alter Demofragen, Demotermine und Demobuchungen abgleichen</label>':'';
             if(!$this->storedReports()&&$this->legacyPrefix()!==null)$extras[]='Herkunft der Demoberichte dauerhaft kennzeichnen';
@@ -2194,6 +2194,45 @@ final class PortalExamples {
             .V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> Ich möchte die Beispiele dauerhaft ergänzen und alle acht Module in dieser Testinstallation aktivieren.</label>','Demodaten anlegen'));
     }
     /** Separate read-only fixtures. Never register synthetic slots, advisor changes or deliveries. */
+    /** Resolve a real shared occurrence even when the calendar has moved on.
+     * Never persist a second copy of the contact or resurrect erased attendance. */
+    private function linkedExample(PortalController $access):string {
+        $s=$this->s;
+        foreach(['contacts','questions','sessions','reports'] as $page)if(!$access->allowed($page))return '';
+        $prefix=$this->legacyPrefix();
+        if($prefix===null)return '';
+        $keys=self::fingerprints($prefix);
+        $items=$s->rows("SELECT c.id contact,c.display_name,c.email,q.id question,o.id occurrence_id,
+                o.starts_at,p.advisor_id,l.id page_id,r.report_key
+            FROM open_session_plans p
+            JOIN open_session_occurrences o ON o.plan_id=p.id
+            JOIN open_session_reports r ON r.occurrence_id=o.id
+            JOIN question_occurrences qo ON qo.occurrence_id=o.id
+            JOIN questions q ON q.id=qo.question_id AND q.organization_id=p.organization_id AND q.type_id=p.type_id
+            JOIN contacts c ON c.id=q.contact_id AND c.organization_id=p.organization_id
+            JOIN open_session_attendees a ON a.occurrence_id=o.id AND a.email=c.email
+            JOIN users u ON u.id=p.advisor_id AND u.organization_id=p.organization_id AND u.active=1
+            JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id AND t.active=1
+            LEFT JOIN landing_page_records l ON l.id=p.page_id AND l.organization_id=p.organization_id
+            WHERE p.organization_id=? AND r.report_key IN (?,?,?,?,?,?) AND p.status='planned'
+                AND o.cancelled=0 AND o.ends_at<UTC_TIMESTAMP() AND c.email LIKE ?
+                AND NOT EXISTS(SELECT 1 FROM contact_archives ca WHERE ca.contact_id=c.id)
+            ORDER BY o.starts_at,o.id,q.id",[$s->org,...array_slice($keys,0,6),'demo-'.$prefix.'-%@example.invalid']);
+        foreach($items as $item){
+            $i=array_search($item['report_key'],$keys,true);
+            if($i===false||$item['email']!=='demo-'.$prefix.'-'.$i.'@example.invalid')continue;
+            $when=PortalStore::fromUtc($item['starts_at'])->setTimezone(new \DateTimeZone($s->organization()['timezone']));
+            $id=(int)$item['occurrence_id'];$advisor=(int)$item['advisor_id'];
+            $links=['Kontaktakte'=>'?page=contacts&contact='.(int)$item['contact'],'Frage'=>'?page=questions&edit='.(int)$item['question']];
+            if($access->allowed('calendar')&&$s->enabled('calendar'))$links['Kalendereintrag']='?page=calendar&month='.$when->format('Y-m').'&focus_day='.$when->format('Y-m-d').'&advisor_filter='.$advisor;
+            if($item['page_id']&&$access->allowed('landing'))$links['Terminvorschau']='?preview='.(int)$item['page_id'].'&preview_occurrence='.$id;
+            $links['Teilnahmebericht']='?page=reports&report_tab=sessions&year=all&report_session='.$id.'&advisor_filter='.$advisor;
+            $html='';
+            foreach($links as $title=>$url)$html.='<a class="button secondary-button" href="'.V::e($url).'">'.$title.'</a>';
+            return '<nav class="demo-page-index" aria-label="Beispielfall"><section><h3>Beispielfall · '.V::e($item['display_name']).' · '.$when->format('d.m.Y H:i').' Uhr</h3><div>'.$html.'</div></section></nav>';
+        }
+        return '';
+    }
     public function bookingPreview(string $view):string {
         $this->guard();
         if(!$this->present())return '';
