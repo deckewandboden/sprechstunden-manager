@@ -469,6 +469,30 @@ await check('Approved topbar activity shortcut opens the actual admin log',async
   await page.locator('form.global-search input[type=search]').focus();
   assert(!(await accountMenu.evaluate(e=>e.open)));
  }
+ assert.match(await accountTrigger.getAttribute('aria-label'),/^Kontomenü für .+/);
+ for(const width of [568,1024]){
+  await page.setViewportSize({width,height:320});
+  await accountTrigger.focus();
+  await page.keyboard.press('Enter');
+  const dropdown=accountMenu.locator('.user-menu-dropdown');
+  await dropdown.waitFor({state:'visible'});
+  const metrics=await dropdown.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return {bounded:rect.top>=0&&rect.bottom<=innerHeight&&rect.left>=0&&rect.right<=innerWidth,scrollable:el.scrollHeight>el.clientHeight&&getComputedStyle(el).overflowY==='auto'};
+  });
+  assert(metrics.bounded&&metrics.scrollable,'Account menu fits short screen '+width+JSON.stringify(metrics));
+  const logout=dropdown.getByRole('button',{name:'Abmelden',exact:true});
+  const stops=await dropdown.locator('a[href],button:not([disabled])').count();
+  for(let n=0;n<stops;n++)await page.keyboard.press('Tab');
+  await page.waitForFunction(()=>{const d=document.querySelector('details.user-menu[open] .user-menu-dropdown');
+    if(!d||!d.contains(document.activeElement))return false;
+    const r=document.activeElement.getBoundingClientRect(),box=d.getBoundingClientRect();
+    return d.scrollTop>0&&r.top>=box.top&&r.bottom<=box.bottom+1;
+  },null,{timeout:3000});
+  assert(await logout.evaluate(el=>document.activeElement===el),'Logout reachable by keyboard');
+  await page.keyboard.press('Escape');
+  assert(await accountTrigger.evaluate(el=>el===document.activeElement));
+ }
  await page.setViewportSize({width:1920,height:1080});
 });
 await check('Configuration validation on a populated site never enables an import',async()=>{
