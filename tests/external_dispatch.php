@@ -23,10 +23,13 @@ try{\SprechstundenManager\OpenConsultation::validated($s,$existing);throw new Ru
 $existing['link']='https://teams.microsoft.com/l/meetup-join/shared-test';
 $existing['repeat']='weekly';$existing['last']=$s->local($date.'T11:00')->modify('+7 days')->format('Y-m-d');
 $shared=\SprechstundenManager\OpenConsultation::validated($s,$existing);
+final class DispatchChannel implements SmtpChannel{
+    public array $writes=[];public function __construct(private array $replies){} public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);}public function write(string $data):void{$this->writes[]=$data;}public function startTls():void{}public function close():void{}
+}
 $dir=sys_get_temp_dir().'/sm-connections-'.bin2hex(random_bytes(10));
 mkdir($dir,0700);
 try{
-    file_put_contents($dir.'/config.json',json_encode(['mode'=>'staging','database'=>['dsn'=>'mysql:dbname=sm_test','username'=>'fixture','password'=>'fixture']],JSON_THROW_ON_ERROR));
+    file_put_contents($dir.'/config.json',json_encode(['mode'=>'staging','public_base_url'=>'https://ci.example.invalid','smtp_test'=>['enabled'=>true,'test_recipient'=>'probe@example.invalid'],'database'=>['dsn'=>'mysql:dbname=sm_test','username'=>'fixture','password'=>'fixture']],JSON_THROW_ON_ERROR));
     $other=Users::create($db,$org,'dispatch-viewer@example.invalid','CI-dispatch-password-123!','viewer');
     $selfStore=new PortalStore($db,$org,$s->user,$read,$dir.'/config.json');
     $otherStore=new PortalStore($db,$org,['id'=>$other,'organization_id'=>$org,'email'=>'dispatch-viewer@example.invalid','roles'=>PortalAuth::roles($db,$other)],null,$dir.'/config.json');
@@ -53,6 +56,38 @@ try{
     $blocked(fn()=>(new \SprechstundenManager\PersonalMail($otherStore))->action('pm_remove',$account),'viewer cannot delete administrator mailbox');
     $blocked(fn()=>$mailAccounts->action('pm_default',$account),'untested mailbox cannot be made default');
     $mailAccounts->action('pm_remove',$account);
+    foreach(['microsoft','google'] as $provider){
+        $grants=[];$gmail=0;
+        $fakeHttp=static function($url,$body,$headers)use(&$grants,&$gmail){
+            if(str_ends_with($url,'/token')){
+                parse_str($body,$form);$grants[]=$form['grant_type'];
+                return [200,json_encode(['access_token'=>'mock-access','refresh_token'=>'mock-refresh','expires_in'=>60])];
+            }
+            if(str_ends_with($url,'/userinfo'))return [200,'{"email":"sender@example.invalid","verified_email":true}'];
+            if(str_ends_with($url,'/messages/send')&&in_array('Authorization: Bearer mock-access',$headers,true)){
+                $gmail++;return [200,'{"id":"test-only"}'];
+            }
+            throw new RuntimeException('Unexpected provider request');
+        };
+        $channel=new DispatchChannel(['220 ready','250 STARTTLS','220 go','250 AUTH XOAUTH2','235 accepted','250 sender','250 recipient','354 data','250 accepted','221 bye']);
+        $service=new \SprechstundenManager\PersonalMail($selfStore,new \SprechstundenManager\MailOAuth($fakeHttp),fn()=>$channel);
+        $service->configure(['provider'=>$provider,'enabled'=>'yes','revision'=>'0','client'=>'fixture','secret'=>'fixture-only','tenant'=>'organizations']);
+        $url=$service->begin(['provider'=>$provider,'label'=>'CI OAuth','sender'=>'sender@example.invalid']);
+        parse_str(parse_url($url,PHP_URL_QUERY),$args);
+        ck($args['code_challenge_method']==='S256'&&!str_contains($url,'fixture-only'),$provider.' starts with PKCE and no client secret in redirect');
+        $reply=['mail_callback'=>$provider,'state'=>$args['state'],'code'=>'ci-only'];
+        $blocked(fn()=>$service->callback(['state'=>'expired']+$reply),$provider.' rejects invalid state');
+        $service->callback($reply);
+        $blocked(fn()=>$service->callback($reply),$provider.' rejects duplicate callback');
+        $account=$s->one('SELECT id,revision FROM personal_mail_accounts WHERE organization_id=? AND user_id=? AND provider=?',[$org,$admin,$provider]);
+        $service->action('pm_test',$account);
+        ck($grants===['authorization_code','refresh_token'],$provider.' expired token renewed');
+        ck($provider==='google'?($gmail===1&&!$channel->writes):($gmail===0&&str_contains(implode('',$channel->writes),'AUTH XOAUTH2 ')),$provider.' uses only the selected mail transport');
+        $service->action('pm_default',$account);
+        $blocked(fn()=>$service->action('pm_remove',$account),$provider.' default account protected');
+        $service->action('pm_reset',$account);
+        $service->action('pm_remove',$account);
+    }
     $s->run('DELETE FROM mail_provider_settings WHERE organization_id=?',[$org]);
 }finally{
     @unlink($dir.'/mfa.key');@unlink($dir.'/config.json');@rmdir($dir);
@@ -139,9 +174,6 @@ $recovered=$s->one('SELECT state,event_id,payload_hash FROM open_session_graph_e
 ck($recovered['state']==='synced'&&$recovered['event_id']==='recovered-id'&&$recovered['payload_hash']===null&&$recoveryCalls===['GET','GET'],'read-only recovery records proven ownership and schedules current-state reconciliation');
 ck(OpenSessionGraphSync::link($s,$oid,OpenSessionPlans::config($plans->find($plan)))===''&&!OpenSessionGraphSync::isCurrent($s,$oid),'recovered future session cannot expose a link before payload confirmation');
 // SMTP: direct fixture records for a dedicated isolated organization.
-final class DispatchChannel implements SmtpChannel{
-    public array $writes=[];public function __construct(private array $replies){} public function read():string{if(!$this->replies)throw new SmtpFailure('response_unavailable');return array_shift($this->replies);}public function write(string $data):void{$this->writes[]=$data;}public function startTls():void{}public function close():void{}
-}
 $contact=Contacts::createOrFind($db,$org,'probe@example.invalid','CI recipient');
 $add=function($time)use($s,$org,$admin,$type,$contact,$date){$start=$s->local($date.'T'.$time);$s->run("INSERT INTO consultation_slots(organization_id,type_id,advisor_id,starts_at,ends_at,status) VALUES(?,?,?,?,?,'booked')",[$org,$type,$admin,PortalStore::utc($start),PortalStore::utc($start->modify('+30 minutes'))]);$slot=$s->id();$s->run('INSERT INTO bookings(slot_id,contact_id) VALUES(?,?)',[$slot,$contact]);$booking=$s->id();$s->transaction(fn()=>DeliveryQueue::enqueue($s,$booking,'confirmation',gmdate('Y-m-d H:i:s')));return (int)$s->one('SELECT id FROM delivery_jobs WHERE booking_id=?',[$booking])['id'];};
 $j=$add('08:00');$smtp=['mode'=>'staging','smtp_delivery'=>['enabled'=>true,'live_approved'=>true,'host'=>'smtp.example.invalid','port'=>587,'username'=>'fixture','password'=>'fixture-secret','sender'=>'stage@example.invalid','test_recipient'=>'probe@example.invalid']];
