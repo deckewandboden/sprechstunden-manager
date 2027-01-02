@@ -3284,6 +3284,52 @@ function reviewPublicTiles(label,reference,actual){
      }
    }catch(e){componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});structuralGeometry.failures.push({route:title,width:w,error:e.message});}
  }
+ // These are inline sections, not modal dialogs. Capture both entire panels
+ // before matching any sample data. Keep the system-view comparison below.
+ const accountMapping=[];
+ for(const [w,h] of [[1920,1080],[390,844]]){
+   await Promise.all([actual.setViewportSize({width:w,height:h}),ref.setViewportSize({width:w,height:h})]);
+   await actual.goto(base+'?page=account&section=profile');
+   await ref.goto('file://'+file+'#settings');await ref.reload();await ref.evaluate(()=>{readRoute();render();});
+   for(const [key,selector,action,names] of [
+     ['profile','#profile-form','personal_name',[['profileName','name'],['profileEmail','login_email']]],
+     ['password','#own-password','password',[['currentPassword','old'],['newPassword','new'],['confirmPassword','confirm']]]
+   ]){
+     const route='settings-panel-'+key+'-'+w;
+     try{
+       const source=ref.locator('.panel').filter({has:ref.locator(selector)}).last();
+       const target=actual.locator('.panel').filter({has:actual.locator('form>input[name=action][value='+action+']')}).last();
+       // The offline demo hides #password-section when serverMode is false.
+       // Expose only this existing section, never switch on API calls or change styles.
+       if(key==='password')await ref.locator('#password-section').evaluate(el=>{el.hidden=false;});
+       await Promise.all([source.waitFor(),target.waitFor()]);
+       const inspect=(panel,fields)=>panel.evaluate((el,keys)=>{
+         const rect=el.getBoundingClientRect();
+         return {width:rect.width,height:rect.height,dialog:!!el.closest('dialog,[role=dialog]'),fields:keys.map(name=>{
+           const input=el.querySelector('input[name="'+name+'"]');
+           if(!input)throw Error('Missing '+name);
+           const r=input.getBoundingClientRect();
+           return {name,type:input.type,required:input.required,autocomplete:input.autocomplete,
+             label:input.labels[0]?.textContent.trim(),x:r.x-rect.x,y:r.y-rect.y,w:r.width,h:r.height};
+         })};
+       },fields);
+       const left=await inspect(source,names.map(n=>n[0])),right=await inspect(target,names.map(n=>n[1]));
+       assert(!left.dialog&&!right.dialog);
+       for(const [i,b] of right.fields.entries()){
+         const a=left.fields[i];
+         assert.equal(b.type,a.type);assert.equal(b.required,a.required);
+         assert(b.label&&b.w>0&&b.h>0&&b.x>=0&&b.x+b.w<=right.width+1,b.name);
+         if(key==='password')assert.equal(b.autocomplete,a.autocomplete);
+       }
+       const pixels=pixelDifference(await source.screenshot({path:out+'/'+route+'-reference.png',animations:'disabled'}),await target.screenshot({path:out+'/'+route+'-actual.png',animations:'disabled'}));
+       const result={route,width:w,status:pixels.status==='IDENTICAL'?'COMPONENT_MATCH':'DIFFERENT',pixels,left,right,sourceState:key==='password'?'existing server-only panel revealed offline':'unchanged settings panel'};
+       console.log('ACCOUNT PANEL',JSON.stringify(result));componentResults.push(result);accountMapping.push(route);
+     }catch(e){
+       componentResults.push({route,width:w,status:'NOT_COMPARABLE',error:e.message});
+       structuralGeometry.failures.push({route,width:w,error:e.message});
+     }
+   }
+ }
  // The old demo groups login, installation and security in one illustrative
  // system view. Real authenticated password management is a separate account
  // panel. Compare its real controls with those of the source, retaining both
@@ -3971,7 +4017,7 @@ function reviewPublicTiles(label,reference,actual){
    (routeBreakdown[group]??=[]).push({route,width});
  }
  console.log('ROUTE DIFFERENCE BREAKDOWN '+JSON.stringify(routeBreakdown));
- const report={routeBreakdown,mobileResidualAudit,listRowAudit,listColumnAudit,approvedMobileHeadings,browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],unmappedDialogs:['personal profile and password dialogs','other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
+ const report={routeBreakdown,mobileResidualAudit,listRowAudit,listColumnAudit,approvedMobileHeadings,browser:browser.browserType().name(),commit:process.env.GITHUB_SHA||null,source:'R08.61 original reference SHA256 8776f317fa9253234c4ce0379bec3dcabd030393ea2093cc58ffbefd2589f74a; original bytes restored and SHA256 verified; demo-only banner excluded from production comparison; seed data differs',sourceSHA256,sharedGeometry,recordGeometry,recordLayouts,structuralGeometry,semanticActions,exactPixelEquivalence:'NOT CERTIFIED',counts,unmappedReference:['system-views'],newActual:['privacy','individual booking confirmation and management','newer admin editors and integration dialogs'],accountMapping,unmappedDialogs:[...(accountMapping.length===4?[]:['personal profile and password dialogs']),'other confirmations',...['color-picker','date-picker','contact-preview'].filter(id=>dialogs.filter(d=>d.route===id&&d.status!=='NOT_COMPARABLE').length!==2)],dialogs,results,componentResults};
  const allVisualCases=[...results,...dialogs,...componentResults];
  report.exactPixelEquivalence=allVisualCases.length>0&&allVisualCases.every(c=>c.status==='COMPONENT_MATCH'&&c.pixels?.status==='IDENTICAL')&&['unmappedReference','newActual','unmappedDialogs'].every(key=>report[key].length===0)?'CERTIFIED':'NOT CERTIFIED';
  await fs.writeFile(out+'/comparison.json',JSON.stringify(report,null,2));await fs.unlink(file);
