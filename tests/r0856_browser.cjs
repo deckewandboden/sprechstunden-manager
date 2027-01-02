@@ -4056,6 +4056,29 @@ await check('Extended original R02 layout, patterns, gradients and components',a
  await shot('R08.46-Nameplate-Global');
 
 });
+await check('Group registration closes on start or skipped start without losing typed data',async()=>{
+ const guest=await browser.newPage();
+ try{
+  const path=base+'?public=78';
+  await guest.route(path,route=>route.fulfill({contentType:'text/html',body:`<div class="landing-appointment"><div class="count" data-start="100" data-end="200"><span class="count-label"></span><span class="count-value"></span><span class="count-detail"></span></div></div><div class="actions"><a class="btn-primary" href="#group-register">Anmeldung / Warteliste</a><a href="?open_calendar=78">Kalender</a></div><p class="availability"></p><section id="group-register"><p>2 Plätze</p><form><input type="hidden" name="action" value="group_request"><input name="name"><button>Anmeldung anfragen</button></form></section>`}));
+  for(const time of [110000,201000]){
+   await guest.goto(path);
+   await guest.evaluate(()=>{Date.now=()=>90000;});
+   await guest.addScriptTag({path:'public/assets/portal.js'});
+   await guest.locator('[name=name]').fill('Testgast');
+   assert(await guest.locator('form button').isEnabled());
+   await guest.evaluate(t=>{Date.now=()=>t;},time);
+   await guest.locator('#group-register [role=status]').waitFor({timeout:5000});
+   assert.equal(await guest.locator('[name=name]').inputValue(),'Testgast');
+   assert(await guest.locator('form button').isDisabled());
+   assert.equal(await guest.locator('a[href="#group-register"],a[href*="open_calendar"]').count(),0);
+   if(time===110000){
+    assert(await guest.locator('.actions button').isDisabled());
+    assert.match(await guest.locator('.availability').innerText(),/Anmeldebestätigung/);
+   }else assert.equal(await guest.locator('.actions a').getAttribute('href'),'?public=78');
+  }
+ }finally{await guest.close();}
+});
 await check('Public countdown preserves a draft and removes obsolete links',async()=>{
  const guest=await browser.newPage();
  try{

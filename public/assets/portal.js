@@ -565,7 +565,26 @@ function showAppointmentRefresh(timer,state){
   const actions=timer.closest('.landing-appointment')?.nextElementSibling;
   if(!actions?.matches('.actions'))return;
   const group=actions.querySelector('a[href="#group-register"]');
-  if(group&&state==='live')return;
+  if(group&&state!=='before'){
+    const form=document.querySelector('#group-register input[name="action"][value="group_request"]')?.form;
+    if(form){
+      const notice=form.previousElementSibling;
+      const message='Anmeldung geschlossen. Ihre Eingaben wurden nicht übermittelt.';
+      if(notice?.matches('p')){notice.setAttribute('role','status');notice.textContent=message;}
+      for(const field of form.querySelectorAll('input:not([type=hidden]):not([type=checkbox])'))field.readOnly=true;
+      for(const control of form.querySelectorAll('button,input[type=checkbox],input[type=submit]'))control.disabled=true;
+      form.addEventListener('submit',event=>event.preventDefault());
+    }
+    if(state==='live'){
+      const closed=document.createElement('button');
+      closed.type='button';closed.className='btn btn-primary';closed.disabled=true;
+      closed.textContent='Anmeldung geschlossen';
+      actions.replaceChildren(closed);
+      const note=actions.nextElementSibling;
+      if(note?.matches('.availability'))note.textContent='Für die Teilnahme nutzen Sie bitte den Link aus Ihrer Anmeldebestätigung.';
+      return;
+    }
+  }
   const link=document.createElement('a');
   const id=location.search.match(/[?&]public=([0-9]+)(?:&|$)/)?.[1];
   link.href=id?'?public='+id:location.pathname;
