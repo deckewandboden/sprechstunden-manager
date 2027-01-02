@@ -239,7 +239,8 @@ final class CalendarWorkspace {
         $h.='<div class="unified-month-controls"><div class="unified-month-legend"><span class="legend-outlook">Outlook</span><span class="legend-session">Sprechstunde</span><span class="legend-booking">Beratungstermin</span><span class="legend-block">Abwesenheit / Sperrtag</span></div><div class="inline-actions">';
         if($s->enabled('calendar')){
             $h.='<a class="button secondary-button" href="?page=calendar&amp;week='.$weekFocus->format('Y-m-d').'&amp;advisor_filter='. $selected.($outlook&&$selected?'&amp;outlook=1':'').'">Wochenansicht</a>';
-            $h.='<a class="button secondary-button" href="?page='.($s->role('administrator')?'hours':'my_hours').'">Arbeitszeiten</a><a class="button secondary-button" href="?page='.($s->role('administrator')?'absences':'my_absences').'">Abwesenheiten</a>';
+            $personal=!$s->role('administrator')||(int)$selected===$s->actor();
+            $h.='<a class="button secondary-button" href="?page='.($personal?'my_hours':'hours').'">Arbeitszeiten</a><a class="button secondary-button" href="?page='.($personal?'my_absences':'absences').'">Abwesenheiten</a>';
         }
         if($outlook)$h.='<a class="button secondary-button" href="'.$url($m).$focusQuery.'">Outlook ausblenden</a>';
         elseif($selected&&$s->enabled('integrations')&&$s->graph&&!$s->graph->configurationError()&&$s->graph->mapped($selected))$h.='<a class="button" href="'.$url($m).$focusQuery.'&amp;outlook=1">Outlook-Belegung laden</a>';

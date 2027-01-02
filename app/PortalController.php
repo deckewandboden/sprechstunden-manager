@@ -148,7 +148,10 @@ final class PortalController {
         if(isset($newLabels[$p])&&empty($filters['edit']))$headingActions=$createAction($p,$newLabels[$p]);
         if($p==='contacts'&&empty($filters['edit'])&&!isset($filters['contact']))$headingActions='<a class="button secondary-button" href="?export=contacts">CSV exportieren</a>'.$headingActions;
         if($p==='bookings'&&$s->enabled('calendar')&&(empty($filters['edit'])||$filters['edit']==='plan'||ctype_digit((string)$filters['edit'])))$headingActions=$s->enabled('contacts')?$createAction('bookings','Termin buchen','plan',self::bookingState($filters)):$createAction('bookings','Freies Zeitfenster','new',self::bookingState($filters));
-        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit']))$headingActions='<a class="button secondary-button" href="?page='.($s->role('administrator')?'sessions':'my_sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new'.$planContext.'" aria-label="+ Sprechstunde planen">＋ Sprechstunde planen</a>':'');
+        if($p==='calendar'&&$s->enabled('calendar')&&empty($filters['edit'])){
+            $personal=!$s->role('administrator')||($filters['advisor_filter']??'')===(string)$s->actor();
+            $headingActions='<a class="button secondary-button" href="?page='.($personal?'my_sessions':'sessions').'">Sprechstunden</a>'.($s->role('administrator')?'<a class="button primary-action dn-plan-action" href="?page=sessions&amp;edit=new'.$planContext.'" aria-label="+ Sprechstunde planen">＋ Sprechstunde planen</a>':'');
+        }
         if(in_array($p,['hours','my_hours','absences','my_absences','organization_calendar'],true)&&empty($filters['edit'])){
             $headingActions=$createAction($p,(in_array($p,['hours','my_hours'],true)?'Arbeitszeit anlegen':($p==='organization_calendar'?'Feiertag anlegen':'Abwesenheit')));
             if(in_array($p,['hours','my_hours'],true))$headingActions=$createAction($p,'Arbeitszeitprofil','profile-new');

@@ -4516,6 +4516,28 @@ await check('Own sessions exposes the approved planning shortcut to administrato
  await personalCalendar.click();
  await page.locator('.unified-month-filter select[name=advisor_filter]').waitFor();
  assert.equal(await page.locator('.unified-month-filter select[name=advisor_filter]').inputValue(),String(f.admin));
+ const backToSessions=buttons.getByRole('link',{name:'Sprechstunden',exact:true});
+ const checkScope=async personal=>{
+  assert.equal(await backToSessions.getAttribute('href'),personal?'?page=my_sessions':'?page=sessions');
+  const toolbar=page.locator('.inline-actions').filter({has:page.getByRole('link',{name:'Wochenansicht',exact:true})});
+  for(const [label,route] of [['Arbeitszeiten','hours'],['Abwesenheiten','absences']]){
+   assert.equal(await toolbar.getByRole('link',{name:label,exact:true}).getAttribute('href'),'?page='+(personal?'my_':'')+route);
+  }
+ };
+ await checkScope(true);
+ await backToSessions.click();
+ await page.waitForURL(u=>u.searchParams.get('page')==='my_sessions');
+ await personalCalendar.click();
+ await page.getByRole('link',{name:'Wochenansicht',exact:true}).click();
+ await page.locator('.calendar-week-filter').waitFor();
+ assert.equal(await backToSessions.getAttribute('href'),'?page=my_sessions');
+ await backToSessions.click();
+ await page.waitForURL(u=>u.searchParams.get('page')==='my_sessions');
+ await page.goto(base+'?page=calendar&advisor_filter=0');
+ await checkScope(false);
+ await backToSessions.click();
+ await page.waitForURL(u=>u.searchParams.get('page')==='sessions');
+ console.log('PERSONAL AND GLOBAL CALENDAR NAVIGATION PASS');
  await page.goto(base+'?page=my_sessions');
  await buttons.getByRole('link',{name:'+ Sprechstunde planen',exact:true}).click();
  await page.locator('#session-plan-dialog[open]').waitFor();
