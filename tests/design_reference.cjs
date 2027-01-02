@@ -3835,6 +3835,44 @@ function reviewPublicTiles(label,reference,actual){
        structuralGeometry.failures.push({route:title,width:w,error:e.message});
      }
    }
+   // Extra status transitions use the original generic confirmation with
+   // identical payload. Exercise the real PHP forms without submitting them.
+   for(const [route,view,action,label,heading,notice] of [
+     ['sessions','sessions','session_cancel_occurrence','Absagen','Einzeltermin absagen','Weitere Termine'],
+     ['users','users','user_active','Deaktivieren','Benutzerkonto deaktivieren','Daten bleiben erhalten'],
+     ['modules','modules','module_toggle','Deaktivieren','Modul deaktivieren','Abhängige Module']
+   ]){
+     const title='status-confirm-'+action+'-'+w;
+     try{
+       await actual.goto(base+'?page='+view);
+       const trigger=actual.locator('form:has(input[name=action][value="'+action+'"]) button[data-confirm]:visible').filter({hasText:label}).first();
+       const record=await trigger.getAttribute('data-confirm-record');
+       assert(record?.trim(),title+' identifies the record');
+       await trigger.click();
+       const modal=actual.locator('dialog.record-confirm-dialog[open]');
+       await modal.waitFor();
+       assert.equal(await modal.locator('h2').innerText(),heading);
+       assert.equal(await modal.locator('.record-confirm-name').textContent(),record);
+       const message=await modal.locator('#record-confirm-message').innerText();
+       assert.ok(message.includes(notice),message);
+       assert.equal(await modal.locator('.danger').innerText(),label);
+       assert(await modal.evaluate(d=>d.classList.contains('is-destructive')&&document.activeElement===d.querySelector('.cancel')));
+       await ref.goto('file://'+file+'#'+route);await ref.reload();
+       await ref.evaluate(({heading,record,message,label})=>{
+         dialog(heading,'<p class="form-field-full"><strong>'+e(record)+'</strong></p><p class="form-field-full">'+e(message)+'</p>',()=>{},label);
+       },{heading,record,message,label});
+       const original=ref.locator('dialog[open]').first();await original.waitFor();
+       await compareComponent(title,w,original,modal);
+       await original.locator('[data-action="close"]').last().click();
+       await actual.keyboard.press('Escape');
+       await modal.waitFor({state:'detached'});
+       assert(await trigger.evaluate(b=>b===document.activeElement),'Restore status action focus');
+       assert.equal(await trigger.getAttribute('data-confirm-record'),record);
+     }catch(e){
+       if(!componentResults.some(c=>c.route===title))componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});
+       structuralGeometry.failures.push({route:title,width:w,error:e.message});
+     }
+   }
    const revokeTitle='consent-withdrawal-confirm-'+w;
    try{
      await actual.goto(base+'?page=reminders');

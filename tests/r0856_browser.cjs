@@ -3541,7 +3541,10 @@ await check('Independent session planning: conflict, input retention, single occ
  assert.equal(await cancelOne.evaluate(e=>e.form.elements.action.value),'session_cancel_occurrence');
  await cancelOne.click();
  const confirmOne=page.locator('dialog[open]').filter({has:page.getByRole('heading',{name:'Einzeltermin absagen',exact:true})});
+ assert(await confirmOne.evaluate(d=>d.classList.contains('is-destructive')&&document.activeElement===d.querySelector('.cancel')),'Cancellation in the planner uses the same warning and safe focus as the list');
+ assert.match(await confirmOne.locator('#record-confirm-message').innerText(),/Weitere Termine bleiben erhalten/);
  await confirmOne.getByRole('button',{name:'Abbrechen',exact:true}).click();
+ assert(await cancelOne.evaluate(b=>document.activeElement===b),'Return to occurrence after cancelling');
  assert(await occurrenceTools.isVisible());
  assert.equal(await page.locator('#session-plan-dialog').getByRole('link',{name:'Zurück zur Übersicht',exact:true}).count(),0);await page.locator('#session-plan-dialog form:has(input[name=action][value=session_edit_occurrence])').getByRole('link',{name:'Abbrechen',exact:true}).click();
  const changed=page.locator('tbody tr').filter({hasText:'13:00 – 14:00 Uhr'});
