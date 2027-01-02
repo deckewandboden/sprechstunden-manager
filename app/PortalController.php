@@ -1434,8 +1434,26 @@ final class PortalController {
         $h.=$this->list('Einwilligungen',['Typ','Status','Bestätigt (UTC)'],array_map(fn($r)=>[V::e($r['name']),V::badge($r['status']),V::e($r['consent_at'])],$consents));
         $group=$s->rows("SELECT g.status,g.attendance,o.starts_at,t.name,p.id plan_id,o.id occurrence_id FROM group_registrations g JOIN open_session_occurrences o ON o.id=g.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id WHERE p.organization_id=? AND g.contact_id=? ORDER BY o.starts_at DESC",[$s->org,$id]);
         if($group)$h.=$this->list('Gruppenanmeldungen',['Beginn','Typ','Status','Anwesenheit','Aktionen'],array_map(fn($r)=>[V::e($s->display($r['starts_at'])),V::e($r['name']),V::e(GroupRegistration::label($r['status'])),V::e(match($r['attendance']){'present'=>'Teilgenommen','absent'=>'Nicht erschienen',default=>'Nicht erfasst'}),$this->allowed('sessions')?'<a class="button" href="?page=sessions&amp;edit='.$r['plan_id'].'&amp;occurrence='.$r['occurrence_id'].'">Bearbeiten</a>':'–'],$group));
-        $attendance=$s->rows("SELECT o.starts_at,t.name,a.seconds_attended FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id WHERE p.organization_id=? AND a.email=? ORDER BY o.starts_at DESC",[$s->org,$c['email']]);
-        return $h.$this->list('Teilnahmen an offenen Sprechstunden',['Beginn','Typ','Sekunden anwesend'],array_map(fn($r)=>[V::e($s->display($r['starts_at'])),V::e($r['name']),V::e($r['seconds_attended'])],$attendance));
+        // Use the same interval union as the report, scoped to one occurrence
+        // at a time. Two devices in the same meeting are one participation.
+        $records=$s->rows("SELECT o.id occurrence_id,o.starts_at,t.name,a.record_key,a.participant_key,
+            a.seconds_attended,a.first_join_at,a.last_leave_at,a.intervals_json
+            FROM open_session_attendees a JOIN open_session_occurrences o ON o.id=a.occurrence_id
+            JOIN open_session_plans p ON p.id=o.plan_id JOIN consultation_types t ON t.id=p.type_id AND t.organization_id=p.organization_id
+            WHERE p.organization_id=? AND a.email=? ORDER BY o.starts_at DESC,o.id DESC,a.record_key",[$s->org,$c['email']]);
+        $byMeeting=[];$attendance=[];
+        foreach($records as $record)$byMeeting[$record['occurrence_id']][]=$record;
+        $canOpen=$this->allowed('reports')&&$s->enabled('consultations');
+        foreach($byMeeting as $oid=>$entries){
+            foreach(OpenSessionAttendance::summaries($entries) as $entry){
+                $row=[V::e($s->display($entry['starts_at'])),V::e($entry['name']),V::e(($entry['duration_lower_bound']?'≥ ':'').$entry['seconds_attended'])];
+                if($canOpen)$row[]='<a class="button" href="?page=reports&amp;report_tab=sessions&amp;year=all&amp;report_session='.(int)$oid.'&amp;via_contact='.$id.'">Bericht öffnen</a>';
+                $attendance[]=$row;
+            }
+        }
+        $columns=['Beginn','Typ','Sekunden anwesend'];
+        if($canOpen)$columns[]='Aktionen';
+        return $h.$this->list('Teilnahmen an offenen Sprechstunden',$columns,$attendance);
     }
     private function reminders(array $filters=[]):string{
         $h=(new WorkerMonitor($this->s))->render($filters).V::panel('Testwarteschlange','<p>Dieser manuelle Testlauf versendet keine Nachrichten. Der getrennte SMTP-Dienst verarbeitet ausschließlich ausdrücklich freigegebene Versandaufträge.</p>'.($this->s->smtpDispatchConfigured()?'<p>SMTP-Versand konfiguriert. Manuelle Testverarbeitung ist gesperrt.</p>':V::form('jobs_test','','Fällige Jobs im Testmodus verarbeiten')));

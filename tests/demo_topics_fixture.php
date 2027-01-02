@@ -26,6 +26,22 @@ foreach($rows as $i=>$v){
     if($v['email']!==$match[1].$i.'@example.invalid')throw new RuntimeException('Wrong fixture');
     $map[[0,3,1,2][$i%4]]=$v['qtopic'];
 }
+if(in_array($state,['join-device','leave-device'],true)){
+    $e=$s->one("SELECT o.id,o.starts_at,o.ends_at,a.participant_key,a.email,a.display_name
+        FROM open_session_occurrences o JOIN open_session_attendees a ON a.occurrence_id=o.id
+        WHERE o.plan_id=? AND a.email=? ORDER BY a.first_join_at LIMIT 1",[$rows[0]['pid'],$rows[0]['email']]);
+    if(!$e)throw new RuntimeException('Missing synthetic attendance');
+    $key=hash('sha256','ci-device-'.$e['id']);
+    if($state==='leave-device'){
+        $s->run('DELETE FROM open_session_attendees WHERE occurrence_id=? AND record_key=?',[$e['id'],$key]);
+        exit;
+    }
+    $join=gmdate('Y-m-d H:i:s',strtotime($e['starts_at'].' UTC')+2700);
+    $intervals=json_encode([['join'=>$join,'leave'=>$e['ends_at'],'seconds'=>900]],JSON_THROW_ON_ERROR);
+    $s->run('INSERT INTO open_session_attendees(occurrence_id,record_key,participant_key,display_name,email,seconds_attended,first_join_at,last_leave_at,intervals_json) VALUES(?,?,?,?,?,900,?,?,?)',
+        [$e['id'],$key,$e['participant_key'],$e['display_name'],$e['email'],$join,$e['ends_at'],$intervals]);
+    exit;
+}
 if($state==='inspect'){echo json_encode($rows,JSON_THROW_ON_ERROR);exit;}
 if($state!=='legacy')throw new RuntimeException('Unknown fixture state');
 $db->beginTransaction();

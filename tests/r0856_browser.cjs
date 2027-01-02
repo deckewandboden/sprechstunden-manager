@@ -4745,7 +4745,30 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  for(const label of ['Kontaktakte','Frage','Kalendereintrag','Terminvorschau','Teilnahmebericht']){
    await example.getByRole('link',{name:label,exact:true}).click();
    await page.waitForLoadState('domcontentloaded');
-   if(label==='Kontaktakte')assert.match(await page.locator('main').innerText(),/Demo · Mira Feld/);
+   if(label==='Kontaktakte'){
+     assert.match(await page.locator('main').innerText(),/Demo · Mira Feld/);
+     const url=page.url();
+     const record=page.locator('main tbody tr').filter({has:page.locator('a[href*="report_session='+occurrence+'&via_contact="]')});
+     assert.equal(await record.locator('td').nth(2).innerText(),'3300');
+     fixtureTopics('join-device');
+     try{
+       await page.reload();
+       assert.equal(await record.count(),1,'one row per meeting with two overlapping connections');
+       assert.equal(await record.locator('td').nth(2).innerText(),'3600');
+       await record.getByRole('link',{name:'Bericht öffnen'}).click();
+       await page.waitForURL(/report_session=/);
+       const report=page.locator('main tbody tr').filter({hasText:'Demo · Mira Feld'});
+       assert.equal(await report.count(),1);
+       assert.equal(await report.locator('td').nth(4).innerText(),'60');
+       const reportUrl=page.url();
+       await page.getByRole('link',{name:'Zur Kontaktakte'}).click();
+       await page.waitForURL(url);
+       const invalid=new URL(reportUrl);
+       invalid.searchParams.set('via_contact','0');
+       await page.goto(invalid.href);
+       assert.equal(await page.getByRole('link',{name:'Zur Kontaktakte'}).count(),0);
+     }finally{fixtureTopics('leave-device');}
+   }
    if(label==='Frage')assert.match(await page.locator('.dn-question-summary').innerText(),/Demo · KI im Büro/);
    if(label==='Kalendereintrag'){
      assert.equal(new URL(page.url()).searchParams.get('focus_day'),day.split('.').reverse().join('-'));

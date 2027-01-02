@@ -275,11 +275,18 @@ final class Reporting {
         // A zero-person report is valid. Only suppress personal files emptied by erasure.
         return $meeting['report']&&($meeting['redacted']===0||$meeting['count']>$meeting['redacted']);
     }
-    private function sessionDetail(array $data,int $id,string $tabs,mixed $viaPerson,bool $overview):string {
+    private function sessionDetail(array $data,int $id,string $tabs,mixed $viaPerson,bool $overview,mixed $viaContact):string {
         $this->s->requireRole('administrator');
         $x=$data['sessions']??throw new PortalDenied('Bericht nicht verfügbar.');$f=$data['filters'];
         $r=array_values(array_filter($x['meetings'],fn($m)=>$m['id']===$id))[0]??throw new PortalDenied('Sprechstunde im gewählten Zeitraum nicht verfügbar.');
         $q=V::e(self::query($f)).($overview?'&amp;via_overview=1':'');$back='<a class="button secondary-button" href="?page=reports&amp;report_tab='.($overview?'overview':'sessions').'&amp;'.$q.'">‹ Zur Übersicht</a>';
+        if(is_string($viaContact)&&ctype_digit($viaContact)&&$this->s->enabled('contacts')){
+            $contact=$this->s->one("SELECT c.id FROM contacts c JOIN open_session_attendees a ON a.email=c.email
+                JOIN open_session_occurrences o ON o.id=a.occurrence_id JOIN open_session_plans p ON p.id=o.plan_id AND p.organization_id=c.organization_id
+                WHERE c.id=? AND c.organization_id=? AND a.occurrence_id=? LIMIT 1",[$viaContact,$this->s->org,$id]);
+            if($contact&&!PrivacyRetention::placeholder($this->s,(int)$contact['id']))
+                $back='<a class="button secondary-button" href="?page=contacts&amp;contact='.(int)$contact['id'].'">‹ Zur Kontaktakte</a>';
+        }
         $csv=self::attendanceExportAvailable($r)?'<a class="button secondary-button" href="?export=report_attendance&amp;occurrence='.$id.'&amp;'.$q.'">CSV exportieren</a>':'';
         $date=fn($v)=>$v?PortalStore::fromUtc($v)->setTimezone(new \DateTimeZone($f['zone']))->format('d.m.Y H:i'):'–';
         $via='';
@@ -326,7 +333,7 @@ final class Reporting {
         }
         if(isset($input['report_session'])){
             if(!is_string($input['report_session'])||$tab!=='sessions')throw new \InvalidArgumentException('Ungültiger Termin.');
-            return $this->sessionDetail($d,PortalStore::positive($input['report_session']),$h,$input['via_person']??null,($input['via_overview']??null)==='1');
+            return $this->sessionDetail($d,PortalStore::positive($input['report_session']),$h,$input['via_person']??null,($input['via_overview']??null)==='1',$input['via_contact']??null);
         }
         $this->detailTitle='Auswertungen';$this->detailDescription='Sprechstunden, Teilnahme und Themen im Zeitverlauf.';
         $exportKind=$tab==='participants'&&$d['sessions']!==null?'participants':($d['sessions']!==null?'sessions':($tab==='overview'&&$d['appointments']!==null?'appointments':($tab==='overview'&&$d['questions']!==null?'questions':null)));
