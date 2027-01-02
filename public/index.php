@@ -300,7 +300,7 @@ try {
         $examples=new \SprechstundenManager\PortalExamples($s);
         if($post){
             if($input($_POST,'confirm')!=='1')throw new PortalDenied('Demodaten bitte bestätigen.');
-            $examples->apply();$redirect('?portal_examples=1');
+            $examples->apply($input($_POST,'repair_topics')==='1');$redirect('?portal_examples=1');
         }
         echo PortalView::shell('Demodaten',$examples->page(),$s,$controller->nav());exit;
     }

@@ -1964,6 +1964,10 @@ final class PortalController {
 final class PortalExamples {
     private const KEY='portal_examples_v1';
     private const MAIL_KEY='portal_examples_mail_v1';
+    private const TOPIC_KEY='portal_examples_topics_v2';
+    private const SUBJECTS=['Wie erstelle ich ein Protokoll mit KI?','Woran erkenne ich Phishing?','Welche Daten darf ich eingeben?','Wie sichere ich mein Konto?','Wie fasse ich Dokumente zusammen?','Wie melde ich verdächtige Links?'];
+    private const TOPICS=['KI im Büro','Datenschutz','Passwörter','Phishing'];
+    private const SEQUENCE=[0,3,1,2];
     private const ADVISORS=['Lea Sommer','Niklas Winter'];
 
     private const REPORT_KEY='portal_examples_reports_v1';
@@ -2051,6 +2055,62 @@ final class PortalExamples {
         $s->audit('acceptance.group_created','organization',$s->org);
         return true;
     }
+    /** Upgrade only the intact legacy sample set. Never infer identity from a name alone. */
+    private function legacyTopics(bool $write):bool {
+        $s=$this->s;
+        if($s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,self::TOPIC_KEY]))return false;
+        $prefix=$this->legacyPrefix();
+        if($prefix===null)return false;
+        $keys=self::fingerprints($prefix);
+        $rows=$s->rows("SELECT r.report_key,q.id qid,q.subject,c.email,u.email advisor,p.id pid,b.id bid,
+            qt.topic_id qtopic,ot.topic_id ptopic,bd.topic_id btopic,bd.topic_name,ct.name,ct.id tid
+            FROM open_session_plans p
+            JOIN users u ON u.id=p.advisor_id AND u.organization_id=p.organization_id
+            JOIN open_session_occurrences o ON o.plan_id=p.id
+            JOIN open_session_reports r ON r.occurrence_id=o.id
+            JOIN question_occurrences qo ON qo.occurrence_id=o.id
+            JOIN questions q ON q.id=qo.question_id AND q.organization_id=p.organization_id AND q.type_id=p.type_id
+            JOIN contacts c ON c.id=q.contact_id AND c.organization_id=p.organization_id
+            JOIN question_topics qt ON qt.question_id=q.id
+            JOIN open_session_topics ot ON ot.plan_id=p.id
+            JOIN bookings b ON b.contact_id=c.id
+            JOIN booking_details bd ON bd.booking_id=b.id
+            JOIN consultation_slots sl ON sl.id=b.slot_id AND sl.organization_id=p.organization_id AND sl.advisor_id=p.advisor_id AND sl.type_id=p.type_id
+            JOIN type_topics tt ON tt.type_id=p.type_id
+            JOIN consultation_topics ct ON ct.id=tt.topic_id AND ct.organization_id=p.organization_id
+            WHERE p.organization_id=? AND r.report_key IN (?,?,?,?,?,?) AND p.status='planned' AND o.cancelled=0
+            AND sl.status='booked' AND o.ends_at<UTC_TIMESTAMP()
+            AND NOT EXISTS(SELECT 1 FROM open_session_occurrences oo WHERE oo.plan_id=p.id AND oo.id<>o.id)
+            AND NOT EXISTS(SELECT 1 FROM question_occurrences qq WHERE qq.question_id=q.id AND qq.occurrence_id<>o.id)
+            ORDER BY p.id,ct.id".($write?' FOR UPDATE':''),[$s->org,...array_slice($keys,0,6)]);
+        if(count($rows)!==12)return false;
+        $sets=[];
+        foreach($rows as $row){
+            $i=array_search($row['report_key'],$keys,true);
+            $topic=array_search($row['name'],array_map(static fn($v)=>'Demo · '.$v,self::TOPICS),true);
+            if($i===false||$topic===false||intdiv($topic,2)!==$i%2||isset($sets[$i][$topic])
+                ||$row['subject']!=='Demo · '.self::SUBJECTS[$i]||$row['email']!=='demo-'.$prefix.'-'.$i.'@example.invalid'
+                ||$row['advisor']!=='demo-'.$prefix.'-berater'.($i%2).'@example.invalid')return false;
+            $sets[$i][$topic]=$row;
+        }
+        if(count($sets)!==6)return false;
+        foreach($sets as $i=>$set){
+            $first=2*($i%2);$old=$set[$first+intdiv($i,2)%2];$booking=$set[$first];
+            if($old['qtopic']!==$old['tid']||$old['ptopic']!==$old['tid']||$old['btopic']!==$booking['tid']||$old['topic_name']!==$booking['name'])return false;
+        }
+        if(!$write)return true;
+        foreach($sets as $i=>$set){
+            $v=$set[self::SEQUENCE[$i%4]];
+            if($v['qtopic']!==$v['tid']){
+                $s->run('UPDATE question_topics SET topic_id=? WHERE question_id=? AND topic_id=?',[$v['tid'],$v['qid'],$v['qtopic']]);
+                $s->run('UPDATE open_session_topics SET topic_id=? WHERE plan_id=? AND topic_id=?',[$v['tid'],$v['pid'],$v['ptopic']]);
+            }
+            if($v['btopic']!==$v['tid'])$s->run('UPDATE booking_details SET topic_id=?,topic_name=? WHERE booking_id=? AND topic_id=?',[$v['tid'],$v['name'],$v['bid'],$v['btopic']]);
+        }
+        $s->setting(self::TOPIC_KEY,'1');
+        $s->audit('acceptance.topic_links','organization',$s->org);
+        return true;
+    }
     private function hasMailExamples():bool {
         return (bool)$this->s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$this->s->org,self::MAIL_KEY]);
     }
@@ -2120,10 +2180,12 @@ final class PortalExamples {
             }
             $links='<nav class="demo-page-index" aria-label="Ansichten der Testinstallation">'.$links.'</nav>';
             $extras=[];
+            $repair=$this->legacyTopics(false)?'<label><input type="checkbox" name="repair_topics" value="1"> Themen alter Demofragen, Demotermine und Demobuchungen abgleichen</label>':'';
             if(!$this->storedReports()&&$this->legacyPrefix()!==null)$extras[]='Herkunft der Demoberichte dauerhaft kennzeichnen';
             if(!$this->hasMailExamples())$extras[]='stornierte Versandbeispiele zu vorhandenen Demobuchungen ergänzen';
             if($this->groupExample(false))$extras[]='einen abgelaufenen KI-Demotermin auf vier Plätze begrenzen und vier Gruppenanmeldungen mit Anwesenheitsstatus ergänzen';
-            if($extras)$links.=V::form('portal_examples_seed','<label><input type="checkbox" name="confirm" value="1" required> '.V::e(implode(' und ',$extras)).'. Kein Versand.</label>','Demodaten ergänzen');
+            if(!$extras&&$repair!=='')$repair=str_replace('name="repair_topics"','name="repair_topics" required',$repair);
+            if($extras||$repair!=='')$links.=V::form('portal_examples_seed',$repair.'<label><input type="checkbox" name="confirm" value="1" required> '.V::e($extras?implode(' und ',$extras):'Ausgewählte Korrektur bestätigen').'. Kein Versand.</label>','Demodaten ergänzen');
             return V::panel('Demodaten vorhanden','<p>Die Auswertungen öffnen sich mit allen Jahren. Tabellen mit der Überschrift „Beispielansicht“ sind nur zur Ansicht. Änderungen an anderen Datensätzen werden gespeichert.</p>'.$links);
         }
         return V::panel('Demodaten für die Testinstallation',
@@ -2183,10 +2245,12 @@ final class PortalExamples {
         }
         return $rows?V::panel('Beispielansicht · '.V::e($demo['public_name']),'<p>Nur zur Ansicht. Dein eigener Kalender bleibt unverändert.</p>'.V::table($headers,$rows)):'';
     }
-    public function apply():void {
+    public function apply(bool $repairTopics=false):void {
         $this->guard();$s=$this->s;
-        $s->transaction(function()use($s){
+        $s->transaction(function()use($s,$repairTopics){
+            if($repairTopics&&!$this->present())throw new \InvalidArgumentException('Keine vorhandenen Demodaten.');
             if($this->present()){
+                if($repairTopics&&!$this->legacyTopics(true))throw new \InvalidArgumentException('Die Demodaten wurden bereits aktualisiert oder geändert. Bitte neu laden.');
                 if(!$this->storedReports()&&($prefix=$this->legacyPrefix())!==null){
                     $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
                     $s->audit('acceptance.report_sources','organization',$s->org);
@@ -2209,10 +2273,10 @@ final class PortalExamples {
                 $s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,'absence',?)",[$org,$advisor,PortalStore::utc($away),PortalStore::utc($away->modify('+1 day')),'Demo · Fortbildung']);
             }
             $s->run("INSERT INTO calendar_periods(organization_id,starts_at,ends_at,kind,label,region,closed) VALUES(?,?,?,'school',?,?,0)",[$org,PortalStore::utc($base),PortalStore::utc($base->modify('+5 days')),'Demo · Schulferien','Beispielregion']);
-            $topicTitles=['KI im Büro','Datenschutz','Passwörter','Phishing'];
+            $topicTitles=self::TOPICS;
             // Shared by question, individual booking and the matching open session.
             // Two KI and two security topics, then repeat for the next four appointments.
-            $topicSequence=[0,3,1,2];
+            $topicSequence=self::SEQUENCE;
             foreach($topicTitles as $title){
                 $s->run('INSERT INTO consultation_topics(organization_id,name) VALUES(?,?)',[$org,'Demo · '.$title]);$topics[]=$s->id();
             }
@@ -2224,7 +2288,7 @@ final class PortalExamples {
                 ThemeDesigner::insertLocked($s,['format'=>ThemeDesign::FORMAT,'name'=>$title.' – Design','design'=>ThemeDesign::DEFAULT]);
             }
             $names=['Mira Feld','Jan König','Emma Bauer','Paul Berg','Lina Wagner','Alex Sommer'];
-            $subjects=['Wie erstelle ich ein Protokoll mit KI?','Woran erkenne ich Phishing?','Welche Daten darf ich eingeben?','Wie sichere ich mein Konto?','Wie fasse ich Dokumente zusammen?','Wie melde ich verdächtige Links?'];
+            $subjects=self::SUBJECTS;
             foreach($names as $i=>$name){
                 $t=$i%2;$topicIndex=$topicSequence[$i%4];$email=$emails[]='demo-'.$prefix.'-'.$i.'@example.invalid';
                 $contact=$contacts[]=Contacts::createOrFind($s->db,$org,$email,'Demo · '.$name,'Demo · '.($t?'West':'Nord').' GmbH');
@@ -2262,6 +2326,7 @@ final class PortalExamples {
                 }
             }
             $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
+            $s->setting(self::TOPIC_KEY,'1');
             $s->setting(self::KEY,(string)$advisors[0]);$this->addMailHistory();$this->groupExample(true);$s->audit('acceptance.data_created','organization',$org);
         });
     }
