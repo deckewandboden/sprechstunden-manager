@@ -38,15 +38,22 @@ final class MailWorkspace {
         return V::panel($test?'Testversand simulieren':'HTML-Vorschau','<p class="notice">Beispieldaten · Es wird keine Nachricht versendet, kein Versandauftrag erzeugt und kein echter Empfänger verwendet.</p>'.$simulation.'<p><strong>Empfänger:</strong> <span>'.V::e($mail->to).'</span></p>'.$mail->htmlBody(false).($mail->calendar!==null?'<p><strong>Anhang:</strong> <span>termin.ics (Kalendereintrag)</span></p>':'').'<div class="actions mail-preview-actions">'.$back.'</div>');
     }
     /** Same tenant-scoped outbox, with mutation controls only in E-Mail-Versand. */
+    // Never reconstruct historic message contents, reset tokens or recipients.
+    private static function templateSample(string $kind):string {
+        if(!isset(MailTemplates::NAMES[$kind]))return '';
+        return '<a class="button" target="_blank" rel="noopener" href="?page=mail&amp;edit='.V::e($kind).'&amp;mail_preview_mode=1" title="Aktuelle Vorlage mit Beispieldaten in neuem Tab öffnen">Vorlagenvorschau</a>';
+    }
     public function messageHistory(array $filters,string $page,bool $editable):string {
         $table=new PortalTablePage($this->s);
         $names=$editable?MailTemplates::NAMES:['question_reply'=>'Fragenantwort','password_reset'=>'Passwort-Wiederherstellung','consent_confirm'=>'Einwilligung anfragen','consent_ack'=>'Einwilligung bestätigt','announcement'=>'Terminankündigung']+MailTemplates::NAMES;
-        $headers=['Empfänger','Betreff','Art','Status',$editable?'Zeit (UTC)':'Angelegt (UTC)','Fehlercode'];if($editable)$headers[]='Aktionen';
+        $headers=['Empfänger','Betreff','Art','Status',$editable?'Zeit (UTC)':'Angelegt (UTC)','Fehlercode','Aktionen'];
         $source='SELECT id,recipient,subject,kind,state,created_at,error_code,(sealed_body IS NOT NULL) retryable FROM message_outbox WHERE organization_id=?';
         $error=$editable?"CASE WHEN x.error_code='schedule_conflict' THEN 'Terminkonflikt – Versand zurückgestellt' ELSE x.error_code END":'x.error_code';
         $cells=static function(array $r)use($editable,$names):array{
             $row=[V::e($r['recipient']),V::e($r['subject']),V::e($names[$r['kind']]??$r['kind']),V::badge($r['state']),V::e($r['created_at']),V::e($editable&&$r['error_code']==='schedule_conflict'?'Terminkonflikt – Versand zurückgestellt':$r['error_code'])];
-            if($editable)$row[]=($r['state']==='failed'&&$r['retryable']?V::form('mail_retry','','Erneut versuchen',['id'=>$r['id']]):'').(in_array($r['state'],['queued','failed'],true)?V::form('mail_cancel','','Verwerfen',['id'=>$r['id']],true,'Nachricht verwerfen? Sie wird nicht zugestellt.',confirmationRecord:$r['recipient'].' · '.$r['subject']):'');
+            $actions=self::templateSample($r['kind']);
+            if($editable)$actions.=($r['state']==='failed'&&$r['retryable']?V::form('mail_retry','','Erneut versuchen',['id'=>$r['id']]):'').(in_array($r['state'],['queued','failed'],true)?V::form('mail_cancel','','Verwerfen',['id'=>$r['id']],true,'Nachricht verwerfen? Sie wird nicht zugestellt.',confirmationRecord:$r['recipient'].' · '.$r['subject']):'');
+            $row[]=$actions;
             return $row;
         };
         return $table->panel($page,'messages',$editable?'Nachrichtenverlauf':'Nachrichten & Versandhistorie',$headers,$source,
@@ -105,7 +112,7 @@ final class MailWorkspace {
         $h.=$this->messageHistory($filters,'mail',true);
         $table=new PortalTablePage($s);
         $transmissions='SELECT j.id,j.booking_id,j.kind,d.generation,d.state,d.updated_at,CASE WHEN d.error_code=\'demo_no_send\' THEN \'Demo · Kein Versand\' ELSE d.error_code END error_code,CASE WHEN j.kind=\'advisor_reminder\' THEN NULL ELSE c.email END email FROM delivery_transmissions d JOIN delivery_jobs j ON j.id=d.job_id JOIN bookings b ON b.id=j.booking_id JOIN contacts c ON c.id=b.contact_id AND c.organization_id=j.organization_id WHERE j.organization_id=?';
-        return $h.$table->panel('mail','transmissions','Buchungsversand',['Buchung','Empfänger','Art','Version','Status','Zeit (UTC)','Fehlercode'],$transmissions,
-            ['x.booking_id',"COALESCE(x.email,'Berater (Versandauftrag)')",$table->labels('x.kind',MailTemplates::NAMES),'x.generation',$table->labels('x.state',V::STATUS_LABELS),'x.updated_at','x.error_code'],$filters,fn($r)=>[V::e($r['booking_id']),V::e($r['email']??'Berater (Versandauftrag)'),V::e(MailTemplates::NAMES[$r['kind']]??$r['kind']),V::e($r['generation']),V::badge($r['state']),V::e($r['updated_at']),V::e($r['error_code'])],[2,4],'x.updated_at','x.updated_at DESC,x.id DESC,x.generation DESC','x.id DESC,x.generation DESC');
+        return $h.$table->panel('mail','transmissions','Buchungsversand',['Buchung','Empfänger','Art','Version','Status','Zeit (UTC)','Fehlercode','Aktionen'],$transmissions,
+            ['x.booking_id',"COALESCE(x.email,'Berater (Versandauftrag)')",$table->labels('x.kind',MailTemplates::NAMES),'x.generation',$table->labels('x.state',V::STATUS_LABELS),'x.updated_at','x.error_code'],$filters,fn($r)=>[V::e($r['booking_id']),V::e($r['email']??'Berater (Versandauftrag)'),V::e(MailTemplates::NAMES[$r['kind']]??$r['kind']),V::e($r['generation']),V::badge($r['state']),V::e($r['updated_at']),V::e($r['error_code']),self::templateSample($r['kind'])],[2,4],'x.updated_at','x.updated_at DESC,x.id DESC,x.generation DESC','x.id DESC,x.generation DESC');
     }
 }

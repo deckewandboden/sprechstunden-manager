@@ -5013,7 +5013,17 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
      for(const row of await rows.all()){
        assert.match(await row.innerText(),/demo-[0-9a-f]{10}-[0-5]@example\.invalid/);
        assert.match(await row.innerText(),/Überholt/);
+       const sample=row.getByRole('link',{name:'Vorlagenvorschau'});
+       assert.equal(await sample.getAttribute('href'),'?page=mail&edit=confirmation&mail_preview_mode=1');
+       assert.equal(await sample.getAttribute('target'),'_blank');
      }
+     const replies=page.locator('main tbody tr').filter({hasText:/demo-[0-9a-f]{10}-[0-5]@example\.invalid/}).locator('a[href*="edit=question_reply"]');
+     assert.equal(await replies.count(),2);
+     const [previewTab]=await Promise.all([page.waitForEvent('popup'),replies.first().click()]);
+     try{
+       await previewTab.locator('.sm-mail-html').waitFor();
+       assert.doesNotMatch(await previewTab.locator('main').innerText(),/demo-[0-9a-f]{10}/);
+     }finally{await previewTab.close();}
    }
    // The pagination workflow has just created 55 CI topics before the Demo rows.
    if(route==='topics'){
