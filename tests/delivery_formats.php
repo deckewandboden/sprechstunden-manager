@@ -84,4 +84,34 @@ $login=new FixtureSmtp(['220 ready','250 AUTH LOGIN','334 user','334 pass','235 
 SmtpProbe::execute($implicit,true,fn()=>$login);
 ck(in_array("AUTH LOGIN\r\n",$login->writes,true),'AUTH LOGIN supported on implicit TLS channel');
 ck(!in_array("STARTTLS\r\n",$login->writes,true),'implicit TLS no STARTTLS');
+// No external credentials, mailbox, Graph or network access in this test.
+$exchange=['enabled'=>true,'live_approved'=>true,'auth'=>'exchange_app','host'=>'smtp.office365.com','port'=>587,
+    'sender'=>'stage@example.invalid','username'=>'stage@example.invalid','test_recipient'=>'probe@example.invalid',
+    'tenant_id'=>'11111111-2222-3333-4444-555555555555','client_id'=>'22222222-3333-4444-5555-666666666666','client_secret'=>'fixture+&= only'];
+$oauthConfig=['mode'=>'staging','smtp_test'=>$exchange,'smtp_delivery'=>$exchange];
+$handshake=['220 ready','250-hello','250 STARTTLS','220 go','250-hello','250 AUTH LOGIN PLAIN XOAUTH2'];
+$oauthChannel=new FixtureSmtp([...$handshake,'235 authenticated','250 sender','250 recipient','354 data','250 accepted','221 bye']);
+$requests=[];
+$exchangeMock=static function($url,$body)use(&$requests,$oauthChannel){
+    parse_str($body,$params);$requests[]=[$url,$params,$oauthChannel->tls];
+    return [200,json_encode(['token_type'=>'Bearer','access_token'=>'mock.token-123'])];
+};
+$testMessage=new MailMessage('probe@example.invalid','OAuth','Test');
+SmtpProbe::deliver($oauthConfig,$testMessage,$uid,fn()=>$oauthChannel,$exchangeMock);
+ck($requests===[['https://login.microsoftonline.com/'.$exchange['tenant_id'].'/oauth2/v2.0/token',
+    ['grant_type'=>'client_credentials','scope'=>'https://outlook.office365.com/.default','client_id'=>$exchange['client_id'],'client_secret'=>$exchange['client_secret']],true]],'Exchange-only app token after STARTTLS');
+ck($oauthChannel->writes[3]==='AUTH XOAUTH2 '.base64_encode("user=stage@example.invalid\x01auth=Bearer mock.token-123\x01\x01")."\r\n"&&$oauthChannel->order[3]==='tls','SMTP SASL XOAUTH2 preferred over password methods');
+ck(!str_contains(implode('',$oauthChannel->writes),$exchange['client_secret']),'application secret never goes to SMTP');
+foreach([['host'=>'smtp.example.invalid'],['auth'=>'unknown'],['password'=>'no-fallback'],['username'=>'other@example.invalid'],['tenant_id'=>'common'],['port'=>465]] as $override){
+    denied(fn()=>SmtpProbe::deliverySettings(['mode'=>'staging','smtp_delivery'=>$override+$exchange]),'invalid Exchange configuration rejected');
+}
+$noOAuth=new FixtureSmtp([...array_slice($handshake,0,5),'250 AUTH PLAIN LOGIN']);
+denied(fn()=>SmtpProbe::execute($oauthConfig,true,fn()=>$noOAuth,$exchangeMock),'no password fallback');
+denied(fn()=>SmtpProbe::deliver($oauthConfig,new MailMessage('other@example.invalid','Test','Test'),$uid,fn()=>$noOAuth,$exchangeMock),'staging recipient protection before OAuth');
+ck(count($requests)===1&&count($noOAuth->writes)===3&&$noOAuth->closed,'no token or credentials sent when unsupported');
+foreach([[302,'{}'],[401,'{"error":"private-body"}'],[200,'{}'],[200,'{"access_token":"x","token_type":"Basic"}'],[200,'{"access_token":"bad\\nvalue","token_type":"Bearer"}']] as $fake){
+    $deniedChannel=new FixtureSmtp($handshake);
+    try{SmtpProbe::execute($oauthConfig,true,fn()=>$deniedChannel,fn()=>$fake);throw new RuntimeException('Unexpected token acceptance');}
+    catch(SmtpFailure $error){ck($error->getMessage()==='exchange_token_unavailable'&&count($deniedChannel->writes)===3&&$deniedChannel->closed,'token failure is sanitized and closes the channel');}
+}
 echo "Delivery formats and SMTP fixture $n checks PASS\n";

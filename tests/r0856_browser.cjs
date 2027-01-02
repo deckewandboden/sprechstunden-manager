@@ -4469,9 +4469,19 @@ await check('SMTP configuration distinguishes approval, staging and URL without 
    const panel=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Versandkonfiguration',exact:true})});
    assert.deepEqual(await panel.locator('.record-context .badge').allTextContents(),[label,baseLabel]);
    assert(!(await page.content()).includes(smtp.password));
+   if(delivery.host)assert.match(await panel.innerText(),/SMTP mit Passwort/);
    await page.goto(base+'?page=dashboard');
    assert.equal(await page.locator('.dn-system p').filter({hasText:'E-Mail-Versand'}).locator('.badge').innerText(),dashboard);
   }
+  const exchange={...smtp,auth:'exchange_app',host:'smtp.office365.com',username:smtp.sender,
+   client_id:'22222222-3333-4444-5555-666666666666',tenant_id:'11111111-2222-3333-4444-555555555555',client_secret:'private-fixture-only'};
+  delete exchange.password;
+  await fs.writeFile(configPath,JSON.stringify({...cfg,smtp_delivery:exchange,public_base_url:url}));
+  await page.goto(base+'?page=mail');
+  const exchangePanel=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Versandkonfiguration',exact:true})});
+  assert.match(await exchangePanel.innerText(),/Microsoft 365 · OAuth 2.0/);
+  assert.match(await exchangePanel.innerText(),/Nur Testempfänger/);
+  assert(!(await page.content()).includes(exchange.client_secret));
  }finally{await fs.writeFile(configPath,original)}
 });
 await check('Verified group reschedule through actual public form, confirmation and persisted history',async()=>{

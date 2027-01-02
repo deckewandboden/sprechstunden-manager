@@ -44,9 +44,45 @@ final class SmtpProbe {
     public static function settings(array $config,bool $approved):array {
         if(!$approved||($config['mode']??'')!=='staging'||($config['smtp_test']['enabled']??false)!==true)throw new SmtpFailure('test_not_approved');
         $c=$config['smtp_test'];
-        foreach(['host','username','password','sender','test_recipient'] as $k)if(!is_string($c[$k]??null)||$c[$k]===''||strlen($c[$k])>1024||preg_match('/[\x00-\x1f\x7f]/',$c[$k]))throw new SmtpFailure('configuration_invalid');
+        $auth=array_key_exists('auth',$c)?$c['auth']:'password';
+        if(!in_array($auth,['password','exchange_app'],true))throw new SmtpFailure('configuration_invalid');
+        $required=['host','username','sender','test_recipient'];
+        if($auth==='exchange_app'){
+            if(($c['host']??null)!=='smtp.office365.com'||($c['port']??null)!==587||array_key_exists('password',$c))throw new SmtpFailure('configuration_invalid');
+            foreach(['tenant_id','client_id'] as $id){
+                if(!is_string($c[$id]??null)||!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD',$c[$id]))throw new SmtpFailure('configuration_invalid');
+            }
+            $required[]='client_secret';
+        }else $required[]='password';
+        foreach($required as $k)if(!is_string($c[$k]??null)||$c[$k]===''||strlen($c[$k])>1024||preg_match('/[\x00-\x1f\x7f]/',$c[$k]))throw new SmtpFailure('configuration_invalid');
         if(!filter_var($c['host'],FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)||strlen($c['host'])>253||!in_array($c['port']??null,[465,587],true))throw new SmtpFailure('configuration_invalid');
+        if($auth==='exchange_app'){
+            $c['username']=ContactInput::email($c['username']);
+            if(strcasecmp($c['username'],$c['sender'])!==0)throw new SmtpFailure('configuration_invalid');
+        }
         $c['sender']=ContactInput::email($c['sender']);$c['test_recipient']=ContactInput::email($c['test_recipient']);return $c;
+    }
+    /** Exchange Online client credentials. No Graph access, token persistence or redirects. */
+    private static function exchangeToken(array $c,?callable $transport):string {
+        $url='https://login.microsoftonline.com/'.$c['tenant_id'].'/oauth2/v2.0/token';
+        $body=http_build_query(['grant_type'=>'client_credentials','scope'=>'https://outlook.office365.com/.default',
+            'client_id'=>$c['client_id'],'client_secret'=>$c['client_secret']],'','&',PHP_QUERY_RFC3986);
+        try{
+            if($transport!==null)[$status,$raw]=$transport($url,$body);
+            else{
+                $http=curl_init($url);
+                curl_setopt_array($http,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,
+                    CURLOPT_HTTPHEADER=>['Content-Type: application/x-www-form-urlencoded','Accept: application/json'],
+                    CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
+                    CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>10,CURLOPT_RETURNTRANSFER=>true]);
+                $raw=curl_exec($http);$status=curl_getinfo($http,CURLINFO_RESPONSE_CODE);
+            }
+            $result=$status===200&&is_string($raw)&&strlen($raw)<=65536?json_decode($raw,true,8):null;
+            $token=$result['access_token']??null;
+            if(is_string($token)&&strlen($token)<=16384&&preg_match('~^[A-Za-z0-9._+/=-]+$~D',$token)
+                &&strtolower($result['token_type']??'')==='bearer')return $token;
+        }catch(\Throwable){}
+        throw new SmtpFailure('exchange_token_unavailable');
     }
     private static function reply(SmtpChannel $ch,array $codes):array {
         $parts=[];$first=null;
@@ -67,10 +103,10 @@ final class SmtpProbe {
         if(preg_match('/[\r\n\x00]/',$command))throw new SmtpFailure('command_invalid');
         $ch->write($command."\r\n");return self::reply($ch,$codes);
     }
-    public static function execute(array $config,bool $approved,?callable $connector=null):void {
+    public static function execute(array $config,bool $approved,?callable $connector=null,?callable $tokenTransport=null):void {
         $c=self::settings($config,$approved);
         $message=new MailMessage($c['test_recipient'],'SprechstundenManager SMTP-Test',"Synthetische Staging-Testnachricht.\nKeine Buchungsdaten und keine produktiven Benachrichtigungen.");
-        self::transmit($c,$message,bin2hex(random_bytes(16)),$connector);
+        self::transmit($c,$message,bin2hex(random_bytes(16)),$connector,$tokenTransport);
     }
     /** Explicit operator acceptance required; in staging, only the configured test mailbox is allowed. */
     public static function deliverySettings(array $config):?array {
@@ -81,12 +117,12 @@ final class SmtpProbe {
         $validated=self::settings(['mode'=>'staging','smtp_test'=>$c],true);
         $validated['staging']=$config['mode']==='staging';return $validated;
     }
-    public static function deliver(array $config,MailMessage $message,string $id,?callable $connector=null):void {
+    public static function deliver(array $config,MailMessage $message,string $id,?callable $connector=null,?callable $tokenTransport=null):void {
         $c=self::deliverySettings($config);if(!$c)throw new SmtpFailure('delivery_not_approved');
         if($c['staging']&&strcasecmp($message->to,$c['test_recipient'])!==0)throw new SmtpFailure('recipient_not_approved');
-        self::transmit($c,$message,$id,$connector);
+        self::transmit($c,$message,$id,$connector,$tokenTransport);
     }
-    private static function transmit(array $c,MailMessage $message,string $id,?callable $connector):void {
+    private static function transmit(array $c,MailMessage $message,string $id,?callable $connector,?callable $tokenTransport):void {
         // Validate the entire MIME payload before opening a connection.
         $mime=$message->mime($c['sender'],$id);
         $ch=$connector?$connector($c['host'],$c['port']):new StreamSmtpChannel($c['host'],$c['port']);
@@ -102,7 +138,12 @@ final class SmtpProbe {
             $auth='';
             foreach($caps as $cap)if(preg_match('/^AUTH[ =](.*)$/iD',$cap,$m))$auth.=' '.strtoupper($m[1]);
             $methods=preg_split('/\s+/',trim($auth))?:[];
-            if(in_array('PLAIN',$methods,true))self::cmd($ch,'AUTH PLAIN '.base64_encode("\0".$c['username']."\0".$c['password']),[235]);
+            if(($c['auth']??'password')==='exchange_app'){
+                if(!in_array('XOAUTH2',$methods,true))throw new SmtpFailure('authentication_unavailable');
+                $token=self::exchangeToken($c,$tokenTransport);
+                $payload=base64_encode('user='.$c['username']."\x01auth=Bearer ".$token."\x01\x01");
+                self::cmd($ch,'AUTH XOAUTH2 '.$payload,[235]);
+            }elseif(in_array('PLAIN',$methods,true))self::cmd($ch,'AUTH PLAIN '.base64_encode("\0".$c['username']."\0".$c['password']),[235]);
             elseif(in_array('LOGIN',$methods,true)){
                 self::cmd($ch,'AUTH LOGIN',[334]);self::cmd($ch,base64_encode($c['username']),[334]);self::cmd($ch,base64_encode($c['password']),[235]);
             }else throw new SmtpFailure('authentication_unavailable');

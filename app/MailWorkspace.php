@@ -22,7 +22,12 @@ final class MailWorkspace {
             if($e->getMessage()!=='delivery_not_approved')$smtp='Konfiguration prüfen';
         }catch(\Throwable){$smtp='Konfiguration prüfen';}
         $status=$settings&&!$url?'Basisadresse prüfen':$smtp;
-        return compact('base','smtp','status');
+        $method=match($cfg['smtp_delivery']['auth']??'password'){
+            'exchange_app'=>'Microsoft 365 · OAuth 2.0 (Anwendung)',
+            'password'=>'SMTP mit Passwort',
+            default=>'Unbekannt'
+        };
+        return compact('base','smtp','status','method');
     }
     /** Shared table from the E-Mail-Versand and Erinnerungen views. */
     public function announcementList():string {
@@ -121,8 +126,9 @@ final class MailWorkspace {
             $form=self::editorActions($form,$preview,is_array($filters['mail_draft']??null));
             return V::panel($edit==='reminder'?'Beratungstermin · Erinnerungs-E-Mail':MailTemplates::NAMES[$edit],$form,'','Vorschau und Simulation verwenden die gespeicherte Vorlage.');
         }
-        $state=self::configuration($s->privateConfig());
-        $h=V::panel('Versandkonfiguration','<div class="record-context"><p>SMTP '.V::badge($state['smtp']).'</p><p>Öffentliche Basisadresse '.V::badge($state['base']).'</p></div><p>Die Angaben zeigen die lokale Konfiguration. Der Versandverlauf zeigt, welche Nachrichten der SMTP-Server angenommen hat. Zugangsdaten und Freigabe werden in der privaten Betreiberkonfiguration eingerichtet.</p>');
+        $cfg=$s->privateConfig();
+        $state=self::configuration($cfg);
+        $h=V::panel('Versandkonfiguration','<div class="record-context"><p>SMTP '.V::badge($state['smtp']).'</p><p>Öffentliche Basisadresse '.V::badge($state['base']).'</p></div>'.(isset($cfg['smtp_delivery']['host'])?'<p>Anmeldung über '.V::e($state['method']).'</p>':'').'<p>Die Angaben zeigen die lokale Konfiguration. Der Versandverlauf zeigt, welche Nachrichten der SMTP-Server angenommen hat. Zugangsdaten und Freigabe werden in der privaten Betreiberkonfiguration eingerichtet.</p>');
         $rows=[];foreach(MailTemplates::NAMES as $k=>$label){$t=$templates->get($k);$rows[]=[V::e($label),V::e($t['custom']?'Individuell':'Standard'),'<a class="button" href="?page=mail&amp;edit='.V::e($k).'">Bearbeiten</a><a class="button" href="?page=mail&amp;edit='.V::e($k).'&amp;mail_preview_mode=1">Vorschau</a>'.($t['custom']?V::form('mail_template_reset','','Zurücksetzen',['kind'=>$k],true,'Individuelle E-Mail-Vorlage entfernen und Standard wiederherstellen?'):'')];}
         $h=$this->announcementList().$h;
         $h.=V::panel('E-Mail-Vorlagen',V::table(['Vorlage','Status','Aktionen'],$rows));
