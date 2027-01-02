@@ -1353,18 +1353,29 @@ document.addEventListener('DOMContentLoaded',()=>{
  }
  // Switching to a single appointment must submit only its own day.
  // Keep the series draft in this dialog until it is closed or saved.
- let savedSeriesEnd=null,previousRepeat=repeat.value;
+ let savedSeriesEnd=null,savedInvalidEnd=null,previousRepeat=repeat.value;
+ const mayAdjustEnd=()=>!last.r52Display||last.r52Display.validity.valid;
  const sync=()=>{
   clearTimeout(previewTimer);previewRequest?.abort();previewRequest=null;previewSequence++;
   const single=repeat.value==='once';
   if(single){
-   if(previousRepeat!=='once')savedSeriesEnd=(last.r52Display||last).validity.valid?last.value:null;
+   if(previousRepeat!=='once'){
+    savedSeriesEnd=last.value;
+    savedInvalidEnd=mayAdjustEnd()?null:last.r52Display.value;
+   }
    last.value=first.value;last.r52Sync?.(true);
   }else if(previousRepeat==='once'&&savedSeriesEnd!==null){
-   last.value=savedSeriesEnd<first.value?first.value:savedSeriesEnd;
+   last.value=savedInvalidEnd===null&&savedSeriesEnd<first.value?first.value:savedSeriesEnd;
    last.r52Sync?.(true);
+   if(savedInvalidEnd!==null){
+    last.r52Display.value=savedInvalidEnd;
+    last.r52Display.setCustomValidity('Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.');
+    last.r52Display.setAttribute('aria-invalid','true');
+   }
   }
   previousRepeat=repeat.value;
+  repeat.setCustomValidity('');
+  repeat.removeAttribute('aria-invalid');
   const endLabel=last.closest('label');if(endLabel){endLabel.hidden=single;endLabel.style.display=single?'none':'';}
   if(last.r52Display){last.r52Display.required=!single;last.r52Display.disabled=single;}
   else last.required=!single;
@@ -1398,10 +1409,18 @@ document.addEventListener('DOMContentLoaded',()=>{
    const status=document.createElement('span');status.className='muted';status.textContent='Nicht geprüft';label.append(status);statuses.set(d,status);
    list.append(label);check.addEventListener('change',()=>{check.checked?excluded.delete(d):excluded.add(d);sync();preview.querySelector('[data-plan-date="'+d+'"]')?.focus();});
   }
+  if(activeExclusions.length===dates.length){
+   const message='Mindestens einen Termin auswählen.';
+   repeat.setCustomValidity(message);
+   repeat.setAttribute('aria-invalid','true');
+   summary.className='plan-conflict';
+   summary.textContent='0 von '+dates.length+' Terminen ausgewählt. '+message;
+   return;
+  }
   preflight(dates,statuses,false);
  };
  for(const n of [first,last])n.r52Display?.addEventListener('input',()=>{if(!n.r52Display.validity.valid)sync();});
- first.addEventListener('change',()=>{if(repeat.value!=='once'&&last.value<first.value){last.value=first.value;last.r52Sync?.(true);}sync();});
+ first.addEventListener('change',()=>{if(repeat.value!=='once'&&mayAdjustEnd()&&last.value<first.value){last.value=first.value;last.r52Sync?.(true);}sync();});
  // Type standards are suggestions for unmodified fields in a new plan only.
  const standards=JSON.parse(preview?.dataset.typeDefaults||'{}');
  if(Object.keys(standards).length){
@@ -1414,7 +1433,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const d=standards[form.elements.type.value]||{},values={open_host:d.host==null?initial.open_host:String(d.host),open_start:d.start??initial.open_start,open_end:d.end??initial.open_end,open_first:initial.open_first};
    if(d.weekday!=null){const date=parse(preview.dataset.firstDate);date.setUTCDate(date.getUTCDate()+(Number(d.weekday)-date.getUTCDay()+7)%7);values.open_first=iso(date);}
    for(const n of tracked){if(touched.has(n))continue;const el=form.elements[n];el.value=values[n];el.r52Sync?.(true);}
-   if(last.value<first.value){last.value=first.value;last.r52Sync?.(true);}
+   if(mayAdjustEnd()&&last.value<first.value){last.value=first.value;last.r52Sync?.(true);}
    sync();
   });
  }
