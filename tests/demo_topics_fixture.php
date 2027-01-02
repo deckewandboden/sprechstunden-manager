@@ -133,5 +133,7 @@ foreach($rows as $i=>$v){
     $s->run('UPDATE open_session_topics SET topic_id=? WHERE plan_id=?',[$map[$old],$v['pid']]);
     $s->run('UPDATE booking_details SET topic_id=?,topic_name=? WHERE booking_id=?',[$map[$booking],$names[$booking],$v['bid']]);
 }
+foreach($map as $topicId)$s->run('DELETE FROM topic_defaults WHERE topic_id=?',[$topicId]);
+$s->run("DELETE FROM organization_settings WHERE organization_id=? AND setting_key='portal_examples_topic_defaults_v1'",[$org]);
 $s->run("DELETE FROM organization_settings WHERE organization_id=? AND setting_key='portal_examples_topics_v2'",[$org]);
 $db->commit();

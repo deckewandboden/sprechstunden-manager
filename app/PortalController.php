@@ -2009,6 +2009,41 @@ final class PortalExamples {
     private const SUBJECTS=['Wie erstelle ich ein Protokoll mit KI?','Woran erkenne ich Phishing?','Welche Daten darf ich eingeben?','Wie sichere ich mein Konto?','Wie fasse ich Dokumente zusammen?','Wie melde ich verdächtige Links?'];
     private const TOPICS=['KI im Büro','Datenschutz','Passwörter','Phishing'];
     private const SEQUENCE=[0,3,1,2];
+    private const DEFAULTS_KEY='portal_examples_topic_defaults_v1';
+    // Match only the original demo types and advisors. Never replace a saved default.
+    private function demoTopicDefaults(bool $write):bool {
+        $s=$this->s;
+        if($s->one('SELECT setting_key FROM organization_settings WHERE organization_id=? AND setting_key=?',[$s->org,self::DEFAULTS_KEY]))return false;
+        $prefix=$this->legacyPrefix();
+        if($prefix===null)return false;
+        $keys=self::fingerprints($prefix);
+        $rows=$s->rows("SELECT r.report_key,u.id advisor,u.email,t.id topic,t.name
+            FROM open_session_reports r JOIN open_session_occurrences o ON o.id=r.occurrence_id
+            JOIN open_session_plans p ON p.id=o.plan_id
+            JOIN users u ON u.id=p.advisor_id AND u.organization_id=p.organization_id AND u.active=1
+            JOIN consultation_types ct ON ct.id=p.type_id AND ct.organization_id=p.organization_id AND ct.active=1
+            JOIN type_topics tt ON tt.type_id=ct.id
+            JOIN consultation_topics t ON t.id=tt.topic_id AND t.organization_id=p.organization_id AND t.active=1
+            WHERE p.organization_id=? AND r.report_key IN (?,?)
+            AND NOT EXISTS(SELECT 1 FROM topic_defaults d WHERE d.topic_id=t.id)
+            AND NOT EXISTS(SELECT 1 FROM type_topics other WHERE other.topic_id=t.id AND other.type_id<>ct.id)
+            AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles role_row ON role_row.id=ur.role_id WHERE ur.user_id=u.id AND role_row.code='advisor')".($write?' FOR UPDATE':''),[$s->org,$keys[0],$keys[1]]);
+        if(count($rows)!==4)return false;
+        $defaults=[];
+        foreach($rows as $row){
+            $index=array_search($row['name'],array_map(static fn($v)=>'Demo · '.$v,self::TOPICS),true);
+            if($index===false||isset($defaults[$index]))return false;
+            $advisor=intdiv($index,2);
+            if($row['email']!=='demo-'.$prefix.'-berater'.$advisor.'@example.invalid'||$row['report_key']!==$keys[$advisor])return false;
+            $defaults[$index]=$row;
+        }
+        if($write){
+            foreach($defaults as $row)$s->saveTopicDefaultsLocked((int)$row['topic'],(string)$row['advisor'],'30');
+            $s->setting(self::DEFAULTS_KEY,'1');
+            $s->audit('acceptance.topic_defaults','organization',$s->org);
+        }
+        return true;
+    }
     private const ADVISORS=['Lea Sommer','Niklas Winter'];
 
     private const REPORT_KEY='portal_examples_reports_v1';
@@ -2223,6 +2258,7 @@ final class PortalExamples {
             $extras=[];
             $repair=$this->legacyTopics(false)?'<label><input type="checkbox" name="repair_topics" value="1"> Themen alter Demofragen, Demotermine und Demobuchungen abgleichen</label>':'';
             if(!$this->storedReports()&&$this->legacyPrefix()!==null)$extras[]='Herkunft der Demoberichte dauerhaft kennzeichnen';
+            if($this->demoTopicDefaults(false))$extras[]='den vier unveränderten Demothemen die passenden Demoberater und 30 Minuten Erinnerungsvorlauf zuordnen';
             if($this->designAvailable())$extras[]='eine zusätzliche Designvorlage in Petrol anlegen';
             if(!$this->hasMailExamples())$extras[]='stornierte Versandbeispiele zu vorhandenen Demobuchungen ergänzen';
             if($this->groupExample(false))$extras[]='einen abgelaufenen KI-Demotermin auf vier Plätze begrenzen und vier Gruppenanmeldungen mit Anwesenheitsstatus ergänzen';
@@ -2343,7 +2379,7 @@ final class PortalExamples {
                     $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
                     $s->audit('acceptance.report_sources','organization',$s->org);
                 }
-                $this->addMailHistory();$this->groupExample(true);$this->addDesign();return;
+                $this->addMailHistory();$this->groupExample(true);$this->addDesign();$this->demoTopicDefaults(true);return;
             }
             $org=$s->org;$tz=new \DateTimeZone($s->organization()['timezone']);
             $today=new \DateTimeImmutable('today',$tz);
@@ -2415,7 +2451,7 @@ final class PortalExamples {
             }
             $s->setting(self::REPORT_KEY,json_encode(self::fingerprints($prefix),JSON_THROW_ON_ERROR));
             $s->setting(self::TOPIC_KEY,'1');
-            $s->setting(self::KEY,(string)$advisors[0]);$this->addMailHistory();$this->groupExample(true);$this->addDesign();$s->audit('acceptance.data_created','organization',$org);
+            $s->setting(self::KEY,(string)$advisors[0]);$this->addMailHistory();$this->groupExample(true);$this->addDesign();$this->demoTopicDefaults(true);$s->audit('acceptance.data_created','organization',$org);
         });
     }
 }

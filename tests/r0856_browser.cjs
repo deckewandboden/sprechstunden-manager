@@ -4889,6 +4889,18 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  await page.reload();assert.equal(await seed.count(),0);
  const examplesHub=page.url();
  const fixtureTopics=state=>require('node:child_process').execFileSync('php',['tests/demo_topics_fixture.php',state],{encoding:'utf8'});
+ const verifyDemoDefaults=async()=>{
+   await page.goto(base+'?page=bookings&edit=plan');
+   const planner=page.locator('#booking-plan-dialog[open]');
+   await planner.waitFor();
+   for(const [subject,advisor] of [['KI im Büro','Lea Sommer'],['Phishing','Niklas Winter'],['Datenschutz','Lea Sommer'],['Passwörter','Niklas Winter']]){
+     await planner.locator('select[name=topic]').selectOption({label:'Demo · '+subject});
+     assert.equal(await planner.locator('select[name=advisor] option:checked').innerText(),'Demo · '+advisor);
+     assert.match(await planner.locator('[name=reminder] option[value=default]').innerText(),/30 Min/);
+   }
+   await page.goto(examplesHub);
+ };
+ await verifyDemoDefaults();
  const originalTopics=JSON.parse(fixtureTopics('inspect'));
  assert.deepEqual(JSON.parse(fixtureTopics('question-visibility')),[false,false,true,true],'required controls toggle the entire form while optional labels can be hidden separately');
  assert.deepEqual(originalTopics.map(t=>t.topic_name),['KI im Büro','Phishing','Datenschutz','Passwörter','KI im Büro','Phishing'].map(n=>'Demo · '+n));
@@ -4904,6 +4916,7 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),seed.getByRole('button',{name:'Demodaten ergänzen'}).click()]);
  assert.equal(await seed.count(),0,'repair runs only once');
  assert.deepEqual(JSON.parse(fixtureTopics('inspect')),originalTopics,'restore all links with identical record IDs');
+ await verifyDemoDefaults();
  try{
    for(const active of [true,false]){
      const slot=JSON.parse(fixtureTopics(active?'buffer-active':'buffer-cancelled'));
