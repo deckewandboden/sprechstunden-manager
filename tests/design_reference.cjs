@@ -3514,6 +3514,10 @@ function reviewPublicTiles(label,reference,actual){
        }
        await compareComponent(title,w,original,production);
        Object.assign(componentResults.at(-1),{left,right});
+       for(let j=0;j<left.length;j++){
+         const deviations=['x','y','w','h'].filter(prop=>Math.abs(left[j][prop]-right[j][prop])>1);
+         if(deviations.length)structuralGeometry.failures.push({route:title,width:w,field:right[j].name,deviations,source:left[j],target:right[j]});
+       }
      }catch(e){
        componentResults.push({route:title,width:w,status:'NOT_COMPARABLE',error:e.message});
        structuralGeometry.failures.push({route:title,width:w,error:e.message});

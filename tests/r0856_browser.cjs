@@ -1901,6 +1901,7 @@ await check('Sprechstundentyp reminder templates: edit, persistence, preview, si
     assert(a.w>0&&a.h>=35&&a.x>=g.actions.x-1&&a.right<=g.actions.right+1,'unclipped editor action '+w+' '+JSON.stringify(a));
    }
    assert(g.body.x>=g.grid.x-1&&g.body.right<=g.grid.right+1,'message bounds '+w);
+   assert(Math.abs(g.body.w-g.actions.w)<1&&Math.abs(g.body.x-g.actions.x)<1,'Mail body spans full form width '+w+' '+JSON.stringify(g));
    if(w>1100){assert(Math.abs(g.type.y-g.subject.y)<=1&&Math.abs(g.type.w-g.subject.w)<=1,'aligned type/subject at '+w);assert(Math.abs(g.send.x-g.type.x)<=1&&g.send.y>g.type.bottom,'send time second row');}
    else{assert(g.subject.y>=g.type.bottom&&g.send.y>=g.subject.bottom&&g.body.y>=g.send.bottom,'mobile order '+w);}
   }
