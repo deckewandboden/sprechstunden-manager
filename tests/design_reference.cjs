@@ -3556,7 +3556,15 @@ function reviewPublicTiles(label,reference,actual){
          return [selector,box.left-panel.left,box.top-panel.top,box.width,box.height,css.fontSize,css.lineHeight];
        });
      },reference);
-     console.log('CALENDAR PANEL INSETS '+JSON.stringify({w,reference:await calendarGeometry(ref.locator('#calendar-person'),true),actual:await calendarGeometry(actual.locator('.unified-month-filter select'),false)}));
+     const referenceInsets=await calendarGeometry(ref.locator('#calendar-person'),true);
+     const actualInsets=await calendarGeometry(actual.locator('.unified-month-filter select'),false);
+     console.log('CALENDAR PANEL INSETS '+JSON.stringify({w,reference:referenceInsets,actual:actualInsets}));
+     assert.ok(Math.abs(parseFloat(referenceInsets[1][5])-parseFloat(actualInsets[1][5]))<0.1,'Month title typography');
+     if(w===1920){
+       for(const index of [1,2,3,4]){
+         assert.ok(Math.abs(referenceInsets[index][2]-actualInsets[index][2])<=1,'Calendar vertical alignment '+actualInsets[index][0]);
+       }
+     }
      for(const dimension of ['width','height'])
        assert.ok(Math.abs(toolbar.advisor[dimension]-hostBox[dimension])<=1,'Calendar host field '+dimension+' at '+w);
      const gridBox=loc=>loc.evaluate(el=>{

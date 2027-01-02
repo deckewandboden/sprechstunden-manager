@@ -2506,6 +2506,18 @@ html[data-portal-palette] .app-shell .workspace .panel:has(>.month-body){padding
 html[data-portal-palette] .app-shell .workspace .panel:has(>.month-body)>.panel-header{margin:0;padding-inline:21px}
 html[data-portal-palette] .app-shell .workspace .panel>.month-body{min-width:0;padding:18px 21px}
 html[data-portal-palette] .app-shell .workspace .month-body .unified-month-toolbar{margin:0 0 16px}
+html[data-portal-palette] .app-shell .workspace .month-body .unified-month-toolbar>div{font-size:13px}
+html[data-portal-palette] .app-shell .workspace .month-body .unified-month-toolbar h3{font-size:1.17em;line-height:normal}
+/* Align the calendar title, advisor and legend with the reference.
+   Preserve the extra month picker, submit action and navigation links. */
+@media(min-width:1500px){
+ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-toolbar{margin-bottom:7px}
+ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-filter{padding-top:4px;padding-bottom:17px}
+ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-controls{margin-bottom:5px}
+ html[data-portal-palette] .app-shell .workspace .month-body .unified-month-controls>.inline-actions>a.button{
+  min-height:32px;height:auto;line-height:18px;padding-block:6px
+ }
+}
 html[data-portal-palette] .app-shell .workspace .month-body .unified-month-filter>label>:is(input[type=month],select){padding:9px 12px!important}
 html[data-portal-palette] .app-shell .workspace .month-body .unified-month-filter>label>select:not([multiple]):not([size]){padding-inline-end:36px!important}
 @media(max-width:850px){
