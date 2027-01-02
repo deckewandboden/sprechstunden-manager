@@ -60,8 +60,8 @@ h1 span{display:block}
 .mobile-portrait{display:none}
 .ask{background:#f5f7fa;border-bottom:1px solid #e5eaf0}
 .ask-inner{display:grid;grid-template-columns:0.85fr 1.15fr;align-items:center;gap:54px;padding-block:34px}
-.ask h2{margin:0 0 8px;font-size:29px;letter-spacing:-.04em;line-height:1.17;color:#0c3265;font-weight:740}
-.ask p{margin:0;color:var(--muted);max-width:440px;font-size:15px;line-height:1.6}
+.ask h2:where(#question-title){margin:0 0 8px;font-size:29px;letter-spacing:-.04em;line-height:1.17;color:#0c3265;font-weight:740}
+.ask p:where(:not(.contact-fallback p)){margin:0;color:var(--muted);max-width:440px;font-size:15px;line-height:1.6}
 .ask-form{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:9px;align-items:start}
 .field{display:flex;flex-direction:column;gap:6px;grid-column:1/-1}
 .field label{font-size:13px;font-weight:650;color:#29425e}
@@ -133,7 +133,7 @@ dialog p{margin:0 0 18px;color:var(--muted)}
   .portrait-caption{right:0;bottom:0;top:auto;width:100%;text-align:center;min-width:0;padding:8px 13px;background:#fffffff5}
   .portrait-caption strong{font-size:16px}.portrait-caption span{font-size:12px}
   .ask-inner{display:block;padding-block:28px}
-  .ask h2{font-size:26px}.ask p{max-width:100%}
+  .ask h2:where(#question-title){font-size:26px}.ask p:where(:not(.contact-fallback p)){max-width:100%}
   .ask-form{margin-top:17px}
   .footer-inner{display:block;padding-block:21px;min-height:0}
   .footer-inner nav{margin-top:10px;gap:15px}
@@ -180,8 +180,8 @@ dialog p{margin:0 0 18px;color:var(--muted)}
 .landing-page main.public>.panel{width:min(var(--max),calc(100% - 104px));margin:auto;background:var(--panel);padding:30px 0}
 .landing-page main.public>.notice{width:min(var(--max),calc(100% - 40px));margin:12px auto}
 .landing-page .ask{background:var(--background);border-color:var(--line)}
-.landing-page .ask h2{color:var(--body-ink);font-size:calc(var(--heading-size)*1.074)}
-.landing-page .ask p{color:var(--body-ink)}
+.landing-page .ask h2:where(#question-title){color:var(--body-ink);font-size:calc(var(--heading-size)*1.074)}
+.landing-page .ask p:where(:not(.contact-fallback p)){color:var(--body-ink)}
 .landing-page .ask-form{align-items:start}
 .landing-page .field label,.landing-page .contact-grid label{color:var(--text)}
 .landing-page .field textarea{min-height:80px;background:var(--panel)}
@@ -413,8 +413,8 @@ html[data-avatar-position=off] .landing-page .portrait-caption,.landing-page .no
 }
 html[data-question-section-style=custom] .landing-page .ask{background:var(--ls-question-bg);color:var(--ls-question-ink)}
 html[data-question-section-style=custom] .landing-page .ask-inner{padding-block:var(--ls-question-padding)}
-html[data-question-section-style=custom] .landing-page .ask h2{font-size:var(--ls-question-title-size);color:var(--ls-question-ink)}
-html[data-question-section-style=custom] .landing-page .ask p:not(.form-help){font-size:var(--ls-question-text-size);color:var(--ls-question-ink)}
+html[data-question-section-style=custom] .landing-page .ask h2:where(#question-title){font-size:var(--ls-question-title-size);color:var(--ls-question-ink)}
+html[data-question-section-style=custom] .landing-page .ask p:not(.form-help):where(:not(.contact-fallback p)){font-size:var(--ls-question-text-size);color:var(--ls-question-ink)}
 html[data-question-section-style=custom] .landing-page .ask :is(.form-help,.form-help a,.field label){color:var(--ls-question-ink)}
 html[data-question-field-style=custom] .landing-page :is(.ask-form,.contact-dialog) :is(textarea,input:not([type=hidden]):not([type=checkbox]),select){background-color:var(--ls-question-field-bg);color:var(--ls-question-field-ink);border-color:var(--ls-question-field-border);border-radius:var(--ls-question-field-radius);font-size:var(--ls-question-field-size)}
 html[data-question-field-style=custom] .landing-page .ask-form textarea{min-height:var(--ls-question-field-height)}
@@ -542,9 +542,9 @@ html:root:root:root[data-adjust~="availability_width"] body.landing-page .availa
 html:root:root:root[data-adjust~="availability_x"] body.landing-page .availability{translate:var(--ls-availability-x) var(--ls-availability-y)!important}
 html:root:root:root[data-adjust~="availability_y"] body.landing-page .availability{translate:var(--ls-availability-x) var(--ls-availability-y)!important}
 html:root:root:root[data-adjust~="question_gap"] body.landing-page .ask-inner{gap:var(--ls-question-gap)!important}
-html:root:root:root[data-adjust~="question_heading_ink"] body.landing-page .ask h2{color:var(--ls-question-heading-ink)!important}
-html:root:root:root[data-adjust~="question_heading_x"] body.landing-page .ask h2{translate:var(--ls-question-heading-x) var(--ls-question-heading-y)!important}
-html:root:root:root[data-adjust~="question_heading_y"] body.landing-page .ask h2{translate:var(--ls-question-heading-x) var(--ls-question-heading-y)!important}
+html:root:root:root[data-adjust~="question_heading_ink"] body.landing-page .ask h2:where(#question-title){color:var(--ls-question-heading-ink)!important}
+html:root:root:root[data-adjust~="question_heading_x"] body.landing-page .ask h2:where(#question-title){translate:var(--ls-question-heading-x) var(--ls-question-heading-y)!important}
+html:root:root:root[data-adjust~="question_heading_y"] body.landing-page .ask h2:where(#question-title){translate:var(--ls-question-heading-x) var(--ls-question-heading-y)!important}
 html:root:root:root[data-question-text-align=left] body.landing-page .ask-inner>div:first-child>p{text-align:left!important}
 html:root:root:root[data-question-text-align=center] body.landing-page .ask-inner>div:first-child>p{text-align:center!important}
 html:root:root:root[data-question-text-align=right] body.landing-page .ask-inner>div:first-child>p{text-align:right!important}
@@ -639,7 +639,7 @@ html:root:root:root:root body.landing-page :is(.hero .btn,.ask .form-submit):dis
  .landing-page .actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 9px}
  .landing-page .actions .btn{flex:1 1 145px;min-width:0;white-space:normal;text-align:center;padding:11px 8px;font-size:14px}
  .landing-page .ask-inner{gap:20px;padding:24px 0}
- .landing-page .ask h2{font-size:24px}
+ .landing-page .ask h2:where(#question-title){font-size:24px}
  .landing-page .ask-form{grid-template-columns:1fr;gap:12px}
  .landing-page .ask-form button{width:100%;grid-column:1}
  .landing-page .footer-inner{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding-block:18px}
@@ -656,8 +656,8 @@ html:root:root:root:root body.landing-page :is(.hero .btn,.ask .form-submit):dis
 .landing-page .public-header .brand-logo.brand-mask{display:block;flex:none;width:195px;max-width:none;aspect-ratio:2048/371;height:auto;background-color:var(--primary)}
 .landing-page .brand-mask-size{display:block;width:100%;height:auto;opacity:0;pointer-events:none}
 .landing-page .hero .desc{font-size:var(--base-size)}
-html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]) .landing-page .ask h2{color:#0c3265}
-html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]) .landing-page .ask p{color:#506883}
+html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]) .landing-page .ask h2:where(#question-title){color:#0c3265}
+html[data-r02-palette=original][data-theme=light]:not([data-question-section-style=custom]) .landing-page .ask p:where(:not(.contact-fallback p)){color:#506883}
 @media(min-width:761px){html[data-r02-palette=original] .landing-page .hero-claim{display:block}}
 @media(max-width:760px){
  .landing-page .public-header .brand-logo.brand-mask{width:153px}

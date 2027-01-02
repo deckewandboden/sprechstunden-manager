@@ -1820,6 +1820,7 @@ function reviewPublicTiles(label,reference,actual){
      });
      const referencePaint=await paint(rd),actualPaint=await paint(ad);
      console.log('CONTACT DIALOG PAINT '+JSON.stringify({w,referencePaint,actualPaint}));
+     assert.deepEqual(actualPaint.colors,referencePaint.colors,'Contact dialog foreground and background pairs at '+w);
      const id=w+'-dialog-contact-preview';
      console.log('CONTACT PREVIEW SIZE '+JSON.stringify({w,referenceLayout,actualLayout}));
      const issues=[];

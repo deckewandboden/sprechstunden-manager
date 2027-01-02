@@ -3611,17 +3611,18 @@ await check('Landing designer exact nameplate colors, reset and contact dialog',
  }
  {
    const dialog=frame.locator('#theme-contact-preview');
-   const controls=['dialog_style','dialog_bg','dialog_ink'];
+   const controls=['dialog_style','dialog_bg','dialog_ink','question_heading_x','question_heading_y'];
    const change=async(name,value)=>studio.locator('[name='+name+']').evaluate((el,v)=>{
      const previous=el.value;
      el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));return previous;
    },value);
    const previous=[];
-   for(const [index,name] of controls.entries())previous.push(await change(name,['custom','#142944','#ffffff'][index]));
+   for(const [index,name] of controls.entries())previous.push(await change(name,['custom','#142944','#ffffff','17','13'][index]));
    await page.locator('#theme-preview-dialog').click();
    try{
      const colors=await dialog.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el.querySelector('.contact-fallback')).backgroundColor,...['h2','p','.contact-grid label','.privacy'].map(sel=>getComputedStyle(el.querySelector(sel)).color)]);
      assert.deepEqual(colors,['rgb(20, 41, 68)','rgba(0, 0, 0, 0)',...Array(4).fill('rgb(255, 255, 255)')]);
+     assert.equal(await dialog.locator('h2').evaluate(el=>getComputedStyle(el).translate),'none','question positioning must not move the dialog title');
    }finally{
      await dialog.locator('button.step-back').click();
      for(const [index,name] of controls.entries())await change(name,previous[index]);
