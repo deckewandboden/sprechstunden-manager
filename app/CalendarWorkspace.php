@@ -129,6 +129,14 @@ final class CalendarWorkspace {
         }
         return [$info,$external,$outlook&&!$loaded];
     }
+    private static function dayTime(string $utc,\DateTimeImmutable $day):string {
+        return max($day,PortalStore::fromUtc($utc))->setTimezone($day->getTimezone())->format('H:i');
+    }
+    private static function sortedEvents(array $entries,array $external,\DateTimeImmutable $day):string {
+        foreach(self::externalEntries($external,$day) as $entry)$entries[]=$entry;
+        usort($entries,static fn($a,$b)=>strcmp($a['time'],$b['time']));
+        return implode('',array_column($entries,'html'));
+    }
     /** Never expose appointment subjects, participants or mailbox details. */
     private static function externalEntries(array $external,\DateTimeImmutable $d):array {
         $next=$d->modify('+1 day');$rows=[];
@@ -170,12 +178,13 @@ final class CalendarWorkspace {
         foreach($w['days'] as $i=>$day){
             $d=$day['date'];$h.='<section class="calendar-day'.($d->format('Y-m-d')===(new \DateTimeImmutable('today',$d->getTimezone()))->format('Y-m-d')?' today':'').'"><h3>'.V::e($dayNames[$i].' '.$d->format('d.m.')).'</h3>';
             foreach($day['hours'] as $r)$h.='<div class="calendar-hours">'.V::e(substr($r['start_time'],0,5).'–'.substr($r['end_time'],0,5).' '.$r['advisor']).'</div>';
-            foreach($day['sessions'] as $e)$h.='<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'&amp;from_calendar='.$focus->format('Y-m-d').'&amp;advisor_filter='.$selected.$flag.'"><strong>'.V::e($e['start'].'–'.$e['end'].' Uhr').'</strong><div>'.V::e($e['name']).'</div><small>'.V::e($e['host']).'</small>'.V::badge($e['display_status']).'</a>';
-            foreach($day['slots'] as $r)$h.=($s->enabled('appointments')?'<a href="?page=calendar&amp;week='.$focus->format('Y-m-d').'&amp;advisor_filter='.$selected.$flag.'&amp;slot_edit='.(int)$r['id'].'" class="calendar-event status-'.V::e($r['status']).'">':'<div class="calendar-event status-block">').'<strong>'.V::e($s->display($r['starts_at']).'–'.substr($s->display($r['ends_at']),11).' Uhr').'</strong><div>'.V::e($r['type_name']).'</div><small>'.V::e($r['advisor']).self::bufferLabel($r,$m->getTimezone()).'</small>'.V::badge($r['status']).($s->enabled('appointments')?'</a>':'</div>');
-            foreach($day['blocks'] as $r)$h.=$this->blockElement($r,'<strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small>',$d,str_replace('&amp;','&',$url($focus)));
-            $busy=self::externalEntries($external,$d);
-            foreach($busy as $entry)$h.=$entry['html'];
-            if(!$busy&&!$day['slots']&&!$day['blocks']&&!$day['sessions'])$h.='<p class="muted">'.($unavailable?'Keine lokalen Einträge · Outlook ungeprüft':'Keine Termine oder Sperren').'</p>';
+            $entries=[];
+            foreach($day['sessions'] as $e)$entries[]=['time'=>$e['start'],'html'=>'<a class="calendar-event status-session" href="'.SessionWorkspace::link($e,$s).'&amp;from_calendar='.$focus->format('Y-m-d').'&amp;advisor_filter='.$selected.$flag.'"><strong>'.V::e($e['start'].'–'.$e['end'].' Uhr').'</strong><div>'.V::e($e['name']).'</div><small>'.V::e($e['host']).'</small>'.V::badge($e['display_status']).'</a>'];
+            foreach($day['slots'] as $r)$entries[]=['time'=>self::dayTime($r['starts_at'],$d),'html'=>($s->enabled('appointments')?'<a href="?page=calendar&amp;week='.$focus->format('Y-m-d').'&amp;advisor_filter='.$selected.$flag.'&amp;slot_edit='.(int)$r['id'].'" class="calendar-event status-'.V::e($r['status']).'">':'<div class="calendar-event status-block">').'<strong>'.V::e($s->display($r['starts_at']).'–'.substr($s->display($r['ends_at']),11).' Uhr').'</strong><div>'.V::e($r['type_name']).'</div><small>'.V::e($r['advisor']).self::bufferLabel($r,$m->getTimezone()).'</small>'.V::badge($r['status']).($s->enabled('appointments')?'</a>':'</div>')];
+            foreach($day['blocks'] as $r)$entries[]=['time'=>self::dayTime($r['starts_at'],$d),'html'=>$this->blockElement($r,'<strong>'.V::e($r['kind']==='external'?'Belegt (manuell)':$r['label']).'</strong>'.(!$r['blocking']?'<small>Planungshinweis</small>':'').'<small>'.V::e($s->display($r['starts_at']).' – '.$s->display($r['ends_at'])).'</small><small>'.V::e($r['advisor']).'</small>',$d,str_replace('&amp;','&',$url($focus)))];
+            $events=self::sortedEvents($entries,$external,$d);
+            $h.=$events;
+            if($events==='')$h.='<p class="muted">'.($unavailable?'Keine lokalen Einträge · Outlook ungeprüft':'Keine Termine oder Sperren').'</p>';
             $h.='</section>';
         }
         return V::panel('Wochenkalender',$h.'</div>');
@@ -249,15 +258,13 @@ final class CalendarWorkspace {
             foreach($day['slots'] as $r){
                 $start=$localTime($r['starts_at']);$end=$localTime($r['ends_at']);
                 $link=$s->enabled('appointments');
-                $entries[]=['time'=>$start,'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).$focusQuery.($outlook?'&amp;outlook=1':'').'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<strong class="calendar-entry-time">'.V::e($start.'–'.$end).'</strong> '.V::e($r['advisor'].' · '.$r['type_name']).self::bufferLabel($r,$m->getTimezone()).' <span class="calendar-entry-status" data-status="'.V::e($r['status']).'">· '.V::e(V::statusLabel($r['status'])).'</span>'.($link?'</a>':'</div>')];
+                $entries[]=['time'=>self::dayTime($r['starts_at'],$d),'html'=>($link?'<a class="calendar-event status-'.V::e($r['status']).'" href="'.$url($m).$focusQuery.($outlook?'&amp;outlook=1':'').'&amp;slot_edit='.(int)$r['id'].'">':'<div class="calendar-event status-block">').'<strong class="calendar-entry-time">'.V::e($start.'–'.$end).'</strong> '.V::e($r['advisor'].' · '.$r['type_name']).self::bufferLabel($r,$m->getTimezone()).' <span class="calendar-entry-status" data-status="'.V::e($r['status']).'">· '.V::e(V::statusLabel($r['status'])).'</span>'.($link?'</a>':'</div>')];
             }
             foreach($day['blocks'] as $r){
                 $label=($r['advisor_id']!==null?$r['advisor'].' · ':'').($r['kind']==='external'?'Belegt (manuell)':$r['label']);
-                $entries[]=['time'=>$localTime($r['starts_at']),'html'=>$this->blockElement($r,V::e($label).(!$r['blocking']?' · Hinweis':''),$d,str_replace('&amp;','&',$url($m).$focusQuery).($outlook?'&outlook=1':''))];
+                $entries[]=['time'=>self::dayTime($r['starts_at'],$d),'html'=>$this->blockElement($r,V::e($label).(!$r['blocking']?' · Hinweis':''),$d,str_replace('&amp;','&',$url($m).$focusQuery).($outlook?'&outlook=1':''))];
             }
-            foreach(self::externalEntries($external,$d) as $entry)$entries[]=$entry;
-            usort($entries,static fn($a,$b)=>strcmp($a['time'],$b['time']));
-            foreach($entries as $e)$h.=$e['html'];
+            $h.=self::sortedEvents($entries,$external,$d);
             $h.='</section>';
         }
         return V::panel('Monatskalender','<div class="month-body">'.$h.'</div></div></div>',$actions);

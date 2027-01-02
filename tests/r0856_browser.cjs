@@ -4899,7 +4899,7 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
  const day=(await example.innerText()).match(/\d{2}\.\d{2}\.\d{4}/)[0];
  const occurrence=new URL(await example.getByRole('link',{name:'Terminvorschau'}).getAttribute('href'),base).searchParams.get('preview_occurrence');
  assert(occurrence);
- for(const label of ['Kontaktakte','Frage','Kalendereintrag','Terminvorschau','Teilnahmebericht']){
+ for(const label of ['Kontaktakte','Frage','Kalendereintrag','Beispielwoche','Terminvorschau','Teilnahmebericht']){
    await example.getByRole('link',{name:label,exact:true}).click();
    await page.waitForLoadState('domcontentloaded');
    if(label==='Kontaktakte'){
@@ -4927,6 +4927,22 @@ await check('Staging examples: linked portal pages, attendance and idempotent se
      }finally{fixtureTopics('leave-device');}
    }
    if(label==='Frage')assert.match(await page.locator('.dn-question-summary').innerText(),/Demo · KI im Büro/);
+   if(label==='Beispielwoche'){
+     const selected=new URL(page.url()).searchParams;
+     assert.equal(selected.get('week'),day.split('.').reverse().join('-'));
+     assert.equal(await page.locator('.calendar-week-filter select[name=advisor_filter]').inputValue(),selected.get('advisor_filter'));
+     fixtureTopics('calendar-order');
+     try{
+       await page.reload();
+       const column=page.locator('.calendar-day').filter({has:page.locator('a.status-session[href*="occurrence='+occurrence+'&"]')});
+       assert.equal(await column.count(),1);
+       const events=await column.locator('.calendar-event').allTextContents();
+       const before=events.findIndex(t=>t.includes('CI Kalender -2'));
+       const meeting=events.findIndex(t=>t.includes('11:00–12:00'));
+       const after=events.findIndex(t=>t.includes('CI Kalender 2'));
+       assert(before>=0&&before<meeting&&meeting<after,JSON.stringify(events));
+     }finally{fixtureTopics('calendar-clean');}
+   }
    if(label==='Kalendereintrag'){
      assert.equal(new URL(page.url()).searchParams.get('focus_day'),day.split('.').reverse().join('-'));
      assert(await page.locator('a.calendar-event.status-session[href*="occurrence='+occurrence+'&"]').first().isVisible());

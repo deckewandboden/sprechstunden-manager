@@ -2245,7 +2245,10 @@ final class PortalExamples {
             $when=PortalStore::fromUtc($item['starts_at'])->setTimezone(new \DateTimeZone($s->organization()['timezone']));
             $id=(int)$item['occurrence_id'];$advisor=(int)$item['advisor_id'];
             $links=['Kontaktakte'=>'?page=contacts&contact='.(int)$item['contact'],'Frage'=>'?question_detail='.(int)$item['question']];
-            if($access->allowed('calendar')&&$s->enabled('calendar'))$links['Kalendereintrag']='?page=calendar&month='.$when->format('Y-m').'&focus_day='.$when->format('Y-m-d').'&advisor_filter='.$advisor;
+            if($access->allowed('calendar')&&$s->enabled('calendar')){
+                $links['Kalendereintrag']='?page=calendar&month='.$when->format('Y-m').'&focus_day='.$when->format('Y-m-d').'&advisor_filter='.$advisor;
+                $links['Beispielwoche']='?page=calendar&week='.$when->format('Y-m-d').'&advisor_filter='.$advisor;
+            }
             if($item['page_id']&&$access->allowed('landing'))$links['Terminvorschau']='?preview='.(int)$item['page_id'].'&preview_occurrence='.$id;
             $links['Teilnahmebericht']='?page=reports&report_tab=sessions&year=all&report_session='.$id.'&advisor_filter='.$advisor;
             $html='';

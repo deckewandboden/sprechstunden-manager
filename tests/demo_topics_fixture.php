@@ -26,6 +26,17 @@ foreach($rows as $i=>$v){
     if($v['email']!==$match[1].$i.'@example.invalid')throw new RuntimeException('Wrong fixture');
     $map[[0,3,1,2][$i%4]]=$v['qtopic'];
 }
+if(in_array($state,['calendar-order','calendar-clean'],true)){
+    $row=$s->one('SELECT p.advisor_id,o.starts_at FROM open_session_plans p JOIN open_session_occurrences o ON o.plan_id=p.id WHERE p.organization_id=? AND p.id=? ORDER BY o.starts_at LIMIT 1',[$org,$rows[0]['pid']]);
+    $start=PortalStore::fromUtc($row['starts_at']);
+    foreach([-2,2] as $hours){
+        $at=$start->modify($hours.' hours');
+        $args=[$org,$row['advisor_id'],PortalStore::utc($at),PortalStore::utc($at->modify('+30 minutes')),'CI Kalender '.$hours];
+        $s->run("DELETE FROM calendar_blocks WHERE organization_id=? AND advisor_id=? AND starts_at=? AND ends_at=? AND kind='absence' AND label=?",$args);
+        if($state==='calendar-order')$s->run("INSERT INTO calendar_blocks(organization_id,advisor_id,starts_at,ends_at,kind,label) VALUES(?,?,?,?,'absence',?)",$args);
+    }
+    exit;
+}
 if($state==='question-visibility'){
     $admin=$s->one("SELECT * FROM users WHERE organization_id=? AND email='webadmin@example.invalid'",[$org]);
     $admin['roles']=['administrator'];
