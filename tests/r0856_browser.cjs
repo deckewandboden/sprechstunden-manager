@@ -482,8 +482,12 @@ await check('Approved topbar activity shortcut opens the actual admin log',async
   });
   assert(metrics.bounded&&metrics.scrollable,'Account menu fits short screen '+width+JSON.stringify(metrics));
   const logout=dropdown.getByRole('button',{name:'Abmelden',exact:true});
-  const stops=await dropdown.locator('a[href],button:not([disabled])').count();
-  for(let n=0;n<stops;n++)await page.keyboard.press('Tab');
+  const items=dropdown.locator('a[href],button:not([disabled])');
+  const stops=await items.count();
+  for(let n=0;n<stops;n++){
+    await page.keyboard.press('Tab');
+    assert(await items.nth(n).evaluate(el=>el===document.activeElement),'Unexpected account focus at '+n+' width '+width+': '+await page.evaluate(()=>document.activeElement.outerHTML.slice(0,90)));
+  }
   await page.waitForFunction(()=>{const d=document.querySelector('details.user-menu[open] .user-menu-dropdown');
     if(!d||!d.contains(document.activeElement))return false;
     const r=document.activeElement.getBoundingClientRect(),box=d.getBoundingClientRect();
