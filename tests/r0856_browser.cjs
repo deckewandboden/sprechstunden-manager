@@ -4447,8 +4447,23 @@ await check('Sticky header leaves profile and Graph fragment targets visible',as
  try{
   for(const [width,height] of [[1366,900],[390,844]]){
    await page.setViewportSize({width,height});
-   for(const anchor of ['profile-design','graph-assignment','graph-edit']){
-    const route='?page=profiles&advisor='+f.admin+(anchor==='graph-edit'?'&graph_connection=new':'')+'#'+anchor;
+   const profile='?page=profiles&advisor='+f.admin;
+   await page.goto(base+profile);
+   const button=page.locator('#profile-actions a[href="#profile-design"]');
+   const outer=page.locator('#profile-design .personal-layout-panel');
+   const defaults=outer.locator('#profile-layout-0');
+   for(let repeat=0;repeat<2;repeat++){
+     await button.click();
+     await defaults.locator('select').first().waitFor({state:'visible'});
+     assert(await defaults.evaluate(d=>d.open&&d.parentElement.open));
+     await outer.locator(':scope > summary').click();
+   }
+   for(const [anchor,routeBase] of Object.entries({
+     'profile-design':profile,'graph-assignment':profile,'graph-edit':profile+'&graph_connection=new',
+     'account-password':'?page=account&section=profile','user-shortcuts':'?page=users&edit='+f.admin,
+     'room-editor':'?page=account&section=connections&room=new'
+   })){
+    const route=routeBase+'#'+anchor;
     await page.goto(base+route);
     await page.waitForLoadState('load');
     const target=page.locator('#'+anchor);

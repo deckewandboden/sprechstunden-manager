@@ -1885,10 +1885,21 @@ for(const link of document.querySelectorAll('.page-heading-actions a:is(.dn-plan
 // Correct only covered management targets, leaving restored scroll positions alone.
 function revealPortalAnchor(){
   const hash=location.hash;
-  if(!/^#(?:profile-edit|profile-design|profile-layout-\d+|graph-assignment|graph-edit|user-images|firm-logos|reminder-monitor|landing-edit|advisor-create|open-session-fields)$/.test(hash))return;
+  if(!/^#(?:profile-edit|profile-design|profile-layout-\d+|graph-assignment|graph-edit|user-images|account-password|user-shortcuts|room-editor|firm-logos|reminder-monitor|landing-edit|advisor-create|open-session-fields)$/.test(hash))return;
   const target=document.getElementById(hash.slice(1));
   const header=document.querySelector('.workspace .topbar');
   if(!target||!header||target.closest('dialog'))return;
+  if(hash==='#profile-design'){
+    const panel=target.querySelector('details.personal-layout-panel');
+    if(panel){
+      panel.open=true;
+      // Preserve a previously chosen offer when returning to the editor.
+      if(!panel.querySelector(':scope > details[open]')){
+        const defaults=panel.querySelector('#profile-layout-0');
+        if(defaults)defaults.open=true;
+      }
+    }
+  }
   if(target.matches('.personal-layout-panel > details')){
     target.parentElement.open=true;
     target.open=true;
@@ -1905,7 +1916,12 @@ function revealPortalAnchor(){
 }
 // The deferred script runs after parsing and before DOMContentLoaded.
  // Open nested profile sections immediately, even while images are loading.
-if(/^#profile-layout-\d+$/.test(location.hash))revealPortalAnchor();
+if(/^#profile-(?:design|layout-\d+)$/.test(location.hash))revealPortalAnchor();
+// Browsers omit hashchange when clicking the same fragment a second time.
+document.querySelector('#profile-actions a[href="#profile-design"]')?.addEventListener('click',event=>{
+  if(location.hash!=='#profile-design'||event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  revealPortalAnchor();
+});
 window.addEventListener('pageshow',event=>{if(!event.persisted)revealPortalAnchor();});
 window.addEventListener('hashchange',revealPortalAnchor);
 
