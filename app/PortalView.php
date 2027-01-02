@@ -5,6 +5,10 @@ require_once __DIR__.'/ThemeDesign.php';
 require_once __DIR__.'/ThemeFonts.php';
 require_once __DIR__.'/PersonalPortal.php';
 final class PortalView {
+    public static function landingLinks(int $id,bool $live):string {
+        return '<a class="button" target="_blank" rel="noopener" href="?page=landing_preview&amp;id='.$id.'&amp;variant=draft">Vorschau</a>'.($live?'<a class="button" href="?public='.$id.'" target="_blank" rel="noopener">Live öffnen</a><button type="button" class="button copy-public-url" data-copy-live>Live-URL kopieren</button>':'');
+    }
+
     private static string $styleNonce='';
     private static int $dialogSequence=0;
     // Fingerprint the installed file itself; replacing a release must never
