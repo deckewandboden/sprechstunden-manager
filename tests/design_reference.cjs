@@ -3792,6 +3792,11 @@ function reviewPublicTiles(label,reference,actual){
      try{
        await actual.goto(base+'?page='+c.actual);await actual.locator(c.actualTrigger).first().click();
        const production=actual.locator('.record-confirm-dialog');await production.waitFor();
+       if(c.id==='delete-hours-window'){
+         const windows=actual.locator('main .dn-data-table').filter({has:actual.locator('td[data-label="Tag"]')}).first();
+         assert.equal(await windows.count(),1);
+         assert.equal(await windows.locator('.table-date-from,.table-date-to').count(),0,'No date picker for weekly hours');
+       }
        if(c.id==='delete-topic'){
          assert.equal(await production.locator('.danger').count(),0,'the linked topic cannot be deleted');
          await ref.goto('file://'+file+'#'+c.reference);await ref.reload();

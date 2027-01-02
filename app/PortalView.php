@@ -132,6 +132,9 @@ final class PortalView {
             $extraFilters=$quick;$quick='';$quickCount=0;
         }
         $dateIndex=false;foreach(['Datum','Zeitpunkt','Gesperrtes Datum','Konkreter Termin','Beginn','Beginn (lokal)','Zeit (UTC)','Zuletzt (UTC)','Fällig (UTC)','Bestätigt (UTC)','Angelegt (UTC)','Geändert (UTC)','Veröffentlicht (UTC)'] as $candidate){$dateIndex=array_search($candidate,$headers,true);if($dateIndex!==false)break;}
+        // A weekly schedule has a clock time in "Beginn", never a calendar date.
+        // Match the complete leading schema so dated appointments keep their range filter.
+        if(in_array(array_slice($headers,0,3),[['Tag','Beginn','Ende'],['Wochentag','Beginn','Ende']],true))$dateIndex=false;
         $dates=$dateIndex!==false?'<label class="dn-date-filter"><span>Von</span><input type="date" class="table-date-from" aria-label="Von"'.($remote?' name="from" value="'.self::e($q['from']??'').'"':'').'></label><label class="dn-date-filter"><span>Bis</span><input type="date" class="table-date-to" aria-label="Bis"'.($remote?' name="to" value="'.self::e($q['to']??'').'"':'').'></label>':'';
         // The R08.61 data-table template is the actual server-rendered component.
         // Legacy class aliases are retained only for existing controllers and stylesheet selectors.

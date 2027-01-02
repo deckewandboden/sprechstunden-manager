@@ -1631,7 +1631,28 @@ await check('Direct personal booking, conflict rollback, calendar modal and canc
  await freeDialog.locator('form:has(input[name=action][value=slot_delete]) .danger').click();
  await page.locator('.record-confirm-dialog .danger').click();await page.waitForURL(/page=bookings$/);assert.equal(await freeRow.count(),0);
  console.log("STAGE booking: clean up working window");
- await page.goto(base+'?page=my_hours&edit=windows-'+f.admin);const hours=page.locator('main tbody tr').filter({hasText:'10:00'}).filter({hasText:'17:00'});await hours.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();
+ await page.goto(base+'?page=my_hours&edit=windows-'+f.admin);
+ const weeklyTable=page.locator('main .dn-data-table').filter({has:page.locator('td[data-label="Tag"]')}).first();
+ assert.equal(await weeklyTable.locator('.table-date-from,.table-date-to').count(),0,'Weekly windows must not filter clock values as dates');
+ const windowSearch=weeklyTable.locator('input.table-search');
+ await windowSearch.fill('10:00');
+ assert(await weeklyTable.locator('tbody tr:visible').filter({hasText:'10:00'}).count()>0);
+ await windowSearch.fill('');
+ const weekdayButton=weeklyTable.locator('thead th').first().locator('button.sort');
+ for(const order of [1,-1]){
+   await weekdayButton.click();
+   const sequence=await weeklyTable.locator('tbody tr:visible td[data-label="Tag"]').allTextContents();
+   const numbers=sequence.map(v=>['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'].indexOf(v.trim()));
+   assert(numbers.length&&numbers.every(v=>v>=0));
+   assert.deepEqual(numbers,[...numbers].sort((a,b)=>order*(a-b)));
+ }
+ const days=await weeklyTable.evaluate(root=>['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'].map(value=>{
+   const cell=root.querySelector('td[data-label="Tag"]').cloneNode(false);
+   cell.textContent=value;
+   return cellSortKey(cell);
+ }));
+ assert.deepEqual(days,['1','2','3','4','5','6','7'],'Chronological order Monday through Sunday');
+ const hours=page.locator('main tbody tr').filter({hasText:'10:00'}).filter({hasText:'17:00'});await hours.getByRole('button',{name:'Löschen'}).click();await page.locator('.record-confirm-dialog .danger').click();
  await page.waitForURL(new RegExp('page=my_hours&edit=windows-'+f.admin+'$'));await hours.waitFor({state:'detached'});await page.reload();assert.equal(await hours.count(),0,'working window removal persists after reload');await page.setViewportSize({width:1920,height:1080});
 });
 await check('Public URL clipboard success, refusal, selection, late replies and button alignment',async()=>{

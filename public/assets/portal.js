@@ -435,8 +435,14 @@ document.querySelectorAll('.table-tools').forEach(tools=>{
   tools.querySelector('.table-reset')?.addEventListener('click',()=>{for(const field of [search,col,value,...quick,from,to])if(field){field.value='';field.r52Sync?.(true);}originalRows.forEach(row=>table.tBodies[0].append(row));for(const th of table.querySelectorAll('th')){if(th.querySelector('.sort'))th.setAttribute('aria-sort','none');const arrow=th.querySelector('.sort span');if(arrow){arrow.textContent='↕';arrow.closest('button').classList.remove('is-active');}}filter();});
 });
 // The portal displays local dates as DD.MM.YYYY; lexical/numeric collation is not chronological.
+const weekdaySortOrder=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 function cellSortKey(cell){
-  return cell.querySelector('time[data-scheduled-start]')?.dateTime || sortKey(cell.textContent.trim());
+  const value=cell.textContent.trim();
+  if(cell.dataset.label==='Wochentag'||cell.dataset.label==='Tag'){
+    const day=weekdaySortOrder.indexOf(value);
+    if(day>=0)return String(day+1);
+  }
+  return cell.querySelector('time[data-scheduled-start]')?.dateTime || sortKey(value);
 }
 function sortKey(text){
   const m=text.match(/^(\d{2})\.(\d{2})\.(\d{4})(?:(?:,\s*|\s+·\s+|\s+)(\d{2}):(\d{2})(?::(\d{2}))?)?(?:$|\s)/);
